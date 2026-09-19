@@ -1,0 +1,46 @@
+# Lefthook - Fast, language-agnostic Git hooks manager
+# Docs: https://lefthook.dev/configuration/
+
+glob_matcher: doublestar
+
+# ─── pre-commit ──────────────────────────────────────────────
+pre-commit:
+  parallel: false
+  commands:
+    # 1. Block staged secrets using repository .gitleaks.toml
+    secrets:
+      run: if command -v gitleaks > /dev/null; then gitleaks protect --staged --redact -v; fi
+
+    # 2. Rust formatting check
+    rustfmt:
+      glob: '**/*.rs'
+      run: cargo fmt --all -- --check
+
+    # 3. Rust compiler & clippy warnings
+    clippy:
+      glob: '**/*.rs'
+      run: cargo clippy --all-targets -- -D warnings
+
+    # 4. GitHub Actions workflow security scan
+    workflow-security:
+      glob: '.github/workflows/*.{yml,yaml}'
+      run: if command -v zizmor > /dev/null; then zizmor {staged_files}; fi
+
+# ─── commit-msg ──────────────────────────────────────────────
+commit-msg:
+  commands:
+    # Enforce Conventional Commits via @chitrank2050/git-hygiene (zero install)
+    git-hygiene:
+      run: npx --yes @chitrank2050/git-hygiene commit {1}
+
+# ─── pre-push ────────────────────────────────────────────────
+pre-push:
+  parallel: true
+  commands:
+    # Fast test suite check before push reaches CI
+    test:
+      run: cargo test --all-features
+
+    # Ensure branch naming follows git-hygiene standards
+    branch-name:
+      run: npx --yes @chitrank2050/git-hygiene branch
