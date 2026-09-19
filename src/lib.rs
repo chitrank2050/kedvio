@@ -1,0 +1,6 @@
+//! Kedvio: Local-first tool manager for AI coding agents.
+//!
+//! Library crate exposing the CLI and core modules for testing and reuse.
+
+pub mod cli;
+pub mod core;

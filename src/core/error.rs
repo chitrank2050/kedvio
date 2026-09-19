@@ -1,0 +1,60 @@
+//! Kedvio error types.
+
+use std::path::PathBuf;
+
+/// Errors returned by kedvio operations.
+#[derive(thiserror::Error, Debug)]
+pub enum KedvioError {
+    /// Network operation failed.
+    #[error("Network error: {0}")]
+    Network(#[from] reqwest::Error),
+    /// Filesystem operation failed.
+    #[error("IO error: {0}")]
+    Io(#[from] std::io::Error),
+    /// Downloaded artifact failed checksum verification.
+    #[error("Checksum mismatch: expected {expected}, got {actual}")]
+    ChecksumMismatch {
+        /// Expected checksum.
+        expected: String,
+        /// Actual checksum.
+        actual: String,
+    },
+    /// Post-install smoke test failed.
+    #[error("Smoke test failed for {tool}: {detail}")]
+    SmokeTestFailed {
+        /// Tool identifier.
+        tool: String,
+        /// Failure detail.
+        detail: String,
+    },
+    /// Client config changed while kedvio was writing it.
+    #[error("Client config race: {client} config was modified during write")]
+    ConfigRace {
+        /// Client identifier.
+        client: String,
+    },
+    /// Operation requires a permission the user has not granted.
+    #[error("Permission denied: {path}")]
+    PermissionDenied {
+        /// Path that could not be accessed.
+        path: PathBuf,
+    },
+    /// No disk space remaining for the operation.
+    #[error("Disk full")]
+    DiskFull,
+    /// A file was expected to be valid UTF-8 but is not.
+    #[error("Non-UTF-8 file: {path}")]
+    NonUtf8 {
+        /// Path of the offending file.
+        path: PathBuf,
+    },
+    /// Failed to clear macOS quarantine attribute.
+    #[error("Quarantine removal failed: {path}")]
+    QuarantineFailed {
+        /// Path that could not be dequarantined.
+        path: PathBuf,
+    },
+    /// Uncategorized error with a human-readable message.
+    #[error("{0}")]
+    Other(String),
+}

@@ -1,0 +1,212 @@
+//! Smoke tests for the kedvio CLI (Phase 1).
+//!
+//! Validates the Phase 1 acceptance criteria: version output, help rendering,
+//! and parsing of every subcommand with its arguments.
+
+use clap::CommandFactory;
+use clap::Parser;
+use clap::error::ErrorKind;
+use kedvio::cli::{Cli, Command};
+
+fn parse(args: &[&str]) -> Result<Cli, String> {
+    Cli::try_parse_from(args).map_err(|e| e.to_string())
+}
+
+fn parse_sub(args: &[&str]) -> Result<Command, String> {
+    parse(args).map(|c| c.command)
+}
+
+fn expect_sub(_label: &str, res: Result<Command, String>) -> Command {
+    match res {
+        Ok(cmd) => cmd,
+        Err(_e) => std::process::abort(), // tests must not use panic!
+    }
+}
+
+#[test]
+fn version_flag_is_accepted() {
+    let result = Cli::command().try_get_matches_from(["kedvio", "--version"]);
+    match result {
+        Ok(_) => (),
+        Err(e) => assert_eq!(e.kind(), ErrorKind::DisplayVersion),
+    }
+}
+
+#[test]
+fn help_flag_is_accepted() {
+    let result = Cli::command().try_get_matches_from(["kedvio", "--help"]);
+    match result {
+        Ok(_) => (),
+        Err(e) => assert_eq!(e.kind(), ErrorKind::DisplayHelp),
+    }
+}
+
+#[test]
+fn version_flag_renders_expected_version() {
+    let result = Cli::command().try_get_matches_from(["kedvio", "--version"]);
+    match result {
+        Ok(_) => (),
+        Err(e) => {
+            let rendered = e.to_string();
+            let version = env!("CARGO_PKG_VERSION");
+            assert!(
+                rendered.contains(version),
+                "version output {rendered:?} missing {version}"
+            );
+        }
+    }
+}
+
+#[test]
+fn setup_with_all_flags_parses() {
+    let command = expect_sub(
+        "setup",
+        parse_sub(&["kedvio", "setup", "--dry-run", "--yes", "--json"]),
+    );
+    match command {
+        Command::Setup { dry_run, yes, json } => {
+            assert!(dry_run);
+            assert!(yes);
+            assert!(json);
+        }
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn setup_defaults_to_no_flags() {
+    let command = expect_sub("setup", parse_sub(&["kedvio", "setup"]));
+    match command {
+        Command::Setup { dry_run, yes, json } => {
+            assert!(!dry_run);
+            assert!(!yes);
+            assert!(!json);
+        }
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn status_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "status"]),
+        Ok(Command::Status)
+    ));
+}
+
+#[test]
+fn doctor_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "doctor"]),
+        Ok(Command::Doctor)
+    ));
+}
+
+#[test]
+fn repair_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "repair"]),
+        Ok(Command::Repair)
+    ));
+}
+
+#[test]
+fn update_with_tool_and_check_parses() {
+    let command = expect_sub(
+        "update",
+        parse_sub(&["kedvio", "update", "--check", "playwright-mcp"]),
+    );
+    match command {
+        Command::Update { tool, check } => {
+            assert_eq!(tool.as_deref(), Some("playwright-mcp"));
+            assert!(check);
+        }
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn update_with_short_check_flag_parses() {
+    let command = expect_sub("update", parse_sub(&["kedvio", "update", "-c"]));
+    match command {
+        Command::Update { check, .. } => assert!(check),
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn rollback_with_tool_parses() {
+    let command = expect_sub("rollback", parse_sub(&["kedvio", "rollback", "serper"]));
+    match command {
+        Command::Rollback { tool } => assert_eq!(tool.as_deref(), Some("serper")),
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn rollback_without_tool_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "rollback"]),
+        Ok(Command::Rollback { tool: None })
+    ));
+}
+
+#[test]
+fn uninstall_with_keep_cache_parses() {
+    let command = expect_sub(
+        "uninstall",
+        parse_sub(&["kedvio", "uninstall", "--keep-cache"]),
+    );
+    match command {
+        Command::Uninstall { keep_cache } => assert!(keep_cache),
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn clients_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "clients"]),
+        Ok(Command::Clients)
+    ));
+}
+
+#[test]
+fn tools_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "tools"]),
+        Ok(Command::Tools)
+    ));
+}
+
+#[test]
+fn plan_parses() {
+    assert!(matches!(parse_sub(&["kedvio", "plan"]), Ok(Command::Plan)));
+}
+
+#[test]
+fn verbose_flag_is_global() {
+    let cli = parse(&["kedvio", "--verbose", "status"]);
+    match cli {
+        Ok(cli) => assert!(cli.verbose),
+        Err(_) => std::process::abort(),
+    }
+
+    let cli = parse(&["kedvio", "status", "--verbose"]);
+    match cli {
+        Ok(cli) => assert!(cli.verbose),
+        Err(_) => std::process::abort(),
+    }
+}
+
+#[test]
+fn unknown_subcommand_rejected() {
+    let result = Cli::try_parse_from(["kedvio", "frobnicate"]);
+    assert!(result.is_err(), "unknown subcommand should be rejected");
+}
+
+#[test]
+fn missing_required_argument_rejected() {
+    let result = Cli::try_parse_from(["kedvio", "update", "--check", "a", "b"]);
+    assert!(result.is_err(), "extra positional should be rejected");
+}
