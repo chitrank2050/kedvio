@@ -128,8 +128,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install cargo-deny 🛡️
+        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
+        with:
+          tool: cargo-deny
+
       - name: License & Advisory Audit
-        uses: EmbarkStudios/cargo-deny-action@34899fc7ba81ca6268d5947a7a16b4649013fea1 # v2.0.11
+        run: cargo-deny check
 
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
@@ -179,6 +184,8 @@ jobs:
 
       - name: Run zizmor 🌈
         uses: zizmorcore/zizmor-action@b1d7e1fb5de872772f31590499237e7cce841e8e # v0.5.3
+        with:
+          advanced-security: false
 
   # ─── CI GATE ─────────────────────────────────────────────────
   ci_gate:
