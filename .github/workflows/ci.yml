@@ -1,0 +1,183 @@
+# =============================================================
+# CI: Continuous Integration 🌊
+#
+# Optimized code quality and security pipeline for Kedvio.
+# Uses change detection, path filtering, runner hardening,
+# consolidated Rust quality checks, secret scanning, and
+# workflow auditing with a unified CI gate.
+# =============================================================
+
+name: CI 🌊
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'assets/**'
+      - '*.md'
+      - '.vscode/**'
+      - '.editorconfig'
+      - '.gitignore'
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
+
+jobs:
+  # ─── CHANGE DETECTION ────────────────────────────────────────
+  changes:
+    name: Detect Changes 🔍
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      src: ${{ steps.filter.outputs.src }}
+      workflows: ${{ steps.filter.outputs.workflows }}
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Classify changed paths
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            src:
+              - 'src/**'
+              - 'tests/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'deny.toml'
+              - 'rust-toolchain.toml'
+              - 'rustfmt.toml'
+            workflows:
+              - '.github/workflows/**'
+
+  # ─── RUST QUALITY ASSURANCE ──────────────────────────────────
+  quality:
+    name: Rust Hygiene & Checks 🦀🛡️
+    needs: changes
+    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Setup Rust toolchain 🦀
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          components: rustfmt, clippy
+          target: aarch64-apple-darwin
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy audit
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run test suite
+        run: cargo test --all-features
+
+      - name: License & Advisory Audit
+        uses: EmbarkStudios/cargo-deny-action@34899fc7ba81ca6268d5947a7a16b4649013fea1 # v2.0.11
+
+  # ─── SECRET SCANNING ─────────────────────────────────────────
+  secret_scan:
+    name: Secret Scan 🔑
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks 🕵️
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ─── ACTIONS SECURITY ────────────────────────────────────────
+  workflow_security:
+    name: Workflow Security (zizmor) 🌈
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor 🌈
+        uses: zizmorcore/zizmor-action@b1d7e1fb5de872772f31590499237e7cce841e8e # v0.5.3
+
+  # ─── CI GATE ─────────────────────────────────────────────────
+  ci_gate:
+    name: CI Gate 🚦
+    if: always()
+    needs:
+      - changes
+      - quality
+      - secret_scan
+      - workflow_security
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful applicable jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "::error::A required CI job finished with: $result"
+              exit 1
+            fi
+          done

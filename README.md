@@ -1,0 +1,119 @@
+# Kedvio
+
+[![CI](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml/badge.svg)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
+
+> Local-first tool manager for AI coding agents. Install and maintain MCP servers, plugins, skills, and hooks across Claude and Codex — without a runtime proxy.
+
+**Kedvio is a control plane.** It sets up your tools, configures your agents, and gets out of the way. At runtime, tools talk directly to your agent — Kedvio adds zero overhead.
+
+## Why Kedvio
+
+- **Zero runtime overhead** — no proxy, no daemon, no gateway
+- **Zero prerequisites** — no Python, Node, npm, uv, or Docker required
+- **Fully reversible** — every change is tracked, backed up, and can be rolled back
+- **Privacy-first** — no telemetry, no cloud, no accounts
+- **Single binary** — one `brew install` and you're done
+
+## What it manages
+
+| Tool | Integration | What it does |
+|---|---|---|
+| **MarkItDown** | Hook / Instructions | Convert PDF, DOCX, PPTX, XLSX to Markdown for agents |
+| **Context7** | MCP (stdio) | Library documentation lookup |
+| **Serena** | MCP (stdio) | Code-aware LSP assistant |
+| **Codebase Memory** | MCP (stdio) | Persistent codebase knowledge graph |
+| **Ponytail** | Plugin (native) | Prompt history and session management |
+
+## Supported agents
+
+- Claude Code
+- Claude Desktop
+- Codex CLI
+- Codex App
+
+## Quick start
+
+```bash
+# Install
+brew install chitrank2050/tap/kedvio
+
+# Set up everything
+kedvio setup
+
+# Check health
+kedvio doctor
+```
+
+### Prerequisites
+
+- macOS 14+ on Apple Silicon
+- Claude Code and/or Codex installed
+- Internet during first setup
+
+That's it. No Python, Node, Docker, or anything else.
+
+## How it works
+
+```text
+SETUP                          RUNTIME
+
+  Kedvio                       Claude / Codex
+    │                              │
+    ├── download runtimes          ├── Context7     (direct MCP)
+    ├── install tools              ├── Serena        (direct MCP)
+    ├── configure clients          ├── Codebase Memory (direct MCP)
+    ├── register MCP entries       ├── MarkItDown    (hook)
+    └── install plugins            └── Ponytail      (plugin)
+                                        │
+  Kedvio is NOT running.          Kedvio is NOT running.
+```
+
+## Commands
+
+```bash
+kedvio setup        # Detect agents, install + configure all tools
+kedvio status       # Show current state
+kedvio doctor       # Check for drift and broken components
+kedvio repair       # Fix broken or drifted components
+kedvio update       # Update tools to pinned catalog versions
+kedvio rollback     # Revert a tool to a previous version
+kedvio uninstall    # Remove only Kedvio-owned changes
+kedvio clients      # Show detected agents
+kedvio tools        # Show installed tools
+kedvio plan         # Preview what setup would do
+```
+
+## Status
+
+**Pre-release — actively under development.** See [PLAN.md](PLAN.md) for the phased implementation plan.
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [PLAN.md](PLAN.md) | V1 implementation plan (24 phases) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, design decisions, module structure |
+| [SECURITY.md](SECURITY.md) | Security model, threat mitigations, vulnerability reporting |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, code style, testing guide |
+
+## Building from source
+
+```bash
+git clone https://github.com/chitrank2050/kedvio.git
+cd kedvio
+cargo build --release
+```
+
+### Development
+
+```bash
+cargo fmt --check           # Formatting
+cargo clippy -- -D warnings # Linting
+cargo test                  # Tests
+cargo deny check            # License + security audit
+```
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

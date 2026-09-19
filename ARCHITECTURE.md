@@ -1,0 +1,295 @@
+# Kedvio Architecture
+
+Kedvio is a control plane for AI coding agent tooling. This document explains the design and the reasoning behind it. [PLAN.md](PLAN.md) tracks the implementation; keep this document in sync when making design decisions.
+
+## Design goals
+
+1. **Zero runtime footprint.** After setup, Kedvio runs nothing. No daemon, no proxy, no gateway. MCP traffic goes directly from Claude/Codex to the tools.
+2. **Zero user prerequisites.** Users should only need macOS and their agent client(s). All runtimes are managed by Kedvio.
+3. **Reversible, verifiable operations.** Every change is planned, backed up, and can be rolled back. Every install produces a receipt that records exactly what was changed.
+4. **Deterministic builds.** Tool versions are pinned. There is no `latest`.
+5. **Respect user modifications.** An install ledger tracks what Kedvio wrote. If the user modifies an entry, Kedvio detects the difference and leaves it alone.
+
+## Control plane vs runtime plane
+
+```text
+SETUP / MAINTENANCE
+
+Claude/Codex
+     ▲
+     │
+   Kedvio
+
+
+NORMAL RUNTIME
+
+Claude/Codex
+     │
+     ├── Context7      (direct stdio MCP)
+     ├── Serena         (direct stdio MCP)
+     ├── Codebase Memory (direct stdio MCP)
+     ├── MarkItDown     (hook / instructions)
+     └── Ponytail       (native plugin)
+
+Kedvio is not running.
+```
+
+Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches the tools directly via their native mechanisms. Normal Kedvio overhead in the runtime path is 0 ms.
+
+## Module structure
+
+Single binary crate for V1:
+
+```text
+src/
+├── main.rs
+├── cli.rs
+│
+├── core/
+│   ├── error.rs         # KedvioError enum with classified error types
+│   ├── paths.rs         # KedvioPaths — all managed directory paths
+│   ├── transaction.rs   # plan → backup → execute → verify → commit/rollback
+│   └── diagnostics.rs   # error classification for user-facing messages
+│
+├── catalog/
+│   ├── mod.rs
+│   └── schema.rs        # catalog.toml schema + loading (embedded in binary)
+│
+├── platform/
+│   └── macos.rs         # quarantine clearing, platform detection
+│
+├── runtime/
+│   ├── python.rs        # standalone Python download + venv management
+│   └── node.rs          # standalone Node download + npm install
+│
+├── state/
+│   ├── mod.rs           # state.json with schema_version + migration
+│   ├── receipt.rs       # install ledger — records exact entry content per client
+│   ├── backup.rs        # config backup before mutation
+│   └── lock.rs          # fs2 file lock for exclusive access
+│
+├── download/
+│   ├── checksum.rs      # SHA-256 streaming verification
+│   ├── staging.rs       # staging directory lifecycle
+│   └── archive.rs       # tar.gz extraction with traversal/symlink protection
+│
+├── clients/
+│   ├── mod.rs
+│   ├── trait_def.rs     # ClientAdapter trait — the only interface that writes to client files
+│   ├── detection.rs     # detect installed clients and versions
+│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md
+│   ├── claude_desktop.rs # ~/Library/.../claude_desktop_config.json (JSON)
+│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins
+│   └── shell.rs         # fenced managed blocks in ~/.zprofile, ~/.zshrc
+│
+├── integrations/
+│   ├── mod.rs
+│   ├── markitdown.rs    # Python venv + hook(Claude) + AGENTS.md(Codex) + cache
+│   ├── context7.rs      # Node npm install + direct MCP (no npx)
+│   ├── serena.rs        # isolated Python venv + MCP with per-client --context
+│   ├── codebase_memory.rs # native binary + SHA-256 + CBM_CACHE_DIR
+│   └── ponytail.rs      # native plugin CLI (commands differ per client)
+│
+├── config/
+│   ├── json.rs          # format-preserving JSON config editing
+│   ├── toml.rs          # format-preserving TOML config editing (toml_edit)
+│   └── plan.rs          # install plan objects
+│
+├── health/
+│   ├── doctor.rs        # system health checks against receipts
+│   ├── drift.rs         # drift detection (Missing/VersionMismatch/ConfigDrift/UserModified)
+│   └── repair.rs        # fix drifted components, never touch UserModified
+│
+└── commands/
+    ├── setup.rs         # orchestrator + progress reporting
+    ├── status.rs
+    ├── plan.rs
+    ├── clients.rs
+    ├── tools.rs
+    ├── doctor.rs
+    ├── repair.rs
+    ├── update.rs
+    ├── rollback.rs
+    └── uninstall.rs
+```
+
+The split is by responsibility, not by Cargo crates. A second crate would only add friction for V1 scope.
+
+## State and transactions
+
+State lives in `~/Library/Application Support/Kedvio/`:
+
+```text
+Kedvio/
+├── state.json       # single source of truth, with schema_version
+├── lock             # prevents concurrent Kedvio runs
+├── runtimes/        # managed Python, Node
+├── tools/           # tools/<id>/versions/<ver>/ + current symlink
+├── cache/           # persistent caches (e.g. codebase-memory graph data)
+├── staging/         # partial installs, cleaned on exit
+├── receipts/        # one receipt per install/update (the install ledger)
+├── backups/         # pre-mutation snapshots of client configs
+└── logs/
+```
+
+Every mutating operation runs as a transaction:
+
+```text
+plan → backup → download → verify → stage → install
+     → smoke test → configure clients → verify → commit
+```
+
+Any step failing triggers rollback to the last committed state. The transaction engine in `core/transaction.rs` owns this sequence; integrations implement steps, they do not reorder them.
+
+## Install ledger (critical pattern)
+
+Receipts record the exact content Kedvio wrote to each client config:
+
+```json
+{
+  "tool": "serena",
+  "clients": {
+    "claude_code": {
+      "type": "mcp",
+      "entry_name": "serena",
+      "entry_content": { "command": "...", "args": ["..."] }
+    }
+  }
+}
+```
+
+On update/repair/uninstall, Kedvio compares the live config entry against the receipt. If they differ, the user modified the entry — Kedvio leaves it alone. This prevents the manager from overwriting intentional user customizations.
+
+On config write, Kedvio reads the entry back (verify-after-write) and retries once if the entry is missing. This handles races where the client itself rewrites its config concurrently (observed in Codex, documented as RUST-3W in Headroom Desktop).
+
+## Tool catalog
+
+`assets/catalog.toml` is the single definition of what Kedvio can install, embedded in the binary via `include_str!`. Each entry pins:
+
+- `id`, `name`, `version` (exact, never `latest`)
+- `type` and `runtime` (python / node / native / plugin)
+- `source` URL + SHA-256 `checksum` (per platform for native binaries)
+- install strategy, health check command, smoke test timeout
+- supported clients and integration type (mcp / hook / plugin / instructions)
+- MCP entry template with per-client parameters (e.g. Serena's `--context`)
+
+The catalog is data, not code. Adding a tool means adding an integration module plus a catalog entry.
+
+## Client adapters
+
+Each client gets an adapter behind a common trait:
+
+```text
+detect client        — exists? where?
+detect version       — which version is installed
+detect capabilities  — MCP / Plugin / Skill / Hook / Instructions /
+                       Global config / Project config
+read configuration   — parse existing config, leave user entries intact
+install/remove MCP   — idempotent upsert/remove of entries
+install/remove plugin — via client-native CLI commands
+install/remove hook  — in client settings
+write/remove managed instructions — fenced blocks in AGENTS.md/CLAUDE.md
+verify integration   — confirm the entry is present and matches receipt
+backup config        — before any mutation
+```
+
+Adapters are the only modules allowed to write to client-owned files. All writes go through the config layer, which preserves formatting of unrelated keys and backs up the original before mutation.
+
+### Client config formats
+
+| Client | Config Path | Format | MCP Key |
+|---|---|---|---|
+| Claude Code | `~/.claude.json` | JSON | `mcpServers` |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | JSON | `mcpServers` |
+| Codex CLI/App | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
+
+Claude settings (hooks): `~/.claude/settings.json`
+Codex instructions: `~/.codex/AGENTS.md`
+Shell profiles: `~/.zprofile`, `~/.zshrc`
+
+### Plugin CLI differences
+
+| Operation | Claude Code | Codex |
+|---|---|---|
+| Add marketplace | `claude plugin marketplace add <owner/repo>` | N/A |
+| Install | `claude plugin install <ref>` | `codex plugin add <owner/repo>` |
+| Enable | `claude plugin enable <ref>` | (auto-enabled) |
+| Disable | `claude plugin disable <ref>` | N/A |
+| Uninstall | `claude plugin uninstall <ref>` | `codex plugin remove <name>` |
+| Remove marketplace | `claude plugin marketplace remove <name>` | N/A |
+
+## Runtimes and isolation
+
+Kedvio downloads and owns its own Python and Node runtimes under `runtimes/`. System Python and system Node are never touched.
+
+Each tool installs into its own directory:
+
+```text
+tools/<tool>/versions/<version>/   # immutable once installed
+tools/<tool>/current               # symlink, the only thing clients point at
+```
+
+Clients always reference `tools/<tool>/current`. Updates install a new version directory, smoke-test it, then atomically swap the symlink. The previous version is kept until the next successful update, enabling rollback.
+
+Python tools with conflicting dependencies get separate venvs:
+
+```text
+tools/markitdown/versions/0.1.2/venv/   # MarkItDown's venv
+tools/serena/versions/1.7.0/venv/        # Serena's venv (MUST be isolated)
+```
+
+Serena's LSP dependency tree must never collide with MarkItDown's converter dependencies.
+
+## Integration strategies
+
+Each tool uses the most native mechanism its clients support:
+
+| Tool | Why this mechanism |
+|---|---|
+| Context7 | Pinned Node package, direct stdio MCP via managed Node. No runtime `npx`. |
+| Serena | Dedicated Python env, stdio MCP with per-client `--context` (claude-code / codex) and `--open-web-dashboard False`. Project-aware via `--project-from-cwd`. |
+| Codebase Memory | Native binary, MCP. `CBM_CACHE_DIR` env var points to `cache/codebase-memory/` so graph data persists across binary updates. |
+| MarkItDown | Hook/skill on Claude (PreToolUse intercepts PDF reads). Managed AGENTS.md instructions on Codex (which lacks hooks). Fast path: non-document files exit in <5 ms p95; documents hit a cache keyed on (path, size, mtime, converter version). Fails open. |
+| Ponytail | Native client plugin support via CLI. Never wrapped in MCP. |
+
+## macOS platform handling
+
+- **Quarantine:** Downloaded binaries and extracted archives have `com.apple.quarantine` cleared via `xattr -dr com.apple.quarantine <path>` before smoke tests. Failure is logged but non-fatal.
+- **First-run timeouts:** Gatekeeper scanning of unsigned binaries on first run can take 30-60 seconds. Smoke test timeouts are generous: 60s for Serena (heavy LSP imports), 60s for MarkItDown, 30s for Python, 15s for Codebase Memory.
+- **Shell profiles:** Managed blocks in `~/.zprofile` and `~/.zshrc` with fenced markers. Best-effort: read-only or non-UTF-8 profiles are skipped with a logged warning.
+
+## Error classification
+
+Errors are classified for actionable user-facing messages:
+
+| Class | Example | User Message |
+|---|---|---|
+| Network | Download failed | "Check your internet connection" |
+| Permission | Cannot write to config | "Check file permissions for {path}" |
+| DiskFull | No space left | "Not enough disk space" |
+| NonUtf8 | Config file encoding | "Skipped {path}: non-UTF-8 encoding" |
+| Quarantine | xattr failed | "Try: xattr -d com.apple.quarantine {path}" |
+| ConfigRace | Write clobbered | "Client config was modified during write, retrying" |
+
+## Updates and rollback
+
+`kedvio update` per tool: check catalog → download → verify checksum → stage → smoke test → switch `current` → verify.
+
+`kedvio rollback [tool]` restores the previous version directory and re-verifies. Rolling back rewrites nothing in client configs that still points at `tools/<tool>/current`, so the swap is invisible to the client.
+
+## Failure and drift model
+
+Doctor checks the system against the receipts: client presence/version, runtime presence, tool presence/version/checksum, config entries, symlinks, MCP handshake. Mismatches are classified as:
+
+- **Missing** — file/entry not found
+- **VersionMismatch** — wrong version on disk
+- **ChecksumMismatch** — file corrupted
+- **ConfigDrift** — entry present but differs from receipt AND no user modification
+- **UserModified** — entry differs from receipt because the user changed it (NOT treated as drift)
+- **Healthy** — matches receipt
+
+Repair fixes Missing, VersionMismatch, ChecksumMismatch, and ConfigDrift. It never touches UserModified entries.
+
+## Security boundaries
+
+See [SECURITY.md](SECURITY.md). In short: HTTPS-only downloads, pinned versions, SHA-256 verification, staged installs with archive traversal and symlink validation, atomic writes, bounded downloads, quarantine clearing, no remote script execution, no secrets in logs.

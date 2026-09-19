@@ -1,0 +1,23 @@
+# Gitleaks Configuration
+# https://github.com/gitleaks/gitleaks
+# Extends the default ruleset with project-specific overrides.
+
+title = "Kedvio Gitleaks Config"
+
+[extend]
+# Use the default gitleaks ruleset as the base
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for known-safe patterns"
+paths = [
+  # Lock files contain package hashes that look like secrets
+  '''Cargo\.lock''',
+  # Test fixtures may contain mocked configs or credentials
+  '''tests/.*''',
+  '''src/.*/tests/.*''',
+  # Example env file is intentionally full of placeholders
+  '''\.env\.example''',
+  # Changelog may reference old commit hashes
+  '''CHANGELOG\.md''',
+]
