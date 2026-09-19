@@ -1,0 +1,103 @@
+//! Install receipts: the ledger of client config changes kedvio made.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Current receipt schema version.
+pub const RECEIPT_SCHEMA_VERSION: u32 = 1;
+
+/// Configuration change kedvio applied to a single client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientChange {
+    /// Integration type (e.g. `mcp`, `hook_and_instructions`).
+    pub entry_type: String,
+    /// Name/key of the entry within the client config.
+    pub entry_name: String,
+    /// Exact content kedvio wrote; compared against live config to detect user edits.
+    pub entry_content: serde_json::Value,
+}
+
+/// Ledger entry recording one tool install and every config change it made.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Receipt {
+    /// Receipt schema version.
+    pub schema_version: u32,
+    /// Tool identifier (catalog id).
+    pub tool: String,
+    /// Exact installed version.
+    pub version: String,
+    /// SHA-256 of the downloaded artifact (`sha256:<hex>`).
+    pub checksum: String,
+    /// ISO-8601 UTC timestamp of install.
+    pub installed_at: String,
+    /// Relative paths under the kedvio root that were created.
+    pub paths: Vec<PathBuf>,
+    /// Client config changes keyed by client id.
+    pub clients: BTreeMap<String, ClientChange>,
+}
+
+impl Receipt {
+    /// Serializes the receipt to a path under the receipts directory.
+    pub fn save(&self, receipts_dir: &Path) -> Result<PathBuf, std::io::Error> {
+        std::fs::create_dir_all(receipts_dir)?;
+        let path = receipts_dir.join(format!(
+            "{}-{}.json",
+            self.tool,
+            sanitize_component(&self.version)
+        ));
+        let rendered = serde_json::to_string_pretty(self);
+        if rendered.is_err() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "receipt serialization failed",
+            ));
+        }
+        let rendered = rendered.unwrap_or_else(|_| String::new());
+        if rendered.is_empty() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "receipt serialization produced empty output",
+            ));
+        }
+        std::fs::write(&path, rendered)?;
+        Ok(path)
+    }
+
+    /// Loads the receipt for a tool/version from the receipts directory.
+    pub fn load(receipts_dir: &Path, tool: &str, version: &str) -> Result<Self, std::io::Error> {
+        let path = receipts_dir.join(format!("{}-{}.json", tool, sanitize_component(version)));
+        if !path.exists() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("no receipt for {tool}@{version}"),
+            ));
+        }
+        let content = std::fs::read_to_string(&path)?;
+        serde_json::from_str(&content).map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("bad receipt: {e}"))
+        })
+    }
+
+    /// Deletes the receipt (used after successful uninstall).
+    pub fn remove(receipts_dir: &Path, tool: &str, version: &str) -> Result<(), std::io::Error> {
+        let path = receipts_dir.join(format!("{}-{}.json", tool, sanitize_component(version)));
+        match path.exists() {
+            true => std::fs::remove_file(path),
+            false => Ok(()),
+        }
+    }
+}
+
+fn sanitize_component(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
