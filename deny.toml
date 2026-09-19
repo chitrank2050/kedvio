@@ -5,13 +5,10 @@
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
-vulnerability = "deny"
-unmaintained = "warn"
 yanked = "warn"
-notice = "warn"
 
 [licenses]
-unlicensed = "deny"
+confidence-threshold = 0.8
 allow = [
   "MIT",
   "Apache-2.0",
@@ -22,12 +19,12 @@ allow = [
   "Unicode-DFS-2016",
   "Zlib",
   "OpenSSL",
+  "MPL-2.0",
+  "CDLA-Permissive-2.0",
 ]
-copyleft = "deny"
-confidence-threshold = 0.8
 
 [[licenses.clarify]]
-name = "ring"
+crate = "ring"
 expression = "MIT AND ISC AND OpenSSL"
 license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 
