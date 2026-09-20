@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod cli;
+pub mod clients;
 pub mod core;
 pub mod download;
 pub mod platform;

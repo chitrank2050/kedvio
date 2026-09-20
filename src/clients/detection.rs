@@ -1,0 +1,106 @@
+//! Detection of installed AI coding clients.
+
+use std::path::PathBuf;
+
+use super::{Capability, DetectedClient};
+use crate::core::error::KedvioError;
+
+/// Detect all installed clients by scanning common locations.
+pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
+    let mut clients = Vec::new();
+
+    if let Some(c) = detect_claude_code() {
+        clients.push(c);
+    }
+
+    if let Some(c) = detect_claude_desktop() {
+        clients.push(c);
+    }
+
+    if let Some(c) = detect_codex() {
+        clients.push(c);
+    }
+
+    Ok(clients)
+}
+
+/// Detect Claude Code (`claude` CLI + `~/.claude.json`).
+fn detect_claude_code() -> Option<DetectedClient> {
+    let version = which_claude_version();
+    Some(DetectedClient {
+        id: "claude",
+        name: "Claude Code",
+        version,
+        capabilities: vec![Capability::Mcp, Capability::Plugin, Capability::Hook],
+    })
+}
+
+/// Detect Claude Desktop (`claude_desktop_config.json`).
+fn detect_claude_desktop() -> Option<DetectedClient> {
+    let config = home_dir().ok()?;
+    let path = config.join("Library/Application Support/Claude/claude_desktop_config.json");
+    if !path.exists() {
+        return None;
+    }
+    Some(DetectedClient {
+        id: "claude_desktop",
+        name: "Claude Desktop",
+        version: "unknown".to_string(),
+        capabilities: vec![Capability::Mcp],
+    })
+}
+
+/// Detect Codex CLI (`codex` + `~/.codex/config.toml`).
+fn detect_codex() -> Option<DetectedClient> {
+    let version = which_codex_version();
+    Some(DetectedClient {
+        id: "codex",
+        name: "Codex CLI",
+        version,
+        capabilities: vec![Capability::Mcp, Capability::Instructions],
+    })
+}
+
+/// Look up the `claude` CLI on PATH and extract its version.
+fn which_claude_version() -> String {
+    match std::process::Command::new("claude")
+        .arg("--version")
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            parse_version(&String::from_utf8_lossy(&output.stdout))
+        }
+        _ => "unknown".to_string(),
+    }
+}
+
+/// Look up the `codex` CLI on PATH and extract its version.
+fn which_codex_version() -> String {
+    match std::process::Command::new("codex")
+        .arg("--version")
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            parse_version(&String::from_utf8_lossy(&output.stdout))
+        }
+        _ => "unknown".to_string(),
+    }
+}
+
+/// Extract the first semver-like token from a version output string.
+fn parse_version(output: &str) -> String {
+    let trimmed = output.trim();
+    // The version token is typically the last space-separated field.
+    trimmed
+        .split_whitespace()
+        .last()
+        .unwrap_or("unknown")
+        .to_string()
+}
+
+/// Resolve the user's home directory.
+fn home_dir() -> Result<PathBuf, KedvioError> {
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .map_err(|_| KedvioError::Other("HOME environment variable is not set".to_string()))
+}

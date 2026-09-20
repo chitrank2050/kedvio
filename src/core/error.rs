@@ -33,6 +33,9 @@ pub enum KedvioError {
         /// Client identifier.
         client: String,
     },
+    /// A stored config value could not be parsed as an MCP entry.
+    #[error("Invalid client config value: {0}")]
+    InvalidConfig(String),
     /// Operation requires a permission the user has not granted.
     #[error("Permission denied: {path}")]
     PermissionDenied {

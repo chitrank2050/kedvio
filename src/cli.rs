@@ -108,7 +108,28 @@ pub fn run(cli: Cli) -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Clients => {
-            println!("[clients] placeholder: not yet implemented");
+            match crate::clients::detection::detect_all_clients() {
+                Ok(clients) if clients.is_empty() => {
+                    println!("No AI coding clients detected.");
+                }
+                Ok(clients) => {
+                    println!("Detected {} client(s):", clients.len());
+                    for c in &clients {
+                        let caps = c
+                            .capabilities
+                            .iter()
+                            .map(|cap| cap.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        println!("  {} ({}) — version {}", c.name, c.id, c.version);
+                        println!("    capabilities: {caps}");
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Failed to detect clients: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
             ExitCode::SUCCESS
         }
         Command::Tools => {

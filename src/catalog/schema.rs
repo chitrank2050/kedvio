@@ -114,7 +114,7 @@ pub struct PluginOptions {
 }
 
 /// MCP server entry template written into client configs.
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
 pub struct McpEntry {
     /// Executable path (may contain `{runtime_node}` / `{tool_dir}` templates).
     pub command: String,
