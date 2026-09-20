@@ -1,0 +1,100 @@
+# Kedvio tool catalog.
+# Every version is pinned exactly; floating tags are forbidden (see linter test).
+
+[meta]
+schema_version = 1
+
+[tools.markitdown]
+id = "markitdown"
+name = "MarkItDown"
+version = "0.1.2"
+type = "python"
+isolated = true
+pip_package = "markitdown"
+runtime = "python"
+health_check = ["markitdown", "--version"]
+smoke_test_timeout_secs = 60
+supported_clients = ["claude_code", "claude_desktop", "codex"]
+integration = "hook_and_instructions"
+install_strategy = "pip_install_isolated_venv"
+
+[tools.context7]
+id = "context7"
+name = "Context7"
+version = "4.0.6"
+type = "node"
+npm_package = "@upstash/context7-mcp"
+runtime = "node"
+health_check = ["context7", "--version"]
+smoke_test_timeout_secs = 30
+supported_clients = ["claude_code", "claude_desktop", "codex"]
+integration = "mcp"
+install_strategy = "npm_install_node_modules"
+
+[tools.context7.mcp_entry]
+# Exact entry written to client configs.
+# Paths are templated with {runtime_node} and {tool_dir}.
+command = "{runtime_node}"
+args = ["{tool_dir}/node_modules/@upstash/context7-mcp/dist/index.js"]
+
+[tools.serena]
+id = "serena"
+name = "Serena"
+version = "1.7.0"
+type = "python"
+# MANDATORY — LSP deps must not collide with MarkItDown.
+isolated = true
+pip_package = "serena-agent"
+runtime = "python"
+health_check = ["serena", "--version"]
+smoke_test_timeout_secs = 60
+supported_clients = ["claude_code", "codex"]
+integration = "mcp"
+install_strategy = "pip_install_isolated_venv"
+
+[tools.serena.mcp_entry]
+# --context is per-client, handled by the adapter.
+command = "{tool_dir}/bin/serena"
+base_args = ["start-mcp-server", "--project-from-cwd", "--open-web-dashboard", "False"]
+
+[tools.serena.context_per_client]
+claude_code = "claude-code"
+codex = "codex"
+
+[tools.codebase-memory]
+id = "codebase-memory"
+name = "Codebase Memory"
+version = "0.10.8"
+type = "native"
+runtime = "none"
+health_check = ["codebase-memory-mcp", "--version"]
+smoke_test_timeout_secs = 15
+supported_clients = ["claude_code", "claude_desktop", "codex"]
+integration = "mcp"
+install_strategy = "prebuilt_binary_download"
+cache_env_var = "CBM_CACHE_DIR"
+
+[tools.codebase-memory.mcp_entry]
+command = "{tool_dir}/codebase-memory-mcp"
+env = { CBM_CACHE_DIR = "{cache_dir}/codebase-memory" }
+
+[tools.codebase-memory.checksums]
+aarch64-apple-darwin = "sha256:9bd840dfb3ec7eaef4f310382057adaa5b0e904df883104d03ffcf39836afd07"
+
+[tools.codebase-memory.download_urls]
+aarch64-apple-darwin = "https://github.com/user/codebase-memory/releases/download/v0.10.8/codebase-memory-mcp-aarch64-apple-darwin.tar.gz"
+
+[tools.ponytail]
+id = "ponytail"
+name = "Ponytail"
+type = "plugin"
+# Marketplace plugins are not version-pinned upstream; recorded here for audit only.
+version = "1.0.0"
+runtime = "none"
+health_check = ["claude", "plugin", "list"]
+marketplace = "DietrichGebert/ponytail"
+marketplace_name = "ponytail"
+plugin_ref = "ponytail@ponytail"
+supported_clients = ["claude_code", "codex"]
+integration = "plugin"
+install_strategy = "marketplace_plugin_install"

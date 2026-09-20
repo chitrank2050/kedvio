@@ -2,6 +2,7 @@
 //!
 //! Library crate exposing the CLI and core modules for testing and reuse.
 
+pub mod catalog;
 pub mod cli;
 pub mod core;
 pub mod download;
