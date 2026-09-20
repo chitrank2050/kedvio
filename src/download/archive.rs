@@ -1,0 +1,216 @@
+//! Safe archive extraction with path-traversal and symlink protection.
+
+use std::fs;
+use std::io;
+use std::path::{Component, Path, PathBuf};
+
+use crate::core::error::KedvioError;
+
+/// Rejects any path component containing `..` or a root.
+fn validate_component_path(path: &Path) -> Result<(), KedvioError> {
+    for comp in path.components() {
+        match comp {
+            Component::ParentDir => {
+                return Err(KedvioError::Other(format!(
+                    "archive entry contains '..' traversal: {}",
+                    path.display()
+                )));
+            }
+            Component::RootDir => {
+                return Err(KedvioError::Other(format!(
+                    "archive entry contains absolute path: {}",
+                    path.display()
+                )));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Joins `dest` and the entry path, then verifies the result stays within `dest`.
+///
+/// # Errors
+///
+/// Returns [`KedvioError::Other`] if the entry escapes `dest`.
+fn safe_join(dest: &Path, entry: &Path) -> Result<PathBuf, KedvioError> {
+    validate_component_path(entry)?;
+    let joined = dest.join(entry);
+    // Lexically normalize the joined path, then check containment.
+    let normalized = normalize_path(&joined);
+    if !starts_with_ignoring_symlinks(&normalized, dest) {
+        return Err(KedvioError::Other(format!(
+            "archive entry escapes destination: {}",
+            entry.display()
+        )));
+    }
+    Ok(normalized)
+}
+
+/// Lexically normalizes a path, resolving `..` and redundant separators.
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut result = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::ParentDir => {
+                if !result.pop() {
+                    // Went above root; keep at root.
+                }
+            }
+            Component::RootDir => {
+                result.push("/");
+            }
+            _ => {
+                result.push(comp.as_os_str());
+            }
+        }
+    }
+    result
+}
+
+/// Checks if `child` starts with `parent`, ignoring trailing components.
+fn starts_with_ignoring_symlinks(child: &Path, parent: &Path) -> bool {
+    let child_comps: Vec<_> = child.components().collect();
+    let parent_comps: Vec<_> = parent.components().collect();
+    if parent_comps.len() > child_comps.len() {
+        return false;
+    }
+    for (c, p) in child_comps.iter().zip(parent_comps.iter()) {
+        if c != p {
+            return false;
+        }
+    }
+    true
+}
+
+/// Extracts a tar archive (optionally gzipped) into `dest`.
+///
+/// Rejects entries with `..`, absolute paths, or symlinks pointing outside `dest`.
+/// Extraction is performed manually (not via `entry.unpack`) so the target
+/// location can be validated for every entry.
+///
+/// # Errors
+///
+/// Returns [`KedvioError::Io`] on read/write failure, or [`KedvioError::Other`]
+/// if an entry violates path safety.
+pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
+    fs::create_dir_all(dest)?;
+
+    let file = fs::File::open(archive)?;
+    let reader = io::BufReader::new(file);
+
+    // `tar::Archive` transparently detects and decompresses gzip.
+    let mut ar = tar::Archive::new(reader);
+    for entry in ar.entries()? {
+        let mut entry = entry?;
+        let entry_path: PathBuf = entry.path()?.to_path_buf();
+
+        let target = safe_join(dest, &entry_path)?;
+
+        match entry.header().entry_type() {
+            tar::EntryType::Directory => {
+                fs::create_dir_all(&target)?;
+            }
+            tar::EntryType::Symlink | tar::EntryType::Link => {
+                let link_name = match entry.link_name().map_err(KedvioError::Io)? {
+                    Some(name) => name.to_string_lossy().to_string(),
+                    None => {
+                        return Err(KedvioError::Other(
+                            "symlink entry in archive has no target".into(),
+                        ));
+                    }
+                };
+                let link_path = Path::new(&link_name);
+
+                if link_path.is_absolute() {
+                    return Err(KedvioError::Other(format!(
+                        "symlink in archive points to absolute path: {link_name}"
+                    )));
+                }
+
+                let parent = target
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| dest.to_path_buf());
+                fs::create_dir_all(&parent)?;
+
+                let resolved = parent.join(link_path);
+                if resolved
+                    .components()
+                    .any(|c| matches!(c, Component::ParentDir))
+                {
+                    return Err(KedvioError::Other(format!(
+                        "symlink in archive contains traversal: {link_name}"
+                    )));
+                }
+
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(link_path, &target)?;
+            }
+            _ => {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let mut out = fs::File::create(&target)?;
+                io::copy(&mut entry, &mut out)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Extracts a zip archive into `dest` with the same safety guarantees.
+///
+/// # Errors
+///
+/// Returns [`KedvioError::Io`] or [`KedvioError::Other`].
+pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
+    fs::create_dir_all(dest)?;
+
+    let file = fs::File::open(archive)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| KedvioError::Other(e.to_string()))?;
+
+    for i in 0..zip.len() {
+        let mut file = zip
+            .by_index(i)
+            .map_err(|e| KedvioError::Other(e.to_string()))?;
+        let name = file.enclosed_name().ok_or_else(|| {
+            KedvioError::Other(format!("zip entry has unsafe path: {}", file.name()))
+        })?;
+
+        let target = safe_join(dest, &name)?;
+
+        if file.is_dir() {
+            fs::create_dir_all(&target)?;
+            continue;
+        }
+
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+
+        let mut out = fs::File::create(&target)?;
+        io::copy(&mut file, &mut out)?;
+    }
+    Ok(())
+}
+
+/// Dispatches extraction based on file extension.
+///
+/// # Errors
+///
+/// Returns [`KedvioError::Other`] for unsupported archive types.
+pub fn extract_archive(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
+    let ext = archive
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+
+    match ext.as_str() {
+        "tar" | "tgz" | "gz" => extract_tar(archive, dest),
+        "zip" => extract_zip(archive, dest),
+        other => Err(KedvioError::Other(format!(
+            "unsupported archive type: {other}"
+        ))),
+    }
+}

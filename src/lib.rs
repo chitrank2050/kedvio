@@ -4,4 +4,6 @@
 
 pub mod cli;
 pub mod core;
+pub mod download;
+pub mod platform;
 pub mod state;
