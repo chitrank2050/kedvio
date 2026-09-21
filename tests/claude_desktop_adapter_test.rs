@@ -1,4 +1,4 @@
-//! Phase 7 tests: Claude Desktop adapter.
+//! Tests for Claude Desktop adapter.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

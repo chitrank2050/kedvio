@@ -202,9 +202,11 @@ Adapters are the only modules allowed to write to client-owned files. All writes
 | Claude Code | `~/.claude.json` | JSON | `mcpServers` |
 | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | JSON | `mcpServers` |
 | Codex CLI/App | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
+| OpenCode | `~/.config/opencode/opencode.json` | JSON | `mcp` |
 
 Claude settings (hooks): `~/.claude/settings.json`
 Codex instructions: `~/.codex/AGENTS.md`
+OpenCode instructions: `~/.config/opencode/AGENTS.md`
 Shell profiles: `~/.zprofile`, `~/.zshrc`
 
 ### Plugin CLI differences

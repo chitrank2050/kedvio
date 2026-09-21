@@ -26,6 +26,12 @@ No system runtimes: managed Python + managed Node only
 No Docker:          no containers anywhere
 ```
 
+## Code Quality & Documentation Rules
+
+- **No Milestone/Phase Numbers in Code**: Never include implementation phase numbers or milestones (e.g., `//! Phase 7 tests:`, `// Added in Phase 3`) in source code, docstrings, or test headers. Code and tests are permanent project artifacts, while plan phases are temporary progress milestones. Focus comments and docstrings exclusively on component functionality, architecture, and behavior.
+- **Strict Lint Compliance**: Zero warnings on `cargo clippy --all-targets` and `cargo fmt --check`. All public items must have comprehensive documentation comments (`missing_docs = "warn"`).
+
+
 ## Supported Clients
 
 | Client | Config Location | Format | MCP Key |
@@ -34,6 +40,7 @@ No Docker:          no containers anywhere
 | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | JSON | `mcpServers` |
 | Codex CLI | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
 | Codex App | Same as CLI | TOML | `[mcp_servers]` |
+| OpenCode | `~/.config/opencode/opencode.json` | JSON | `mcp` |
 
 ## Managed Tools
 
@@ -508,22 +515,24 @@ fn remove_mcp_entry(&self, name: &str) -> Result<bool> {
 
 ---
 
-# Phase 7 — Claude Desktop + Codex Adapters
+# Phase 7 — Claude Desktop + Codex + OpenCode Adapters
 
-**Goal:** Adapters for Claude Desktop and Codex (CLI + App share the same config).
+**Goal:** Adapters for Claude Desktop, Codex (CLI + App share the same config), and OpenCode.
 
 **Files:**
 
 - Create: `src/clients/claude_desktop.rs`
 - Create: `src/clients/codex.rs`
+- Create: `src/clients/opencode.rs`
 - Create: `src/config/toml.rs`
 - Test: `tests/claude_desktop_adapter_test.rs`
 - Test: `tests/codex_adapter_test.rs`
+- Test: `tests/opencode_adapter_test.rs`
 
 **Interfaces:**
 
 - Consumes: `ClientAdapter` trait, `KedvioPaths`
-- Produces: `ClaudeDesktopAdapter`, `CodexAdapter`
+- Produces: `ClaudeDesktopAdapter`, `CodexAdapter`, `OpenCodeAdapter`
 
 **Acceptance criteria:**
 
@@ -531,8 +540,24 @@ fn remove_mcp_entry(&self, name: &str) -> Result<bool> {
 - [x] `CodexAdapter` reads/writes `~/.codex/config.toml` using `toml_edit` for format-preserving edits
 - [x] Codex adapter handles TOML MCP format (different from Claude's JSON)
 - [x] Codex `write_managed_instructions` writes fenced block to `~/.codex/AGENTS.md` (for MarkItDown fallback since Codex lacks PreToolUse hooks)
-- [x] Both implement verify-after-write with retry
-- [x] Both implement install ledger check on remove
+- [x] `OpenCodeAdapter` reads/writes `~/.config/opencode/opencode.json` preserving formatting
+- [x] OpenCode adapter handles OpenCode MCP schema (`mcp.<id>` with `type = "local"`, `command = [...]`, `enabled = true`)
+- [x] All implement verify-after-write with retry
+- [x] All implement install ledger check on remove
+
+**Detail — OpenCode JSON MCP entry:**
+
+```json
+{
+  "mcp": {
+    "serena": {
+      "type": "local",
+      "command": ["/path/to/serena", "start-mcp-server", "--project-from-cwd", "--context", "opencode", "--open-web-dashboard", "False"],
+      "enabled": true
+    }
+  }
+}
+```
 
 **Detail — Codex TOML MCP entry:**
 

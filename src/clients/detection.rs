@@ -21,6 +21,10 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
         clients.push(c);
     }
 
+    if let Some(c) = detect_opencode() {
+        clients.push(c);
+    }
+
     Ok(clients)
 }
 
@@ -65,6 +69,17 @@ pub fn detect_codex() -> Option<DetectedClient> {
     })
 }
 
+/// Detect OpenCode (`opencode` CLI + `~/.config/opencode/opencode.json`).
+pub fn detect_opencode() -> Option<DetectedClient> {
+    let version = which_opencode_version();
+    Some(DetectedClient {
+        id: "opencode",
+        name: "OpenCode",
+        version,
+        capabilities: vec![Capability::Mcp, Capability::Instructions],
+    })
+}
+
 /// Look up the `claude` CLI on PATH and extract its version.
 fn which_claude_version() -> String {
     match std::process::Command::new("claude")
@@ -81,6 +96,19 @@ fn which_claude_version() -> String {
 /// Look up the `codex` CLI on PATH and extract its version.
 fn which_codex_version() -> String {
     match std::process::Command::new("codex")
+        .arg("--version")
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            parse_version(&String::from_utf8_lossy(&output.stdout))
+        }
+        _ => "unknown".to_string(),
+    }
+}
+
+/// Look up the `opencode` CLI on PATH and extract its version.
+fn which_opencode_version() -> String {
+    match std::process::Command::new("opencode")
         .arg("--version")
         .output()
     {

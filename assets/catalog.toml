@@ -14,7 +14,7 @@ pip_package = "markitdown"
 runtime = "python"
 health_check = ["markitdown", "--version"]
 smoke_test_timeout_secs = 60
-supported_clients = ["claude_code", "claude_desktop", "codex"]
+supported_clients = ["claude_code", "claude_desktop", "codex", "opencode"]
 integration = "hook_and_instructions"
 install_strategy = "pip_install_isolated_venv"
 
@@ -27,7 +27,7 @@ npm_package = "@upstash/context7-mcp"
 runtime = "node"
 health_check = ["context7", "--version"]
 smoke_test_timeout_secs = 30
-supported_clients = ["claude_code", "claude_desktop", "codex"]
+supported_clients = ["claude_code", "claude_desktop", "codex", "opencode"]
 integration = "mcp"
 install_strategy = "npm_install_node_modules"
 
@@ -48,7 +48,7 @@ pip_package = "serena-agent"
 runtime = "python"
 health_check = ["serena", "--version"]
 smoke_test_timeout_secs = 60
-supported_clients = ["claude_code", "codex"]
+supported_clients = ["claude_code", "codex", "opencode"]
 integration = "mcp"
 install_strategy = "pip_install_isolated_venv"
 
@@ -60,6 +60,7 @@ base_args = ["start-mcp-server", "--project-from-cwd", "--open-web-dashboard", "
 [tools.serena.context_per_client]
 claude_code = "claude-code"
 codex = "codex"
+opencode = "opencode"
 
 [tools.codebase-memory]
 id = "codebase-memory"
@@ -69,7 +70,7 @@ type = "native"
 runtime = "none"
 health_check = ["codebase-memory-mcp", "--version"]
 smoke_test_timeout_secs = 15
-supported_clients = ["claude_code", "claude_desktop", "codex"]
+supported_clients = ["claude_code", "claude_desktop", "codex", "opencode"]
 integration = "mcp"
 install_strategy = "prebuilt_binary_download"
 cache_env_var = "CBM_CACHE_DIR"

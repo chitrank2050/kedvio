@@ -1,4 +1,4 @@
-//! Phase 2 tests: state file, lock, receipt, and backup behavior.
+//! Tests for state file, lock, receipt, and backup behavior.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;

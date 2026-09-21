@@ -1,4 +1,4 @@
-//! Phase 7 tests: Codex adapter and format-preserving TOML handling.
+//! Tests for Codex adapter and format-preserving TOML handling.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

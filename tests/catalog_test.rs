@@ -1,4 +1,4 @@
-//! Phase 4 tests: embedded catalog loading, schema validation, and the no-`latest` linter.
+//! Tests for embedded catalog loading, schema validation, and the no-`latest` linter.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

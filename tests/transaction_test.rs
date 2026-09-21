@@ -1,4 +1,4 @@
-//! Phase 2 tests: transaction lifecycle (plan -> backup -> execute -> verify -> commit/rollback).
+//! Tests for transaction lifecycle (plan -> backup -> execute -> verify -> commit/rollback).
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};

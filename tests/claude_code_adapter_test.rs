@@ -1,4 +1,4 @@
-//! Phase 6 tests: Claude Code adapter.
+//! Tests for Claude Code adapter.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

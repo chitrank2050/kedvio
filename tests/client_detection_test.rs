@@ -1,4 +1,4 @@
-//! Phase 5 tests: client detection and adapter trait shape.
+//! Tests for client detection and adapter trait shape.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
