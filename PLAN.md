@@ -706,19 +706,19 @@ Size: ~40 MB compressed
 
 **Acceptance criteria:**
 
-- [ ] Installs `@upstash/context7-mcp@4.0.6` into `tools/context7/versions/4.0.6/`
-- [ ] Creates `tools/context7/current` symlink
-- [ ] Registers MCP entry with all detected clients pointing to managed Node + installed package:
+- [x] Installs `@upstash/context7-mcp@4.0.6` into `tools/context7/versions/4.0.6/`
+- [x] Creates `tools/context7/current` symlink
+- [x] Registers MCP entry with all detected clients pointing to managed Node + installed package:
   ```json
   {
     "command": "~/Library/.../runtimes/node/bin/node",
     "args": ["~/Library/.../tools/context7/current/node_modules/@upstash/context7-mcp/dist/index.js"]
   }
   ```
-- [ ] Smoke test: MCP handshake via stdio
-- [ ] Receipt created with exact entry content per client
-- [ ] Uninstall removes MCP entries (only if receipt matches) and tool directory
-- [ ] Update: install new version, smoke test, atomic symlink swap
+- [x] Smoke test: MCP handshake via stdio
+- [x] Receipt created with exact entry content per client
+- [x] Uninstall removes MCP entries (only if receipt matches) and tool directory
+- [x] Update: install new version, smoke test, atomic symlink swap
 
 ---
 

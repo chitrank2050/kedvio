@@ -1,0 +1,245 @@
+//! Tests for Context7 tool integration.
+//!
+//! Validates installation, atomic symlink management, MCP configuration
+//! across agent clients, install receipt generation, health checks, updates,
+//! and safe uninstalls preserving user modifications.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter};
+use kedvio::core::paths::KedvioPaths;
+use kedvio::integrations::Context7Integration;
+use kedvio::runtime::NodeRuntime;
+use kedvio::state::receipt::Receipt;
+use tempfile::TempDir;
+
+fn setup_env(temp: &TempDir) -> (KedvioPaths, NodeRuntime) {
+    let root = temp.path().join("kedvio_root");
+    let paths = KedvioPaths::from_root(root);
+    paths.ensure_dirs().unwrap();
+
+    let runtime = NodeRuntime::new(paths.clone());
+
+    // Create mock node and npm binaries
+    let bin_dir = runtime.bin_dir();
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    let node_path = runtime.node_path();
+    let npm_path = runtime.npm_path();
+
+    let node_script = r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "v22.23.2"
+    exit 0
+fi
+# When called with script and --help
+echo "context7 mcp server usage"
+exit 0
+"#;
+
+    let npm_script = r#"#!/bin/sh
+# Mock npm install: creates dist/index.js in target dir
+DEST="node_modules/@upstash/context7-mcp/dist"
+mkdir -p "$DEST"
+cat << 'EOF' > "$DEST/index.js"
+// mock context7 mcp entrypoint
+console.log("context7 initialized");
+EOF
+chmod +x "$DEST/index.js"
+exit 0
+"#;
+
+    fs::write(&node_path, node_script).unwrap();
+    fs::write(&npm_path, npm_script).unwrap();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&node_path, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&npm_path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    (paths, runtime)
+}
+
+fn setup_client_adapters(temp: &TempDir, paths: &KedvioPaths) -> (ClaudeCodeAdapter, CodexAdapter) {
+    let claude_dir = temp.path().join("claude_home");
+    fs::create_dir_all(&claude_dir).unwrap();
+    let claude = ClaudeCodeAdapter::new(claude_dir, paths.receipts.clone());
+
+    let codex_dir = temp.path().join("codex_home");
+    fs::create_dir_all(&codex_dir).unwrap();
+    let codex = CodexAdapter::new(codex_dir, paths.receipts.clone());
+
+    (claude, codex)
+}
+
+#[test]
+fn test_context7_paths_and_mcp_entry() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let integration = Context7Integration::new(paths.clone(), runtime.clone());
+
+    assert_eq!(integration.tool_dir(), paths.tools.join("context7"));
+    assert_eq!(
+        integration.version_dir(),
+        paths.tools.join("context7/versions/4.0.6")
+    );
+    assert_eq!(
+        integration.current_symlink(),
+        paths.tools.join("context7/current")
+    );
+
+    let mcp = integration.mcp_entry();
+    assert_eq!(mcp.command, runtime.node_path().to_string_lossy());
+    assert_eq!(
+        mcp.args,
+        vec![integration.entrypoint_js().to_string_lossy().to_string()]
+    );
+}
+
+#[tokio::test]
+async fn test_context7_install_creates_symlink_and_receipt() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let adapters: [&dyn ClientAdapter; 2] = [&claude, &codex];
+
+    let receipt = integration.install(&adapters).await.unwrap();
+
+    assert_eq!(receipt.tool, "context7");
+    assert_eq!(receipt.version, "4.0.6");
+    assert!(receipt.clients.contains_key("claude"));
+    assert!(receipt.clients.contains_key("codex"));
+
+    // Verify current symlink exists and points to versions/4.0.6
+    let current = integration.current_symlink();
+    assert!(current.is_symlink() || current.exists());
+    assert!(integration.entrypoint_js().is_file());
+
+    // Verify client configurations received the MCP entry
+    let claude_entry = claude.read_mcp_entry("context7").unwrap();
+    assert!(claude_entry.is_some());
+    let entry = claude_entry.unwrap();
+    assert_eq!(entry.command, integration.mcp_entry().command);
+
+    let codex_entry = codex.read_mcp_entry("context7").unwrap();
+    assert!(codex_entry.is_some());
+
+    // Verify saved receipt on disk
+    let loaded = Receipt::load(&paths.receipts, "context7", "4.0.6");
+    assert!(loaded.is_ok());
+    assert_eq!(loaded.unwrap().tool, "context7");
+}
+
+#[tokio::test]
+async fn test_context7_uninstall_removes_mcp_and_cleans_dirs() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let adapters: [&dyn ClientAdapter; 2] = [&claude, &codex];
+
+    integration.install(&adapters).await.unwrap();
+    assert!(claude.read_mcp_entry("context7").unwrap().is_some());
+
+    integration.uninstall(&adapters).unwrap();
+
+    // Verify MCP entries removed
+    assert!(claude.read_mcp_entry("context7").unwrap().is_none());
+    assert!(codex.read_mcp_entry("context7").unwrap().is_none());
+
+    // Verify files removed
+    assert!(!integration.current_symlink().exists());
+    assert!(!integration.version_dir().exists());
+    assert!(Receipt::load(&paths.receipts, "context7", "4.0.6").is_err());
+}
+
+#[tokio::test]
+async fn test_context7_uninstall_preserves_user_customized_entry() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let adapters: [&dyn ClientAdapter; 2] = [&claude, &codex];
+
+    integration.install(&adapters).await.unwrap();
+
+    // Simulate user directly modifying the Claude config file
+    let claude_cfg_path = temp.path().join("claude_home").join(".claude.json");
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&claude_cfg_path).unwrap()).unwrap();
+    cfg["mcpServers"]["context7"]["args"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!("--custom-user-flag"));
+    fs::write(
+        &claude_cfg_path,
+        serde_json::to_string_pretty(&cfg).unwrap(),
+    )
+    .unwrap();
+
+    integration.uninstall(&adapters).unwrap();
+
+    // Claude entry should be preserved because it was customized!
+    let preserved = claude.read_mcp_entry("context7").unwrap();
+    assert!(preserved.is_some());
+    assert!(
+        preserved
+            .unwrap()
+            .args
+            .contains(&"--custom-user-flag".to_string())
+    );
+
+    // Codex entry was untouched by user, so it should be cleanly removed
+    assert!(codex.read_mcp_entry("context7").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn test_context7_update_swaps_symlink_atomically() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let adapters: [&dyn ClientAdapter; 2] = [&claude, &codex];
+
+    integration.install(&adapters).await.unwrap();
+    assert_eq!(
+        fs::canonicalize(integration.current_symlink()).unwrap(),
+        fs::canonicalize(integration.version_dir()).unwrap()
+    );
+
+    // Update to 4.1.0
+    let new_receipt = integration.update("4.1.0", &adapters).await.unwrap();
+    assert_eq!(new_receipt.version, "4.1.0");
+
+    let updated_version_dir = paths.tools.join("context7/versions/4.1.0");
+    assert_eq!(
+        fs::canonicalize(integration.current_symlink()).unwrap(),
+        fs::canonicalize(&updated_version_dir).unwrap()
+    );
+
+    assert!(Receipt::load(&paths.receipts, "context7", "4.1.0").is_ok());
+}
+
+#[test]
+fn test_health_check_verifies_entrypoint() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let integration = Context7Integration::new(paths, runtime);
+
+    // Create entrypoint file
+    let entry = integration.entrypoint_js();
+    fs::create_dir_all(entry.parent().unwrap()).unwrap();
+    fs::write(&entry, "console.log('mock context7');").unwrap();
+
+    let result = integration.health_check();
+    assert!(result.is_ok());
+}

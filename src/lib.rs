@@ -8,6 +8,7 @@ pub mod clients;
 pub mod config;
 pub mod core;
 pub mod download;
+pub mod integrations;
 pub mod platform;
 pub mod runtime;
 pub mod state;
