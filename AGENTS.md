@@ -30,3 +30,13 @@ cargo doc --no-deps
 - **Zero Runtime Overhead**: Kedvio is a single-binary CLI tool manager. It installs and configures tools for clients and exits. It never runs background daemons, proxies, or local servers.
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
+
+## 4. Local Model & Token Efficiency Guidelines
+
+When running local models (e.g. Qwen 27B on Apple Silicon / oMLX / OpenCode), memory bandwidth and context length heavily dictate latency. Agents must adhere to the following token economy rules:
+
+- **Surgical File Reads**: Never read whole files over 150 lines. Always specify line slices (`StartLine`/`EndLine`) or use `grep` to locate the exact code before viewing.
+- **Surgical Edits**: Make targeted replacements instead of rewriting entire files. Avoid dumping full file contents into tool arguments.
+- **Concise Reasoning (No Monologue)**: Keep pre-action reasoning to 1–2 bullet points. Do not generate lengthy stream-of-consciousness explanations before tool calls.
+- **Filter Command Outputs**: Never dump hundreds of lines of command or compiler outputs into the chat. Limit search scopes with specific globs and avoid broad root searches.
+- **Fast Execution**: Perform the requested edit, run tests immediately, and stop once verified.
