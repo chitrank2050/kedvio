@@ -3,6 +3,8 @@
 //! Provides isolated, hermetic language runtime distributions managed
 //! exclusively by Kedvio under the `runtimes/` directory.
 
+pub mod node;
 pub mod python;
 
+pub use node::NodeRuntime;
 pub use python::PythonRuntime;

@@ -678,14 +678,14 @@ Size: ~40 MB compressed
 
 **Acceptance criteria:**
 
-- [ ] Downloads official Node.js LTS binary for darwin-arm64
-- [ ] SHA-256 verified
-- [ ] Extracted to `runtimes/node/`
-- [ ] Quarantine cleared
-- [ ] `npm_install(package, version, dest)` runs `npm install <package>@<version>` into target dir
-- [ ] Smoke test: `node --version` succeeds
-- [ ] Lazy download: Node only downloaded if Context7 is being installed
-- [ ] Progress bar during download
+- [x] Downloads official Node.js LTS binary for darwin-arm64
+- [x] SHA-256 verified
+- [x] Extracted to `runtimes/node/`
+- [x] Quarantine cleared
+- [x] `npm_install(package, version, dest)` runs `npm install <package>@<version>` into target dir
+- [x] Smoke test: `node --version` succeeds
+- [x] Lazy download: Node only downloaded if Context7 is being installed
+- [x] Progress bar during download
 
 ---
 
