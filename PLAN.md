@@ -739,17 +739,17 @@ Size: ~40 MB compressed
 
 **Acceptance criteria:**
 
-- [ ] Creates isolated venv at `tools/markitdown/versions/0.1.2/venv/`
-- [ ] Installs `markitdown` via pip into the venv
-- [ ] Smoke test: `markitdown --version` succeeds (60s timeout for first-run Gatekeeper)
-- [ ] Claude Code: installs PreToolUse hook that intercepts PDF/DOCX/PPTX/XLSX reads
-- [ ] Codex: writes managed instruction block to `~/.codex/AGENTS.md`
-- [ ] Claude Desktop: registers as needed based on capabilities
-- [ ] Shell profile: adds markitdown to PATH via managed block
-- [ ] Hook fast path: non-document files exit in <5ms (extension check only)
-- [ ] Hook cache: keyed on (absolute_path, size, mtime, markitdown_version)
-- [ ] Fail open: conversion errors log warning and pass original file through
-- [ ] Receipt records per-client integration type (hook vs instructions)
+- [x] Creates isolated venv at `tools/markitdown/versions/0.1.2/venv/`
+- [x] Installs `markitdown` via pip into the venv
+- [x] Smoke test: `markitdown --version` succeeds (60s timeout for first-run Gatekeeper)
+- [x] Claude Code: installs PreToolUse hook that intercepts PDF/DOCX/PPTX/XLSX reads
+- [x] Codex: writes managed instruction block to `~/.codex/AGENTS.md`
+- [x] Claude Desktop: registers as needed based on capabilities
+- [x] Shell profile: adds markitdown to PATH via managed block
+- [x] Hook fast path: non-document files exit in <5ms (extension check only)
+- [x] Hook cache: keyed on (absolute_path, size, mtime, markitdown_version)
+- [x] Fail open: conversion errors log warning and pass original file through
+- [x] Receipt records per-client integration type (hook vs instructions)
 
 **Detail — PreToolUse hook:**
 

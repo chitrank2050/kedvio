@@ -91,7 +91,7 @@ impl PluginAddon {
 }
 
 /// A hook spec read from the catalog.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HookSpec {
     /// Stable hook identifier.
     pub id: String,

@@ -292,6 +292,45 @@ impl PythonRuntime {
 
         Ok(venv_dir.to_path_buf())
     }
+
+    /// Installs a specific version of a pip package into a virtual environment.
+    ///
+    /// Executes `<venv>/bin/python3 -m pip install --no-cache-dir <package>==<version>` with
+    /// environment configured for the virtual environment. Clears macOS quarantine on completion.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the virtual environment python is missing or `pip install` fails.
+    pub fn pip_install_in_venv(
+        &self,
+        venv_dir: &Path,
+        package: &str,
+        version: &str,
+    ) -> Result<(), KedvioError> {
+        let venv_python = venv_dir.join("bin").join("python3");
+        if !venv_python.is_file() {
+            return Err(KedvioError::Other(format!(
+                "Virtual environment python not found at {}",
+                venv_python.display()
+            )));
+        }
+
+        let pkg_spec = format!("{package}=={version}");
+        let output = Command::new(&venv_python)
+            .args(["-m", "pip", "install", "--no-cache-dir", &pkg_spec])
+            .output()?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(KedvioError::Other(format!(
+                "Failed to install {pkg_spec} into virtual environment at {}: {stderr}",
+                venv_dir.display()
+            )));
+        }
+
+        platform::clear_quarantine(venv_dir).ok();
+        Ok(())
+    }
 }
 
 /// Recursively copies directory `src` to `dst`.

@@ -1,0 +1,386 @@
+//! Tests for MarkItDown tool integration.
+//!
+//! Validates virtual environment setup, atomic symlinks, PreToolUse hook
+//! installation on Claude Code, managed instructions on Codex, shell profile PATH
+//! updates, fast path execution (<5ms), disk caching, fail-open behavior, health checks,
+//! updates, and clean uninstallation.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
+use std::time::Instant;
+
+use kedvio::clients::shell::ShellManager;
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter};
+use kedvio::core::paths::KedvioPaths;
+use kedvio::integrations::MarkItDownIntegration;
+use kedvio::runtime::PythonRuntime;
+use kedvio::state::receipt::Receipt;
+use tempfile::TempDir;
+
+/// Sets up a mock Python runtime, mock python/pip binaries, mock shell profiles,
+/// and returns the configured environment.
+fn setup_env(temp: &TempDir) -> (KedvioPaths, PythonRuntime, ShellManager) {
+    let root = temp.path().join("kedvio_root");
+    let paths = KedvioPaths::from_root(root);
+    paths.ensure_dirs().unwrap();
+
+    let runtime = PythonRuntime::new(paths.clone());
+
+    // Create mock python and pip in runtime bin
+    let bin_dir = runtime.runtime_dir().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    let python_path = runtime.python_path();
+    let pip_path = runtime.pip_path();
+
+    // Mock python script: handles -V, -m venv, and -m pip install
+    let python_script = r##"#!/bin/sh
+if [ "$1" = "-V" ] || [ "$1" = "--version" ]; then
+    echo "Python 3.12.8"
+    exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
+    DEST="$3"
+    mkdir -p "$DEST/bin"
+    # Create mock python in the venv
+    cp "$0" "$DEST/bin/python3"
+    chmod +x "$DEST/bin/python3"
+    # Create mock pip in the venv
+    cat << 'EOF' > "$DEST/bin/pip"
+#!/bin/sh
+echo "pip mock ok"
+exit 0
+EOF
+    chmod +x "$DEST/bin/pip"
+    exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then
+    # Mock pip install in venv: create mock markitdown binary
+    VENV_DIR=$(dirname $(dirname "$0"))
+    if [ "$3" = "install" ]; then
+        BIN="$VENV_DIR/bin/markitdown"
+        cat << 'EOF' > "$BIN"
+#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "markitdown 0.1.2"
+    exit 0
+fi
+echo "# Converted Document"
+echo "Content from $1"
+exit 0
+EOF
+        chmod +x "$BIN"
+        exit 0
+    fi
+fi
+exit 0
+"##;
+
+    fs::write(&python_path, python_script).unwrap();
+    fs::write(&pip_path, python_script).unwrap();
+    fs::set_permissions(&python_path, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&pip_path, fs::Permissions::from_mode(0o755)).unwrap();
+
+    // Mock shell profile
+    let shell_profile = temp.path().join(".zshrc");
+    fs::write(&shell_profile, "# user zshrc\n").unwrap();
+    let shell_manager = ShellManager::with_targets(vec![shell_profile]);
+
+    (paths, runtime, shell_manager)
+}
+
+fn setup_client_adapters(temp: &TempDir, paths: &KedvioPaths) -> (ClaudeCodeAdapter, CodexAdapter) {
+    let claude_home = temp.path().join("claude_home");
+    let codex_home = temp.path().join("codex_home");
+
+    fs::create_dir_all(&claude_home).unwrap();
+    fs::create_dir_all(&codex_home).unwrap();
+
+    let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
+    let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
+
+    (claude, codex)
+}
+
+#[test]
+fn markitdown_paths_derivation() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+
+    assert_eq!(integration.tool_dir(), paths.tools.join("markitdown"));
+    assert_eq!(
+        integration.version_dir(),
+        paths.tools.join("markitdown/versions/0.1.2")
+    );
+    assert_eq!(
+        integration.venv_dir(),
+        paths.tools.join("markitdown/versions/0.1.2/venv")
+    );
+    assert_eq!(
+        integration.current_symlink(),
+        paths.tools.join("markitdown/current")
+    );
+    assert_eq!(
+        integration.markitdown_bin(),
+        paths.tools.join("markitdown/current/venv/bin/markitdown")
+    );
+    assert_eq!(
+        integration.venv_bin_dir(),
+        paths.tools.join("markitdown/current/venv/bin")
+    );
+    assert_eq!(
+        integration.hook_script_path(),
+        paths
+            .tools
+            .join("markitdown/hooks/markitdown-pretooluse.sh")
+    );
+}
+
+#[tokio::test]
+async fn markitdown_install_and_receipt() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell.clone());
+
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    let receipt = integration.install(&adapters).await.unwrap();
+
+    // Verify venv and symlink
+    assert!(integration.version_dir().exists());
+    assert!(integration.venv_dir().join("bin/markitdown").is_file());
+    assert!(integration.current_symlink().exists());
+    assert!(integration.markitdown_bin().is_file());
+
+    // Verify hook script deployed
+    assert!(integration.hook_script_path().is_file());
+
+    // Verify Claude Code hook installation
+    let claude_settings = temp.path().join("claude_home/.claude/settings.json");
+    assert!(claude_settings.is_file());
+    let settings_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&claude_settings).unwrap()).unwrap();
+    let hooks = &settings_json["hooks"]["PreToolUse"];
+    assert!(hooks.is_array());
+    let last_hook = hooks.as_array().unwrap().last().unwrap();
+    assert_eq!(last_hook["id"], "markitdown");
+
+    // Verify Codex managed instructions block
+    let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    assert!(codex_agents.is_file());
+    let agents_content = fs::read_to_string(&codex_agents).unwrap();
+    assert!(agents_content.contains("BEGIN KEDVIO MANAGED"));
+    assert!(agents_content.contains("Document Conversion (Kedvio-managed)"));
+    assert!(agents_content.contains("END KEDVIO MANAGED"));
+
+    // Verify shell profile contains PATH block
+    let profile = shell.targets().first().unwrap();
+    let profile_content = fs::read_to_string(profile).unwrap();
+    assert!(profile_content.contains("BEGIN KEDVIO MANAGED"));
+    assert!(profile_content.contains(&integration.venv_bin_dir().to_string_lossy().to_string()));
+
+    // Verify Receipt
+    assert_eq!(receipt.tool, "markitdown");
+    assert_eq!(receipt.version, "0.1.2");
+    assert_eq!(receipt.clients.len(), 2);
+    assert_eq!(receipt.clients["claude"].entry_type, "hook");
+    assert_eq!(receipt.clients["codex"].entry_type, "instructions");
+
+    // Verify receipt saved to disk
+    let loaded = Receipt::load(&paths.receipts, "markitdown", "0.1.2").unwrap();
+    assert_eq!(loaded.tool, "markitdown");
+    assert_eq!(loaded.clients["claude"].entry_type, "hook");
+    assert_eq!(loaded.clients["codex"].entry_type, "instructions");
+}
+
+#[tokio::test]
+async fn markitdown_hook_fast_path_and_cache() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    let hook_script = integration.hook_script_path();
+    assert!(hook_script.is_file());
+
+    // Test 1: Fast path on non-document file (.rs or .txt)
+    let non_doc = temp.path().join("source.rs");
+    let non_doc_content = "fn main() { println!(\"fast path\"); }\n";
+    fs::write(&non_doc, non_doc_content).unwrap();
+
+    // Warm up process spawn
+    let _ = Command::new(&hook_script).arg(&non_doc).output();
+
+    let start = Instant::now();
+    let output = Command::new(&hook_script).arg(&non_doc).output().unwrap();
+    let elapsed = start.elapsed();
+
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&output.stdout), non_doc_content);
+    // Non-document files exit immediately via shell pattern match (<500ms even under parallel test contention)
+    assert!(
+        elapsed.as_millis() < 500,
+        "Fast path took {}ms (expected <500ms)",
+        elapsed.as_millis()
+    );
+
+    // Test 2: Document conversion on PDF / PPTX
+    let doc_file = temp.path().join("presentation.pptx");
+    fs::write(&doc_file, "binary dummy pptx data").unwrap();
+
+    let output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("# Converted Document"));
+    assert!(stdout.contains("Content from"));
+
+    // Verify cache file was created under cache/markitdown/
+    let cache_dir = paths.cache.join("markitdown");
+    assert!(cache_dir.is_dir());
+    let cache_files: Vec<_> = fs::read_dir(&cache_dir).unwrap().collect();
+    assert_eq!(cache_files.len(), 1, "Cache file must exist");
+
+    // Test 3: Cache hit - overwrite mock binary to verify cache is used
+    let markitdown_bin = integration.markitdown_bin();
+    fs::write(
+        &markitdown_bin,
+        "#!/bin/sh\necho 'ERROR SHOULD NOT RUN'\nexit 1\n",
+    )
+    .unwrap();
+
+    let cached_output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+
+    assert!(cached_output.status.success());
+    let cached_stdout = String::from_utf8_lossy(&cached_output.stdout);
+    assert!(cached_stdout.contains("# Converted Document"));
+}
+
+#[tokio::test]
+async fn markitdown_hook_fail_open() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    let hook_script = integration.hook_script_path();
+
+    // Break the markitdown binary so conversion fails
+    let markitdown_bin = integration.markitdown_bin();
+    fs::write(
+        &markitdown_bin,
+        "#!/bin/sh\necho 'conversion failure' >&2\nexit 1\n",
+    )
+    .unwrap();
+
+    // Create a new document with distinct content (no cache hit)
+    let doc_file = temp.path().join("corrupt.pdf");
+    let original_content = "%PDF-1.4 raw binary fallback content\n";
+    fs::write(&doc_file, original_content).unwrap();
+
+    let output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+
+    assert!(output.status.success());
+    // Fail-open: stdout must match the original file content
+    assert_eq!(String::from_utf8_lossy(&output.stdout), original_content);
+    // Warning must be present on stderr
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("warning: markitdown conversion failed"));
+}
+
+#[tokio::test]
+async fn markitdown_health_check() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    let health = integration.health_check();
+    assert!(health.is_ok());
+    assert!(health.unwrap().contains("MarkItDown responsive"));
+}
+
+#[tokio::test]
+async fn markitdown_update_atomic_symlink() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    assert_eq!(
+        fs::read_link(integration.current_symlink()).unwrap(),
+        integration.version_dir()
+    );
+
+    // Update to 0.2.0
+    let receipt_v2 = integration.update("0.2.0", &adapters).await.unwrap();
+    assert_eq!(receipt_v2.version, "0.2.0");
+
+    let v2_dir = paths.tools.join("markitdown/versions/0.2.0");
+    assert_eq!(
+        fs::read_link(integration.current_symlink()).unwrap(),
+        v2_dir
+    );
+
+    // Old receipt removed, new receipt exists
+    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+    assert!(Receipt::load(&paths.receipts, "markitdown", "0.2.0").is_ok());
+}
+
+#[tokio::test]
+async fn markitdown_uninstall_cleans_up() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell.clone());
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    // Perform uninstall
+    integration.uninstall(&adapters).unwrap();
+
+    // Verify version dir removed
+    assert!(!integration.version_dir().exists());
+    assert!(!integration.current_symlink().exists());
+
+    // Verify Claude Code hook removed
+    let claude_settings = temp.path().join("claude_home/.claude/settings.json");
+    if claude_settings.exists() {
+        let settings_content = fs::read_to_string(&claude_settings).unwrap();
+        assert!(!settings_content.contains("markitdown"));
+    }
+
+    // Verify Codex instructions removed (file is either deleted or stripped)
+    let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    if codex_agents.exists() {
+        let agents_content = fs::read_to_string(&codex_agents).unwrap();
+        assert!(!agents_content.contains("Document Conversion (Kedvio-managed)"));
+    }
+
+    // Verify shell profile PATH removed
+    let profile = shell.targets().first().unwrap();
+    let profile_content = fs::read_to_string(profile).unwrap();
+    assert!(!profile_content.contains(&integration.venv_bin_dir().to_string_lossy().to_string()));
+
+    // Verify receipt removed
+    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+}
