@@ -641,15 +641,15 @@ export PATH="$HOME/Library/Application Support/Kedvio/tools/markitdown/current/b
 
 **Acceptance criteria:**
 
-- [ ] Downloads python-build-standalone release for aarch64-apple-darwin
-- [ ] SHA-256 verified
-- [ ] Extracted to `runtimes/python/`
-- [ ] Quarantine cleared after extraction
-- [ ] `create_venv(name)` creates isolated venv under `tools/<name>/versions/<version>/venv/`
-- [ ] Smoke test: `python3 --version` succeeds
-- [ ] First-run timeout: 30 seconds (Gatekeeper scanning)
-- [ ] Progress bar during download
-- [ ] Lazy download: Python only downloaded if a Python tool is being installed
+- [x] Downloads python-build-standalone release for aarch64-apple-darwin
+- [x] SHA-256 verified
+- [x] Extracted to `runtimes/python/`
+- [x] Quarantine cleared after extraction
+- [x] `create_venv(name)` creates isolated venv under `tools/<name>/versions/<version>/venv/`
+- [x] Smoke test: `python3 --version` succeeds
+- [x] First-run timeout: 30 seconds (Gatekeeper scanning)
+- [x] Progress bar during download
+- [x] Lazy download: Python only downloaded if a Python tool is being installed
 
 **Detail — Standalone Python source:**
 

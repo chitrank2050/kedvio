@@ -9,4 +9,5 @@ pub mod config;
 pub mod core;
 pub mod download;
 pub mod platform;
+pub mod runtime;
 pub mod state;
