@@ -1,10 +1,14 @@
 //! Client detection and adapters.
 
 pub mod claude_code;
+pub mod claude_desktop;
+pub mod codex;
 pub mod detection;
 pub mod trait_def;
 
 pub use claude_code::ClaudeCodeAdapter;
+pub use claude_desktop::ClaudeDesktopAdapter;
+pub use codex::CodexAdapter;
 pub use detection::detect_all_clients;
 
 use crate::core::error::KedvioError;

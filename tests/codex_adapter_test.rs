@@ -1,0 +1,398 @@
+//! Phase 7 tests: Codex adapter and format-preserving TOML handling.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::{Capability, ClientAdapter, HookSpec, PluginAddon};
+
+/// Build a Codex adapter rooted in a temp directory.
+fn make_adapter(dir: &Path) -> kedvio::clients::CodexAdapter {
+    let receipts = dir.join("receipts");
+    std::fs::create_dir_all(&receipts).expect("create receipts dir");
+    kedvio::clients::CodexAdapter::new(dir.to_path_buf(), receipts)
+}
+
+fn test_entry(command: &str) -> McpEntry {
+    McpEntry {
+        command: command.to_string(),
+        args: vec!["--test".into()],
+        base_args: vec![],
+        env: BTreeMap::new(),
+        env_var: None,
+    }
+}
+
+/// Writing into an empty (non-existent) config creates the file with [mcp_servers.<id>] and stores entry.
+#[test]
+fn write_into_empty_config() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("serena", &test_entry("/bin/serena"))
+        .expect("write");
+    let read = adapter.read_mcp_entry("serena").expect("read");
+    assert_eq!(read.as_ref(), Some(&test_entry("/bin/serena")));
+
+    let cfg_path = dir.join(".codex/config.toml");
+    assert!(cfg_path.exists(), "~/.codex/config.toml must exist");
+    let raw = std::fs::read_to_string(cfg_path).expect("config file");
+    assert!(
+        raw.contains("[mcp_servers.serena]"),
+        "config must contain [mcp_servers.serena] table, got:\n{raw}"
+    );
+    assert!(raw.contains("command = \"/bin/serena\""));
+}
+
+/// Format-preserving TOML edits keep comments, top-level keys, and other tables untouched.
+#[test]
+fn format_preserving_preserves_comments_and_other_keys() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let initial_toml = r#"# Primary developer configuration
+model = "o3-mini"
+temperature = 0.2
+
+# Custom local server
+[mcp_servers.custom]
+command = "/usr/local/bin/custom"
+args = ["--verbose"]
+"#;
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::create_dir_all(cfg_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&cfg_path, initial_toml).expect("write initial toml");
+
+    // Add new server entry via adapter
+    adapter
+        .write_mcp_entry("serena", &test_entry("/bin/serena"))
+        .expect("write serena");
+
+    let updated = std::fs::read_to_string(&cfg_path).expect("read updated");
+    assert!(
+        updated.contains("# Primary developer configuration"),
+        "top-level comment preserved"
+    );
+    assert!(
+        updated.contains("model = \"o3-mini\""),
+        "top-level key preserved"
+    );
+    assert!(
+        updated.contains("# Custom local server"),
+        "server comment preserved"
+    );
+    assert!(
+        updated.contains("[mcp_servers.custom]"),
+        "existing server table preserved"
+    );
+    assert!(
+        updated.contains("[mcp_servers.serena]"),
+        "new server table added"
+    );
+
+    // Both servers are readable
+    let custom = adapter.read_mcp_entry("custom").expect("read custom");
+    assert!(custom.is_some(), "existing server must be readable");
+    assert_eq!(
+        custom.as_ref().map(|c| c.command.as_str()),
+        Some("/usr/local/bin/custom")
+    );
+
+    let serena = adapter.read_mcp_entry("serena").expect("read serena");
+    assert_eq!(serena.as_ref(), Some(&test_entry("/bin/serena")));
+}
+
+/// Reads entries formatted as inline tables in addition to standard tables.
+#[test]
+fn handles_inline_and_standard_tables() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let inline_toml = r#"
+[mcp_servers]
+inline_server = { command = "/bin/inline", args = ["--arg1", "--arg2"] }
+"#;
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::create_dir_all(cfg_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&cfg_path, inline_toml).expect("seed");
+
+    let read = adapter
+        .read_mcp_entry("inline_server")
+        .expect("read inline")
+        .expect("must exist");
+    assert_eq!(read.command, "/bin/inline");
+    assert_eq!(read.args, vec!["--arg1", "--arg2"]);
+}
+
+/// A user MCP entry with a different value is preserved when kedvio has no receipt.
+#[test]
+fn user_entry_is_preserved() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::create_dir_all(cfg_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(
+        &cfg_path,
+        "[mcp_servers.user]\ncommand = \"/bin/user\"\nargs = []\n",
+    )
+    .expect("seed config");
+
+    let user_entry = McpEntry {
+        command: "/bin/user".into(),
+        args: vec![],
+        base_args: vec![],
+        env: BTreeMap::new(),
+        env_var: None,
+    };
+
+    adapter
+        .write_mcp_entry("user", &test_entry("/bin/kedvio"))
+        .expect("write should not overwrite");
+
+    let read = adapter.read_mcp_entry("user").expect("read");
+    assert_eq!(read.as_ref(), Some(&user_entry), "user entry must remain");
+}
+
+/// Removal leaves the entry untouched when the live value differs from the receipt.
+#[test]
+fn removal_leaves_modified_entry() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/orig"))
+        .expect("install");
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::write(
+        &cfg_path,
+        "[mcp_servers.srv]\ncommand = \"/bin/edited\"\nargs = [\"--test\"]\n",
+    )
+    .expect("write edited");
+
+    adapter.remove_mcp_entry("srv").expect("remove");
+    let read = adapter.read_mcp_entry("srv").expect("read");
+    assert!(
+        read.is_some(),
+        "entry modified by user must survive removal"
+    );
+}
+
+/// Removal deletes the entry when the live value matches the receipt.
+#[test]
+fn removal_deletes_matching_entry() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect("install");
+    adapter.remove_mcp_entry("srv").expect("remove");
+    assert_eq!(adapter.read_mcp_entry("srv").expect("read"), None);
+}
+
+/// A non-UTF-8 config file is surfaced as an error, not silently dropped.
+#[test]
+fn non_utf8_config_is_error() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::create_dir_all(cfg_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&cfg_path, vec![0xff, 0xfe, 0x01]).expect("seed");
+
+    let err = adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect_err("non-utf8 must fail");
+    assert!(matches!(
+        err,
+        kedvio::core::error::KedvioError::NonUtf8 { .. }
+    ));
+}
+
+/// A corrupted (invalid TOML) config is surfaced as an error.
+#[test]
+fn invalid_toml_config_is_error() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::create_dir_all(cfg_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(&cfg_path, b"[[invalid toml").expect("seed");
+
+    let err = adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect_err("invalid toml must fail");
+    assert!(matches!(
+        err,
+        kedvio::core::error::KedvioError::InvalidConfig(_)
+    ));
+}
+
+/// `verify_mcp_entry` passes when live matches receipt and fails otherwise.
+#[test]
+fn verify_mcp_entry_matches_receipt() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    assert!(adapter.verify_mcp_entry("missing").is_err());
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect("install");
+    adapter.verify_mcp_entry("srv").expect("verify ok");
+
+    // Tamper the live entry -> verify must fail.
+    let cfg_path = dir.join(".codex/config.toml");
+    std::fs::write(
+        &cfg_path,
+        "[mcp_servers.srv]\ncommand = \"/bin/tampered\"\nargs = [\"--test\"]\n",
+    )
+    .expect("write");
+
+    assert!(adapter.verify_mcp_entry("srv").is_err());
+}
+
+/// Managed instructions in AGENTS.md round-trip: write, read back, rewrite, remove.
+/// Non-managed user instructions are strictly preserved.
+#[test]
+fn managed_instructions_roundtrip() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    assert_eq!(adapter.read_managed_instructions(), None);
+
+    let agents_path = dir.join(".codex/AGENTS.md");
+    std::fs::create_dir_all(agents_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(
+        &agents_path,
+        "# Custom Project Guidelines\nAlways write tests.\n",
+    )
+    .expect("write user guidelines");
+
+    let instruction_body =
+        "## Document Conversion (Kedvio-managed)\nFor PDF files: run `markitdown <path>`";
+    adapter
+        .write_managed_instructions(instruction_body)
+        .expect("write instructions");
+
+    let read_back = adapter.read_managed_instructions();
+    assert_eq!(read_back.as_deref(), Some(instruction_body));
+
+    let file_content = std::fs::read_to_string(&agents_path).expect("read agents.md");
+    assert!(file_content.contains("# Custom Project Guidelines"));
+    assert!(file_content.contains("<!-- BEGIN KEDVIO MANAGED -->"));
+    assert!(file_content.contains("<!-- END KEDVIO MANAGED -->"));
+
+    // Rewriting replaces the managed block in-place without duplicating
+    let updated_body = "## Document Conversion (Kedvio-managed)\nFor all files";
+    adapter
+        .write_managed_instructions(updated_body)
+        .expect("rewrite");
+    assert_eq!(
+        adapter.read_managed_instructions().as_deref(),
+        Some(updated_body)
+    );
+
+    // Remove managed block, verify user content remains intact
+    adapter.remove_managed_instructions().expect("remove");
+    assert_eq!(adapter.read_managed_instructions(), None);
+
+    let remaining = std::fs::read_to_string(&agents_path).expect("read remaining");
+    assert!(remaining.contains("# Custom Project Guidelines"));
+    assert!(remaining.contains("Always write tests."));
+    assert!(!remaining.contains("KEDVIO MANAGED"));
+}
+
+/// Also supports stripping prefixed markers like `<!-- BEGIN KEDVIO MANAGED: markitdown -->`.
+#[test]
+fn managed_instructions_handles_custom_marker_tag() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let agents_path = dir.join(".codex/AGENTS.md");
+    std::fs::create_dir_all(agents_path.parent().expect("parent")).expect("create dirs");
+    std::fs::write(
+        &agents_path,
+        "<!-- BEGIN KEDVIO MANAGED: markitdown -->\n## Document Conversion\n<!-- END KEDVIO MANAGED: markitdown -->\n",
+    )
+    .expect("write tagged instructions");
+
+    assert_eq!(
+        adapter.read_managed_instructions().as_deref(),
+        Some("## Document Conversion")
+    );
+
+    adapter.remove_managed_instructions().expect("remove");
+    assert_eq!(adapter.read_managed_instructions(), None);
+}
+
+/// Codex creates backups prior to modifying an existing config.
+#[test]
+fn backup_created_on_write() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv1", &test_entry("/bin/srv1"))
+        .expect("install 1");
+    adapter
+        .write_mcp_entry("srv2", &test_entry("/bin/srv2"))
+        .expect("install 2");
+
+    let backup_file = dir.join("receipts/codex_backups/srv2.toml.bak");
+    assert!(
+        backup_file.exists(),
+        "backup file must exist after second write"
+    );
+}
+
+/// Plugin addon requires marketplace repository string.
+#[test]
+fn plugin_addon_requires_marketplace() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let addon = PluginAddon {
+        id: "ponytail".into(),
+        name: "Ponytail".into(),
+        version: "1.0.0".into(),
+        client: "codex".into(),
+        marketplace: None,
+        plugin_ref: Some("ponytail@1".into()),
+    };
+    assert!(adapter.install_plugin(&addon).is_err());
+}
+
+/// Codex adapter reports proper metadata, capabilities, and rejects hooks.
+#[test]
+fn codex_metadata_and_capabilities() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    assert_eq!(adapter.id(), "codex");
+    assert_eq!(adapter.name(), "Codex");
+    assert_eq!(
+        adapter.capabilities(),
+        vec![
+            Capability::Mcp,
+            Capability::Plugin,
+            Capability::Instructions,
+        ]
+    );
+
+    let hook = HookSpec {
+        id: "hook-1".into(),
+        name: "Hook One".into(),
+        version: "1.0.0".into(),
+        client: "codex".into(),
+    };
+    assert!(adapter.install_hook(&hook).is_err());
+    assert!(adapter.remove_hook(&hook).is_ok());
+}

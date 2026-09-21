@@ -527,12 +527,12 @@ fn remove_mcp_entry(&self, name: &str) -> Result<bool> {
 
 **Acceptance criteria:**
 
-- [ ] `ClaudeDesktopAdapter` reads/writes `~/Library/Application Support/Claude/claude_desktop_config.json`
-- [ ] `CodexAdapter` reads/writes `~/.codex/config.toml` using `toml_edit` for format-preserving edits
-- [ ] Codex adapter handles TOML MCP format (different from Claude's JSON)
-- [ ] Codex `write_managed_instructions` writes fenced block to `~/.codex/AGENTS.md` (for MarkItDown fallback since Codex lacks PreToolUse hooks)
-- [ ] Both implement verify-after-write with retry
-- [ ] Both implement install ledger check on remove
+- [x] `ClaudeDesktopAdapter` reads/writes `~/Library/Application Support/Claude/claude_desktop_config.json`
+- [x] `CodexAdapter` reads/writes `~/.codex/config.toml` using `toml_edit` for format-preserving edits
+- [x] Codex adapter handles TOML MCP format (different from Claude's JSON)
+- [x] Codex `write_managed_instructions` writes fenced block to `~/.codex/AGENTS.md` (for MarkItDown fallback since Codex lacks PreToolUse hooks)
+- [x] Both implement verify-after-write with retry
+- [x] Both implement install ledger check on remove
 
 **Detail — Codex TOML MCP entry:**
 

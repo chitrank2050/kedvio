@@ -36,7 +36,7 @@ pub fn detect_claude_code() -> Option<DetectedClient> {
 }
 
 /// Detect Claude Desktop (`claude_desktop_config.json`).
-fn detect_claude_desktop() -> Option<DetectedClient> {
+pub fn detect_claude_desktop() -> Option<DetectedClient> {
     let config = home_dir().ok()?;
     let path = config.join("Library/Application Support/Claude/claude_desktop_config.json");
     if !path.exists() {
@@ -51,13 +51,17 @@ fn detect_claude_desktop() -> Option<DetectedClient> {
 }
 
 /// Detect Codex CLI (`codex` + `~/.codex/config.toml`).
-fn detect_codex() -> Option<DetectedClient> {
+pub fn detect_codex() -> Option<DetectedClient> {
     let version = which_codex_version();
     Some(DetectedClient {
         id: "codex",
         name: "Codex CLI",
         version,
-        capabilities: vec![Capability::Mcp, Capability::Instructions],
+        capabilities: vec![
+            Capability::Mcp,
+            Capability::Plugin,
+            Capability::Instructions,
+        ],
     })
 }
 
