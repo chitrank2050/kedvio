@@ -787,16 +787,16 @@ esac
 
 **Acceptance criteria:**
 
-- [ ] Creates **dedicated** venv at `tools/serena/versions/1.7.0/venv/` (never shares with MarkItDown)
-- [ ] Installs `serena-agent==1.7.0` via pip
-- [ ] Smoke test: `serena --version` succeeds (60s timeout for cold LSP import)
-- [ ] Registers MCP with **per-client `--context`** values:
+- [x] Creates **dedicated** venv at `tools/serena/versions/1.7.0/venv/` (never shares with MarkItDown)
+- [x] Installs `serena-agent==1.7.0` via pip
+- [x] Smoke test: `serena --version` succeeds (60s timeout for cold LSP import)
+- [x] Registers MCP with **per-client `--context`** values:
   - Claude Code: `--context claude-code`
   - Codex: `--context codex`
-- [ ] All MCP entries include `--open-web-dashboard False` (prevent browser launch)
-- [ ] All MCP entries include `--project-from-cwd`
-- [ ] Receipt records per-client args (they differ)
-- [ ] Uninstall uses install ledger: only removes entries matching receipt
+- [x] All MCP entries include `--open-web-dashboard False` (prevent browser launch)
+- [x] All MCP entries include `--project-from-cwd`
+- [x] Receipt records per-client args (they differ)
+- [x] Uninstall uses install ledger: only removes entries matching receipt
 
 **Detail — Claude MCP entry:**
 

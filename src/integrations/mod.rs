@@ -5,6 +5,8 @@
 
 pub mod context7;
 pub mod markitdown;
+pub mod serena;
 
 pub use context7::Context7Integration;
 pub use markitdown::MarkItDownIntegration;
+pub use serena::SerenaIntegration;
