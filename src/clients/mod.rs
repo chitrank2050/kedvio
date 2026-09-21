@@ -1,8 +1,10 @@
-//! Client detection and adapter trait.
+//! Client detection and adapters.
 
+pub mod claude_code;
 pub mod detection;
 pub mod trait_def;
 
+pub use claude_code::ClaudeCodeAdapter;
 pub use detection::detect_all_clients;
 
 use crate::core::error::KedvioError;
@@ -62,6 +64,22 @@ pub struct PluginAddon {
     pub version: String,
     /// The client this addon targets (e.g. `claude`, `codex`).
     pub client: String,
+    /// Marketplace owner/repo for marketplace installs.
+    pub marketplace: Option<String>,
+    /// Plugin reference within the marketplace.
+    pub plugin_ref: Option<String>,
+}
+
+impl PluginAddon {
+    /// The marketplace owner/repo, if any.
+    pub fn marketplace(&self) -> Option<&str> {
+        self.marketplace.as_deref()
+    }
+
+    /// The plugin reference within the marketplace, if any.
+    pub fn plugin_ref(&self) -> Option<&str> {
+        self.plugin_ref.as_deref()
+    }
 }
 
 /// A hook spec read from the catalog.
@@ -121,4 +139,13 @@ pub trait ClientAdapter {
 
     /// Remove a previously installed hook.
     fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError>;
+
+    /// Write a fenced managed block into the client's instructions file.
+    fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError>;
+
+    /// Read the managed block from the client's instructions file, if present.
+    fn read_managed_instructions(&self) -> Option<String>;
+
+    /// Remove the managed block from the client's instructions file.
+    fn remove_managed_instructions(&self) -> Result<(), KedvioError>;
 }

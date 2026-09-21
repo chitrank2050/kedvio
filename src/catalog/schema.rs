@@ -127,4 +127,7 @@ pub struct McpEntry {
     /// Environment variables with templated values.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Optional environment variable name for hook path injection (settings.json).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_var: Option<String>,
 }

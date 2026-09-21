@@ -1,0 +1,461 @@
+//! Claude Code adapter: reads/writes `~/.claude.json` and `~/.claude/settings.json`.
+
+use std::path::PathBuf;
+
+use serde_json::{Map, Value, json};
+
+use super::detection::detect_claude_code;
+use super::{Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon};
+use crate::catalog::schema::McpEntry;
+use crate::config::json;
+use crate::core::error::KedvioError;
+
+const MANAGED_BEGIN: &str = "<!-- BEGIN KEDVIO MANAGED BLOCK -->";
+const MANAGED_END: &str = "<!-- END KEDVIO MANAGED BLOCK -->";
+
+/// Normalize a raw mcpServers value, handling the legacy string-encoded form.
+fn normalize_mcp_entry(raw: &Value, server_id: &str) -> Result<Value, KedvioError> {
+    if let Some(s) = raw.as_str() {
+        serde_json::from_str(s).map_err(|e| {
+            KedvioError::InvalidConfig(format!(
+                "mcpServers.{server_id}: legacy string entry is not valid JSON: {e}"
+            ))
+        })
+    } else {
+        Ok(raw.clone())
+    }
+}
+
+/// Return a mutable reference to the object inside `value`, replacing it with an
+/// empty object if the current value is not an object.
+fn ensure_object(value: &mut Value) -> &mut Map<String, Value> {
+    if !value.is_object() {
+        *value = Value::Object(Map::new());
+    }
+    value
+        .as_object_mut()
+        .unwrap_or_else(|| unreachable!("just made it an object"))
+}
+
+/// Return a mutable reference to the array inside `value`, replacing it with an
+/// empty array if the current value is not an array.
+fn ensure_array(value: &mut Value) -> &mut Vec<Value> {
+    if !value.is_array() {
+        *value = Value::Array(Vec::new());
+    }
+    value
+        .as_array_mut()
+        .unwrap_or_else(|| unreachable!("just made it an array"))
+}
+
+/// Adapter for the Claude Code client.
+#[derive(Debug, Clone)]
+pub struct ClaudeCodeAdapter {
+    home: PathBuf,
+    receipts_dir: PathBuf,
+}
+
+impl ClaudeCodeAdapter {
+    /// Creates an adapter for the given home directory.
+    pub fn new(home: PathBuf, receipts_dir: PathBuf) -> Self {
+        Self { home, receipts_dir }
+    }
+
+    fn config_path(&self) -> PathBuf {
+        self.home.join(".claude.json")
+    }
+
+    fn settings_path(&self) -> PathBuf {
+        self.home.join(".claude/settings.json")
+    }
+
+    fn instructions_path(&self) -> PathBuf {
+        self.home.join(".claude/CLAUDE.md")
+    }
+
+    fn backup_path(&self, name: &str) -> PathBuf {
+        self.receipts_dir
+            .join("claude_code_backups")
+            .join(format!("{name}.json.bak"))
+    }
+
+    fn receipt_path(&self, name: &str) -> PathBuf {
+        self.receipts_dir.join(format!("claude_code_{name}.json"))
+    }
+
+    fn read_config(&self) -> Result<(Value, usize), KedvioError> {
+        let path = self.config_path();
+        match json::read_json(&path)? {
+            Some((value, indent)) => Ok((value, indent)),
+            None => Ok((json!({}), 2)),
+        }
+    }
+
+    fn load_receipt(&self, name: &str) -> Option<McpEntry> {
+        let path = self.receipt_path(name);
+        if !path.exists() {
+            return None;
+        }
+        match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text).ok(),
+            Err(_) => None,
+        }
+    }
+
+    fn save_receipt(&self, name: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        let path = self.receipt_path(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string(entry)?;
+        std::fs::write(&path, text)?;
+        Ok(())
+    }
+
+    fn delete_receipt(&self, name: &str) {
+        let path = self.receipt_path(name);
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    fn strip_managed_block(content: &str) -> String {
+        if let (Some(start), Some(end)) = (content.find(MANAGED_BEGIN), content.find(MANAGED_END)) {
+            let before = &content[..start];
+            let after = &content[end + MANAGED_END.len()..];
+            let mut result = before.trim_end().to_string();
+            if !after.trim().is_empty() {
+                result.push('\n');
+                result.push_str(after.trim_start());
+            }
+            if !result.is_empty() {
+                result.push('\n');
+            }
+            return result;
+        }
+        content.to_string()
+    }
+}
+
+impl ClientAdapter for ClaudeCodeAdapter {
+    fn id(&self) -> &str {
+        "claude"
+    }
+
+    fn name(&self) -> &str {
+        "Claude Code"
+    }
+
+    fn detect(&self) -> Option<DetectedClient> {
+        detect_claude_code()
+    }
+
+    fn capabilities(&self) -> Vec<Capability> {
+        vec![
+            Capability::Mcp,
+            Capability::Plugin,
+            Capability::Hook,
+            Capability::Instructions,
+        ]
+    }
+
+    fn read_mcp_entry(&self, server_id: &str) -> Result<Option<McpEntry>, KedvioError> {
+        let (config, _) = self.read_config()?;
+        let Some(servers) = config.get("mcpServers").and_then(|v| v.as_object()) else {
+            return Ok(None);
+        };
+        let Some(raw) = servers.get(server_id) else {
+            return Ok(None);
+        };
+        let normalized = normalize_mcp_entry(raw, server_id)?;
+        let entry = serde_json::from_value(normalized)
+            .map_err(|e| KedvioError::InvalidConfig(format!("mcpServers.{server_id}: {e}")))?;
+        Ok(Some(entry))
+    }
+
+    fn write_mcp_entry(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        let mut attempt = 0;
+        loop {
+            attempt += 1;
+            if attempt > 2 {
+                return Err(KedvioError::ConfigRace {
+                    client: "claude".into(),
+                });
+            }
+            match self.write_once(server_id, entry) {
+                Ok(()) => return Ok(()),
+                Err(e) => match e {
+                    KedvioError::ConfigRace { .. } => {
+                        tracing::info!("claude: config race detected, retrying");
+                    }
+                    other => return Err(other),
+                },
+            }
+        }
+    }
+
+    fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        let live = self.read_mcp_entry(server_id)?;
+        let receipt = self.load_receipt(server_id);
+        match (live, receipt) {
+            (Some(live_entry), Some(receipt_entry)) => {
+                if live_entry == receipt_entry {
+                    self.do_remove(server_id)?;
+                    self.delete_receipt(server_id);
+                } else {
+                    tracing::info!("{server_id}: entry was user-modified, leaving it");
+                }
+            }
+            (Some(_), None) => {
+                tracing::info!("{server_id}: not installed by kedvio, leaving it");
+            }
+            (None, _) => {}
+        }
+        Ok(())
+    }
+
+    fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        let receipt = match self.load_receipt(server_id) {
+            Some(r) => r,
+            None => {
+                return Err(KedvioError::Other(format!(
+                    "{server_id}: no install receipt found"
+                )));
+            }
+        };
+        let live = self.read_mcp_entry(server_id)?;
+        match live {
+            Some(entry) if entry == receipt => Ok(()),
+            Some(_) => Err(KedvioError::Other(format!(
+                "{server_id}: live entry does not match receipt"
+            ))),
+            None => Err(KedvioError::Other(format!(
+                "{server_id}: entry missing from config"
+            ))),
+        }
+    }
+
+    fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
+        let marketplace = addon
+            .marketplace()
+            .ok_or_else(|| KedvioError::Other("addon missing marketplace".into()))?;
+        let plugin_ref = addon
+            .plugin_ref()
+            .ok_or_else(|| KedvioError::Other("addon missing plugin_ref".into()))?;
+        let status = std::process::Command::new("claude")
+            .args(["plugin", "install", marketplace, "--plugin-ref", plugin_ref])
+            .status();
+        match status {
+            Ok(s) if s.success() => Ok(()),
+            Ok(_) => Err(KedvioError::Other(format!(
+                "claude plugin install failed: {}",
+                addon.name
+            ))),
+            Err(e) => Err(KedvioError::Other(format!(
+                "failed to run claude plugin install: {e}"
+            ))),
+        }
+    }
+
+    fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
+        let marketplace = addon
+            .marketplace()
+            .ok_or_else(|| KedvioError::Other(format!("{}: missing marketplace", addon.id)))?;
+        let _ = std::process::Command::new("claude")
+            .args(["plugin", "remove", marketplace])
+            .status();
+        Ok(())
+    }
+
+    fn install_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {
+        self.write_hook_entry(hook)
+    }
+
+    fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {
+        let settings_path = self.settings_path();
+        let mut content = match std::fs::read_to_string(&settings_path) {
+            Ok(c) => c,
+            Err(_) => return Ok(()),
+        };
+
+        if content.contains(&hook.id) {
+            let lines: Vec<&str> = content.lines().filter(|l| !l.contains(&hook.id)).collect();
+            content = lines.join("\n");
+            if !content.is_empty() {
+                content.push('\n');
+            }
+        }
+
+        std::fs::write(&settings_path, content)?;
+        Ok(())
+    }
+
+    fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
+        let path = self.instructions_path();
+        let mut content = match std::fs::read_to_string(&path) {
+            Ok(c) => Self::strip_managed_block(&c),
+            Err(_) => String::new(),
+        };
+
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(MANAGED_BEGIN);
+        content.push('\n');
+        if !body.ends_with('\n') {
+            content.push_str(body);
+            content.push('\n');
+        } else {
+            content.push_str(body);
+        }
+        content.push_str(MANAGED_END);
+
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, content)?;
+        Ok(())
+    }
+
+    fn read_managed_instructions(&self) -> Option<String> {
+        let content = std::fs::read_to_string(self.instructions_path()).ok()?;
+        let start = content.find(MANAGED_BEGIN)?;
+        let end = content.find(MANAGED_END)?;
+        let inner = &content[start + MANAGED_BEGIN.len()..end];
+        Some(inner.trim().to_string())
+    }
+
+    fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
+        let path = self.instructions_path();
+        if !path.exists() {
+            return Ok(());
+        }
+        let content = std::fs::read_to_string(&path)?;
+        let stripped = Self::strip_managed_block(&content);
+        if stripped.trim().is_empty() {
+            std::fs::remove_file(&path)?;
+        } else {
+            std::fs::write(&path, stripped)?;
+        }
+        Ok(())
+    }
+}
+
+impl ClaudeCodeAdapter {
+    fn write_once(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        let (mut config, indent) = self.read_config()?;
+
+        if !config.is_object() {
+            config = json!({});
+        }
+        let obj = ensure_object(&mut config);
+        let servers_map = obj
+            .entry("mcpServers")
+            .or_insert_with(|| Value::Object(Map::new()));
+        ensure_object(servers_map);
+
+        let live_exists = servers_map.get(server_id).is_some();
+        let skip = match self.load_receipt(server_id) {
+            Some(r) => {
+                live_exists
+                    && servers_map[server_id] != serde_json::to_value(entry)?
+                    && servers_map[server_id] == serde_json::to_value(&r)?
+            }
+            None => live_exists,
+        };
+        if skip {
+            tracing::info!("{server_id}: entry exists and was not installed by kedvio, leaving it");
+            return Ok(());
+        }
+
+        let entry_value = serde_json::to_value(entry)?;
+        ensure_object(servers_map).insert(server_id.to_string(), entry_value);
+
+        json::write_json(
+            &self.config_path(),
+            &config,
+            indent,
+            Some(&self.backup_path(server_id)),
+        )?;
+
+        let verify = self.read_mcp_entry(server_id)?;
+        if verify.as_ref() != Some(entry) {
+            return Err(KedvioError::ConfigRace {
+                client: "claude".into(),
+            });
+        }
+
+        self.save_receipt(server_id, entry)?;
+        Ok(())
+    }
+
+    /// Internal: remove the mcpServers entry and rewrite config.
+    fn do_remove(&self, server_id: &str) -> Result<(), KedvioError> {
+        let (mut config, indent) = self.read_config()?;
+        if !config.is_object() {
+            return Ok(());
+        }
+        let obj = ensure_object(&mut config);
+        if let Some(servers) = obj.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+            servers.remove(server_id);
+            if servers.is_empty() {
+                obj.remove("mcpServers");
+            }
+        }
+        json::write_json(
+            &self.config_path(),
+            &config,
+            indent,
+            Some(&self.backup_path(server_id)),
+        )
+    }
+
+    /// Write a hook env-var entry into `~/.claude/settings.json` under the given key.
+    fn write_hook_entry(&self, hook: &HookSpec) -> Result<(), KedvioError> {
+        let settings_path = self.settings_path();
+        let indent = if settings_path.exists() {
+            json::read_json(&settings_path)?
+                .map(|(_, i)| i)
+                .unwrap_or(2)
+        } else {
+            2
+        };
+
+        let mut settings: Value = if settings_path.exists() {
+            json::read_json(&settings_path)?
+                .map(|(v, _)| v)
+                .unwrap_or(json!({}))
+        } else {
+            json!({})
+        };
+
+        let obj = ensure_object(&mut settings);
+
+        let value = json!({
+            "id": hook.id,
+            "name": hook.name,
+            "version": hook.version,
+        });
+
+        if hook.client == "claude" {
+            let hooks = obj
+                .entry("hooks")
+                .or_insert_with(|| Value::Object(Map::new()));
+            let hooks_map = ensure_object(hooks);
+            let pre_tool_use = hooks_map
+                .entry("PreToolUse")
+                .or_insert_with(|| Value::Array(vec![Value::Object(Map::new())]));
+            let pre_tool_use = ensure_array(pre_tool_use);
+            pre_tool_use.push(value);
+        } else {
+            obj.insert(hook.client.clone(), value);
+        }
+
+        json::write_json(
+            &settings_path,
+            &settings,
+            indent,
+            Some(&self.backup_path(&format!("hook_{}", hook.id))),
+        )
+    }
+}

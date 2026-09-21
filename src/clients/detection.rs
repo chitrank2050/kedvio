@@ -25,7 +25,7 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
 }
 
 /// Detect Claude Code (`claude` CLI + `~/.claude.json`).
-fn detect_claude_code() -> Option<DetectedClient> {
+pub fn detect_claude_code() -> Option<DetectedClient> {
     let version = which_claude_version();
     Some(DetectedClient {
         id: "claude",

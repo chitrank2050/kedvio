@@ -1,0 +1,294 @@
+//! Phase 6 tests: Claude Code adapter.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::{ClientAdapter, HookSpec, PluginAddon};
+
+/// Build an adapter rooted in a temp directory.
+fn make_adapter(dir: &Path) -> kedvio::clients::ClaudeCodeAdapter {
+    let receipts = dir.join("receipts");
+    std::fs::create_dir_all(&receipts).expect("create receipts dir");
+    kedvio::clients::ClaudeCodeAdapter::new(dir.to_path_buf(), receipts)
+}
+
+fn test_entry(command: &str) -> McpEntry {
+    McpEntry {
+        command: command.to_string(),
+        args: vec!["--test".into()],
+        base_args: vec![],
+        env: BTreeMap::new(),
+        env_var: None,
+    }
+}
+
+/// Writing into an empty (non-existent) config creates the file and stores the entry.
+#[test]
+fn write_into_empty_config() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect("write");
+    let read = adapter.read_mcp_entry("srv").expect("read");
+    assert_eq!(read.as_ref(), Some(&test_entry("/bin/srv")));
+
+    let raw = std::fs::read_to_string(dir.join(".claude.json")).expect("config file");
+    assert!(raw.contains("\"srv\""), "config must contain the server id");
+}
+
+/// A user MCP entry with a different value is preserved when kedvio has no receipt.
+#[test]
+fn user_entry_is_preserved() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    // Pre-existing user entry that kedvio never installed.
+    std::fs::write(
+        dir.join(".claude.json"),
+        r#"{"mcpServers":{"user":"{\"command\":\"/bin/user\"}"}}"#,
+    )
+    .expect("seed config");
+
+    let user_entry = McpEntry {
+        command: "/bin/user".into(),
+        args: vec![],
+        base_args: vec![],
+        env: BTreeMap::new(),
+        env_var: None,
+    };
+
+    adapter
+        .write_mcp_entry("user", &test_entry("/bin/kedvio"))
+        .expect("write should not overwrite");
+
+    let read = adapter.read_mcp_entry("user").expect("read");
+    assert_eq!(read.as_ref(), Some(&user_entry), "user entry must remain");
+}
+
+/// Removal leaves the entry untouched when the live value differs from the receipt.
+#[test]
+fn removal_leaves_modified_entry() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/orig"))
+        .expect("install");
+
+    // Simulate the user editing the entry after install.
+    let mut cfg = serde_json::from_str::<serde_json::Value>(
+        &std::fs::read_to_string(dir.join(".claude.json")).expect("read config"),
+    )
+    .expect("parse");
+    cfg["mcpServers"]["srv"]["command"] = serde_json::json!("/bin/edited");
+    std::fs::write(
+        dir.join(".claude.json"),
+        serde_json::to_string_pretty(&cfg).expect("serialize"),
+    )
+    .expect("write edited");
+
+    adapter.remove_mcp_entry("srv").expect("remove");
+    let read = adapter.read_mcp_entry("srv").expect("read");
+    assert!(
+        read.is_some(),
+        "entry modified by user must survive removal"
+    );
+}
+
+/// Removal deletes the entry when the live value matches the receipt.
+#[test]
+fn removal_deletes_matching_entry() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect("install");
+    adapter.remove_mcp_entry("srv").expect("remove");
+    assert_eq!(adapter.read_mcp_entry("srv").expect("read"), None);
+}
+
+/// A non-UTF-8 config file is surfaced as an error, not silently dropped.
+#[test]
+fn non_utf8_config_is_error() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    std::fs::write(dir.join(".claude.json"), vec![0xff, 0xfe, 0x01]).expect("seed");
+    let err = adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect_err("non-utf8 must fail");
+    assert!(matches!(
+        err,
+        kedvio::core::error::KedvioError::NonUtf8 { .. }
+    ));
+}
+
+/// A corrupted (non-JSON) config is surfaced as an error.
+#[test]
+fn invalid_json_config_is_error() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    std::fs::write(dir.join(".claude.json"), b"not json").expect("seed");
+    let err = adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect_err("invalid json must fail");
+    assert!(matches!(
+        err,
+        kedvio::core::error::KedvioError::InvalidConfig(_)
+    ));
+}
+
+/// Hook install writes under `hooks.PreToolUse` in settings.json.
+#[test]
+fn hook_install_writes_pretooluse() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let hook = HookSpec {
+        id: "hook-1".into(),
+        name: "Hook One".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+    };
+    adapter.install_hook(&hook).expect("install hook");
+
+    let settings = serde_json::from_str::<serde_json::Value>(
+        &std::fs::read_to_string(dir.join(".claude/settings.json")).expect("read settings"),
+    )
+    .expect("parse settings");
+
+    let pre = &settings["hooks"]["PreToolUse"];
+    assert!(pre.is_array(), "PreToolUse must be an array");
+    let last = pre.as_array().expect("array").last().expect("non-empty");
+    assert_eq!(last["id"], "hook-1");
+}
+
+/// Hook removal strips the hook entry from settings.json.
+#[test]
+fn hook_removal_strips_entry() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let hook = HookSpec {
+        id: "hook-1".into(),
+        name: "Hook One".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+    };
+    adapter.install_hook(&hook).expect("install");
+
+    let other = HookSpec {
+        id: "hook-2".into(),
+        name: "Hook Two".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+    };
+    adapter.install_hook(&other).expect("install");
+
+    adapter.remove_hook(&hook).expect("remove hook-1");
+
+    let settings = serde_json::from_str::<serde_json::Value>(
+        &std::fs::read_to_string(dir.join(".claude/settings.json")).expect("read settings"),
+    )
+    .expect("parse settings");
+
+    let ids: Vec<&str> = settings["hooks"]["PreToolUse"]
+        .as_array()
+        .expect("array")
+        .iter()
+        .filter_map(|v| v["id"].as_str())
+        .collect();
+    assert!(ids.contains(&"hook-2"), "other hook must remain");
+    assert!(!ids.contains(&"hook-1"), "removed hook must be gone");
+}
+
+/// Managed instructions round-trip: write, read back, remove.
+#[test]
+fn managed_instructions_roundtrip() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    assert_eq!(adapter.read_managed_instructions(), None);
+
+    adapter
+        .write_managed_instructions("be nice")
+        .expect("write");
+    assert_eq!(
+        adapter.read_managed_instructions().as_deref(),
+        Some("be nice")
+    );
+
+    // Rewriting replaces the block in place (no duplication).
+    adapter
+        .write_managed_instructions("be nicer")
+        .expect("rewrite");
+    assert_eq!(
+        adapter.read_managed_instructions().as_deref(),
+        Some("be nicer")
+    );
+
+    adapter.remove_managed_instructions().expect("remove");
+    assert_eq!(adapter.read_managed_instructions(), None);
+}
+
+/// `verify_mcp_entry` passes when live matches receipt and fails otherwise.
+#[test]
+fn verify_mcp_entry_matches_receipt() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    assert!(adapter.verify_mcp_entry("missing").is_err());
+
+    adapter
+        .write_mcp_entry("srv", &test_entry("/bin/srv"))
+        .expect("install");
+    adapter.verify_mcp_entry("srv").expect("verify ok");
+
+    // Tamper the live entry -> verify must fail.
+    let mut cfg = serde_json::from_str::<serde_json::Value>(
+        &std::fs::read_to_string(dir.join(".claude.json")).expect("read"),
+    )
+    .expect("parse");
+    cfg["mcpServers"]["srv"]["command"] = serde_json::json!("/bin/tampered");
+    std::fs::write(
+        dir.join(".claude.json"),
+        serde_json::to_string_pretty(&cfg).expect("serialize"),
+    )
+    .expect("write");
+
+    assert!(adapter.verify_mcp_entry("srv").is_err());
+}
+
+/// Plugin install/remove without a marketplace reports a clear error.
+#[test]
+fn plugin_addon_requires_marketplace() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let addon = PluginAddon {
+        id: "x".into(),
+        name: "X".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+        marketplace: None,
+        plugin_ref: Some("ref".into()),
+    };
+    assert!(adapter.install_plugin(&addon).is_err());
+
+    let addon2 = PluginAddon {
+        id: "y".into(),
+        name: "Y".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+        marketplace: Some("owner/repo".into()),
+        plugin_ref: None,
+    };
+    assert!(adapter.install_plugin(&addon2).is_err());
+}

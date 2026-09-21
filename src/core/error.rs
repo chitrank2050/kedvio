@@ -11,6 +11,9 @@ pub enum KedvioError {
     /// Filesystem operation failed.
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
+    /// JSON parse/serialization failed.
+    #[error("JSON error: {0}")]
+    Json(#[from] serde_json::Error),
     /// Downloaded artifact failed checksum verification.
     #[error("Checksum mismatch: expected {expected}, got {actual}")]
     ChecksumMismatch {

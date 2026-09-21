@@ -54,8 +54,12 @@ fn addon_and_hook_spec_are_constructible() {
         name: "Test Addon".to_string(),
         version: "1.0.0".to_string(),
         client: "claude".to_string(),
+        marketplace: Some("owner/marketplace".to_string()),
+        plugin_ref: Some("test-addon@1.0.0".to_string()),
     };
     assert_eq!(addon.id, "test-addon");
+    assert_eq!(addon.marketplace(), Some("owner/marketplace"));
+    assert_eq!(addon.plugin_ref(), Some("test-addon@1.0.0"));
 
     let hook = HookSpec {
         id: "test-hook".to_string(),
