@@ -122,7 +122,15 @@ fn which_opencode_version() -> String {
 /// Extract the first semver-like token from a version output string.
 fn parse_version(output: &str) -> String {
     let trimmed = output.trim();
-    // The version token is typically the last space-separated field.
+    for token in trimmed.split_whitespace() {
+        let cleaned = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.');
+        if !cleaned.is_empty()
+            && cleaned.chars().next().is_some_and(|c| c.is_ascii_digit())
+            && cleaned.contains('.')
+        {
+            return cleaned.to_string();
+        }
+    }
     trimmed
         .split_whitespace()
         .last()

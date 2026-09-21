@@ -21,6 +21,9 @@ allow = [
   "OpenSSL",
   "MPL-2.0",
   "CDLA-Permissive-2.0",
+  "bzip2-1.0.6",
+  "CC0-1.0",
+  "MIT-0",
 ]
 
 [[licenses.clarify]]
