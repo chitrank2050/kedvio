@@ -9,7 +9,7 @@ pub mod macos;
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError::QuarantineFailed`] if the `xattr` call fails on macOS.
+/// Returns [`crate::core::error::KedvioError::QuarantineFailed`] if the `xattr` call fails on macOS.
 pub fn clear_quarantine(path: &std::path::Path) -> Result<(), crate::core::error::KedvioError> {
     #[cfg(target_os = "macos")]
     return macos::clear_quarantine(path);

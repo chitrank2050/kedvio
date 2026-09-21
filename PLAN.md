@@ -607,12 +607,12 @@ Markdown before reading. The `markitdown` command is on PATH.
 
 **Acceptance criteria:**
 
-- [ ] Targets: `~/.zprofile`, `~/.zshrc` (macOS default shell is zsh)
-- [ ] Writes fenced blocks with `# BEGIN KEDVIO MANAGED` / `# END KEDVIO MANAGED` markers
-- [ ] Never modifies content outside fenced blocks
-- [ ] Best-effort: tolerates read-only profiles (log warning, continue) and non-UTF-8 profiles (skip, log warning)
-- [ ] `remove_path_block` only removes blocks with Kedvio markers
-- [ ] Tests cover: no profile exists, existing profile with user content, non-UTF-8 profile, read-only profile
+- [x] Targets: `~/.zprofile`, `~/.zshrc` (macOS default shell is zsh)
+- [x] Writes fenced blocks with `# BEGIN KEDVIO MANAGED` / `# END KEDVIO MANAGED` markers
+- [x] Never modifies content outside fenced blocks
+- [x] Best-effort: tolerates read-only profiles (log warning, continue) and non-UTF-8 profiles (skip, log warning)
+- [x] `remove_path_block` only removes blocks with Kedvio markers
+- [x] Tests cover: no profile exists, existing profile with user content, non-UTF-8 profile, read-only profile
 
 **Detail — PATH export block:**
 

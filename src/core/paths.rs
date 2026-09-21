@@ -35,7 +35,7 @@ impl KedvioPaths {
     ///
     /// # Errors
     ///
-    /// Returns [`KedvioError::Other`] if no home directory can be resolved.
+    /// Returns [`crate::core::error::KedvioError::Other`] if no home directory can be resolved.
     pub fn new() -> Result<Self, crate::core::error::KedvioError> {
         let Some(project) = directories::ProjectDirs::from("", "", APP_DIR) else {
             return Err(crate::core::error::KedvioError::Other(
