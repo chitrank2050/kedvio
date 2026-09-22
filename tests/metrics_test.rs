@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kedvio::metrics::{METRICS_SCHEMA_VERSION, MetricEvent, MetricsLedger};
+use kedvio::metrics::{METRICS_SCHEMA_VERSION, MetricEvent, MetricsLedger, command_category};
 use std::sync::Arc;
 use tempfile::TempDir;
 
@@ -11,12 +11,22 @@ fn event(timestamp: &str) -> MetricEvent {
         timestamp: timestamp.to_string(),
         client: "codex".to_string(),
         source: "rtk".to_string(),
+        tool: Some("rtk".to_string()),
+        command_category: Some("cargo".to_string()),
         input_bytes: 100,
         output_bytes: 40,
         measured_input_tokens: None,
         measured_output_tokens: None,
         failed_open: false,
     }
+}
+
+#[test]
+fn command_categories_never_include_arguments() {
+    assert_eq!(command_category("cargo test --package secret"), "cargo");
+    assert_eq!(command_category("git status"), "git");
+    assert_eq!(command_category("pnpm test"), "package-manager");
+    assert_eq!(command_category("unknown --secret"), "other");
 }
 
 #[test]

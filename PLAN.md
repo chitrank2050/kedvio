@@ -84,7 +84,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [ ] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
   prompts, documents, payloads, or command arguments by default.
-- [ ] Add producer fields needed by reporting, including tool and command category, without storing
+- [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
 - [ ] Finish the Phase 3 tool and command-category filters once those producer fields exist.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.

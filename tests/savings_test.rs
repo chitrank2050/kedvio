@@ -10,6 +10,8 @@ fn event(source: &str, client: &str, input: u64, output: u64, failed_open: bool)
         timestamp: "2026-09-22T00:00:00Z".into(),
         client: client.into(),
         source: source.into(),
+        tool: Some(source.into()),
+        command_category: Some("test".into()),
         input_bytes: input,
         output_bytes: output,
         measured_input_tokens: Some(input / 2),

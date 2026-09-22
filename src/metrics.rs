@@ -17,6 +17,12 @@ pub struct MetricEvent {
     pub client: String,
     /// Tool or hook source.
     pub source: String,
+    /// Optional tool identifier producing the observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// Optional coarse command category without command arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_category: Option<String>,
     /// Bytes received before processing.
     pub input_bytes: u64,
     /// Bytes emitted after processing.
@@ -29,6 +35,22 @@ pub struct MetricEvent {
     pub measured_output_tokens: Option<u64>,
     /// Whether processing failed open.
     pub failed_open: bool,
+}
+
+/// Classifies a command without retaining its arguments or content.
+pub fn command_category(command: &str) -> &'static str {
+    let command = command.trim_start();
+    if command.starts_with("cargo ") {
+        "cargo"
+    } else if command.starts_with("git ") {
+        "git"
+    } else if command.starts_with("npm ") || command.starts_with("pnpm ") {
+        "package-manager"
+    } else if command.starts_with("python ") || command.starts_with("python3 ") {
+        "python"
+    } else {
+        "other"
+    }
 }
 
 /// Versioned metrics ledger stored under the Kedvio state directory.
