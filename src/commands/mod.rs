@@ -5,6 +5,7 @@ pub mod doctor;
 pub mod plan;
 pub mod repair;
 pub mod rollback;
+pub mod savings;
 pub mod setup;
 pub mod status;
 pub mod tools;

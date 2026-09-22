@@ -67,10 +67,10 @@ Support for every client or operating system
 
 **Goal:** Add an optional terminal dashboard, referred to in the product discussion as Dashroom, for local savings visibility.
 
-- [ ] Prototype a plain `kedvio savings` report before introducing a TUI dependency.
-- [ ] Provide filters for date range, tool, client, source, command, and measured versus estimated values.
-- [ ] Show total input/output tokens when measured, estimated tokens otherwise, bytes processed, savings ratio, and event count.
-- [ ] Add machine-readable JSON output for scripts and a compact table for terminals.
+- [x] Prototype a plain `kedvio savings` report before introducing a TUI dependency.
+- [x] Provide filters for date range, client, and source; tool/command filters will follow producer wiring in Phase 4.
+- [x] Show input/output bytes, byte savings, measured token totals, fail-open count, and event count.
+- [x] Add machine-readable JSON output for scripts and a compact table for terminals.
 - [ ] Add a TUI only if the plain report cannot satisfy the agreed workflows; keep it a separate optional command.
 - [ ] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Add snapshot tests for table, JSON, filter, and empty-state output.

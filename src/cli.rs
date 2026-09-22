@@ -68,6 +68,24 @@ pub enum Command {
         /// Target a specific tool (default: most recent).
         tool: Option<String>,
     },
+    /// Show aggregate local token-savings metrics.
+    Savings {
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+        /// Filter by metrics source.
+        #[arg(long)]
+        source: Option<String>,
+        /// Filter by client.
+        #[arg(long)]
+        client: Option<String>,
+        /// Include events at or after this ISO-8601 timestamp.
+        #[arg(long)]
+        since: Option<String>,
+        /// Include events at or before this ISO-8601 timestamp.
+        #[arg(long)]
+        until: Option<String>,
+    },
     /// Remove all kedvio-managed tools and configs.
     Uninstall {
         /// Preserve the download cache.
@@ -189,6 +207,26 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Rollback { tool } => {
             if let Err(e) = crate::commands::rollback::run(paths, tool.as_deref()) {
                 eprintln!("Error during rollback: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Savings {
+            json,
+            source,
+            client,
+            since,
+            until,
+        } => {
+            if let Err(e) = crate::commands::savings::run(
+                paths,
+                json,
+                source.as_deref(),
+                client.as_deref(),
+                since.as_deref(),
+                until.as_deref(),
+            ) {
+                eprintln!("Error reading savings: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
