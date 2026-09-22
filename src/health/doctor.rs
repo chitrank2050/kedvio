@@ -1,10 +1,8 @@
 //! Doctor diagnosis engine: performs offline health checks across clients, runtimes,
 //! tools, symlinks, and client configurations.
 
-use std::fs;
-use std::path::PathBuf;
-
 use serde::{Deserialize, Serialize};
+use std::fs;
 
 use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
@@ -305,25 +303,11 @@ pub fn diagnose(
                             }
                         }
                         "instructions" => {
-                            let has_instructions = match client_id.as_str() {
-                                "codex" => {
-                                    let path = paths
-                                        .root
-                                        .parent()
-                                        .unwrap_or(&paths.root)
-                                        .join("codex_home/.codex/AGENTS.md");
-                                    check_agents_file_for_managed(&path)
-                                }
-                                "opencode" => {
-                                    let path = paths
-                                        .root
-                                        .parent()
-                                        .unwrap_or(&paths.root)
-                                        .join("opencode_home/.config/opencode/AGENTS.md");
-                                    check_agents_file_for_managed(&path)
-                                }
-                                _ => true,
-                            };
+                            let has_instructions = adapters
+                                .iter()
+                                .find(|adapter| adapter.id() == client_id)
+                                .and_then(|adapter| adapter.read_managed_instructions())
+                                .is_some();
 
                             if !has_instructions {
                                 issues.push(DriftIssue::new(
@@ -361,13 +345,4 @@ pub fn diagnose(
         tools: tool_healths,
         issues,
     })
-}
-
-fn check_agents_file_for_managed(path: &PathBuf) -> bool {
-    if !path.exists() {
-        return false;
-    }
-    fs::read_to_string(path)
-        .map(|c| c.contains("BEGIN KEDVIO MANAGED"))
-        .unwrap_or(false)
 }
