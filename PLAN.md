@@ -863,20 +863,20 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Uses client-native plugin CLI — never wraps in MCP
-- [ ] Claude Code install sequence:
+- [x] Uses client-native plugin CLI — never wraps in MCP
+- [x] Claude Code install sequence:
   1. `claude plugin marketplace add DietrichGebert/ponytail`
   2. `claude plugin install ponytail@ponytail`
   3. `claude plugin enable ponytail@ponytail`
-- [ ] Claude Code uninstall sequence:
+- [x] Claude Code uninstall sequence:
   1. `claude plugin disable ponytail@ponytail`
   2. `claude plugin uninstall ponytail@ponytail`
   3. `claude plugin marketplace remove ponytail`
-- [ ] Codex install: `codex plugin add DietrichGebert/ponytail`
-- [ ] Codex uninstall: `codex plugin remove ponytail`
-- [ ] Captures stderr from CLI commands for diagnostics
-- [ ] Receipt records which clients had plugin installed
-- [ ] Graceful handling if CLI commands are unavailable (client version too old)
+- [x] Codex install: `codex plugin add DietrichGebert/ponytail`
+- [x] Codex uninstall: `codex plugin remove ponytail`
+- [x] Captures stderr from CLI commands for diagnostics
+- [x] Receipt records which clients had plugin installed
+- [x] Graceful handling if CLI commands are unavailable (client version too old)
 
 ---
 

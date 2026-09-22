@@ -6,9 +6,11 @@
 pub mod codebase_memory;
 pub mod context7;
 pub mod markitdown;
+pub mod ponytail;
 pub mod serena;
 
 pub use codebase_memory::CodebaseMemoryIntegration;
 pub use context7::Context7Integration;
 pub use markitdown::MarkItDownIntegration;
+pub use ponytail::PonytailIntegration;
 pub use serena::SerenaIntegration;

@@ -62,7 +62,7 @@ pub struct DetectedClient {
 }
 
 /// A plugin/hook addon spec read from the catalog.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PluginAddon {
     /// Stable addon identifier.
     pub id: String,
