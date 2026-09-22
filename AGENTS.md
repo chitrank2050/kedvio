@@ -2,6 +2,12 @@
 
 Guidelines and rules for AI agents and developers working on the Kedvio codebase.
 
+<!-- BEGIN KEDVIO MANAGED -->
+When running verbose CLI commands such as `cargo test`, `cargo clippy`,
+`git status`, or `pytest`, prefix them with `rtk` when the local installation
+supports it (for example, `rtk cargo test`).
+<!-- END KEDVIO MANAGED -->
+
 ## 1. Documentation and Comment Rules
 
 - **No Milestone or Phase Numbers in Code**:
@@ -30,6 +36,8 @@ cargo doc --no-deps
 - **Zero Runtime Overhead**: Kedvio is a single-binary CLI tool manager. It installs and configures tools for clients and exits. It never runs background daemons, proxies, or local servers.
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
+- **V2 metrics**: Savings reporting is opt-in, local, aggregate-only, versioned, and fail-open. Never store prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
+- **Release scope**: V1 publishes GitHub Releases only. Attestation is guarded for private repositories and becomes a required check only when the repository is public.
 
 ## 4. Local Model & Token Efficiency Guidelines
 
