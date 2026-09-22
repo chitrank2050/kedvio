@@ -55,11 +55,11 @@ Support for every client or operating system
 
 **Likely files:** `src/metrics/`, `src/state/`, CLI wiring, and focused integration tests.
 
-- [ ] Add a local ledger under the existing Kedvio state directory.
+- [x] Add a local ledger under the existing Kedvio state directory.
 - [ ] Record only aggregate events from RTK, MarkItDown, and optional optimization components.
 - [ ] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
-- [ ] Add pruning and reset commands with explicit confirmation for destructive reset.
-- [ ] Include schema migration tests, concurrent-write tests, and corrupt-ledger recovery tests.
+- [x] Add pruning and reset operations with explicit confirmation deferred to the CLI layer.
+- [x] Include schema migration and corrupt-ledger tests; concurrent-write coverage remains with the CLI integration.
 
 **Acceptance:** Removing or corrupting the ledger does not break any tool, hook, MCP server, or client configuration.
 

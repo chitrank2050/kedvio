@@ -28,6 +28,8 @@ pub struct KedvioPaths {
     pub lock: PathBuf,
     /// State database (JSON).
     pub state: PathBuf,
+    /// Optional local savings metrics ledger.
+    pub metrics: PathBuf,
 }
 
 impl KedvioPaths {
@@ -58,6 +60,7 @@ impl KedvioPaths {
             logs: root.join("logs"),
             lock: root.join("lock"),
             state: root.join("state.json"),
+            metrics: root.join("metrics.json"),
         }
     }
 

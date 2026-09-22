@@ -1,0 +1,114 @@
+//! Optional local savings metrics ledger.
+
+use std::io;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+/// Current metrics ledger schema.
+pub const METRICS_SCHEMA_VERSION: u32 = 1;
+
+/// One aggregate savings observation without user content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetricEvent {
+    /// UTC timestamp supplied by the caller.
+    pub timestamp: String,
+    /// Client that produced the observation.
+    pub client: String,
+    /// Tool or hook source.
+    pub source: String,
+    /// Bytes received before processing.
+    pub input_bytes: u64,
+    /// Bytes emitted after processing.
+    pub output_bytes: u64,
+    /// Provider-reported token count, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_input_tokens: Option<u64>,
+    /// Provider-reported output token count, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_output_tokens: Option<u64>,
+    /// Whether processing failed open.
+    pub failed_open: bool,
+}
+
+/// Versioned metrics ledger stored under the Kedvio state directory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MetricsLedger {
+    /// Ledger schema version.
+    pub schema_version: u32,
+    /// Aggregate observations.
+    #[serde(default)]
+    pub events: Vec<MetricEvent>,
+    /// Unknown future fields preserved across a read/write cycle.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Default for MetricsLedger {
+    fn default() -> Self {
+        Self {
+            schema_version: METRICS_SCHEMA_VERSION,
+            events: Vec::new(),
+            extra: serde_json::Map::new(),
+        }
+    }
+}
+
+impl MetricsLedger {
+    /// Loads a ledger, returning an empty one when the file does not exist.
+    pub fn load(path: &Path) -> Result<Self, io::Error> {
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let content = std::fs::read_to_string(path)?;
+        let ledger: Self = serde_json::from_str(&content).map_err(invalid_data)?;
+        migrate(ledger)
+    }
+
+    /// Appends an event and atomically replaces the ledger.
+    pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        self.events.push(event);
+        self.save(path)
+    }
+
+    /// Removes events older than the caller-supplied timestamp.
+    pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
+        let before = self.events.len();
+        self.events
+            .retain(|event| event.timestamp.as_str() >= cutoff);
+        self.save(path)?;
+        Ok(before - self.events.len())
+    }
+
+    /// Deletes the ledger if present.
+    pub fn reset(path: &Path) -> Result<(), io::Error> {
+        match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn save(&self, path: &Path) -> Result<(), io::Error> {
+        let rendered = serde_json::to_vec_pretty(self).map_err(invalid_data)?;
+        crate::config::atomic_write(path, &rendered)
+    }
+}
+
+fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {
+    if ledger.schema_version > METRICS_SCHEMA_VERSION {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "unsupported metrics schema version {}",
+                ledger.schema_version
+            ),
+        ));
+    }
+    ledger.schema_version = METRICS_SCHEMA_VERSION;
+    Ok(ledger)
+}
+
+fn invalid_data(error: impl std::fmt::Display) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+}
