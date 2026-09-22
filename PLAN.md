@@ -833,17 +833,17 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Downloads platform-specific binary for aarch64-apple-darwin
-- [ ] SHA-256 verified against catalog checksum
-- [ ] Staged to `staging/codebase-memory/`, then atomic rename to `tools/codebase-memory/versions/0.10.8/`
-- [ ] `chmod +x` on binary
-- [ ] Quarantine cleared before smoke test
-- [ ] Smoke test: `codebase-memory-mcp --version` succeeds (15s timeout)
-- [ ] Creates `tools/codebase-memory/current` symlink
-- [ ] MCP entry includes `CBM_CACHE_DIR` env pointing to `cache/codebase-memory/`
-- [ ] Cache directory created but never deleted on tool update (persistent graph data)
-- [ ] Receipt records binary checksum and cache path
-- [ ] Uninstall removes binary but optionally preserves cache (user's indexed data)
+- [x] Downloads platform-specific binary for aarch64-apple-darwin
+- [x] SHA-256 verified against catalog checksum
+- [x] Staged to `staging/codebase-memory/`, then atomic rename to `tools/codebase-memory/versions/0.10.8/`
+- [x] `chmod +x` on binary
+- [x] Quarantine cleared before smoke test
+- [x] Smoke test: `codebase-memory-mcp --version` succeeds (15s timeout)
+- [x] Creates `tools/codebase-memory/current` symlink
+- [x] MCP entry includes `CBM_CACHE_DIR` env pointing to `cache/codebase-memory/`
+- [x] Cache directory created but never deleted on tool update (persistent graph data)
+- [x] Receipt records binary checksum and cache path
+- [x] Uninstall removes binary but optionally preserves cache (user's indexed data)
 
 ---
 
