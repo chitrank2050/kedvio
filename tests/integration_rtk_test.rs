@@ -109,7 +109,7 @@ fn rtk_paths_and_hook_spec() {
     assert_eq!(integration.tool_dir(), paths.tools.join("rtk"));
     assert_eq!(
         integration.version_dir(),
-        paths.tools.join("rtk/versions/0.2.2")
+        paths.tools.join("rtk/versions/0.49.0")
     );
     assert_eq!(
         integration.current_symlink(),
@@ -128,7 +128,7 @@ fn rtk_paths_and_hook_spec() {
     let hook_spec = integration.hook_spec();
     assert_eq!(hook_spec.id, RTK_TOOL_ID);
     assert_eq!(hook_spec.client, "claude");
-    assert_eq!(hook_spec.version, "0.2.2");
+    assert_eq!(hook_spec.version, "0.49.0");
 
     let script = integration.generate_hook_script();
     assert!(script.contains("BEGIN KEDVIO MANAGED: rtk"));
@@ -157,7 +157,7 @@ fn rtk_install_from_archive_and_receipt() {
         .expect("RTK installation should succeed");
 
     assert_eq!(receipt.tool, RTK_TOOL_ID);
-    assert_eq!(receipt.version, "0.2.2");
+    assert_eq!(receipt.version, "0.49.0");
 
     // Verify current symlink and binary existence
     assert!(integration.current_symlink().exists());
@@ -190,10 +190,10 @@ fn rtk_install_from_archive_and_receipt() {
     assert!(profile_content.contains(&integration.current_symlink().to_string_lossy().to_string()));
 
     // Verify receipt file
-    let loaded_receipt = Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2")
+    let loaded_receipt = Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.49.0")
         .expect("receipt should be loaded successfully");
     assert_eq!(loaded_receipt.tool, RTK_TOOL_ID);
-    assert_eq!(loaded_receipt.version, "0.2.2");
+    assert_eq!(loaded_receipt.version, "0.49.0");
     assert!(loaded_receipt.clients.contains_key("claude"));
     assert!(loaded_receipt.clients.contains_key("codex"));
     assert!(loaded_receipt.clients.contains_key("opencode"));

@@ -42,9 +42,13 @@ pub fn sha256_file(path: &std::path::Path) -> Result<String, KedvioError> {
     Ok(hex::encode(hasher.finalize()))
 }
 
-/// Normalizes a hex checksum: trims whitespace and lowercases.
+/// Normalizes a checksum: trims whitespace, removes an optional `sha256:`
+/// prefix, and lowercases the hexadecimal digest.
 pub fn normalize(sum: &str) -> String {
-    sum.trim().to_lowercase()
+    sum.trim()
+        .strip_prefix("sha256:")
+        .unwrap_or(sum.trim())
+        .to_lowercase()
 }
 
 /// Verifies that `actual` matches the expected checksum `expected`.

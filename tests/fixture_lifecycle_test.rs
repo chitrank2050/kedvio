@@ -118,7 +118,7 @@ fn test_existing_claude_config_preserves_user_entries_and_hooks() {
     let hook_spec = HookSpec {
         id: "rtk-hook".to_string(),
         name: "RTK Hook".to_string(),
-        version: "0.2.2".to_string(),
+        version: "0.49.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
         command: "test-hook".into(),

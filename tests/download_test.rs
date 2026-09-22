@@ -56,6 +56,12 @@ fn verify_match_case_insensitive() {
 }
 
 #[test]
+fn verify_accepts_sha256_prefix() {
+    let digest = checksum::sha256_bytes(b"hello");
+    checksum::verify(&format!("sha256:{digest}"), &digest).unwrap();
+}
+
+#[test]
 fn verify_mismatch_returns_error() {
     let expected = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
     let actual = "0000000000000000000000000000000000000000000000000000000000000000";

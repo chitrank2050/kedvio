@@ -120,8 +120,9 @@ fn ponytail_codex_install_and_uninstall_sequence() {
 
     let log_content = fs::read_to_string(&codex_log).unwrap();
     let lines: Vec<&str> = log_content.lines().collect();
-    assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0], "plugin add DietrichGebert/ponytail");
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0], "plugin marketplace add DietrichGebert/ponytail");
+    assert_eq!(lines[1], "plugin add ponytail@ponytail");
 
     // Clear log and run Codex uninstall
     fs::write(&codex_log, "").unwrap();
@@ -129,8 +130,9 @@ fn ponytail_codex_install_and_uninstall_sequence() {
 
     let uninstall_log = fs::read_to_string(&codex_log).unwrap();
     let uninstall_lines: Vec<&str> = uninstall_log.lines().collect();
-    assert_eq!(uninstall_lines.len(), 1);
-    assert_eq!(uninstall_lines[0], "plugin remove ponytail");
+    assert_eq!(uninstall_lines.len(), 2);
+    assert_eq!(uninstall_lines[0], "plugin remove ponytail@ponytail");
+    assert_eq!(uninstall_lines[1], "plugin marketplace remove ponytail");
 }
 
 #[test]

@@ -172,7 +172,7 @@ impl PonytailIntegration {
     }
 
     /// Executes the native plugin install command for Codex:
-    /// `codex plugin add <marketplace>`
+    /// `codex plugin add ponytail@ponytail`.
     ///
     /// # Errors
     ///
@@ -182,12 +182,16 @@ impl PonytailIntegration {
             marketplace = %self.marketplace,
             "Adding plugin to Codex"
         );
-        self.run_cli_cmd(&self.codex_bin, &["plugin", "add", &self.marketplace])?;
+        self.run_cli_cmd(
+            &self.codex_bin,
+            &["plugin", "marketplace", "add", &self.marketplace],
+        )?;
+        self.run_cli_cmd(&self.codex_bin, &["plugin", "add", &self.plugin_ref])?;
         Ok(())
     }
 
     /// Executes the native plugin uninstall command for Codex:
-    /// `codex plugin remove <marketplace_name>`
+    /// `codex plugin remove ponytail@ponytail`
     ///
     /// # Errors
     ///
@@ -197,9 +201,10 @@ impl PonytailIntegration {
             plugin = %self.marketplace_name,
             "Removing plugin from Codex"
         );
+        self.run_cli_cmd(&self.codex_bin, &["plugin", "remove", &self.plugin_ref])?;
         self.run_cli_cmd(
             &self.codex_bin,
-            &["plugin", "remove", &self.marketplace_name],
+            &["plugin", "marketplace", "remove", &self.marketplace_name],
         )?;
         Ok(())
     }

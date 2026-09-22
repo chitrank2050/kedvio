@@ -24,7 +24,7 @@ use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 pub const RTK_TOOL_ID: &str = "rtk";
 
 /// Default pinned version for RTK.
-pub const DEFAULT_RTK_VERSION: &str = "0.2.2";
+pub const DEFAULT_RTK_VERSION: &str = "0.49.0";
 
 /// Binary name for RTK executable.
 pub const DEFAULT_BINARY_NAME: &str = "rtk";
@@ -34,11 +34,11 @@ pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
 
 /// Default prebuilt release archive URL for macOS Apple Silicon.
 pub const DEFAULT_DOWNLOAD_URL: &str =
-    "https://github.com/rtk-ai/rtk/releases/download/v0.2.2/rtk-aarch64-apple-darwin.tar.gz";
+    "https://github.com/rtk-ai/rtk/releases/download/v0.49.0/rtk-aarch64-apple-darwin.tar.gz";
 
 /// Expected SHA-256 digest of the prebuilt release archive.
 pub const DEFAULT_SHA256: &str =
-    "sha256:7a4c9b8823126f30d061c0ec18d2b38ecba1c20e292a8309df55fa41893c5d67";
+    "sha256:bbbfebabb22686993a80da731aa4d5d35116fb8ae24abb00608efa028e13ae01";
 
 /// Manages installation, updates, shell profile configuration, hooks, and removal of RTK.
 #[derive(Debug, Clone)]

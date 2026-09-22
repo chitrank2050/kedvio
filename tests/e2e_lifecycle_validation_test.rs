@@ -119,7 +119,7 @@ async fn test_full_lifecycle_sequence() {
     for (tool_id, version) in [
         ("markitdown", "0.1.2"),
         ("ponytail", "1.0.0"),
-        ("rtk", "0.2.2"),
+        ("rtk", "0.49.0"),
     ] {
         let tool_dir = paths.tools.join(tool_id).join("versions").join(version);
         fs::create_dir_all(&tool_dir).unwrap();
@@ -152,7 +152,7 @@ async fn test_full_lifecycle_sequence() {
     let hook_spec = HookSpec {
         id: "rtk-hook".to_string(),
         name: "RTK Hook".to_string(),
-        version: "0.2.2".to_string(),
+        version: "0.49.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
         command: "test-hook".into(),

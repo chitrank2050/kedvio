@@ -40,7 +40,7 @@ pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/DeusData/codebase-mem
 
 /// Expected SHA-256 digest of the prebuilt release archive.
 pub const DEFAULT_SHA256: &str =
-    "sha256:4dee7f38b63740e6751d7a7ed7eb10291c1f2a3ea2415f599dc68370ca0a2d18";
+    "sha256:9bd840dfb3ec7eaef4f310382057adaa5b0e904df883104d03ffcf39836afd07";
 
 /// Manages installation, updates, persistent cache isolation, and removal of Codebase Memory.
 #[derive(Debug, Clone)]
