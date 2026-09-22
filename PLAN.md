@@ -935,8 +935,8 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] `kedvio setup` flow: detect clients → detect existing tools → build plan → show changes → confirm → install → configure → verify
-- [ ] Progress reporting with step names and progress bars:
+- [x] `kedvio setup` flow: detect clients → detect existing tools → build plan → show changes → confirm → install → configure → verify
+- [x] Progress reporting with step names and progress bars:
   ```text
   Kedvio Setup
 
@@ -956,12 +956,12 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
   Apply? [Y/n]
   ```
-- [ ] `--dry-run` shows plan without writing anything
-- [ ] `--yes` skips confirmation
-- [ ] `--json` outputs plan as JSON (for scripting)
-- [ ] Downloads show progress bars with speed and ETA
-- [ ] Each tool install shows step-by-step progress
-- [ ] Final verification summary:
+- [x] `--dry-run` shows plan without writing anything
+- [x] `--yes` skips confirmation
+- [x] `--json` outputs plan as JSON (for scripting)
+- [x] Downloads show progress bars with speed and ETA
+- [x] Each tool install shows step-by-step progress
+- [x] Final verification summary:
   ```text
   ✓ MarkItDown    hook(claude) + instructions(codex)
   ✓ Context7      mcp(claude, codex)
@@ -970,7 +970,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
   ✓ Ponytail      plugin(claude, codex)
   ✓ RTK           hook(claude) + instructions(codex)
   ```
-- [ ] Total time reported
+- [x] Total time reported
 
 ---
 

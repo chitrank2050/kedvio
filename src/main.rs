@@ -31,5 +31,5 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    cli::run(cli)
+    cli::run_with_paths(cli, &paths)
 }

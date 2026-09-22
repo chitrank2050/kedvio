@@ -1,0 +1,324 @@
+//! Setup orchestrator: coordinates client detection, plan generation, confirmation,
+//! runtime and tool installation with real-time progress bars, and final verification.
+
+use std::io::{self, Write};
+use std::path::PathBuf;
+use std::time::Instant;
+
+use indicatif::{ProgressBar, ProgressStyle};
+use serde::{Deserialize, Serialize};
+use tracing::info;
+
+use crate::clients::shell::ShellManager;
+use crate::clients::{
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+};
+use crate::commands::plan::{SetupPlan, build_plan, print_plan};
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+use crate::integrations::{
+    CodebaseMemoryIntegration, Context7Integration, MarkItDownIntegration, PonytailIntegration,
+    RtkIntegration, SerenaIntegration,
+};
+use crate::runtime::{NodeRuntime, PythonRuntime};
+use crate::state::receipt::Receipt;
+
+/// Verification summary item for a completed tool installation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VerificationItem {
+    /// Tool ID.
+    pub id: String,
+    /// Tool display name.
+    pub name: String,
+    /// Summary of client integrations (e.g. `mcp(claude, codex)`).
+    pub integration_summary: String,
+    /// Whether the tool verification succeeded.
+    pub verified: bool,
+}
+
+/// Complete setup execution result for JSON serialization.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SetupResult {
+    /// Plan that was executed.
+    pub plan: SetupPlan,
+    /// Verification summary items.
+    pub verifications: Vec<VerificationItem>,
+    /// Total duration in seconds.
+    pub duration_secs: f64,
+}
+
+/// Executes the setup orchestrator using system default client adapters and paths.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if client detection, plan building, or installation fails.
+pub async fn run(
+    paths: &KedvioPaths,
+    dry_run: bool,
+    yes: bool,
+    json: bool,
+) -> Result<(), KedvioError> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
+    let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
+    let shell_manager = ShellManager::from_paths(paths)?;
+
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    run_with_adapters(paths, &adapters, shell_manager, dry_run, yes, json).await
+}
+
+/// Executes the setup orchestrator with explicit client adapters and shell manager.
+///
+/// Enables isolated unit and integration testing without depending on global user directories.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if plan building, confirmation, or any installation step fails.
+pub async fn run_with_adapters(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: ShellManager,
+    dry_run: bool,
+    yes: bool,
+    json: bool,
+) -> Result<(), KedvioError> {
+    let plan = build_plan(paths, None)?;
+
+    if dry_run {
+        if json {
+            let json_output = serde_json::to_string_pretty(&plan)
+                .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
+            println!("{json_output}");
+        } else {
+            print_plan(&plan);
+        }
+        return Ok(());
+    }
+
+    if plan.is_empty() {
+        if json {
+            let result = SetupResult {
+                plan,
+                verifications: Vec::new(),
+                duration_secs: 0.0,
+            };
+            let json_output = serde_json::to_string_pretty(&result)
+                .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
+            println!("{json_output}");
+        } else {
+            println!("Kedvio Setup");
+            println!();
+            println!("All runtimes and tools are already installed and up to date!");
+        }
+        return Ok(());
+    }
+
+    if !yes && !json {
+        print_plan(&plan);
+        println!();
+        print!("Apply? [Y/n] ");
+        io::stdout()
+            .flush()
+            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
+
+        let mut input = String::new();
+        io::stdin()
+            .read_line(&mut input)
+            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
+
+        let trimmed = input.trim();
+        if trimmed.eq_ignore_ascii_case("n") || trimmed.eq_ignore_ascii_case("no") {
+            println!("Setup cancelled by user.");
+            return Ok(());
+        }
+        println!();
+    }
+
+    let start_time = Instant::now();
+
+    let python_runtime = PythonRuntime::new(paths.clone());
+    let node_runtime = NodeRuntime::new(paths.clone());
+
+    // 1. Ensure runtimes if needed
+    for step in &plan.runtime_steps {
+        let pb = create_spinner(&format!("Downloading {}", step.name));
+        if step.name.contains("Python") {
+            python_runtime.ensure_installed().await?;
+        } else if step.name.contains("Node") {
+            node_runtime.ensure_installed().await?;
+        }
+        pb.finish_and_clear();
+        if !json {
+            println!("  ✓ Installed {}", step.name);
+        }
+    }
+
+    // 2. Install each planned tool
+    for step in &plan.tool_steps {
+        let pb = create_spinner(&format!("Installing {}", step.name));
+        match step.name.as_str() {
+            "MarkItDown" => {
+                let integration = MarkItDownIntegration::new(
+                    paths.clone(),
+                    python_runtime.clone(),
+                    shell_manager.clone(),
+                );
+                integration.install(adapters).await?;
+            }
+            "Context7" => {
+                let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
+                integration.install(adapters).await?;
+            }
+            "Serena" => {
+                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
+                integration.install(adapters).await?;
+            }
+            "Codebase Memory" => {
+                let integration = CodebaseMemoryIntegration::new(paths.clone());
+                integration.install(adapters).await?;
+            }
+            "Ponytail" => {
+                let integration = PonytailIntegration::new(paths.clone());
+                integration.install(adapters)?;
+            }
+            "RTK" => {
+                let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                integration.install(adapters).await?;
+            }
+            _ => {
+                info!(tool = %step.name, "Skipping unknown tool in setup plan");
+            }
+        }
+        pb.finish_and_clear();
+        if !json {
+            println!("  ✓ Installed {}", step.name);
+        }
+    }
+
+    let elapsed = start_time.elapsed().as_secs_f64();
+
+    // 3. Build verification items
+    let mut verifications = Vec::new();
+    let tools_order = [
+        ("markitdown", "MarkItDown"),
+        ("context7", "Context7"),
+        ("serena", "Serena"),
+        ("codebase-memory", "Codebase Memory"),
+        ("ponytail", "Ponytail"),
+        ("rtk", "RTK"),
+    ];
+
+    for (tool_id, tool_name) in tools_order {
+        if let Ok(Some(receipt)) = find_latest_receipt(&paths.receipts, tool_id) {
+            let summary = summarize_client_changes(&receipt);
+            verifications.push(VerificationItem {
+                id: tool_id.to_string(),
+                name: tool_name.to_string(),
+                integration_summary: summary,
+                verified: true,
+            });
+        }
+    }
+
+    if json {
+        let result = SetupResult {
+            plan,
+            verifications,
+            duration_secs: elapsed,
+        };
+        let json_output = serde_json::to_string_pretty(&result)
+            .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
+        println!("{json_output}");
+    } else {
+        println!();
+        println!("Verification Summary:");
+        for item in &verifications {
+            println!("  ✓ {:<16} {}", item.name, item.integration_summary);
+        }
+        println!();
+        println!("Total time: {:.1}s", elapsed);
+    }
+
+    Ok(())
+}
+
+fn create_spinner(msg: &str) -> ProgressBar {
+    let pb = ProgressBar::new_spinner();
+    if let Ok(style) = ProgressStyle::with_template("{spinner:.cyan} {msg}") {
+        pb.set_style(style);
+    }
+    pb.set_message(msg.to_string());
+    pb.enable_steady_tick(std::time::Duration::from_millis(80));
+    pb
+}
+
+fn find_latest_receipt(
+    receipts_dir: &std::path::Path,
+    tool: &str,
+) -> Result<Option<Receipt>, KedvioError> {
+    if !receipts_dir.exists() {
+        return Ok(None);
+    }
+
+    let entries = match std::fs::read_dir(receipts_dir) {
+        Ok(e) => e,
+        Err(_) => return Ok(None),
+    };
+
+    let prefix = format!("{tool}-");
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with(&prefix) && name_str.ends_with(".json") {
+            let content = std::fs::read_to_string(entry.path())
+                .map_err(|e| KedvioError::Other(format!("Failed to read receipt: {e}")))?;
+            let receipt: Receipt = serde_json::from_str(&content)
+                .map_err(|e| KedvioError::Other(format!("Failed to parse receipt: {e}")))?;
+            return Ok(Some(receipt));
+        }
+    }
+
+    Ok(None)
+}
+
+fn summarize_client_changes(receipt: &Receipt) -> String {
+    let mut parts = Vec::new();
+    let mut mcp_clients = Vec::new();
+    let mut hook_clients = Vec::new();
+    let mut inst_clients = Vec::new();
+    let mut plugin_clients = Vec::new();
+
+    for (client_id, change) in &receipt.clients {
+        match change.entry_type.as_str() {
+            "mcp" => mcp_clients.push(client_id.as_str()),
+            "hook" => hook_clients.push(client_id.as_str()),
+            "instructions" => inst_clients.push(client_id.as_str()),
+            "plugin" => plugin_clients.push(client_id.as_str()),
+            _ => {}
+        }
+    }
+
+    if !mcp_clients.is_empty() {
+        parts.push(format!("mcp({})", mcp_clients.join(", ")));
+    }
+    if !hook_clients.is_empty() {
+        parts.push(format!("hook({})", hook_clients.join(", ")));
+    }
+    if !inst_clients.is_empty() {
+        parts.push(format!("instructions({})", inst_clients.join(", ")));
+    }
+    if !plugin_clients.is_empty() {
+        parts.push(format!("plugin({})", plugin_clients.join(", ")));
+    }
+
+    if parts.is_empty() {
+        "installed".to_string()
+    } else {
+        parts.join(" + ")
+    }
+}

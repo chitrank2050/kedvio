@@ -78,6 +78,18 @@ pub enum ToolKind {
     Plugin,
 }
 
+impl std::fmt::Display for ToolKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let s = match self {
+            Self::Python => "python",
+            Self::Node => "node",
+            Self::Native => "native",
+            Self::Plugin => "plugin",
+        };
+        f.write_str(s)
+    }
+}
+
 /// Options for Python tools.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PythonOptions {

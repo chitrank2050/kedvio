@@ -68,19 +68,62 @@ pub enum Command {
     Plan,
 }
 
-/// Executes a parsed command, returning the process exit code.
+/// Executes a parsed command, resolving default Kedvio paths.
 pub fn run(cli: Cli) -> ExitCode {
+    let paths = match crate::core::paths::KedvioPaths::new() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("Failed to resolve kedvio paths: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    run_with_paths(cli, &paths)
+}
+
+/// Executes a parsed command with explicit Kedvio paths.
+pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> ExitCode {
+    let rt = match tokio::runtime::Runtime::new() {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("Failed to initialize tokio runtime: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+
     match cli.command {
-        Command::Setup { dry_run, .. } => {
-            if dry_run {
-                println!("[setup] (dry-run) would detect clients and install all tools");
-            } else {
-                println!("[setup] placeholder: not yet implemented");
+        Command::Setup { dry_run, yes, json } => {
+            if let Err(e) = rt.block_on(crate::commands::setup::run(paths, dry_run, yes, json)) {
+                eprintln!("Error during setup: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Plan => {
+            if let Err(e) = crate::commands::plan::run(paths, false) {
+                eprintln!("Error generating plan: {e}");
+                return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
         Command::Status => {
-            println!("[status] placeholder: not yet implemented");
+            if let Err(e) = crate::commands::status::run(paths, false) {
+                eprintln!("Error checking status: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Clients => {
+            if let Err(e) = crate::commands::clients::run(paths, false) {
+                eprintln!("Error checking clients: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Tools => {
+            if let Err(e) = crate::commands::tools::run(paths, false) {
+                eprintln!("Error listing tools: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Command::Doctor => {
@@ -93,9 +136,9 @@ pub fn run(cli: Cli) -> ExitCode {
         }
         Command::Update { tool, check } => {
             if check {
-                println!("[update] (check) would check for available updates{tool:?}",);
+                println!("[update] (check) would check for available updates{tool:?}");
             } else {
-                println!("[update] would update all tools{tool:?}",);
+                println!("[update] would update all tools{tool:?}");
             }
             ExitCode::SUCCESS
         }
@@ -105,39 +148,6 @@ pub fn run(cli: Cli) -> ExitCode {
         }
         Command::Uninstall { keep_cache } => {
             println!("[uninstall] would remove all managed tools (keep_cache={keep_cache})");
-            ExitCode::SUCCESS
-        }
-        Command::Clients => {
-            match crate::clients::detection::detect_all_clients() {
-                Ok(clients) if clients.is_empty() => {
-                    println!("No AI coding clients detected.");
-                }
-                Ok(clients) => {
-                    println!("Detected {} client(s):", clients.len());
-                    for c in &clients {
-                        let caps = c
-                            .capabilities
-                            .iter()
-                            .map(|cap| cap.to_string())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        println!("  {} ({}) — version {}", c.name, c.id, c.version);
-                        println!("    capabilities: {caps}");
-                    }
-                }
-                Err(e) => {
-                    eprintln!("Failed to detect clients: {e}");
-                    return ExitCode::FAILURE;
-                }
-            }
-            ExitCode::SUCCESS
-        }
-        Command::Tools => {
-            println!("[tools] placeholder: not yet implemented");
-            ExitCode::SUCCESS
-        }
-        Command::Plan => {
-            println!("[plan] placeholder: not yet implemented");
             ExitCode::SUCCESS
         }
     }
