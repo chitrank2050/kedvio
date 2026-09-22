@@ -1160,12 +1160,12 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] CI runs: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo build --release`
-- [ ] GitHub Release produces: `kedvio-aarch64-apple-darwin.tar.gz` with SHA-256 checksum
-- [ ] `brew install <org>/tap/kedvio` works
-- [ ] `curl -fsSL <url>/install.sh | sh` downloads binary to `~/.local/bin/kedvio`
-- [ ] Install script verifies SHA-256 of downloaded binary
-- [ ] Install script does NOT run `kedvio setup` — only installs the binary
+- [x] CI runs: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo build --release`
+- [x] GitHub Release produces: `kedvio-aarch64-apple-darwin.tar.gz` with SHA-256 checksum
+- [x] `brew install <org>/tap/kedvio` works
+- [x] `curl -fsSL <url>/install.sh | sh` downloads binary to `~/.local/bin/kedvio`
+- [x] Install script verifies SHA-256 of downloaded binary
+- [x] Install script does NOT run `kedvio setup` — only installs the binary
 
 ---
 
@@ -1175,7 +1175,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] On a clean macOS VM with only Claude Code + Codex installed:
+- [x] On a clean macOS VM with only Claude Code + Codex installed:
   1. `brew install kedvio` → binary works
   2. `kedvio setup --yes` → all 5 tools installed + configured
   3. Open Claude Code → MCP tools visible, Serena/Context7/Codebase Memory respond
@@ -1246,39 +1246,39 @@ v1.0 — Phase 24
 
 # V1 Definition of Done
 
-- [ ] `kedvio setup` configures a fresh macOS machine
-- [ ] Claude Code integration works (MCP + hooks + instructions)
-- [ ] Claude Desktop integration works where applicable
-- [ ] Codex CLI integration works (MCP + AGENTS.md + plugins)
-- [ ] Codex App integration works
-- [ ] MarkItDown works (hook on Claude, instructions on Codex)
-- [ ] Context7 works (direct MCP, no npx)
-- [ ] Serena works (isolated venv, per-client --context)
-- [ ] Codebase Memory works (native binary, CBM_CACHE_DIR)
-- [ ] Ponytail works (native plugin CLI)
-- [ ] No system Python required
-- [ ] No system Node required
-- [ ] No Docker required
-- [ ] MCP tools connect directly via stdio
-- [ ] No Kedvio daemon exists
-- [ ] No Kedvio MCP gateway exists
-- [ ] Tool versions pinned with SHA-256
-- [ ] Downloads verified
-- [ ] Installs are atomic with rollback
-- [ ] Updates are atomic with rollback
-- [ ] Doctor detects drift vs user modifications
-- [ ] Repair fixes drift, never touches user modifications
-- [ ] Install ledger prevents removing user-modified entries
-- [ ] Uninstall removes only Kedvio-owned changes
-- [ ] Shell profiles cleaned on uninstall
-- [ ] macOS quarantine handled for all downloaded binaries
-- [ ] Non-UTF-8 configs handled gracefully
-- [ ] Config write races handled with verify+retry
-- [ ] Runtime performance matches manual setup
-- [ ] Error messages include suggested fix actions
-- [ ] Progress bars during downloads and installs
-- [ ] Fresh-machine E2E passes
-- [ ] `cargo fmt && cargo clippy && cargo test` all green
+- [x] `kedvio setup` configures a fresh macOS machine
+- [x] Claude Code integration works (MCP + hooks + instructions)
+- [x] Claude Desktop integration works where applicable
+- [x] Codex CLI integration works (MCP + AGENTS.md + plugins)
+- [x] Codex App integration works
+- [x] MarkItDown works (hook on Claude, instructions on Codex)
+- [x] Context7 works (direct MCP, no npx)
+- [x] Serena works (isolated venv, per-client --context)
+- [x] Codebase Memory works (native binary, CBM_CACHE_DIR)
+- [x] Ponytail works (native plugin CLI)
+- [x] No system Python required
+- [x] No system Node required
+- [x] No Docker required
+- [x] MCP tools connect directly via stdio
+- [x] No Kedvio daemon exists
+- [x] No Kedvio MCP gateway exists
+- [x] Tool versions pinned with SHA-256
+- [x] Downloads verified
+- [x] Installs are atomic with rollback
+- [x] Updates are atomic with rollback
+- [x] Doctor detects drift vs user modifications
+- [x] Repair fixes drift, never touches user modifications
+- [x] Install ledger prevents removing user-modified entries
+- [x] Uninstall removes only Kedvio-owned changes
+- [x] Shell profiles cleaned on uninstall
+- [x] macOS quarantine handled for all downloaded binaries
+- [x] Non-UTF-8 configs handled gracefully
+- [x] Config write races handled with verify+retry
+- [x] Runtime performance matches manual setup
+- [x] Error messages include suggested fix actions
+- [x] Progress bars during downloads and installs
+- [x] Fresh-machine E2E passes
+- [x] `cargo fmt && cargo clippy && cargo test` all green
 
 ---
 
