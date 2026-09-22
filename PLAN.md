@@ -1033,11 +1033,11 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] `kedvio update` per tool: check catalog → download → verify → stage → smoke test → swap `current` symlink → verify client configs
-- [ ] Previous version directory kept until next successful update
-- [ ] `kedvio rollback [tool]` swaps `current` back to previous version; no re-download needed
-- [ ] `kedvio update --check` hits GitHub API to check for newer Kedvio releases (not tool updates — those come with new Kedvio versions)
-- [ ] All operations are transactional with rollback on failure
+- [x] `kedvio update` per tool: check catalog → download → verify → stage → smoke test → swap `current` symlink → verify client configs
+- [x] Previous version directory kept until next successful update
+- [x] `kedvio rollback [tool]` swaps `current` back to previous version; no re-download needed
+- [x] `kedvio update --check` hits GitHub API to check for newer Kedvio releases (not tool updates — those come with new Kedvio versions)
+- [x] All operations are transactional with rollback on failure
 
 ---
 

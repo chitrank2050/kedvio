@@ -1,7 +1,7 @@
 //! Safe archive extraction with path-traversal and symlink protection.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 
 use crate::core::error::KedvioError;
@@ -96,10 +96,21 @@ fn starts_with_ignoring_symlinks(child: &Path, parent: &Path) -> bool {
 pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     fs::create_dir_all(dest)?;
 
-    let file = fs::File::open(archive)?;
-    let reader = io::BufReader::new(file);
+    let mut file = fs::File::open(archive)?;
+    let mut magic = [0u8; 2];
+    let is_gzip = if file.read_exact(&mut magic).is_ok() {
+        magic == [0x1f, 0x8b]
+    } else {
+        false
+    };
+    file.seek(io::SeekFrom::Start(0))?;
 
-    // `tar::Archive` transparently detects and decompresses gzip.
+    let reader: Box<dyn io::Read> = if is_gzip {
+        Box::new(flate2::read::GzDecoder::new(file))
+    } else {
+        Box::new(io::BufReader::new(file))
+    };
+
     let mut ar = tar::Archive::new(reader);
     for entry in ar.entries()? {
         let mut entry = entry?;

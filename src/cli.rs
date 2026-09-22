@@ -173,15 +173,18 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             ExitCode::SUCCESS
         }
         Command::Update { tool, check } => {
-            if check {
-                println!("[update] (check) would check for available updates{tool:?}");
-            } else {
-                println!("[update] would update all tools{tool:?}");
+            if let Err(e) = rt.block_on(crate::commands::update::run(paths, tool.as_deref(), check))
+            {
+                eprintln!("Error during update: {e}");
+                return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
         Command::Rollback { tool } => {
-            println!("[rollback] would roll back{tool:?}");
+            if let Err(e) = crate::commands::rollback::run(paths, tool.as_deref()) {
+                eprintln!("Error during rollback: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Command::Uninstall { keep_cache } => {

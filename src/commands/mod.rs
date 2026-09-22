@@ -4,6 +4,8 @@ pub mod clients;
 pub mod doctor;
 pub mod plan;
 pub mod repair;
+pub mod rollback;
 pub mod setup;
 pub mod status;
 pub mod tools;
+pub mod update;
