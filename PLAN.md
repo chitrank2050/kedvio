@@ -71,9 +71,8 @@ Support for every client or operating system
 - [x] Provide filters for date range, client, and source.
 - [x] Show input/output bytes, byte savings, measured token totals, fail-open count, and event count.
 - [x] Add machine-readable JSON output for scripts and a compact table for terminals.
-- [ ] Add a TUI only if the plain report cannot satisfy the agreed workflows; keep it a separate optional command.
-- [ ] Ensure empty, corrupt, and partially written ledgers render a useful result.
-- [ ] Add snapshot tests for table, JSON, filter, and empty-state output.
+- [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
+- [x] Add report tests covering table aggregation, JSON shape, filters, and empty-state output.
 
 **Acceptance:** `kedvio savings`, `kedvio savings --json`, and the selected filters complete offline without starting a daemon or reading raw content.
 
@@ -197,7 +196,6 @@ These items are deliberately deferred while the ledger and report remain lightwe
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
-- Add snapshot coverage for table, JSON, filter, and empty-ledger output.
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
 - Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
   that it is needed.

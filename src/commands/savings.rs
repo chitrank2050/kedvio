@@ -25,10 +25,7 @@ pub fn run(
     let events: Vec<&MetricEvent> = ledger
         .events
         .iter()
-        .filter(|event| source.is_none_or(|value| event.source == value))
-        .filter(|event| client.is_none_or(|value| event.client == value))
-        .filter(|event| since.is_none_or(|value| event.timestamp.as_str() >= value))
-        .filter(|event| until.is_none_or(|value| event.timestamp.as_str() <= value))
+        .filter(|event| matches_filters(event, source, client, since, until))
         .collect();
     let report = SavingsReport::from_events(&events);
     if json {
@@ -54,6 +51,20 @@ pub fn run(
     Ok(())
 }
 
+/// Returns whether an event matches all supplied report filters.
+pub fn matches_filters(
+    event: &MetricEvent,
+    source: Option<&str>,
+    client: Option<&str>,
+    since: Option<&str>,
+    until: Option<&str>,
+) -> bool {
+    source.is_none_or(|value| event.source == value)
+        && client.is_none_or(|value| event.client == value)
+        && since.is_none_or(|value| event.timestamp.as_str() >= value)
+        && until.is_none_or(|value| event.timestamp.as_str() <= value)
+}
+
 /// Aggregate values displayed by the savings report.
 #[derive(Debug, Serialize)]
 pub struct SavingsReport {
@@ -74,7 +85,8 @@ pub struct SavingsReport {
 }
 
 impl SavingsReport {
-    fn from_events(events: &[&MetricEvent]) -> Self {
+    /// Builds a report from matching ledger events.
+    pub fn from_events(events: &[&MetricEvent]) -> Self {
         let input_bytes = events.iter().map(|event| event.input_bytes).sum();
         let output_bytes = events.iter().map(|event| event.output_bytes).sum();
         Self {
