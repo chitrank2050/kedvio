@@ -68,7 +68,7 @@ Support for every client or operating system
 **Goal:** Add an optional terminal dashboard, referred to in the product discussion as Dashroom, for local savings visibility.
 
 - [x] Prototype a plain `kedvio savings` report before introducing a TUI dependency.
-- [x] Provide filters for date range, client, and source; tool/command filters will follow producer wiring in Phase 4.
+- [x] Provide filters for date range, client, and source.
 - [x] Show input/output bytes, byte savings, measured token totals, fail-open count, and event count.
 - [x] Add machine-readable JSON output for scripts and a compact table for terminals.
 - [ ] Add a TUI only if the plain report cannot satisfy the agreed workflows; keep it a separate optional command.
@@ -79,14 +79,15 @@ Support for every client or operating system
 
 ## Phase 4 — RTK and Hook Accounting
 
-**Goal:** Make the largest current savings source measurable and transparent.
-
-> **Phase 2 carry-over:** Finish wiring the ledger to RTK and MarkItDown producers here. The
-> Phase 2 ledger is ready for these producers; keep writes aggregate-only and fail-open.
+**Goal:** Make the largest current savings source measurable and transparent. The Phase 2 ledger
+is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [ ] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
   prompts, documents, payloads, or command arguments by default.
+- [ ] Add producer fields needed by reporting, including tool and command category, without storing
+  command arguments.
+- [ ] Finish the Phase 3 tool and command-category filters once those producer fields exist.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
 - [ ] Expose `rtk gain` values in the Kedvio savings report when available.
 - [ ] Keep hook latency bounded and add a timeout/failure metric.
@@ -188,3 +189,15 @@ Support for every client or operating system
 - [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
 - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - [ ] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
+
+## Tech Debt and Deferred Decisions
+
+These items are deliberately deferred while the ledger and report remain lightweight:
+
+- Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
+  are sufficient.
+- Decide whether the compact report is enough before adding a TUI dependency.
+- Add snapshot coverage for table, JSON, filter, and empty-ledger output.
+- Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
+- Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
+  that it is needed.
