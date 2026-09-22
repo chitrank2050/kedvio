@@ -89,12 +89,12 @@ Telemetry (not even optional in V1)
 
 **Acceptance criteria:**
 
-- [ ] `kedvio --version` prints version
-- [ ] `kedvio --help` lists all subcommands
-- [ ] `kedvio setup`, `status`, `doctor`, `repair`, `update`, `rollback`, `uninstall`, `clients`, `tools`, `plan` all parse (print placeholder messages)
-- [ ] `KedvioPaths` resolves `~/Library/Application Support/Kedvio/` and creates subdirectories on first access
-- [ ] Structured logging via `tracing` with `--verbose` flag
-- [ ] `cargo fmt --check && cargo clippy -- -D warnings && cargo test` all pass
+- [x] `kedvio --version` prints version
+- [x] `kedvio --help` lists all subcommands
+- [x] `kedvio setup`, `status`, `doctor`, `repair`, `update`, `rollback`, `uninstall`, `clients`, `tools`, `plan` all parse (print placeholder messages)
+- [x] `KedvioPaths` resolves `~/Library/Application Support/Kedvio/` and creates subdirectories on first access
+- [x] Structured logging via `tracing` with `--verbose` flag
+- [x] `cargo fmt --check && cargo clippy -- -D warnings && cargo test` all pass
 
 **Detail — Subcommands:**
 
@@ -185,13 +185,13 @@ pub enum KedvioError {
 
 **Acceptance criteria:**
 
-- [ ] `StateLock` acquires exclusive file lock via `fs2`; second process fails with clear error
-- [ ] `StateFile` reads/writes `state.json` with schema version field for future migrations
-- [ ] `Receipt` records: tool id, version, checksum, installed paths, client config changes (exact content written), timestamp
-- [ ] `Transaction` runs: plan → backup → execute → verify → commit (or rollback)
-- [ ] On any step failure, rollback restores backups and cleans staging
-- [ ] Staging directory is cleaned on process exit (even on panic, via `Drop`)
-- [ ] All tests pass with `tempfile` fixtures
+- [x] `StateLock` acquires exclusive file lock via `fs2`; second process fails with clear error
+- [x] `StateFile` reads/writes `state.json` with schema version field for future migrations
+- [x] `Receipt` records: tool id, version, checksum, installed paths, client config changes (exact content written), timestamp
+- [x] `Transaction` runs: plan → backup → execute → verify → commit (or rollback)
+- [x] On any step failure, rollback restores backups and cleans staging
+- [x] Staging directory is cleaned on process exit (even on panic, via `Drop`)
+- [x] All tests pass with `tempfile` fixtures
 
 **Detail — state.json schema:**
 
@@ -259,15 +259,15 @@ The `entry_content` field is compared against the live config to detect user mod
 
 **Acceptance criteria:**
 
-- [ ] Downloads over HTTPS only (reqwest with rustls)
-- [ ] SHA-256 verified before moving out of staging; `ChecksumMismatch` error on failure
-- [ ] Download size limit (500 MB) and timeout (5 min)
-- [ ] Progress bar via `indicatif` showing download percentage and speed
-- [ ] Archive extraction rejects paths containing `..` or absolute paths (archive traversal)
-- [ ] Archive extraction rejects symlinks pointing outside staging root
-- [ ] `clear_quarantine` runs `xattr -d com.apple.quarantine <path>` recursively; logs warning on failure but does not abort
-- [ ] `atomic_rename` uses `std::fs::rename` (same filesystem guaranteed in staging)
-- [ ] All tests pass with mock HTTP server (`tests/fixtures/`)
+- [x] Downloads over HTTPS only (reqwest with rustls)
+- [x] SHA-256 verified before moving out of staging; `ChecksumMismatch` error on failure
+- [x] Download size limit (500 MB) and timeout (5 min)
+- [x] Progress bar via `indicatif` showing download percentage and speed
+- [x] Archive extraction rejects paths containing `..` or absolute paths (archive traversal)
+- [x] Archive extraction rejects symlinks pointing outside staging root
+- [x] `clear_quarantine` runs `xattr -d com.apple.quarantine <path>` recursively; logs warning on failure but does not abort
+- [x] `atomic_rename` uses `std::fs::rename` (same filesystem guaranteed in staging)
+- [x] All tests pass with mock HTTP server (`tests/fixtures/`)
 
 **Detail — macOS quarantine:**
 
@@ -307,11 +307,11 @@ pub fn clear_quarantine(path: &Path) -> Result<()> {
 
 **Acceptance criteria:**
 
-- [ ] `catalog.toml` is embedded in the binary via `include_str!`
-- [ ] Every tool has: id, name, version (exact), type, source URL, sha256, runtime, install strategy, health check command, supported clients, MCP entry template
-- [ ] No `latest` anywhere — linter test that greps for it
-- [ ] `ToolEntry` enum covers: `Python { isolated: bool }`, `Node`, `Native { platform_checksums }`, `Plugin { marketplace, marketplace_name, plugin_ref }`
-- [ ] All tests pass
+- [x] `catalog.toml` is embedded in the binary via `include_str!`
+- [x] Every tool has: id, name, version (exact), type, source URL, sha256, runtime, install strategy, health check command, supported clients, MCP entry template
+- [x] No `latest` anywhere — linter test that greps for it
+- [x] `ToolEntry` enum covers: `Python { isolated: bool }`, `Node`, `Native { platform_checksums }`, `Plugin { marketplace, marketplace_name, plugin_ref }`
+- [x] All tests pass
 
 **Detail — catalog.toml:**
 
@@ -420,12 +420,12 @@ integration = "plugin"
 
 **Acceptance criteria:**
 
-- [ ] Detects Claude Code by checking `which claude` and `~/.claude.json` existence
-- [ ] Detects Claude Desktop by checking `~/Library/Application Support/Claude/claude_desktop_config.json`
-- [ ] Detects Codex by checking `which codex` and `~/.codex/config.toml` existence
-- [ ] Reports version for each detected client
-- [ ] `kedvio clients` prints detection results
-- [ ] All tests pass
+- [x] Detects Claude Code by checking `which claude` and `~/.claude.json` existence
+- [x] Detects Claude Desktop by checking `~/Library/Application Support/Claude/claude_desktop_config.json`
+- [x] Detects Codex by checking `which codex` and `~/.codex/config.toml` existence
+- [x] Reports version for each detected client
+- [x] `kedvio clients` prints detection results
+- [x] All tests pass
 
 **Detail — ClientAdapter trait:**
 
@@ -478,14 +478,14 @@ pub enum Capability { Mcp, Plugin, Hook, Instructions, GlobalConfig, ProjectConf
 
 **Acceptance criteria:**
 
-- [ ] Reads/writes `~/.claude.json` preserving all user entries outside `mcpServers`
-- [ ] Uses `serde_json` with format preservation (serialize with pretty-print matching original indent)
-- [ ] Backs up config before any write
-- [ ] `write_mcp_entry` + `verify_mcp_entry` pattern: write, then read back and verify; retry once on mismatch (handles race with Claude rewriting its own config)
-- [ ] `install_hook` writes to `~/.claude/settings.json` under `hooks.PreToolUse`
-- [ ] `write_managed_instructions` writes a fenced managed block to `.claude/CLAUDE.md`
-- [ ] `remove_mcp_entry` only removes entries whose content matches the receipt (install ledger check)
-- [ ] Tests cover: clean config, existing config with user MCPs, config modified after write, non-UTF-8 config (skip gracefully)
+- [x] Reads/writes `~/.claude.json` preserving all user entries outside `mcpServers`
+- [x] Uses `serde_json` with format preservation (serialize with pretty-print matching original indent)
+- [x] Backs up config before any write
+- [x] `write_mcp_entry` + `verify_mcp_entry` pattern: write, then read back and verify; retry once on mismatch (handles race with Claude rewriting its own config)
+- [x] `install_hook` writes to `~/.claude/settings.json` under `hooks.PreToolUse`
+- [x] `write_managed_instructions` writes a fenced managed block to `.claude/CLAUDE.md`
+- [x] `remove_mcp_entry` only removes entries whose content matches the receipt (install ledger check)
+- [x] Tests cover: clean config, existing config with user MCPs, config modified after write, non-UTF-8 config (skip gracefully)
 
 **Detail — Install Ledger Check (critical pattern from Headroom):**
 
