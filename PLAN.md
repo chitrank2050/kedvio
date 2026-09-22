@@ -1056,7 +1056,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] `kedvio uninstall` performs (in order):
+- [x] `kedvio uninstall` performs (in order):
   1. Remove all MCP entries from client configs (only Kedvio-installed, per receipt)
   2. Remove all hooks from client configs
   3. Remove all managed instruction blocks (AGENTS.md, CLAUDE.md)
@@ -1068,10 +1068,10 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
   9. Optionally preserve cache (`--keep-cache` flag for Codebase Memory graph data)
   10. Remove state.json, receipts, backups, logs
   11. Remove the Kedvio application support directory itself
-- [ ] Confirmation required (unless `--yes`)
-- [ ] `--dry-run` shows what would be removed
-- [ ] Never removes user-modified config entries (per install ledger)
-- [ ] Idempotent: running twice is safe
+- [x] Confirmation required (unless `--yes`)
+- [x] `--dry-run` shows what would be removed
+- [x] Never removes user-modified config entries (per install ledger)
+- [x] Idempotent: running twice is safe
 
 ---
 

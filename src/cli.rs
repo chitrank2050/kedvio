@@ -73,6 +73,12 @@ pub enum Command {
         /// Preserve the download cache.
         #[arg(long)]
         keep_cache: bool,
+        /// Show what would be done without making changes.
+        #[arg(long)]
+        dry_run: bool,
+        /// Skip confirmation prompts.
+        #[arg(short, long)]
+        yes: bool,
     },
     /// List detected AI coding clients.
     Clients,
@@ -187,8 +193,15 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Uninstall { keep_cache } => {
-            println!("[uninstall] would remove all managed tools (keep_cache={keep_cache})");
+        Command::Uninstall {
+            keep_cache,
+            dry_run,
+            yes,
+        } => {
+            if let Err(e) = crate::commands::uninstall::run(paths, keep_cache, dry_run, yes) {
+                eprintln!("Error during uninstall: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
     }

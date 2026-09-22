@@ -1,0 +1,221 @@
+//! Tests for clean, safe, and idempotent uninstall orchestration.
+
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use std::collections::BTreeMap;
+use std::fs;
+
+use kedvio::clients::shell::ShellManager;
+use kedvio::clients::{
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+};
+use kedvio::commands::uninstall;
+use kedvio::core::paths::KedvioPaths;
+use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
+use tempfile::TempDir;
+
+fn setup_env(temp: &TempDir) -> (KedvioPaths, ShellManager) {
+    let root = temp.path().join("kedvio_root");
+    let paths = KedvioPaths::from_root(root);
+    paths.ensure_dirs().unwrap();
+
+    let shell_profile = temp.path().join(".zshrc");
+    fs::write(&shell_profile, "# user zshrc\n").unwrap();
+    let shell_manager = ShellManager::with_targets(vec![shell_profile]);
+
+    (paths, shell_manager)
+}
+
+fn setup_client_adapters(
+    temp: &TempDir,
+    paths: &KedvioPaths,
+) -> (
+    ClaudeCodeAdapter,
+    ClaudeDesktopAdapter,
+    CodexAdapter,
+    OpenCodeAdapter,
+) {
+    let claude_home = temp.path().join("claude_home");
+    let desktop_home = temp.path().join("desktop_home");
+    let codex_home = temp.path().join("codex_home");
+    let opencode_home = temp.path().join("opencode_home");
+
+    fs::create_dir_all(&claude_home).unwrap();
+    fs::create_dir_all(&desktop_home).unwrap();
+    fs::create_dir_all(&codex_home).unwrap();
+    fs::create_dir_all(&opencode_home).unwrap();
+
+    let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
+    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
+
+    (claude, desktop, codex, opencode)
+}
+
+#[test]
+fn test_uninstall_dry_run_leaves_files_untouched() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Create mock tool, runtime, and receipt
+    let tool_dir = paths.tools.join("context7/versions/4.0.6");
+    fs::create_dir_all(&tool_dir).unwrap();
+    fs::write(tool_dir.join("marker"), "v4.0.6").unwrap();
+
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: "context7".to_string(),
+        version: "4.0.6".to_string(),
+        checksum: "sha256:dummy".to_string(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![paths.tools.join("context7")],
+        clients: BTreeMap::new(),
+    };
+    let receipt_path = receipt.save(&paths.receipts).unwrap();
+
+    uninstall::run_with_adapters(
+        &paths, &adapters, &shell, false, // keep_cache
+        true,  // dry_run
+        true,  // yes
+    )
+    .expect("dry run uninstall should succeed");
+
+    assert!(tool_dir.exists());
+    assert!(receipt_path.exists());
+}
+
+#[test]
+fn test_uninstall_cleans_up_tools_and_runtimes_and_shell() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Create mock tool and runtime
+    let tool_dir = paths.tools.join("rtk/versions/0.2.2");
+    fs::create_dir_all(&tool_dir).unwrap();
+    let runtime_dir = paths.runtimes.join("python");
+    fs::create_dir_all(&runtime_dir).unwrap();
+
+    // Add shell block
+    shell.ensure_path_block(&paths.root.join("bin")).unwrap();
+
+    // Add mock receipt
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: "rtk".to_string(),
+        version: "0.2.2".to_string(),
+        checksum: "sha256:dummy".to_string(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![paths.tools.join("rtk")],
+        clients: BTreeMap::new(),
+    };
+    receipt.save(&paths.receipts).unwrap();
+
+    uninstall::run_with_adapters(
+        &paths, &adapters, &shell, false, // keep_cache
+        false, // dry_run
+        true,  // yes
+    )
+    .expect("uninstall should succeed");
+
+    // All should be removed
+    assert!(!tool_dir.exists());
+    assert!(!runtime_dir.exists());
+    assert!(!paths.receipts.exists());
+}
+
+#[test]
+fn test_uninstall_preserves_cache_when_requested() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Create persistent cache data
+    let cbm_cache = paths.cache.join("codebase-memory");
+    fs::create_dir_all(&cbm_cache).unwrap();
+    let db_file = cbm_cache.join("graph.db");
+    fs::write(&db_file, "persisted graph data").unwrap();
+
+    uninstall::run_with_adapters(
+        &paths, &adapters, &shell, true,  // keep_cache
+        false, // dry_run
+        true,  // yes
+    )
+    .expect("uninstall with keep_cache should succeed");
+
+    assert!(db_file.exists());
+    assert_eq!(
+        fs::read_to_string(&db_file).unwrap(),
+        "persisted graph data"
+    );
+}
+
+#[test]
+fn test_uninstall_preserves_user_customized_config() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Write a recorded receipt
+    let mut clients = BTreeMap::new();
+    clients.insert(
+        "codex".to_string(),
+        ClientChange {
+            entry_type: "mcp".to_string(),
+            entry_name: "context7".to_string(),
+            entry_content: serde_json::json!({
+                "command": "node",
+                "args": ["original"]
+            }),
+        },
+    );
+
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: "context7".to_string(),
+        version: "4.0.6".to_string(),
+        checksum: "sha256:dummy".to_string(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![paths.tools.join("context7")],
+        clients,
+    };
+    receipt.save(&paths.receipts).unwrap();
+
+    // User customized the MCP entry in codex config
+    let user_entry = kedvio::catalog::schema::McpEntry {
+        command: "node".to_string(),
+        args: vec!["customized_by_user".to_string()],
+        base_args: Vec::new(),
+        env: BTreeMap::new(),
+        env_var: None,
+    };
+    codex.write_mcp_entry("context7", &user_entry).unwrap();
+
+    // Run uninstall
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+
+    // Verify user's customized entry was NOT deleted from codex config
+    let remaining = codex.read_mcp_entry("context7").unwrap();
+    assert!(remaining.is_some());
+    assert_eq!(remaining.unwrap().args, vec!["customized_by_user"]);
+}
+
+#[test]
+fn test_uninstall_is_idempotent() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Running on fresh environment should succeed
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+
+    // Running a second time should also succeed
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+}

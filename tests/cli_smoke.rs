@@ -175,10 +175,18 @@ fn rollback_without_tool_parses() {
 fn uninstall_with_keep_cache_parses() {
     let command = expect_sub(
         "uninstall",
-        parse_sub(&["kedvio", "uninstall", "--keep-cache"]),
+        parse_sub(&["kedvio", "uninstall", "--keep-cache", "--dry-run", "--yes"]),
     );
     match command {
-        Command::Uninstall { keep_cache } => assert!(keep_cache),
+        Command::Uninstall {
+            keep_cache,
+            dry_run,
+            yes,
+        } => {
+            assert!(keep_cache);
+            assert!(dry_run);
+            assert!(yes);
+        }
         _ => std::process::abort(),
     }
 }

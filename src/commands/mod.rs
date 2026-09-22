@@ -8,4 +8,5 @@ pub mod rollback;
 pub mod setup;
 pub mod status;
 pub mod tools;
+pub mod uninstall;
 pub mod update;

@@ -128,6 +128,28 @@ impl ShellManager {
         Ok(())
     }
 
+    /// Removes all Kedvio-managed blocks from all target profiles.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if an unexpected write failure occurs.
+    pub fn remove_all_managed_blocks(&self) -> Result<(), KedvioError> {
+        for target in &self.targets {
+            if let Err(e) = self.remove_from_profile(target, "") {
+                if is_permission_denied(&e) {
+                    warn!(
+                        path = %target.display(),
+                        "Cannot modify shell profile: permission denied; continuing"
+                    );
+                    continue;
+                }
+                return Err(e);
+            }
+        }
+
+        Ok(())
+    }
+
     fn ensure_in_profile(&self, target: &Path, export_line: &str) -> Result<(), KedvioError> {
         if !target.exists() {
             if let Some(parent) = target.parent() {
