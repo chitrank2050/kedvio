@@ -64,3 +64,10 @@ pub enum KedvioError {
     #[error("{0}")]
     Other(String),
 }
+
+impl KedvioError {
+    /// Classifies this error into an [`ErrorClass`](crate::core::diagnostics::ErrorClass) and pairs it with an actionable suggestion.
+    pub fn diagnose(&self) -> crate::core::diagnostics::DiagnosticMessage {
+        crate::core::diagnostics::classify_error(self)
+    }
+}

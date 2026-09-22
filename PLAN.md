@@ -1092,13 +1092,13 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Network errors → "Check your internet connection. Kedvio needs network access during install."
-- [ ] Permission errors → "Cannot write to {path}. Check file permissions."
-- [ ] Disk full → "Not enough disk space. Kedvio needs approximately {size} for this operation."
-- [ ] Non-UTF-8 config → "Skipped {path}: file contains non-UTF-8 characters. Core functionality works; fix the file encoding to enable shell integration."
-- [ ] Quarantine failure → "macOS quarantine attribute could not be cleared for {path}. Try: xattr -d com.apple.quarantine {path}"
-- [ ] All error messages include a suggested fix action
-- [ ] `kedvio doctor` uses these classifications for its output
+- [x] Network errors → "Check your internet connection. Kedvio needs network access during install."
+- [x] Permission errors → "Cannot write to {path}. Check file permissions."
+- [x] Disk full → "Not enough disk space. Kedvio needs approximately {size} for this operation."
+- [x] Non-UTF-8 config → "Skipped {path}: file contains non-UTF-8 characters. Core functionality works; fix the file encoding to enable shell integration."
+- [x] Quarantine failure → "macOS quarantine attribute could not be cleared for {path}. Try: xattr -d com.apple.quarantine {path}"
+- [x] All error messages include a suggested fix action
+- [x] `kedvio doctor` uses these classifications for its output
 
 ---
 
