@@ -62,7 +62,7 @@ fn test_plan_generation_detects_all_uninstalled_tools() {
     let temp = TempDir::new().unwrap();
     let (paths, _shell) = setup_env(&temp);
 
-    let plan = plan::build_plan(&paths, None).expect("should build plan");
+    let plan = plan::build_plan(&paths, None, None).expect("should build plan");
 
     // All tools should be planned for install in fresh environment
     let tool_names: Vec<&str> = plan.tool_steps.iter().map(|s| s.name.as_str()).collect();
@@ -79,6 +79,48 @@ fn test_plan_generation_detects_all_uninstalled_tools() {
     assert!(runtime_names.contains(&"Node runtime"));
 }
 
+#[test]
+fn test_plan_targeting_specific_client() {
+    let temp = TempDir::new().unwrap();
+    let (paths, _shell) = setup_env(&temp);
+
+    // Plan specifically for Codex
+    let codex_plan = plan::build_plan(&paths, None, Some("codex")).expect("codex plan");
+    for client in &codex_plan.clients {
+        assert_eq!(client.id, "codex");
+    }
+    let codex_tools: Vec<&str> = codex_plan
+        .tool_steps
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert!(codex_tools.contains(&"MarkItDown"));
+    assert!(codex_tools.contains(&"Context7"));
+    assert!(codex_tools.contains(&"Serena"));
+    assert!(codex_tools.contains(&"Codebase Memory"));
+    assert!(codex_tools.contains(&"Ponytail"));
+    assert!(codex_tools.contains(&"RTK"));
+
+    // Plan specifically for Claude Desktop (which does not support Serena, Ponytail, or RTK)
+    let desktop_plan =
+        plan::build_plan(&paths, None, Some("claude-desktop")).expect("claude-desktop plan");
+    let desktop_tools: Vec<&str> = desktop_plan
+        .tool_steps
+        .iter()
+        .map(|s| s.name.as_str())
+        .collect();
+    assert!(desktop_tools.contains(&"MarkItDown"));
+    assert!(desktop_tools.contains(&"Context7"));
+    assert!(desktop_tools.contains(&"Codebase Memory"));
+    assert!(!desktop_tools.contains(&"Serena"));
+    assert!(!desktop_tools.contains(&"Ponytail"));
+    assert!(!desktop_tools.contains(&"RTK"));
+
+    // Invalid client returns error
+    let invalid = plan::build_plan(&paths, None, Some("unknown_client"));
+    assert!(invalid.is_err());
+}
+
 #[tokio::test]
 async fn test_setup_dry_run_leaves_disk_untouched() {
     let temp = TempDir::new().unwrap();
@@ -87,7 +129,11 @@ async fn test_setup_dry_run_leaves_disk_untouched() {
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
 
     setup::run_with_adapters(
-        &paths, &adapters, shell, true,  // dry_run
+        &paths,
+        &adapters,
+        shell,
+        Some("codex"),
+        true,  // dry_run
         true,  // yes
         false, // json
     )
@@ -122,8 +168,8 @@ fn test_plan_and_clients_and_tools_commands() {
     clients::run(&paths, true).expect("clients json command should succeed");
 
     // Test plan command
-    plan::run(&paths, false).expect("plan command should succeed");
-    plan::run(&paths, true).expect("plan json command should succeed");
+    plan::run(&paths, None, false).expect("plan command should succeed");
+    plan::run(&paths, Some("codex"), true).expect("plan json codex command should succeed");
 }
 
 #[test]
@@ -133,6 +179,7 @@ fn test_status_command_reports_uninstalled_then_installed() {
 
     // Initial status: all missing
     status::run(&paths, false).expect("status command should succeed");
+    status::run(&paths, true).expect("status json command should succeed");
 
     // Simulate installed tool by writing a valid receipt
     let receipt = Receipt {
@@ -151,7 +198,7 @@ fn test_status_command_reports_uninstalled_then_installed() {
     status::run(&paths, true).expect("status json command should succeed");
 
     // Verify plan no longer includes installed RTK
-    let plan = plan::build_plan(&paths, None).unwrap();
+    let plan = plan::build_plan(&paths, None, None).unwrap();
     let tool_names: Vec<&str> = plan.tool_steps.iter().map(|s| s.name.as_str()).collect();
     assert!(!tool_names.contains(&"RTK"));
 }
@@ -185,11 +232,11 @@ async fn test_setup_empty_when_all_installed() {
         receipt.save(&paths.receipts).unwrap();
     }
 
-    let plan = plan::build_plan(&paths, None).unwrap();
+    let plan = plan::build_plan(&paths, None, None).unwrap();
     assert!(plan.tool_steps.is_empty());
 
     // Run setup on already complete setup
-    setup::run_with_adapters(&paths, &adapters, shell, false, true, false)
+    setup::run_with_adapters(&paths, &adapters, shell, None, false, true, false)
         .await
         .expect("setup should succeed when already installed");
 }

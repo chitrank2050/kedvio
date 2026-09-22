@@ -60,14 +60,23 @@ impl SetupPlan {
 pub fn build_plan(
     paths: &KedvioPaths,
     explicit_clients: Option<&[DetectedClient]>,
+    target_client: Option<&str>,
 ) -> Result<SetupPlan, KedvioError> {
-    let clients = match explicit_clients {
+    if let Some(target) = target_client {
+        crate::clients::validate_client_id(target)?;
+    }
+
+    let all_clients = match explicit_clients {
         Some(c) => c.to_vec(),
         None => detect_all_clients()?,
     };
 
-    let client_infos: Vec<PlanClientInfo> = clients
+    let client_infos: Vec<PlanClientInfo> = all_clients
         .iter()
+        .filter(|c| match target_client {
+            Some(target) => crate::clients::matches_client(c.id, target),
+            None => true,
+        })
         .map(|c| PlanClientInfo {
             id: c.id.to_string(),
             name: c.name.to_string(),
@@ -99,7 +108,30 @@ pub fn build_plan(
 
     for tool_id in ordered_tool_ids {
         if let Some(entry) = catalog.tools.get(tool_id) {
-            let is_installed = Receipt::load(&paths.receipts, tool_id, &entry.version).is_ok();
+            if let Some(target) = target_client {
+                if !entry
+                    .supported_clients
+                    .iter()
+                    .any(|c| crate::clients::matches_client(c, target))
+                {
+                    continue;
+                }
+            }
+
+            let is_installed =
+                if let Ok(receipt) = Receipt::load(&paths.receipts, tool_id, &entry.version) {
+                    if let Some(target) = target_client {
+                        receipt
+                            .clients
+                            .keys()
+                            .any(|c| crate::clients::matches_client(c, target))
+                    } else {
+                        true
+                    }
+                } else {
+                    false
+                };
+
             if !is_installed {
                 match tool_id {
                     "markitdown" => {
@@ -225,8 +257,8 @@ pub fn print_plan(plan: &SetupPlan) {
 /// # Errors
 ///
 /// Returns [`KedvioError`] if plan construction fails.
-pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
-    let plan = build_plan(paths, None)?;
+pub fn run(paths: &KedvioPaths, client: Option<&str>, json: bool) -> Result<(), KedvioError> {
+    let plan = build_plan(paths, None, client)?;
 
     if json {
         let json_output = serde_json::to_string_pretty(&plan)

@@ -61,10 +61,24 @@ fn version_flag_renders_expected_version() {
 fn setup_with_all_flags_parses() {
     let command = expect_sub(
         "setup",
-        parse_sub(&["kedvio", "setup", "--dry-run", "--yes", "--json"]),
+        parse_sub(&[
+            "kedvio",
+            "setup",
+            "--dry-run",
+            "--yes",
+            "--json",
+            "--client",
+            "codex",
+        ]),
     );
     match command {
-        Command::Setup { dry_run, yes, json } => {
+        Command::Setup {
+            client,
+            dry_run,
+            yes,
+            json,
+        } => {
+            assert_eq!(client.as_deref(), Some("codex"));
             assert!(dry_run);
             assert!(yes);
             assert!(json);
@@ -77,7 +91,13 @@ fn setup_with_all_flags_parses() {
 fn setup_defaults_to_no_flags() {
     let command = expect_sub("setup", parse_sub(&["kedvio", "setup"]));
     match command {
-        Command::Setup { dry_run, yes, json } => {
+        Command::Setup {
+            client,
+            dry_run,
+            yes,
+            json,
+        } => {
+            assert!(client.is_none());
             assert!(!dry_run);
             assert!(!yes);
             assert!(!json);
@@ -181,7 +201,20 @@ fn tools_parses() {
 
 #[test]
 fn plan_parses() {
-    assert!(matches!(parse_sub(&["kedvio", "plan"]), Ok(Command::Plan)));
+    assert!(matches!(
+        parse_sub(&["kedvio", "plan"]),
+        Ok(Command::Plan {
+            client: None,
+            json: false
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "plan", "--client", "codex", "--json"]),
+        Ok(Command::Plan {
+            client: Some(ref c),
+            json: true
+        }) if c == "codex"
+    ));
 }
 
 #[test]

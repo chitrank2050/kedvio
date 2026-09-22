@@ -25,6 +25,9 @@ pub struct Cli {
 pub enum Command {
     /// Detect clients and install all tools.
     Setup {
+        /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
         /// Show what would be done without making changes.
         #[arg(long)]
         dry_run: bool,
@@ -76,7 +79,14 @@ pub enum Command {
     /// List available tools in the catalog.
     Tools,
     /// Show the planned install actions without executing.
-    Plan,
+    Plan {
+        /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
+        /// Emit machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Executes a parsed command, resolving default Kedvio paths.
@@ -102,15 +112,26 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
     };
 
     match cli.command {
-        Command::Setup { dry_run, yes, json } => {
-            if let Err(e) = rt.block_on(crate::commands::setup::run(paths, dry_run, yes, json)) {
+        Command::Setup {
+            client,
+            dry_run,
+            yes,
+            json,
+        } => {
+            if let Err(e) = rt.block_on(crate::commands::setup::run(
+                paths,
+                client.as_deref(),
+                dry_run,
+                yes,
+                json,
+            )) {
                 eprintln!("Error during setup: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
-        Command::Plan => {
-            if let Err(e) = crate::commands::plan::run(paths, false) {
+        Command::Plan { client, json } => {
+            if let Err(e) = crate::commands::plan::run(paths, client.as_deref(), json) {
                 eprintln!("Error generating plan: {e}");
                 return ExitCode::FAILURE;
             }

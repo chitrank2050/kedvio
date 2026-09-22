@@ -54,10 +54,15 @@ pub struct SetupResult {
 /// Returns [`KedvioError`] if client detection, plan building, or installation fails.
 pub async fn run(
     paths: &KedvioPaths,
+    client: Option<&str>,
     dry_run: bool,
     yes: bool,
     json: bool,
 ) -> Result<(), KedvioError> {
+    if let Some(target) = client {
+        crate::clients::validate_client_id(target)?;
+    }
+
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -69,7 +74,7 @@ pub async fn run(
     let shell_manager = ShellManager::from_paths(paths)?;
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
-    run_with_adapters(paths, &adapters, shell_manager, dry_run, yes, json).await
+    run_with_adapters(paths, &adapters, shell_manager, client, dry_run, yes, json).await
 }
 
 /// Executes the setup orchestrator with explicit client adapters and shell manager.
@@ -83,11 +88,25 @@ pub async fn run_with_adapters(
     paths: &KedvioPaths,
     adapters: &[&dyn ClientAdapter],
     shell_manager: ShellManager,
+    target_client: Option<&str>,
     dry_run: bool,
     yes: bool,
     json: bool,
 ) -> Result<(), KedvioError> {
-    let plan = build_plan(paths, None)?;
+    if let Some(target) = target_client {
+        crate::clients::validate_client_id(target)?;
+    }
+
+    let plan = build_plan(paths, None, target_client)?;
+
+    let target_adapters: Vec<&dyn ClientAdapter> = match target_client {
+        Some(target) => adapters
+            .iter()
+            .copied()
+            .filter(|a| crate::clients::matches_client(a.id(), target))
+            .collect(),
+        None => adapters.to_vec(),
+    };
 
     if dry_run {
         if json {
@@ -168,27 +187,27 @@ pub async fn run_with_adapters(
                     python_runtime.clone(),
                     shell_manager.clone(),
                 );
-                integration.install(adapters).await?;
+                integration.install(&target_adapters).await?;
             }
             "Context7" => {
                 let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
-                integration.install(adapters).await?;
+                integration.install(&target_adapters).await?;
             }
             "Serena" => {
                 let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
-                integration.install(adapters).await?;
+                integration.install(&target_adapters).await?;
             }
             "Codebase Memory" => {
                 let integration = CodebaseMemoryIntegration::new(paths.clone());
-                integration.install(adapters).await?;
+                integration.install(&target_adapters).await?;
             }
             "Ponytail" => {
                 let integration = PonytailIntegration::new(paths.clone());
-                integration.install(adapters)?;
+                integration.install(&target_adapters)?;
             }
             "RTK" => {
                 let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                integration.install(adapters).await?;
+                integration.install(&target_adapters).await?;
             }
             _ => {
                 info!(tool = %step.name, "Skipping unknown tool in setup plan");

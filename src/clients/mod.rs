@@ -17,6 +17,41 @@ pub use shell::ShellManager;
 
 use crate::core::error::KedvioError;
 
+/// Normalizes a client identifier string for consistent comparison.
+pub fn normalize_client_id(id: &str) -> String {
+    let lower = id.to_lowercase().replace('-', "_");
+    match lower.as_str() {
+        "claude_code" | "claudecode" => "claude".to_string(),
+        "claude_desktop" | "claudedesktop" => "claude_desktop".to_string(),
+        "open_code" => "opencode".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Returns true if two client identifiers match after normalization.
+pub fn matches_client(a: &str, b: &str) -> bool {
+    normalize_client_id(a) == normalize_client_id(b)
+}
+
+/// Validates that a user-specified client name is recognized by Kedvio.
+///
+/// # Errors
+///
+/// Returns [`KedvioError::Other`] if the client is not recognized.
+pub fn validate_client_id(client: &str) -> Result<(), KedvioError> {
+    let norm = normalize_client_id(client);
+    if matches!(
+        norm.as_str(),
+        "claude" | "claude_desktop" | "codex" | "opencode"
+    ) {
+        Ok(())
+    } else {
+        Err(KedvioError::Other(format!(
+            "Unknown client '{client}'. Supported clients: claude, claude-desktop, codex, opencode"
+        )))
+    }
+}
+
 /// A client capability (MCP, plugin, hook, instructions, etc.).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
