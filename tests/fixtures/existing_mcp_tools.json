@@ -1,0 +1,15 @@
+{
+  "version": "1.0",
+  "mcp": {
+    "user_calc": {
+      "type": "local",
+      "command": ["python3", "-m", "calc_mcp"],
+      "enabled": true
+    },
+    "git_helper": {
+      "type": "local",
+      "command": ["git-mcp", "--read-only"],
+      "enabled": true
+    }
+  }
+}

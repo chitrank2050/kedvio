@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "context7": {
+      "command": "node",
+      "args": ["/Users/user/.kedvio/tools/context7/current/build/index.js", "--custom-user-arg", "42"],
+      "env": {
+        "CUSTOM_USER_ENV": "active"
+      }
+    }
+  }
+}

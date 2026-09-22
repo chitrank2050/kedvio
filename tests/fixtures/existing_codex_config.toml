@@ -1,0 +1,16 @@
+# Codex Developer Configuration File
+# User-defined preferences and models
+
+model = "o3-mini"
+telemetry = false
+
+[user_instructions]
+prompt = "Always use strict typing and write descriptive git commit messages."
+
+[mcp_servers.custom_linter]
+command = "/usr/local/bin/custom-linter-mcp"
+args = ["--strict", "--verbose"]
+
+[mcp_servers.internal_docs]
+command = "node"
+args = ["/opt/corp/docs-server.js"]

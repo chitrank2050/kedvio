@@ -1137,14 +1137,14 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Fixture categories: clean config, existing config with user MCPs, partial install, corrupt state, user-modified config, missing client, offline mode, bad checksum, upgrade scenario, rollback scenario, uninstall scenario
-- [ ] Unit tests for every module
-- [ ] Integration tests for each tool installation flow
-- [ ] Snapshot tests for CLI output (`kedvio status`, `kedvio doctor`, `kedvio plan`)
-- [ ] Transaction failure tests (simulate crash at each step, verify rollback)
-- [ ] Config mutation tests (verify user entries preserved)
-- [ ] Install ledger tests (verify user-modified entries left alone)
-- [ ] `cargo test` passes with no network access (offline fixtures)
+- [x] Fixture categories: clean config, existing config with user MCPs, partial install, corrupt state, user-modified config, missing client, offline mode, bad checksum, upgrade scenario, rollback scenario, uninstall scenario
+- [x] Unit tests for every module
+- [x] Integration tests for each tool installation flow
+- [x] Snapshot tests for CLI output (`kedvio status`, `kedvio doctor`, `kedvio plan`)
+- [x] Transaction failure tests (simulate crash at each step, verify rollback)
+- [x] Config mutation tests (verify user entries preserved)
+- [x] Install ledger tests (verify user-modified entries left alone)
+- [x] `cargo test` passes with no network access (offline fixtures)
 
 ---
 

@@ -1,0 +1,26 @@
+{
+  "theme": "dark",
+  "autoUpdaterStatus": "enabled",
+  "mcpServers": {
+    "user-database": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "postgres-mcp"],
+      "env": {
+        "PG_HOST": "localhost",
+        "PG_PORT": "5432"
+      }
+    },
+    "local-search": {
+      "command": "ripgrep-mcp",
+      "args": ["--port", "8080"]
+    }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "command": "/usr/local/bin/user-pretool-guard"
+      }
+    ]
+  }
+}
