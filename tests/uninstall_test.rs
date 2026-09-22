@@ -73,6 +73,7 @@ fn test_uninstall_dry_run_leaves_files_untouched() {
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
         clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     let receipt_path = receipt.save(&paths.receipts).unwrap();
 
@@ -112,6 +113,7 @@ fn test_uninstall_cleans_up_tools_and_runtimes_and_shell() {
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("rtk")],
         clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     receipt.save(&paths.receipts).unwrap();
 
@@ -184,6 +186,7 @@ fn test_uninstall_preserves_user_customized_config() {
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
         clients,
+        extra: BTreeMap::new(),
     };
     receipt.save(&paths.receipts).unwrap();
 

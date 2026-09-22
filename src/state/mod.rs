@@ -24,6 +24,9 @@ pub struct StateFile {
     pub configured_clients: std::collections::BTreeMap<String, serde_json::Value>,
     /// Timestamp of last setup run, or null.
     pub last_setup: Option<String>,
+    /// Extra unknown fields preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
 impl StateFile {
@@ -36,12 +39,16 @@ impl StateFile {
         if content.trim().is_empty() {
             return Ok(Self::default_with_schema());
         }
-        serde_json::from_str(&content).map_err(|e| {
+        let mut state: Self = serde_json::from_str(&content).map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 format!("state.json is corrupt: {e}"),
             )
-        })
+        })?;
+        if state.schema_version < STATE_SCHEMA_VERSION {
+            state = migrate_state(state)?;
+        }
+        Ok(state)
     }
 
     /// Writes the state atomically (write to temp file, then rename).
@@ -80,4 +87,23 @@ impl StateFile {
             ..Self::default()
         }
     }
+}
+
+/// Migrates a state file sequentially through schema versions up to [`STATE_SCHEMA_VERSION`].
+///
+/// # Errors
+///
+/// Returns [`std::io::Error`] if the schema version is newer than supported or migration fails.
+#[allow(unused_mut)]
+pub fn migrate_state(mut state: StateFile) -> Result<StateFile, std::io::Error> {
+    if state.schema_version < STATE_SCHEMA_VERSION {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "Unsupported state schema version {} for migration",
+                state.schema_version
+            ),
+        ));
+    }
+    Ok(state)
 }

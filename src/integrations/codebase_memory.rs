@@ -257,6 +257,7 @@ impl CodebaseMemoryIntegration {
             installed_at: current_timestamp(),
             paths: vec![self.tool_dir(), self.cache_dir()],
             clients: client_changes,
+            extra: BTreeMap::new(),
         };
 
         receipt

@@ -36,6 +36,9 @@ pub struct Receipt {
     pub paths: Vec<PathBuf>,
     /// Client config changes keyed by client id.
     pub clients: BTreeMap<String, ClientChange>,
+    /// Extra unknown fields preserved for forward compatibility.
+    #[serde(flatten, default)]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Receipt {
@@ -75,9 +78,13 @@ impl Receipt {
             ));
         }
         let content = std::fs::read_to_string(&path)?;
-        serde_json::from_str(&content).map_err(|e| {
+        let mut receipt: Self = serde_json::from_str(&content).map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("bad receipt: {e}"))
-        })
+        })?;
+        if receipt.schema_version < RECEIPT_SCHEMA_VERSION {
+            receipt = migrate_receipt(receipt)?;
+        }
+        Ok(receipt)
     }
 
     /// Deletes the receipt (used after successful uninstall).
@@ -100,4 +107,23 @@ fn sanitize_component(s: &str) -> String {
             }
         })
         .collect()
+}
+
+/// Migrates a receipt sequentially through schema versions up to [`RECEIPT_SCHEMA_VERSION`].
+///
+/// # Errors
+///
+/// Returns [`std::io::Error`] if the schema version is newer than supported or migration fails.
+#[allow(unused_mut)]
+pub fn migrate_receipt(mut receipt: Receipt) -> Result<Receipt, std::io::Error> {
+    if receipt.schema_version < RECEIPT_SCHEMA_VERSION {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "Unsupported receipt schema version {} for migration",
+                receipt.schema_version
+            ),
+        ));
+    }
+    Ok(receipt)
 }

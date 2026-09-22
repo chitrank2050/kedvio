@@ -126,6 +126,7 @@ fn receipt_save_load_roundtrip() {
         installed_at: "2026-09-18T00:00:00Z".into(),
         paths: vec![PathBuf::from("tools/ctx7")],
         clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     receipt.clients.insert(
         "claude".into(),
@@ -172,6 +173,7 @@ fn receipt_remove_idempotent() {
         installed_at: "2026-09-18T00:00:00Z".into(),
         paths: vec![],
         clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     io_ok(receipt.save(&receipts_dir), "save");
     io_ok(Receipt::remove(&receipts_dir, "t", "0.1.0"), "remove");

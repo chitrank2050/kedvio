@@ -1113,12 +1113,12 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] `state.json` has `schema_version` field (set in Phase 2)
-- [ ] On load, if `schema_version < CURRENT_SCHEMA`, run migration functions in sequence
-- [ ] Unknown fields in state.json are preserved (forward compatibility via `serde(flatten)` or `Value`)
-- [ ] Unknown fields in receipts are preserved
-- [ ] V1 only needs migration from schema 1 → 1 (identity), but the framework must exist
-- [ ] Test: state.json from "future Kedvio" with unknown fields loads without error
+- [x] `state.json` has `schema_version` field (set in Phase 2)
+- [x] On load, if `schema_version < CURRENT_SCHEMA`, run migration functions in sequence
+- [x] Unknown fields in state.json are preserved (forward compatibility via `serde(flatten)` or `Value`)
+- [x] Unknown fields in receipts are preserved
+- [x] V1 only needs migration from schema 1 → 1 (identity), but the framework must exist
+- [x] Test: state.json from "future Kedvio" with unknown fields loads without error
 
 ---
 

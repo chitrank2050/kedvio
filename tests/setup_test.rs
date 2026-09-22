@@ -190,6 +190,7 @@ fn test_status_command_reports_uninstalled_then_installed() {
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("rtk")],
         clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
     };
     receipt.save(&paths.receipts).unwrap();
 
@@ -228,6 +229,7 @@ async fn test_setup_empty_when_all_installed() {
             installed_at: "2026-09-22T00:00:00Z".to_string(),
             paths: vec![paths.tools.join(tool)],
             clients: BTreeMap::new(),
+            extra: BTreeMap::new(),
         };
         receipt.save(&paths.receipts).unwrap();
     }

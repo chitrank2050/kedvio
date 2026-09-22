@@ -260,6 +260,7 @@ impl PonytailIntegration {
             installed_at: current_timestamp(),
             paths: Vec::new(),
             clients: client_changes,
+            extra: BTreeMap::new(),
         };
 
         receipt

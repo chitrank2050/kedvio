@@ -100,6 +100,7 @@ fn mock_installed_mcp_tool(
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![tool_dir],
         clients: client_changes,
+        extra: BTreeMap::new(),
     };
     receipt.save(&paths.receipts).unwrap();
 }
