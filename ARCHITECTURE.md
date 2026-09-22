@@ -115,6 +115,26 @@ src/
 
 The split is by responsibility, not by Cargo crates. A second crate would only add friction for V1 scope.
 
+## V2 measurement boundary
+
+V2 savings reporting is an optional observation layer, not a runtime proxy. The
+versioned ledger envelope starts at `schema_version: 1` and records aggregate
+events only: timestamp, client, source tool, input/output byte counts, measured
+token counts when a client provides them, estimated token counts otherwise, and
+whether the event failed open. It never stores prompts, document text, command
+arguments, MCP payloads, or credentials.
+
+Future schema changes must migrate a copy into the newest version before it is
+used, preserve unknown fields, and leave the original ledger untouched until a
+successful atomic replacement. An unsupported future version is read-only and
+reported clearly; it must not be overwritten or block agent work.
+
+Provider-reported usage is labeled **measured**. Byte- or tokenizer-derived
+values are labeled **estimated** and must never be presented as exact billing
+data. Ledger writes are best effort; a missing, locked, or corrupt ledger cannot
+block a hook, MCP server, client, or setup operation. The dashboard reads this
+ledger on demand and is never placed in the MCP request path.
+
 ## State and transactions
 
 State lives in `~/Library/Application Support/Kedvio/`:

@@ -15,6 +15,8 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 | Remote code execution via installer | Kedvio never executes remote installation scripts |
 | Secrets leaking into logs | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not |
 | Drift detection reading user data | Doctor reads only Kedvio-owned entries and client config metadata, not document contents |
+| Savings ledger retaining user content | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded |
+| Metrics failure blocking agent work | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand |
 
 ## Supply chain
 
@@ -37,6 +39,19 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 - Kedvio does not read, store, or log user API keys, tokens, or environment variables.
 - Tool configurations written by Kedvio contain no secrets. Tools that require keys read them from their own native mechanisms (client-managed or environment-provided by the user).
 - Log output must never contain secrets; treat any log line containing a credential as a bug.
+
+## V2 metrics privacy
+
+Savings metrics are disabled until the user opts in. When enabled, Kedvio
+stores a `schema_version: 1` metrics envelope with aggregate counters under its
+existing state directory. Each value is
+classified as measured (provided by a client/provider) or estimated (derived
+from bytes or a tokenizer). Raw prompts, documents, MCP payloads, command
+arguments, API keys, and transcripts are not stored. Users can prune or reset
+the ledger. Future schema migrations operate on a copy and replace the ledger
+atomically only after successful validation; unknown fields are preserved and
+unsupported future versions remain read-only. A corrupt or incompatible ledger
+is reported or rebuilt without affecting client execution.
 
 ## Runtime posture
 

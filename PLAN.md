@@ -40,12 +40,12 @@ Support for every client or operating system
 
 **Goal:** Define what “saved tokens” means before building a display or optimizer.
 
-- [ ] Record the current V1 behavior and CLI output as compatibility fixtures.
-- [ ] Define metrics: input tokens, output tokens, estimated tokens, bytes, compression ratio, command/tool name, timestamp, and source.
-- [ ] Distinguish measured provider usage from estimates based on bytes or tokenizer counts.
-- [ ] Define retention defaults: aggregate counters only; no raw prompts, documents, or MCP payloads.
-- [ ] Add a local schema version and migration path for metrics.
-- [ ] Document the privacy and estimation limits in `README.md` and `SECURITY.md`.
+- [x] Record the current V1 behavior and CLI output as compatibility fixtures.
+- [x] Define metrics: input tokens, output tokens, estimated tokens, bytes, compression ratio, command/tool name, timestamp, and source.
+- [x] Distinguish measured provider usage from estimates based on bytes or tokenizer counts.
+- [x] Define retention defaults: aggregate counters only; no raw prompts, documents, or MCP payloads.
+- [x] Add a local `schema_version: 1` envelope and migration path for metrics.
+- [x] Document the privacy and estimation limits in `README.md` and `SECURITY.md`.
 
 **Acceptance:** Existing setup/status/doctor/update/rollback/uninstall behavior is unchanged and the metric definitions can be tested without network access.
 

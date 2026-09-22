@@ -90,6 +90,15 @@ kedvio plan         # Preview what setup would do
 
 Release artifacts currently target macOS 14+ on Apple Silicon.
 
+### Optional savings reporting
+
+V2 savings reporting is opt-in and local. It records aggregate counts and
+metadata only; it does not store prompts, documents, transcripts, MCP payloads,
+command arguments, or credentials. Values supplied by a client are labeled
+**measured**. Values derived from bytes or tokenizers are labeled **estimated**
+and are not billing-accurate. Metrics are versioned, resettable, and best effort;
+if reporting fails, agent tools continue unchanged.
+
 ## Documentation
 
 | Document | Description |
