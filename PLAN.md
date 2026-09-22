@@ -196,6 +196,7 @@ These items are deliberately deferred while the ledger and report remain lightwe
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
+- [ ] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
 - Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
   that it is needed.
