@@ -130,7 +130,7 @@ jobs:
         uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
         with:
           config: cliff.toml
-          args: --latest --strip header
+          args: --latest --strip header --output ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -138,20 +138,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
-          RELEASE_NOTES: ${{ steps.notes.outputs.content }}
         run: |
+          set -euo pipefail
           archive="dist/kedvio-aarch64-apple-darwin.tar.gz"
           checksum="dist/kedvio-aarch64-apple-darwin.tar.gz.sha256"
+          notes="$RUNNER_TEMP/release-notes.md"
+          test -s "$notes"
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             mkdir -p "$RUNNER_TEMP/existing-release"
             gh release download "$TAG_NAME" \
               --pattern "kedvio-aarch64-apple-darwin.tar.gz" \
               --dir "$RUNNER_TEMP/existing-release"
             cmp "$archive" "$RUNNER_TEMP/existing-release/kedvio-aarch64-apple-darwin.tar.gz"
+            gh release edit "$TAG_NAME" --notes-file "$notes"
             echo "Existing release $TAG_NAME matches this build; recovery is complete."
           else
             gh release create "$TAG_NAME" "$archive" "$checksum" \
               --verify-tag \
               --title "$TAG_NAME" \
-              --notes "$RELEASE_NOTES"
+              --notes-file "$notes"
           fi
