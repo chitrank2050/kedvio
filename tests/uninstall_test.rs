@@ -222,3 +222,54 @@ fn test_uninstall_is_idempotent() {
     // Running a second time should also succeed
     uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
 }
+
+#[test]
+fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Seed a tool installation and receipt
+    let tool_dir = paths.tools.join("context7/versions/4.0.6");
+    fs::create_dir_all(&tool_dir).unwrap();
+    let mut clients = BTreeMap::new();
+    clients.insert(
+        "claude".to_string(),
+        ClientChange {
+            entry_type: "mcp".to_string(),
+            entry_name: "context7".to_string(),
+            entry_content: serde_json::json!({ "command": "node", "args": [] }),
+        },
+    );
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: "context7".to_string(),
+        version: "4.0.6".to_string(),
+        checksum: "sha256:dummy".to_string(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![paths.tools.join("context7")],
+        clients,
+        extra: BTreeMap::new(),
+    };
+    receipt.save(&paths.receipts).unwrap();
+
+    // Corrupt Claude Code config with non-JSON syntax so read_mcp_entry/remove_mcp_entry fails
+    let claude_config = temp.path().join("claude_home/.claude.json");
+    fs::create_dir_all(claude_config.parent().unwrap()).unwrap();
+    fs::write(&claude_config, "corrupted {{{{ not json").unwrap();
+
+    // Run uninstall - must return Err reporting the failure
+    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true);
+    assert!(
+        result.is_err(),
+        "Uninstall must report error on integration cleanup failure"
+    );
+
+    // The receipt for context7 MUST be retained on disk for safe later cleanup/recovery
+    let loaded = Receipt::load(&paths.receipts, "context7", "4.0.6");
+    assert!(
+        loaded.is_ok(),
+        "Receipt must be retained when cleanup fails"
+    );
+}

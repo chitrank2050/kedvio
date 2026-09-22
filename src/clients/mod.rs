@@ -136,10 +136,21 @@ pub struct HookSpec {
     pub version: String,
     /// The client this hook targets (e.g. `claude`, `codex`).
     pub client: String,
+    /// Tool name matched by this hook.
+    #[serde(default)]
+    pub matcher: String,
+    /// Shell command used to invoke the hook.
+    #[serde(default)]
+    pub command: String,
 }
 
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
 pub trait ClientAdapter {
+    /// Files this adapter may modify, for transactional rollback.
+    fn managed_files(&self) -> Vec<std::path::PathBuf> {
+        Vec::new()
+    }
+
     /// Stable client identifier (e.g. `"claude"`, `"codex"`).
     fn id(&self) -> &str;
 

@@ -256,7 +256,7 @@ impl PonytailIntegration {
             schema_version: RECEIPT_SCHEMA_VERSION,
             tool: PONYTAIL_TOOL_ID.to_string(),
             version: self.version.clone(),
-            checksum: String::new(),
+            checksum: format!("marketplace:{}", self.plugin_ref),
             installed_at: current_timestamp(),
             paths: Vec::new(),
             clients: client_changes,

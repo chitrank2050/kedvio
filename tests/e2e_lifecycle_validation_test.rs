@@ -154,6 +154,8 @@ async fn test_full_lifecycle_sequence() {
         name: "RTK Hook".to_string(),
         version: "0.2.2".to_string(),
         client: "claude".to_string(),
+        matcher: "Bash".into(),
+        command: "test-hook".into(),
     };
     claude.install_hook(&hook_spec).unwrap();
 

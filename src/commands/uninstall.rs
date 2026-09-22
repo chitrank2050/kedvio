@@ -104,26 +104,72 @@ pub fn run_with_adapters(
         }
     }
 
+    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+
     info!("Starting Kedvio uninstallation sequence");
 
-    // 1-4. Remove client integrations
+    // 1-4. Remove client integrations, capturing any failures
     let python = PythonRuntime::new(paths.clone());
     let node = NodeRuntime::new(paths.clone());
 
-    let _ = Context7Integration::new(paths.clone(), node).uninstall(adapters);
-    let _ = SerenaIntegration::new(paths.clone(), python.clone()).uninstall(adapters);
-    let _ = MarkItDownIntegration::new(paths.clone(), python, shell_manager.clone())
-        .uninstall(adapters);
-    let _ = CodebaseMemoryIntegration::new(paths.clone()).uninstall(adapters);
-    let _ = PonytailIntegration::new(paths.clone()).uninstall(adapters);
-    let _ = RtkIntegration::new(paths.clone(), shell_manager.clone()).uninstall(adapters);
+    let uninstalls: Vec<(&str, Result<(), KedvioError>)> = vec![
+        (
+            "context7",
+            Context7Integration::new(paths.clone(), node).uninstall(adapters),
+        ),
+        (
+            "serena",
+            SerenaIntegration::new(paths.clone(), python.clone()).uninstall(adapters),
+        ),
+        (
+            "markitdown",
+            MarkItDownIntegration::new(paths.clone(), python, shell_manager.clone())
+                .uninstall(adapters),
+        ),
+        (
+            "codebase-memory",
+            CodebaseMemoryIntegration::new(paths.clone()).uninstall(adapters),
+        ),
+        (
+            "ponytail",
+            PonytailIntegration::new(paths.clone()).uninstall(adapters),
+        ),
+        (
+            "rtk",
+            RtkIntegration::new(paths.clone(), shell_manager.clone()).uninstall(adapters),
+        ),
+    ];
+
+    let mut cleanup_errors: Vec<(String, KedvioError)> = Vec::new();
+    let mut failed_tools = std::collections::HashSet::new();
+
+    for (tool_id, res) in uninstalls {
+        if let Err(e) = res {
+            tracing::error!(tool = tool_id, error = %e, "Failed to cleanly remove client integration");
+            failed_tools.insert(tool_id.to_string());
+            cleanup_errors.push((tool_id.to_string(), e));
+        }
+    }
 
     // 5. Remove shell profile managed blocks
-    shell_manager.remove_all_managed_blocks()?;
+    if let Err(e) = shell_manager.remove_all_managed_blocks() {
+        failed_tools.insert("shell_profiles".to_string());
+        cleanup_errors.push(("shell_profiles".to_string(), e));
+    }
 
-    // 6. Remove tool directories
+    // 6. Remove tool directories (retain directories for tools that failed cleanup)
     if paths.tools.exists() {
-        let _ = fs::remove_dir_all(&paths.tools);
+        if failed_tools.is_empty() {
+            let _ = fs::remove_dir_all(&paths.tools);
+        } else if let Ok(entries) = fs::read_dir(&paths.tools) {
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if !failed_tools.contains(name) {
+                        let _ = fs::remove_dir_all(entry.path());
+                    }
+                }
+            }
+        }
     }
 
     // 7. Remove runtime directories
@@ -141,23 +187,51 @@ pub fn run_with_adapters(
         let _ = fs::remove_dir_all(&paths.cache);
     }
 
-    // 10. Remove receipts, backups, state, logs
-    if paths.receipts.exists() {
-        let _ = fs::remove_dir_all(&paths.receipts);
+    // 10. Remove receipts, backups, state, logs (only if all tool uninstalls succeeded)
+    if failed_tools.is_empty() {
+        if paths.receipts.exists() {
+            let _ = fs::remove_dir_all(&paths.receipts);
+        }
+        if paths.backups.exists() {
+            let _ = fs::remove_dir_all(&paths.backups);
+        }
+    } else if paths.receipts.exists() {
+        // Retain receipts for failed tools so later cleanup/recovery remains possible
+        if let Ok(entries) = fs::read_dir(&paths.receipts) {
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    let is_failed = failed_tools
+                        .iter()
+                        .any(|tool| name.starts_with(&format!("{tool}-")));
+                    if !is_failed {
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
+            }
+        }
     }
-    if paths.backups.exists() {
-        let _ = fs::remove_dir_all(&paths.backups);
-    }
-    if paths.state.exists() {
+
+    if paths.state.exists() && failed_tools.is_empty() {
         let _ = fs::remove_file(&paths.state);
     }
-    if paths.logs.exists() {
+    if paths.logs.exists() && failed_tools.is_empty() {
         let _ = fs::remove_dir_all(&paths.logs);
     }
 
-    // 11. Clean up root directory if empty or only cache preserved
-    if !keep_cache && paths.root.exists() {
+    // 11. Clean up root directory if empty and no failures occurred
+    if !keep_cache && paths.root.exists() && failed_tools.is_empty() {
         let _ = fs::remove_dir_all(&paths.root);
+    }
+
+    if !cleanup_errors.is_empty() {
+        let summary: Vec<String> = cleanup_errors
+            .iter()
+            .map(|(t, e)| format!("{t}: {e}"))
+            .collect();
+        return Err(KedvioError::Other(format!(
+            "Uninstallation partially failed; retained recovery data for: {}",
+            summary.join("; ")
+        )));
     }
 
     println!("✓ Kedvio and managed tools uninstalled successfully.");

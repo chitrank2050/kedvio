@@ -36,11 +36,11 @@ pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
 pub const CACHE_ENV_VAR: &str = "CBM_CACHE_DIR";
 
 /// Default prebuilt release archive URL for macOS Apple Silicon.
-pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/user/codebase-memory/releases/download/v0.10.8/codebase-memory-mcp-aarch64-apple-darwin.tar.gz";
+pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.10.8/codebase-memory-mcp-darwin-arm64.tar.gz";
 
 /// Expected SHA-256 digest of the prebuilt release archive.
 pub const DEFAULT_SHA256: &str =
-    "sha256:9bd840dfb3ec7eaef4f310382057adaa5b0e904df883104d03ffcf39836afd07";
+    "sha256:4dee7f38b63740e6751d7a7ed7eb10291c1f2a3ea2415f599dc68370ca0a2d18";
 
 /// Manages installation, updates, persistent cache isolation, and removal of Codebase Memory.
 #[derive(Debug, Clone)]

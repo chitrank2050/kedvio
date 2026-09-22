@@ -4,6 +4,7 @@
 //! exclusively by Kedvio under the `runtimes/` directory.
 
 pub mod node;
+mod process;
 pub mod python;
 
 pub use node::NodeRuntime;

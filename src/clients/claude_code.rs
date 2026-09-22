@@ -37,17 +37,6 @@ fn ensure_object(value: &mut Value) -> &mut Map<String, Value> {
         .unwrap_or_else(|| unreachable!("just made it an object"))
 }
 
-/// Return a mutable reference to the array inside `value`, replacing it with an
-/// empty array if the current value is not an array.
-fn ensure_array(value: &mut Value) -> &mut Vec<Value> {
-    if !value.is_array() {
-        *value = Value::Array(Vec::new());
-    }
-    value
-        .as_array_mut()
-        .unwrap_or_else(|| unreachable!("just made it an array"))
-}
-
 /// Adapter for the Claude Code client.
 #[derive(Debug, Clone)]
 pub struct ClaudeCodeAdapter {
@@ -138,6 +127,14 @@ impl ClaudeCodeAdapter {
 }
 
 impl ClientAdapter for ClaudeCodeAdapter {
+    fn managed_files(&self) -> Vec<PathBuf> {
+        vec![
+            self.config_path(),
+            self.settings_path(),
+            self.instructions_path(),
+        ]
+    }
+
     fn id(&self) -> &str {
         "claude"
     }
@@ -272,22 +269,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {
-        let settings_path = self.settings_path();
-        let mut content = match std::fs::read_to_string(&settings_path) {
-            Ok(c) => c,
-            Err(_) => return Ok(()),
-        };
-
-        if content.contains(&hook.id) {
-            let lines: Vec<&str> = content.lines().filter(|l| !l.contains(&hook.id)).collect();
-            content = lines.join("\n");
-            if !content.is_empty() {
-                content.push('\n');
-            }
-        }
-
-        std::fs::write(&settings_path, content)?;
-        Ok(())
+        self.mutate_hook(hook, false)
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
@@ -356,11 +338,7 @@ impl ClaudeCodeAdapter {
 
         let live_exists = servers_map.get(server_id).is_some();
         let skip = match self.load_receipt(server_id) {
-            Some(r) => {
-                live_exists
-                    && servers_map[server_id] != serde_json::to_value(entry)?
-                    && servers_map[server_id] == serde_json::to_value(&r)?
-            }
+            Some(r) => live_exists && servers_map[server_id] != serde_json::to_value(&r)?,
             None => live_exists,
         };
         if skip {
@@ -410,52 +388,67 @@ impl ClaudeCodeAdapter {
         )
     }
 
-    /// Write a hook env-var entry into `~/.claude/settings.json` under the given key.
+    /// Register a command hook using Claude Code's nested matcher schema.
     fn write_hook_entry(&self, hook: &HookSpec) -> Result<(), KedvioError> {
-        let settings_path = self.settings_path();
-        let indent = if settings_path.exists() {
-            json::read_json(&settings_path)?
-                .map(|(_, i)| i)
-                .unwrap_or(2)
-        } else {
-            2
-        };
+        self.mutate_hook(hook, true)
+    }
 
-        let mut settings: Value = if settings_path.exists() {
-            json::read_json(&settings_path)?
-                .map(|(v, _)| v)
-                .unwrap_or(json!({}))
-        } else {
-            json!({})
-        };
-
-        let obj = ensure_object(&mut settings);
-
-        let value = json!({
-            "id": hook.id,
-            "name": hook.name,
-            "version": hook.version,
-        });
-
-        if hook.client == "claude" {
-            let hooks = obj
-                .entry("hooks")
-                .or_insert_with(|| Value::Object(Map::new()));
-            let hooks_map = ensure_object(hooks);
-            let pre_tool_use = hooks_map
-                .entry("PreToolUse")
-                .or_insert_with(|| Value::Array(vec![Value::Object(Map::new())]));
-            let pre_tool_use = ensure_array(pre_tool_use);
-            pre_tool_use.push(value);
-        } else {
-            obj.insert(hook.client.clone(), value);
+    fn mutate_hook(&self, hook: &HookSpec, install: bool) -> Result<(), KedvioError> {
+        let path = self.settings_path();
+        let receipt_path = self.receipt_path(&format!("hook_{}", hook.id));
+        let receipt = json::read_json(&receipt_path)?.map(|(value, _)| value);
+        if !install && !path.exists() {
+            if receipt_path.exists() {
+                std::fs::remove_file(receipt_path)?;
+            }
+            return Ok(());
         }
-
-        json::write_json(
-            &settings_path,
-            &settings,
-            indent,
-            Some(&self.backup_path(&format!("hook_{}", hook.id))),
-        )
+        let desired = json!({"matcher": hook.matcher, "hooks": [{"type": "command", "command": hook.command}]});
+        for _ in 0..3 {
+            let (mut settings, indent) = json::read_json(&path)?.unwrap_or((json!({}), 2));
+            let obj = settings.as_object_mut().ok_or_else(|| {
+                KedvioError::InvalidConfig("Claude settings must be an object".into())
+            })?;
+            if !install && receipt.is_none() {
+                return Ok(());
+            }
+            let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
+            let hooks = hooks.as_object_mut().ok_or_else(|| {
+                KedvioError::InvalidConfig("Claude hooks must be an object".into())
+            })?;
+            let entries = hooks.entry("PreToolUse").or_insert_with(|| json!([]));
+            let entries = entries.as_array_mut().ok_or_else(|| {
+                KedvioError::InvalidConfig("Claude PreToolUse must be an array".into())
+            })?;
+            if let Some(old) = &receipt {
+                if let Some(index) = entries.iter().position(|entry| entry == old) {
+                    entries.remove(index);
+                } else {
+                    // A removed or customized registration no longer belongs to us.
+                    return Ok(());
+                }
+            }
+            if install && !entries.contains(&desired) {
+                entries.push(desired.clone());
+            }
+            json::write_json(
+                &path,
+                &settings,
+                indent,
+                Some(&self.backup_path(&format!("hook_{}", hook.id))),
+            )?;
+            if json::read_json(&path)?.map(|(value, _)| value) != Some(settings) {
+                continue;
+            }
+            if install {
+                json::write_json(&receipt_path, &desired, 2, None)?;
+            } else if receipt_path.exists() {
+                std::fs::remove_file(&receipt_path)?;
+            }
+            return Ok(());
+        }
+        Err(KedvioError::ConfigRace {
+            client: "claude".into(),
+        })
     }
 }

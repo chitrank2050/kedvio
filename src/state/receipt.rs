@@ -64,7 +64,7 @@ impl Receipt {
                 "receipt serialization produced empty output",
             ));
         }
-        std::fs::write(&path, rendered)?;
+        crate::config::atomic_write(&path, rendered.as_bytes())?;
         Ok(path)
     }
 

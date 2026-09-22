@@ -156,6 +156,8 @@ fn hook_install_writes_pretooluse() {
         name: "Hook One".into(),
         version: "1.0.0".into(),
         client: "claude".into(),
+        matcher: "Bash".into(),
+        command: "test-hook".into(),
     };
     adapter.install_hook(&hook).expect("install hook");
 
@@ -167,7 +169,10 @@ fn hook_install_writes_pretooluse() {
     let pre = &settings["hooks"]["PreToolUse"];
     assert!(pre.is_array(), "PreToolUse must be an array");
     let last = pre.as_array().expect("array").last().expect("non-empty");
-    assert_eq!(last["id"], "hook-1");
+    assert_eq!(pre.as_array().unwrap().len(), 1);
+    assert_eq!(last["matcher"], "Bash");
+    assert_eq!(last["hooks"][0]["type"], "command");
+    assert_eq!(last["hooks"][0]["command"], "test-hook");
 }
 
 /// Hook removal strips the hook entry from settings.json.
@@ -181,6 +186,8 @@ fn hook_removal_strips_entry() {
         name: "Hook One".into(),
         version: "1.0.0".into(),
         client: "claude".into(),
+        matcher: "Bash".into(),
+        command: "test-hook".into(),
     };
     adapter.install_hook(&hook).expect("install");
 
@@ -189,6 +196,8 @@ fn hook_removal_strips_entry() {
         name: "Hook Two".into(),
         version: "1.0.0".into(),
         client: "claude".into(),
+        matcher: "Bash".into(),
+        command: "other-hook".into(),
     };
     adapter.install_hook(&other).expect("install");
 
@@ -203,10 +212,10 @@ fn hook_removal_strips_entry() {
         .as_array()
         .expect("array")
         .iter()
-        .filter_map(|v| v["id"].as_str())
+        .filter_map(|v| v["hooks"][0]["command"].as_str())
         .collect();
-    assert!(ids.contains(&"hook-2"), "other hook must remain");
-    assert!(!ids.contains(&"hook-1"), "removed hook must be gone");
+    assert!(ids.contains(&"other-hook"), "other hook must remain");
+    assert!(!ids.contains(&"test-hook"), "removed hook must be gone");
 }
 
 /// Managed instructions round-trip: write, read back, remove.
@@ -291,4 +300,26 @@ fn plugin_addon_requires_marketplace() {
         plugin_ref: None,
     };
     assert!(adapter.install_plugin(&addon2).is_err());
+}
+
+#[test]
+fn managed_entry_updates_but_user_edits_survive() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = make_adapter(dir.path());
+    adapter.write_mcp_entry("srv", &test_entry("old")).unwrap();
+    adapter.write_mcp_entry("srv", &test_entry("new")).unwrap();
+    assert_eq!(
+        adapter.read_mcp_entry("srv").unwrap(),
+        Some(test_entry("new"))
+    );
+    std::fs::write(
+        dir.path().join(".claude.json"),
+        serde_json::json!({"mcpServers":{"srv":test_entry("custom")}}).to_string(),
+    )
+    .unwrap();
+    adapter.write_mcp_entry("srv", &test_entry("next")).unwrap();
+    assert_eq!(
+        adapter.read_mcp_entry("srv").unwrap(),
+        Some(test_entry("custom"))
+    );
 }

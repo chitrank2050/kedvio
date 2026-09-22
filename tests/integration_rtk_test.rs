@@ -83,6 +83,11 @@ if [ "$1" = "--version" ]; then
     echo "rtk {version}"
     exit 0
 fi
+if [ "$1" = "rewrite" ]; then
+    shift
+    echo "rtk compressed: $*"
+    exit 0
+fi
 if [ "$1" = "run" ] && [ "$2" = "--" ]; then
     shift 2
     echo "rtk compressed: $*"
@@ -310,6 +315,28 @@ fn rtk_update_from_archive_switches_version() {
     assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2").is_err());
 }
 
+fn execute_rtk_hook_with_json(
+    script: &std::path::Path,
+    json_payload: &serde_json::Value,
+) -> std::process::Output {
+    use std::io::Write;
+    let mut child = Command::new("bash")
+        .arg(script)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload_bytes = serde_json::to_vec(json_payload).unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(&payload_bytes)
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
 #[test]
 fn rtk_hook_script_fast_path_and_fail_open() {
     let temp = TempDir::new().unwrap();
@@ -329,30 +356,42 @@ fn rtk_hook_script_fast_path_and_fail_open() {
 
     let hook_path = integration.hook_script_path();
 
-    // 1. Fast path: Empty command exits 0
-    let status = Command::new("bash")
-        .arg(&hook_path)
-        .status()
-        .expect("hook should run");
-    assert!(status.success());
+    // 1. Fast path: Non-bash tool exits 0 without rewrite
+    let non_bash_payload = serde_json::json!({
+        "tool_name": "Read",
+        "tool_input": {
+            "file_path": "foo.txt"
+        }
+    });
+    let output = execute_rtk_hook_with_json(&hook_path, &non_bash_payload);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
 
-    // 2. Fast path: Non-matching command (e.g. echo) exits 0 immediately
-    let status = Command::new("bash")
-        .arg(&hook_path)
-        .arg("echo hello")
-        .status()
-        .expect("hook should run");
-    assert!(status.success());
+    // 2. Fast path: Empty command exits 0 immediately
+    let empty_payload = serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": ""
+        }
+    });
+    let output = execute_rtk_hook_with_json(&hook_path, &empty_payload);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
 
-    // 3. Execution wrapper with verbose command
-    let output = Command::new("bash")
-        .arg(&hook_path)
-        .arg("--exec")
-        .arg("cargo")
-        .arg("test")
-        .output()
-        .expect("hook execution should succeed");
+    // 3. Execution wrapper with verbose command rewrites command via hookSpecificOutput
+    let verbose_payload = serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": "cargo test"
+        }
+    });
+    let output = execute_rtk_hook_with_json(&hook_path, &verbose_payload);
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("rtk compressed: cargo test"));
+    assert!(stdout.contains("hookSpecificOutput"));
+    let resp: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(
+        resp["hookSpecificOutput"]["updatedInput"]["command"],
+        "rtk compressed: cargo test"
+    );
 }

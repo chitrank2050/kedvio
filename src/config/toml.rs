@@ -52,7 +52,7 @@ pub fn write_toml(
         std::fs::create_dir_all(parent)?;
     }
     let content = doc.to_string();
-    std::fs::write(path, content)?;
+    super::atomic_write(path, content.as_bytes())?;
     Ok(())
 }
 

@@ -88,7 +88,7 @@ impl ClaudeDesktopAdapter {
             std::fs::create_dir_all(parent)?;
         }
         let text = serde_json::to_string(entry)?;
-        std::fs::write(&path, text)?;
+        crate::config::atomic_write(&path, text.as_bytes())?;
         Ok(())
     }
 
@@ -113,11 +113,7 @@ impl ClaudeDesktopAdapter {
 
         let live_exists = servers_map.get(server_id).is_some();
         let skip = match self.load_receipt(server_id) {
-            Some(r) => {
-                live_exists
-                    && servers_map[server_id] != serde_json::to_value(entry)?
-                    && servers_map[server_id] == serde_json::to_value(&r)?
-            }
+            Some(r) => live_exists && servers_map[server_id] != serde_json::to_value(&r)?,
             None => live_exists,
         };
         if skip {
@@ -168,6 +164,10 @@ impl ClaudeDesktopAdapter {
 }
 
 impl ClientAdapter for ClaudeDesktopAdapter {
+    fn managed_files(&self) -> Vec<PathBuf> {
+        vec![self.config_path()]
+    }
+
     fn id(&self) -> &str {
         "claude_desktop"
     }

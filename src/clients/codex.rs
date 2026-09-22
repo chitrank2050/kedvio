@@ -71,7 +71,7 @@ impl CodexAdapter {
             std::fs::create_dir_all(parent)?;
         }
         let text = serde_json::to_string(entry)?;
-        std::fs::write(&path, text)?;
+        crate::config::atomic_write(&path, text.as_bytes())?;
         Ok(())
     }
 
@@ -114,7 +114,7 @@ impl CodexAdapter {
 
         let live = self.read_mcp_entry(server_id)?;
         let skip = match self.load_receipt(server_id) {
-            Some(r) => live.is_some() && live.as_ref() != Some(entry) && live.as_ref() == Some(&r),
+            Some(r) => live.is_some() && live.as_ref() != Some(&r),
             None => live.is_some(),
         };
         if skip {
@@ -153,6 +153,10 @@ impl CodexAdapter {
 }
 
 impl ClientAdapter for CodexAdapter {
+    fn managed_files(&self) -> Vec<PathBuf> {
+        vec![self.config_path(), self.instructions_path()]
+    }
+
     fn id(&self) -> &str {
         "codex"
     }
@@ -307,7 +311,7 @@ impl ClientAdapter for CodexAdapter {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, content)?;
+        crate::config::atomic_write(&path, content.as_bytes())?;
         Ok(())
     }
 
@@ -331,7 +335,7 @@ impl ClientAdapter for CodexAdapter {
         if stripped.trim().is_empty() {
             std::fs::remove_file(&path)?;
         } else {
-            std::fs::write(&path, stripped)?;
+            crate::config::atomic_write(&path, stripped.as_bytes())?;
         }
         Ok(())
     }

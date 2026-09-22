@@ -187,33 +187,14 @@ impl NodeRuntime {
             )));
         }
 
-        let node_for_task = node.clone();
-        let timeout_result = tokio::time::timeout(SMOKE_TEST_TIMEOUT, async move {
-            tokio::task::spawn_blocking(move || {
-                Command::new(&node_for_task).arg("--version").output()
-            })
-            .await
-            .map_err(|e| KedvioError::Other(format!("Failed to spawn smoke test task: {e}")))?
-            .map_err(KedvioError::Io)
-        })
-        .await;
-
-        match timeout_result {
-            Ok(Ok(output)) => {
-                if !output.status.success() {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    return Err(KedvioError::Other(format!(
-                        "Node smoke test failed: {stderr}"
-                    )));
-                }
-                let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                Ok(version)
-            }
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err(KedvioError::Other(
-                "Node smoke test timed out after 30 seconds (macOS Gatekeeper scan?)".into(),
-            )),
+        let output = super::process::version_output(&node, SMOKE_TEST_TIMEOUT).await?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(KedvioError::Other(format!(
+                "Node smoke test failed: {stderr}"
+            )));
         }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
     /// Synchronous smoke test (`node --version`).

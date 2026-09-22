@@ -232,6 +232,8 @@ fn unsupported_features_report_error_or_none() {
         name: "H".into(),
         version: "1.0.0".into(),
         client: "claude_desktop".into(),
+        matcher: "Bash".into(),
+        command: "test-hook".into(),
     };
     assert!(adapter.install_hook(&hook).is_err());
     assert!(adapter.remove_hook(&hook).is_ok());
@@ -239,4 +241,40 @@ fn unsupported_features_report_error_or_none() {
     assert!(adapter.write_managed_instructions("test").is_err());
     assert_eq!(adapter.read_managed_instructions(), None);
     assert!(adapter.remove_managed_instructions().is_ok());
+}
+
+#[test]
+fn managed_entry_updates_and_user_customizations_survive_reinstall() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let adapter = make_adapter(dir.path());
+    let original = test_entry("/managed/original");
+    let updated = test_entry("/managed/updated");
+    adapter
+        .write_mcp_entry("serena", &original)
+        .expect("initial install");
+    adapter
+        .write_mcp_entry("serena", &updated)
+        .expect("managed update");
+    assert_eq!(
+        adapter.read_mcp_entry("serena").expect("read"),
+        Some(updated.clone())
+    );
+
+    let path = dir
+        .path()
+        .join("Library/Application Support/Claude/claude_desktop_config.json");
+    let text = std::fs::read_to_string(&path).expect("read config");
+    std::fs::write(&path, text.replace("/managed/updated", "/user/custom")).expect("customize");
+    adapter
+        .write_mcp_entry("serena", &original)
+        .expect("reinstall");
+    assert_eq!(
+        adapter.read_mcp_entry("serena").expect("read"),
+        Some(test_entry("/user/custom"))
+    );
+    adapter.remove_mcp_entry("serena").expect("uninstall");
+    assert_eq!(
+        adapter.read_mcp_entry("serena").expect("read"),
+        Some(test_entry("/user/custom"))
+    );
 }

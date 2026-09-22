@@ -121,6 +121,14 @@ impl RtkIntegration {
             name: "RTK Bash Output Filter".to_string(),
             version: self.version.clone(),
             client: "claude".to_string(),
+            matcher: "Bash".to_string(),
+            command: format!(
+                "bash '{}'",
+                self.hook_script_path()
+                    .display()
+                    .to_string()
+                    .replace('\'', "'\\''")
+            ),
         }
     }
 
@@ -129,38 +137,25 @@ impl RtkIntegration {
         format!(
             r#"#!/bin/bash
 # BEGIN KEDVIO MANAGED: rtk
-# PreToolUse hook for Claude Code to compress command output via RTK (Rust Token Killer).
-# Fast path: non-matching commands pass through with <5ms overhead.
-# Fail open: if rtk encounters an error or is missing, original command runs untouched.
-
-if [ "$1" = "--exec" ]; then
-  shift
-fi
-
-CMD="$*"
-if [ -z "$CMD" ]; then
-  exit 0
-fi
-
-RTK_BIN="${{KEDVIO_RTK_BIN:-{}}}"
-if [ ! -x "$RTK_BIN" ]; then
-  exit 0
-fi
-
-FIRST_WORD=$(echo "$CMD" | awk '{{print $1}}')
-case "$FIRST_WORD" in
-  cargo|npm|npx|pnpm|yarn|pytest|git|make|go|docker|kubectl)
-    ;;
-  *)
-    exit 0
-    ;;
-esac
-
-"$RTK_BIN" run -- "$@" 2>/dev/null || "$@"
-exit 0
+# Claude Code sends tool input as JSON on stdin. Only rewrite; never execute it.
+command -v jq >/dev/null 2>&1 || exit 0
+INPUT=$(cat)
+CMD=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Bash") | .tool_input.command | select(type == "string")' 2>/dev/null) || exit 0
+[ -n "$CMD" ] || exit 0
+RTK_BIN=${{KEDVIO_RTK_BIN:-{}}}
+[ -x "$RTK_BIN" ] || exit 0
+REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || exit 0
+[ -n "$REWRITTEN" ] && [ "$REWRITTEN" != "$CMD" ] || exit 0
+printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{command: $cmd}})}}}}'
 # END KEDVIO MANAGED: rtk
 "#,
-            self.binary_path().display()
+            format_args!(
+                "'{}'",
+                self.binary_path()
+                    .display()
+                    .to_string()
+                    .replace('\'', "'\\''")
+            )
         )
     }
 

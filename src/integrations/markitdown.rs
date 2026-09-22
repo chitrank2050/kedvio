@@ -130,6 +130,14 @@ impl MarkItDownIntegration {
             name: "MarkItDown".to_string(),
             version: self.version.clone(),
             client: "claude".to_string(),
+            matcher: "Read".to_string(),
+            command: format!(
+                "bash '{}'",
+                self.hook_script_path()
+                    .display()
+                    .to_string()
+                    .replace('\'', "'\\''")
+            ),
         }
     }
 
@@ -149,7 +157,9 @@ impl MarkItDownIntegration {
 # Intercepts document reads for Claude Code, converting to markdown via MarkItDown.
 # Fast path: non-document files exit immediately (<5ms).
 
-FILE="$1"
+command -v jq >/dev/null 2>&1 || exit 0
+INPUT=$(cat)
+FILE=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Read") | .tool_input.file_path | select(type == "string")' 2>/dev/null) || exit 0
 if [ -z "$FILE" ]; then
   exit 0
 fi
@@ -159,21 +169,19 @@ case "$EXT" in
   pdf|docx|pptx|xlsx|PDF|DOCX|PPTX|XLSX)
     ;;
   *)
-    cat "$FILE"
     exit 0
     ;;
 esac
 
 # Locate markitdown executable
-MARKITDOWN="${{KEDVIO_MARKITDOWN_BIN:-{bin_path}}}"
+MARKITDOWN=${{KEDVIO_MARKITDOWN_BIN:-{bin_path}}}
 if [ ! -x "$MARKITDOWN" ]; then
   echo "kedvio: warning: markitdown binary not found or not executable at $MARKITDOWN" >&2
-  cat "$FILE"
   exit 0
 fi
 
 # Determine cache directory
-CACHE_DIR="${{KEDVIO_CACHE_DIR:-{cache_dir}}}"
+CACHE_DIR=${{KEDVIO_CACHE_DIR:-{cache_dir}}}
 mkdir -p "$CACHE_DIR" 2>/dev/null
 
 # MarkItDown version for cache key
@@ -181,7 +189,6 @@ MARKITDOWN_VER="${{KEDVIO_MARKITDOWN_VERSION:-{version}}}"
 
 # Fail-open if file cannot be read or is a directory
 if [ -d "$FILE" ] || [ ! -r "$FILE" ]; then
-  cat "$FILE" 2>/dev/null
   exit 0
 fi
 
@@ -206,7 +213,7 @@ CACHE_FILE="$CACHE_DIR/${{CACHE_KEY}}.md"
 
 # Cache hit
 if [ -f "$CACHE_FILE" ]; then
-  cat "$CACHE_FILE"
+  printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
   exit 0
 fi
 
@@ -214,16 +221,21 @@ fi
 TEMP_OUTPUT="$CACHE_DIR/tmp_${{CACHE_KEY}}_$$.md"
 if "$MARKITDOWN" "$FILE" > "$TEMP_OUTPUT" 2>/dev/null; then
   mv -f "$TEMP_OUTPUT" "$CACHE_FILE"
-  cat "$CACHE_FILE"
+  printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
 else
   rm -f "$TEMP_OUTPUT"
   echo "kedvio: warning: markitdown conversion failed for $FILE; passing original file through" >&2
-  cat "$FILE"
 fi
 # END KEDVIO MANAGED: markitdown
 "#,
-            bin_path = bin_path.display(),
-            cache_dir = cache_dir.display(),
+            bin_path = format_args!(
+                "'{}'",
+                bin_path.display().to_string().replace('\'', "'\\''")
+            ),
+            cache_dir = format_args!(
+                "'{}'",
+                cache_dir.display().to_string().replace('\'', "'\\''")
+            ),
             version = self.version
         )
     }
@@ -331,7 +343,7 @@ fi
             schema_version: RECEIPT_SCHEMA_VERSION,
             tool: MARKITDOWN_TOOL_ID.to_string(),
             version: self.version.clone(),
-            checksum: String::new(),
+            checksum: format!("pip:{}=={}", self.package, self.version),
             installed_at: current_timestamp(),
             paths: vec![self.tool_dir()],
             clients: client_changes,

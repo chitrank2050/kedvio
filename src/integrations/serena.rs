@@ -156,12 +156,49 @@ impl SerenaIntegration {
         self.python_runtime
             .pip_install_in_venv(&venv_dir, &self.package, &self.version)?;
 
-        // Atomically create or swap the `current` symlink
-        create_atomic_symlink(&self.version_dir(), &self.current_symlink())?;
+        let prev_symlink_target = fs::read_link(self.current_symlink()).ok();
 
-        // Run health check / smoke test
-        self.health_check()?;
+        // 1. Validate version before activation
+        let serena_version_bin = self.version_dir().join("venv/bin/serena");
+        if !serena_version_bin.is_file() {
+            let _ = fs::remove_dir_all(self.version_dir());
+            return Err(KedvioError::Other(format!(
+                "Serena binary not found at {}",
+                serena_version_bin.display()
+            )));
+        }
+        let test_output = Command::new(&serena_version_bin)
+            .arg("--version")
+            .output()?;
+        let stdout = String::from_utf8_lossy(&test_output.stdout);
+        let stderr = String::from_utf8_lossy(&test_output.stderr);
+        if !test_output.status.success() && !stdout.contains("serena") && !stderr.contains("serena")
+        {
+            let _ = fs::remove_dir_all(self.version_dir());
+            return Err(KedvioError::SmokeTestFailed {
+                tool: SERENA_TOOL_ID.to_string(),
+                detail: format!("Serena pre-activation verification failed: {stderr}"),
+            });
+        }
 
+        // 2. Atomically create or swap the `current` symlink
+        if let Err(e) = create_atomic_symlink(&self.version_dir(), &self.current_symlink()) {
+            let _ = fs::remove_dir_all(self.version_dir());
+            return Err(e);
+        }
+
+        // 3. Post-activation health check
+        if let Err(e) = self.health_check() {
+            if let Some(ref prev) = prev_symlink_target {
+                let _ = create_atomic_symlink(prev, &self.current_symlink());
+            } else {
+                let _ = fs::remove_file(self.current_symlink());
+            }
+            let _ = fs::remove_dir_all(self.version_dir());
+            return Err(e);
+        }
+
+        let mut configured_adapters: Vec<&dyn ClientAdapter> = Vec::new();
         let mut client_changes = BTreeMap::new();
 
         for adapter in adapters {
@@ -172,7 +209,19 @@ impl SerenaIntegration {
                     context = self.context_for_client(adapter.id()),
                     "Registering Serena MCP entry with client"
                 );
-                adapter.write_mcp_entry(SERENA_TOOL_ID, &mcp)?;
+                if let Err(e) = adapter.write_mcp_entry(SERENA_TOOL_ID, &mcp) {
+                    for undo_adapter in &configured_adapters {
+                        let _ = undo_adapter.remove_mcp_entry(SERENA_TOOL_ID);
+                    }
+                    if let Some(ref prev) = prev_symlink_target {
+                        let _ = create_atomic_symlink(prev, &self.current_symlink());
+                    } else {
+                        let _ = fs::remove_file(self.current_symlink());
+                    }
+                    let _ = fs::remove_dir_all(self.version_dir());
+                    return Err(e);
+                }
+                configured_adapters.push(*adapter);
 
                 let entry_value = serde_json::to_value(&mcp)
                     .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
@@ -192,16 +241,28 @@ impl SerenaIntegration {
             schema_version: RECEIPT_SCHEMA_VERSION,
             tool: SERENA_TOOL_ID.to_string(),
             version: self.version.clone(),
-            checksum: String::new(),
+            checksum: format!("pip:{}=={}", self.package, self.version),
             installed_at: current_timestamp(),
             paths: vec![self.tool_dir()],
             clients: client_changes,
             extra: BTreeMap::new(),
         };
 
-        receipt
+        if let Err(e) = receipt
             .save(&self.paths.receipts)
-            .map_err(|e| KedvioError::Other(format!("Failed to save install receipt: {e}")))?;
+            .map_err(|e| KedvioError::Other(format!("Failed to save install receipt: {e}")))
+        {
+            for undo_adapter in &configured_adapters {
+                let _ = undo_adapter.remove_mcp_entry(SERENA_TOOL_ID);
+            }
+            if let Some(ref prev) = prev_symlink_target {
+                let _ = create_atomic_symlink(prev, &self.current_symlink());
+            } else {
+                let _ = fs::remove_file(self.current_symlink());
+            }
+            let _ = fs::remove_dir_all(self.version_dir());
+            return Err(e);
+        }
 
         info!(
             tool = SERENA_TOOL_ID,

@@ -174,33 +174,14 @@ impl PythonRuntime {
             )));
         }
 
-        let python_for_task = python.clone();
-        let timeout_result = tokio::time::timeout(SMOKE_TEST_TIMEOUT, async move {
-            tokio::task::spawn_blocking(move || {
-                Command::new(&python_for_task).arg("--version").output()
-            })
-            .await
-            .map_err(|e| KedvioError::Other(format!("Failed to spawn smoke test task: {e}")))?
-            .map_err(KedvioError::Io)
-        })
-        .await;
-
-        match timeout_result {
-            Ok(Ok(output)) => {
-                if !output.status.success() {
-                    let stderr = String::from_utf8_lossy(&output.stderr);
-                    return Err(KedvioError::Other(format!(
-                        "Python smoke test failed: {stderr}"
-                    )));
-                }
-                let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                Ok(version)
-            }
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err(KedvioError::Other(
-                "Python smoke test timed out after 30 seconds (macOS Gatekeeper scan?)".into(),
-            )),
+        let output = super::process::version_output(&python, SMOKE_TEST_TIMEOUT).await?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(KedvioError::Other(format!(
+                "Python smoke test failed: {stderr}"
+            )));
         }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
 
     /// Synchronous smoke test (`python3 --version`).

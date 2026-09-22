@@ -44,6 +44,22 @@ fn safe_join(dest: &Path, entry: &Path) -> Result<PathBuf, KedvioError> {
             entry.display()
         )));
     }
+    // Never write through existing links, including links left by an earlier extraction.
+    let mut existing = dest.to_path_buf();
+    for component in entry.components() {
+        existing.push(component);
+        match fs::symlink_metadata(&existing) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(KedvioError::Other(format!(
+                    "archive entry traverses a symlink: {}",
+                    entry.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
     Ok(normalized)
 }
 
@@ -95,6 +111,8 @@ fn starts_with_ignoring_symlinks(child: &Path, parent: &Path) -> bool {
 /// if an entry violates path safety.
 pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     fs::create_dir_all(dest)?;
+    let destination = fs::canonicalize(dest)?;
+    let dest = destination.as_path();
 
     let mut file = fs::File::open(archive)?;
     let mut magic = [0u8; 2];
@@ -112,6 +130,7 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     };
 
     let mut ar = tar::Archive::new(reader);
+    let mut links = Vec::new();
     for entry in ar.entries()? {
         let mut entry = entry?;
         let entry_path: PathBuf = entry.path()?.to_path_buf();
@@ -123,48 +142,73 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
                 fs::create_dir_all(&target)?;
             }
             tar::EntryType::Symlink | tar::EntryType::Link => {
-                let link_name = match entry.link_name().map_err(KedvioError::Io)? {
-                    Some(name) => name.to_string_lossy().to_string(),
-                    None => {
-                        return Err(KedvioError::Other(
-                            "symlink entry in archive has no target".into(),
-                        ));
-                    }
-                };
-                let link_path = Path::new(&link_name);
-
+                let link_path = entry
+                    .link_name()?
+                    .ok_or_else(|| KedvioError::Other("archive link has no target".into()))?
+                    .into_owned();
                 if link_path.is_absolute() {
-                    return Err(KedvioError::Other(format!(
-                        "symlink in archive points to absolute path: {link_name}"
-                    )));
+                    return Err(KedvioError::Other(
+                        "archive link has an absolute target".into(),
+                    ));
                 }
-
-                let parent = target
-                    .parent()
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| dest.to_path_buf());
-                fs::create_dir_all(&parent)?;
-
-                let resolved = parent.join(link_path);
-                if resolved
-                    .components()
-                    .any(|c| matches!(c, Component::ParentDir))
-                {
-                    return Err(KedvioError::Other(format!(
-                        "symlink in archive contains traversal: {link_name}"
-                    )));
+                let hard_link = entry.header().entry_type() == tar::EntryType::Link;
+                let parent = target.parent().unwrap_or(dest);
+                let resolved = normalize_path(&if hard_link {
+                    dest.join(&link_path)
+                } else {
+                    parent.join(&link_path)
+                });
+                if !resolved.starts_with(dest) {
+                    return Err(KedvioError::Other(
+                        "archive link escapes destination".into(),
+                    ));
                 }
-
-                #[cfg(unix)]
-                std::os::unix::fs::symlink(link_path, &target)?;
+                // Delay links until every regular entry is written so no archive entry
+                // can redirect subsequent writes through a link.
+                links.push((entry_path, link_path, resolved, hard_link));
             }
-            _ => {
+            tar::EntryType::Regular => {
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent)?;
                 }
                 let mut out = fs::File::create(&target)?;
                 io::copy(&mut entry, &mut out)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    out.set_permissions(fs::Permissions::from_mode(
+                        entry.header().mode()? & 0o777,
+                    ))?;
+                }
             }
+            _ => return Err(KedvioError::Other("unsupported archive entry type".into())),
+        }
+    }
+    for (entry_path, link_path, resolved, hard_link) in &links {
+        let target = safe_join(dest, entry_path)?;
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if *hard_link {
+            let source = fs::canonicalize(resolved)?;
+            if !source.starts_with(dest) {
+                return Err(KedvioError::Other(
+                    "archive hard link escapes destination".into(),
+                ));
+            }
+            fs::hard_link(source, target)?;
+        } else {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(link_path, &target)?;
+        }
+    }
+    for (entry_path, _, _, _) in &links {
+        let target = dest.join(entry_path);
+        let resolved = fs::canonicalize(&target)?;
+        if !resolved.starts_with(dest) {
+            return Err(KedvioError::Other(
+                "archive link escapes destination".into(),
+            ));
         }
     }
     Ok(())
@@ -177,6 +221,8 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
 /// Returns [`KedvioError::Io`] or [`KedvioError::Other`].
 pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     fs::create_dir_all(dest)?;
+    let destination = fs::canonicalize(dest)?;
+    let dest = destination.as_path();
 
     let file = fs::File::open(archive)?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| KedvioError::Other(e.to_string()))?;
@@ -202,6 +248,11 @@ pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
 
         let mut out = fs::File::create(&target)?;
         io::copy(&mut file, &mut out)?;
+        #[cfg(unix)]
+        if let Some(mode) = file.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            out.set_permissions(fs::Permissions::from_mode(mode & 0o777))?;
+        }
     }
     Ok(())
 }

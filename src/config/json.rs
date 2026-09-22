@@ -138,6 +138,6 @@ pub fn write_json(
         std::fs::create_dir_all(parent)?;
     }
     let content = to_pretty(value, indent);
-    std::fs::write(path, content)?;
+    super::atomic_write(path, content.as_bytes())?;
     Ok(())
 }

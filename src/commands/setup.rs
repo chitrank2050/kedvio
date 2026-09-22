@@ -158,6 +158,8 @@ pub async fn run_with_adapters(
         println!();
     }
 
+    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+
     let start_time = Instant::now();
 
     let python_runtime = PythonRuntime::new(paths.clone());

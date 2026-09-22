@@ -66,6 +66,8 @@ fn addon_and_hook_spec_are_constructible() {
         name: "Test Hook".to_string(),
         version: "0.1.0".to_string(),
         client: "codex".to_string(),
+        matcher: "Bash".into(),
+        command: "test-hook".into(),
     };
     assert_eq!(hook.client, "codex");
 

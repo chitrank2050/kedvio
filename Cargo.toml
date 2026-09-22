@@ -28,7 +28,7 @@ thiserror = "2"
 toml = "1"
 toml_edit = "0.25"
 tracing = "0.1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zip = "7.2.0"
 

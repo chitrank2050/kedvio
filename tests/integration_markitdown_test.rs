@@ -169,7 +169,13 @@ async fn markitdown_install_and_receipt() {
     let hooks = &settings_json["hooks"]["PreToolUse"];
     assert!(hooks.is_array());
     let last_hook = hooks.as_array().unwrap().last().unwrap();
-    assert_eq!(last_hook["id"], "markitdown");
+    assert_eq!(last_hook["matcher"], "Read");
+    assert!(
+        last_hook["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("markitdown")
+    );
 
     // Verify Codex managed instructions block
     let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
@@ -199,6 +205,33 @@ async fn markitdown_install_and_receipt() {
     assert_eq!(loaded.clients["codex"].entry_type, "instructions");
 }
 
+fn execute_hook_with_json(
+    script: &std::path::Path,
+    file_path: &std::path::Path,
+) -> std::process::Output {
+    use std::io::Write;
+    let mut child = Command::new(script)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let payload = serde_json::json!({
+        "tool_name": "Read",
+        "tool_input": {
+            "file_path": file_path.to_str().unwrap()
+        }
+    });
+    let payload_bytes = serde_json::to_vec(&payload).unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(&payload_bytes)
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
 #[tokio::test]
 async fn markitdown_hook_fast_path_and_cache() {
     let temp = TempDir::new().unwrap();
@@ -218,14 +251,17 @@ async fn markitdown_hook_fast_path_and_cache() {
     fs::write(&non_doc, non_doc_content).unwrap();
 
     // Warm up process spawn
-    let _ = Command::new(&hook_script).arg(&non_doc).output();
+    let _ = execute_hook_with_json(&hook_script, &non_doc);
 
     let start = Instant::now();
-    let output = Command::new(&hook_script).arg(&non_doc).output().unwrap();
+    let output = execute_hook_with_json(&hook_script, &non_doc);
     let elapsed = start.elapsed();
 
     assert!(output.status.success());
-    assert_eq!(String::from_utf8_lossy(&output.stdout), non_doc_content);
+    assert!(
+        output.stdout.is_empty(),
+        "Fast path on non-document file exits 0 without rewrite"
+    );
     // Non-document files exit immediately via shell pattern match (<500ms even under parallel test contention)
     assert!(
         elapsed.as_millis() < 500,
@@ -237,12 +273,18 @@ async fn markitdown_hook_fast_path_and_cache() {
     let doc_file = temp.path().join("presentation.pptx");
     fs::write(&doc_file, "binary dummy pptx data").unwrap();
 
-    let output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+    let output = execute_hook_with_json(&hook_script, &doc_file);
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("# Converted Document"));
-    assert!(stdout.contains("Content from"));
+    assert!(stdout.contains("hookSpecificOutput"));
+    let resp: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    let converted_path = resp["hookSpecificOutput"]["updatedInput"]["file_path"]
+        .as_str()
+        .unwrap();
+    let converted_content = fs::read_to_string(converted_path).unwrap();
+    assert!(converted_content.contains("# Converted Document"));
+    assert!(converted_content.contains("Content from"));
 
     // Verify cache file was created under cache/markitdown/
     let cache_dir = paths.cache.join("markitdown");
@@ -258,11 +300,11 @@ async fn markitdown_hook_fast_path_and_cache() {
     )
     .unwrap();
 
-    let cached_output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+    let cached_output = execute_hook_with_json(&hook_script, &doc_file);
 
     assert!(cached_output.status.success());
     let cached_stdout = String::from_utf8_lossy(&cached_output.stdout);
-    assert!(cached_stdout.contains("# Converted Document"));
+    assert!(cached_stdout.contains("hookSpecificOutput"));
 }
 
 #[tokio::test]
@@ -290,11 +332,11 @@ async fn markitdown_hook_fail_open() {
     let original_content = "%PDF-1.4 raw binary fallback content\n";
     fs::write(&doc_file, original_content).unwrap();
 
-    let output = Command::new(&hook_script).arg(&doc_file).output().unwrap();
+    let output = execute_hook_with_json(&hook_script, &doc_file);
 
     assert!(output.status.success());
-    // Fail-open: stdout must match the original file content
-    assert_eq!(String::from_utf8_lossy(&output.stdout), original_content);
+    // Fail-open: stdout must be empty so Claude Code does not rewrite tool input
+    assert!(output.stdout.is_empty());
     // Warning must be present on stderr
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("warning: markitdown conversion failed"));

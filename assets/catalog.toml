@@ -80,10 +80,10 @@ command = "{tool_dir}/codebase-memory-mcp"
 env = { CBM_CACHE_DIR = "{cache_dir}/codebase-memory" }
 
 [tools.codebase-memory.checksums]
-aarch64-apple-darwin = "sha256:9bd840dfb3ec7eaef4f310382057adaa5b0e904df883104d03ffcf39836afd07"
+aarch64-apple-darwin = "sha256:4dee7f38b63740e6751d7a7ed7eb10291c1f2a3ea2415f599dc68370ca0a2d18"
 
 [tools.codebase-memory.download_urls]
-aarch64-apple-darwin = "https://github.com/user/codebase-memory/releases/download/v0.10.8/codebase-memory-mcp-aarch64-apple-darwin.tar.gz"
+aarch64-apple-darwin = "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.10.8/codebase-memory-mcp-darwin-arm64.tar.gz"
 
 [tools.ponytail]
 id = "ponytail"

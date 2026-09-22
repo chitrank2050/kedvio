@@ -539,3 +539,87 @@ async fn download_rejects_relative_url() {
             .unwrap_err();
     assert!(matches!(err, kedvio::core::error::KedvioError::Other(_)));
 }
+
+#[cfg(unix)]
+#[test]
+fn extract_tar_preserves_executables_and_internal_parent_links() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let archive_path = temp.path().join("node.tar");
+    let mut builder = tar::Builder::new(std::fs::File::create(&archive_path).unwrap());
+    let mut link = tar::Header::new_gnu();
+    link.set_entry_type(tar::EntryType::Symlink);
+    link.set_size(0);
+    link.set_mode(0o777);
+    builder
+        .append_link(&mut link, "node/bin/npm", "../lib/npm.js")
+        .unwrap();
+    let mut header = tar::Header::new_gnu();
+    header.set_size(18);
+    header.set_mode(0o755);
+    builder
+        .append_data(
+            &mut header,
+            "node/lib/npm.js",
+            &b"#!/bin/sh\nexit 0\n  "[..],
+        )
+        .unwrap();
+    builder.finish().unwrap();
+    let dest = temp.path().join("dest");
+    archive::extract_tar(&archive_path, &dest).unwrap();
+    assert_eq!(
+        std::fs::metadata(dest.join("node/bin/npm"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755
+    );
+    assert!(
+        std::process::Command::new(dest.join("node/bin/npm"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn extract_tar_rejects_existing_destination_symlink() {
+    let temp = TempDir::new().unwrap();
+    let outside = temp.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    let dest = temp.path().join("dest");
+    std::fs::create_dir(&dest).unwrap();
+    std::os::unix::fs::symlink(&outside, dest.join("link")).unwrap();
+    let archive_path = temp.path().join("attack.tar");
+    std::fs::write(&archive_path, build_raw_tar("link/payload", b"escape")).unwrap();
+    assert!(archive::extract_tar(&archive_path, &dest).is_err());
+    assert!(!outside.join("payload").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn extract_zip_preserves_executable_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("runtime.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file(
+        "bin/runtime",
+        zip::write::SimpleFileOptions::default().unix_permissions(0o755),
+    )
+    .unwrap();
+    zip.write_all(b"#!/bin/sh\nexit 0\n").unwrap();
+    zip.finish().unwrap();
+    let dest = temp.path().join("dest");
+    archive::extract_zip(&path, &dest).unwrap();
+    assert_eq!(
+        std::fs::metadata(dest.join("bin/runtime"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755
+    );
+}

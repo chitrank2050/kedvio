@@ -11,7 +11,7 @@ class Kedvio < Formula
   on_macos do
     on_arm do
       url "https://github.com/chitrank2050/kedvio/releases/download/v#{version}/kedvio-aarch64-apple-darwin.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+      sha256 "c7df8515530458cfc72811584adc4d983ec263e3b197efdd51bb9dc79fa379c6"
     end
   end
 

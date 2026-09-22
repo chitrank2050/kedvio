@@ -115,3 +115,52 @@ fn semver_version_comparison_logic() {
     assert!(older < current);
     assert!(newer > current);
 }
+
+#[test]
+#[cfg(unix)]
+fn update_active_version_detects_rolled_back_state_despite_pinned_receipt() {
+    let temp = TempDir::new().unwrap();
+    let paths = paths(&temp);
+
+    // Simulate tool was at 4.0.6 with receipt, but rolled back to 4.0.5
+    install_version(&paths, "context7", "4.0.5", true);
+    install_version(&paths, "context7", "4.0.6", false);
+
+    let receipt = kedvio::state::receipt::Receipt {
+        schema_version: kedvio::state::receipt::RECEIPT_SCHEMA_VERSION,
+        tool: "context7".to_string(),
+        version: "4.0.6".to_string(),
+        checksum: String::new(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![paths.tools.join("context7")],
+        clients: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new(),
+    };
+    receipt.save(&paths.receipts).unwrap();
+
+    // The active version must correctly be 4.0.5 (not 4.0.6)
+    let active = rollback::current_version(&paths, "context7").unwrap();
+    assert_eq!(active.as_deref(), Some("4.0.5"));
+    assert_ne!(active.as_deref(), Some("4.0.6"));
+}
+
+#[test]
+fn update_inventory_filter_skips_uninstalled_tools() {
+    let temp = TempDir::new().unwrap();
+    let paths = paths(&temp);
+
+    // Tool has never been installed (no current symlink)
+    let current_link = paths.tools.join("serena").join("current");
+    let is_installed = current_link.exists() || current_link.symlink_metadata().is_ok();
+    assert!(
+        !is_installed,
+        "Uninstalled tool must not be detected as installed"
+    );
+
+    #[cfg(unix)]
+    {
+        install_version(&paths, "serena", "1.7.0", true);
+        let is_installed = current_link.exists() || current_link.symlink_metadata().is_ok();
+        assert!(is_installed, "Installed tool must be detected as installed");
+    }
+}

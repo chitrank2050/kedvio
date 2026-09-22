@@ -50,20 +50,27 @@ Please do **not** open a public issue for security vulnerabilities.
 
 Report privately:
 
-1. Email: <security contact — set before release>
-2. Include: affected Kedvio version, minimal reproduction, and impact assessment.
+1. GitHub Security Advisory: https://github.com/chitrank2050/kedvio/security/advisories/new
+2. Email: security@kedvio.dev
+3. Include: affected Kedvio version, minimal reproduction, and impact assessment.
 
 We aim to acknowledge reports within 48 hours and to release fixes in a point release as soon as they are ready.
 
 ## Security requirements checklist (V1)
 
-- [ ] HTTPS-only downloads
-- [ ] SHA-256 verification of every artifact
-- [ ] Pinned versions, no `latest`
-- [ ] Atomic writes for state, configs, and version switches
-- [ ] Archive traversal protection
-- [ ] Symlink validation in extraction
-- [ ] Download size limits and timeouts
-- [ ] No secrets in logs
-- [ ] No remote installation script execution
-- [ ] File lock for all mutating operations
+- [x] HTTPS-only downloads
+- [x] SHA-256 verification of every downloaded release artifact and prebuilt binary
+- [x] Pinned versions, no `latest`
+- [x] Atomic writes for state, configs, and version switches
+- [x] Archive traversal protection
+- [x] Symlink validation in extraction
+- [x] Download size limits and timeouts
+- [x] No secrets in logs
+- [x] No remote installation script execution
+- [x] File lock for all mutating operations
+
+Package-manager installs are resolved by exact package version and performed with
+the package manager's own registry integrity checks. They are not represented as
+archive SHA-256 receipts because Kedvio does not download a single immutable
+package archive for those integrations. Release readiness must therefore keep the
+package-manager and prebuilt-binary integrity policies distinct.

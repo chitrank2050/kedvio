@@ -86,6 +86,8 @@ pub fn run_with_adapters(
         println!();
     }
 
+    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+
     let fixed_count = apply_repairs(paths, &actions, adapters, shell_manager)?;
 
     println!("Successfully applied {fixed_count} repair(s).");

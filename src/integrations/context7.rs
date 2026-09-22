@@ -123,19 +123,77 @@ impl Context7Integration {
         self.node_runtime
             .npm_install(&self.package, &self.version, &version_dir)?;
 
-        // Atomically create or swap the `current` symlink
-        create_atomic_symlink(&version_dir, &self.current_symlink())?;
+        let prev_symlink_target = fs::read_link(self.current_symlink()).ok();
 
-        // Run health check
-        self.health_check()?;
+        // 1. Validate version before activation
+        let node = self.node_runtime.node_path();
+        let version_entry = version_dir.join(CONTEXT7_ENTRYPOINT_REL);
+        if !node.is_file() {
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(KedvioError::Other(format!(
+                "Managed Node.js binary not found at {}",
+                node.display()
+            )));
+        }
+        if !version_entry.is_file() {
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(KedvioError::Other(format!(
+                "Context7 entrypoint script not found at {}",
+                version_entry.display()
+            )));
+        }
+
+        let test_output = Command::new(&node)
+            .arg(&version_entry)
+            .arg("--help")
+            .output()?;
+        let stdout = String::from_utf8_lossy(&test_output.stdout);
+        let stderr = String::from_utf8_lossy(&test_output.stderr);
+        if !test_output.status.success() && stdout.is_empty() && !stderr.contains("context7") {
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(KedvioError::SmokeTestFailed {
+                tool: CONTEXT7_TOOL_ID.to_string(),
+                detail: format!("Context7 entrypoint failed pre-activation check: {stderr}"),
+            });
+        }
+
+        // 2. Atomically create or swap the `current` symlink
+        if let Err(e) = create_atomic_symlink(&version_dir, &self.current_symlink()) {
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(e);
+        }
+
+        // 3. Verify active symlink health
+        if let Err(e) = self.health_check() {
+            if let Some(ref prev) = prev_symlink_target {
+                let _ = create_atomic_symlink(prev, &self.current_symlink());
+            } else {
+                let _ = fs::remove_file(self.current_symlink());
+            }
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(e);
+        }
 
         let mcp = self.mcp_entry();
         let mut client_changes = BTreeMap::new();
+        let mut configured_adapters: Vec<&dyn ClientAdapter> = Vec::new();
 
         for adapter in adapters {
             if adapter.capabilities().contains(&Capability::Mcp) {
                 info!(client = adapter.id(), "Registering Context7 MCP entry");
-                adapter.write_mcp_entry(CONTEXT7_TOOL_ID, &mcp)?;
+                if let Err(e) = adapter.write_mcp_entry(CONTEXT7_TOOL_ID, &mcp) {
+                    for undo_adapter in &configured_adapters {
+                        let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+                    }
+                    if let Some(ref prev) = prev_symlink_target {
+                        let _ = create_atomic_symlink(prev, &self.current_symlink());
+                    } else {
+                        let _ = fs::remove_file(self.current_symlink());
+                    }
+                    let _ = fs::remove_dir_all(&version_dir);
+                    return Err(e);
+                }
+                configured_adapters.push(*adapter);
 
                 let entry_value =
                     serde_json::to_value(&mcp).map_err(|e| KedvioError::Other(e.to_string()))?;
@@ -155,16 +213,25 @@ impl Context7Integration {
             schema_version: RECEIPT_SCHEMA_VERSION,
             tool: CONTEXT7_TOOL_ID.to_string(),
             version: self.version.clone(),
-            checksum: String::new(),
+            checksum: format!("npm:{}@{}", self.package, self.version),
             installed_at: current_timestamp(),
             paths: vec![self.tool_dir()],
             clients: client_changes,
             extra: BTreeMap::new(),
         };
 
-        receipt
-            .save(&self.paths.receipts)
-            .map_err(KedvioError::Io)?;
+        if let Err(e) = receipt.save(&self.paths.receipts).map_err(KedvioError::Io) {
+            for undo_adapter in &configured_adapters {
+                let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+            }
+            if let Some(ref prev) = prev_symlink_target {
+                let _ = create_atomic_symlink(prev, &self.current_symlink());
+            } else {
+                let _ = fs::remove_file(self.current_symlink());
+            }
+            let _ = fs::remove_dir_all(&version_dir);
+            return Err(e);
+        }
 
         info!(version = %self.version, "Context7 installed and registered successfully");
         Ok(receipt)
