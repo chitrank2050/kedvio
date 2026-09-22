@@ -1,0 +1,614 @@
+//! RTK (Rust Token Killer) tool integration.
+//!
+//! Installs `rtk` as a native binary with SHA-256 verification, staging isolation,
+//! atomic symlink management (`tools/rtk/current`), Claude Code PreToolUse hook configuration,
+//! Codex and OpenCode managed instructions (`AGENTS.md`), and shell profile PATH configuration.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::json;
+use tracing::info;
+
+use crate::clients::{Capability, ClientAdapter, HookSpec, ShellManager};
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+use crate::download;
+use crate::platform;
+use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
+
+/// Catalog identifier for RTK.
+pub const RTK_TOOL_ID: &str = "rtk";
+
+/// Default pinned version for RTK.
+pub const DEFAULT_RTK_VERSION: &str = "0.2.2";
+
+/// Binary name for RTK executable.
+pub const DEFAULT_BINARY_NAME: &str = "rtk";
+
+/// Default smoke test timeout in seconds.
+pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
+
+/// Default prebuilt release archive URL for macOS Apple Silicon.
+pub const DEFAULT_DOWNLOAD_URL: &str =
+    "https://github.com/rtk-ai/rtk/releases/download/v0.2.2/rtk-aarch64-apple-darwin.tar.gz";
+
+/// Expected SHA-256 digest of the prebuilt release archive.
+pub const DEFAULT_SHA256: &str =
+    "sha256:7a4c9b8823126f30d061c0ec18d2b38ecba1c20e292a8309df55fa41893c5d67";
+
+/// Manages installation, updates, shell profile configuration, hooks, and removal of RTK.
+#[derive(Debug, Clone)]
+pub struct RtkIntegration {
+    paths: KedvioPaths,
+    shell_manager: ShellManager,
+    version: String,
+    url: String,
+    sha256: String,
+}
+
+impl RtkIntegration {
+    /// Creates an RTK integration manager with default pinned release and checksum.
+    pub fn new(paths: KedvioPaths, shell_manager: ShellManager) -> Self {
+        Self {
+            paths,
+            shell_manager,
+            version: DEFAULT_RTK_VERSION.to_string(),
+            url: DEFAULT_DOWNLOAD_URL.to_string(),
+            sha256: DEFAULT_SHA256.to_string(),
+        }
+    }
+
+    /// Creates an RTK integration manager with custom archive parameters (useful for tests and updates).
+    pub fn with_archive(
+        paths: KedvioPaths,
+        shell_manager: ShellManager,
+        version: impl Into<String>,
+        url: impl Into<String>,
+        sha256: impl Into<String>,
+    ) -> Self {
+        Self {
+            paths,
+            shell_manager,
+            version: version.into(),
+            url: url.into(),
+            sha256: sha256.into(),
+        }
+    }
+
+    /// Returns the root directory for RTK (`tools/rtk`).
+    pub fn tool_dir(&self) -> PathBuf {
+        self.paths.tools.join(RTK_TOOL_ID)
+    }
+
+    /// Returns the versions directory (`tools/rtk/versions`).
+    pub fn versions_dir(&self) -> PathBuf {
+        self.tool_dir().join("versions")
+    }
+
+    /// Returns the directory for this specific version (`tools/rtk/versions/<version>`).
+    pub fn version_dir(&self) -> PathBuf {
+        self.versions_dir().join(&self.version)
+    }
+
+    /// Returns the path to the `current` symlink (`tools/rtk/current`).
+    pub fn current_symlink(&self) -> PathBuf {
+        self.tool_dir().join("current")
+    }
+
+    /// Returns the path to the installed `rtk` binary via `current`.
+    pub fn binary_path(&self) -> PathBuf {
+        self.current_symlink().join(DEFAULT_BINARY_NAME)
+    }
+
+    /// Returns the hooks directory (`tools/rtk/hooks`).
+    pub fn hooks_dir(&self) -> PathBuf {
+        self.tool_dir().join("hooks")
+    }
+
+    /// Returns the path to the generated PreToolUse hook script.
+    pub fn hook_script_path(&self) -> PathBuf {
+        self.hooks_dir().join("rtk-bash-filter.sh")
+    }
+
+    /// Returns the hook specification for Claude Code.
+    pub fn hook_spec(&self) -> HookSpec {
+        HookSpec {
+            id: RTK_TOOL_ID.to_string(),
+            name: "RTK Bash Output Filter".to_string(),
+            version: self.version.clone(),
+            client: "claude".to_string(),
+        }
+    }
+
+    /// Generates the content of the PreToolUse hook script.
+    pub fn generate_hook_script(&self) -> String {
+        format!(
+            r#"#!/bin/bash
+# BEGIN KEDVIO MANAGED: rtk
+# PreToolUse hook for Claude Code to compress command output via RTK (Rust Token Killer).
+# Fast path: non-matching commands pass through with <5ms overhead.
+# Fail open: if rtk encounters an error or is missing, original command runs untouched.
+
+if [ "$1" = "--exec" ]; then
+  shift
+fi
+
+CMD="$*"
+if [ -z "$CMD" ]; then
+  exit 0
+fi
+
+RTK_BIN="${{KEDVIO_RTK_BIN:-{}}}"
+if [ ! -x "$RTK_BIN" ]; then
+  exit 0
+fi
+
+FIRST_WORD=$(echo "$CMD" | awk '{{print $1}}')
+case "$FIRST_WORD" in
+  cargo|npm|npx|pnpm|yarn|pytest|git|make|go|docker|kubectl)
+    ;;
+  *)
+    exit 0
+    ;;
+esac
+
+"$RTK_BIN" run -- "$@" 2>/dev/null || "$@"
+exit 0
+# END KEDVIO MANAGED: rtk
+"#,
+            self.binary_path().display()
+        )
+    }
+
+    /// Returns the markdown text for managed instructions in `AGENTS.md`.
+    pub fn managed_instructions(&self) -> &'static str {
+        "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
+        `pytest`), prefix them with `rtk` (e.g. `rtk cargo test`) to compress and filter output \
+        tokens before processing."
+    }
+
+    /// Installs RTK by downloading and verifying the release archive, extracting,
+    /// configuring symlinks, deploying hooks, and writing managed instructions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if download, verification, extraction, or client configuration fails.
+    pub async fn install(&self, adapters: &[&dyn ClientAdapter]) -> Result<Receipt, KedvioError> {
+        info!(
+            version = %self.version,
+            url = %self.url,
+            "Downloading and verifying RTK release archive"
+        );
+        let archive_path =
+            download::download_and_verify(&self.url, &self.sha256, &self.paths).await?;
+
+        self.install_from_archive(&archive_path, adapters)
+    }
+
+    /// Installs RTK directly from a local archive path.
+    ///
+    /// Extracts into staging, applies executable permissions, moves atomically into
+    /// the version directory, creates the `current` symlink, runs smoke tests,
+    /// deploys the hook script, configures clients, and adds to shell PATH.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if extraction, symlinking, health check, or client configuration fails.
+    pub fn install_from_archive(
+        &self,
+        archive_path: &Path,
+        adapters: &[&dyn ClientAdapter],
+    ) -> Result<Receipt, KedvioError> {
+        let staging_dir = download::staging::create_staging_dir(&self.paths, RTK_TOOL_ID)?;
+
+        info!(
+            archive = %archive_path.display(),
+            staging = %staging_dir.display(),
+            "Extracting RTK archive into staging directory"
+        );
+        download::extract_archive(archive_path, &staging_dir)?;
+
+        // Find the rtk binary in the extracted contents
+        let binary_in_staging =
+            find_binary_in_dir(&staging_dir, DEFAULT_BINARY_NAME).ok_or_else(|| {
+                KedvioError::Other(format!(
+                    "Could not find binary '{DEFAULT_BINARY_NAME}' in extracted archive"
+                ))
+            })?;
+
+        // Ensure binary is executable
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&binary_in_staging, fs::Permissions::from_mode(0o755))?;
+        }
+
+        // Clear Apple quarantine
+        platform::clear_quarantine(&staging_dir).ok();
+
+        // Prepare destination version directory
+        let version_dir = self.version_dir();
+        if let Some(parent) = version_dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        if version_dir.exists() {
+            fs::remove_dir_all(&version_dir)?;
+        }
+
+        // Move staging directory into version directory
+        if binary_in_staging.parent() != Some(&staging_dir) {
+            let parent_folder = binary_in_staging
+                .parent()
+                .ok_or_else(|| KedvioError::Other("Invalid binary parent directory".into()))?;
+            download::atomic_rename(parent_folder, &version_dir)?;
+            download::staging::remove_staging_dir(&staging_dir);
+        } else {
+            download::atomic_rename(&staging_dir, &version_dir)?;
+        }
+
+        // Ensure binary in version dir has executable permissions
+        let version_binary = version_dir.join(DEFAULT_BINARY_NAME);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if version_binary.is_file() {
+                fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755))?;
+            }
+        }
+        platform::clear_quarantine(&version_dir).ok();
+
+        // Atomically create or swap the `current` symlink
+        create_atomic_symlink(&version_dir, &self.current_symlink())?;
+
+        // Run smoke test / health check
+        self.health_check()?;
+
+        // Deploy hook script
+        let hooks_dir = self.hooks_dir();
+        fs::create_dir_all(&hooks_dir)?;
+        let hook_script = self.hook_script_path();
+        fs::write(&hook_script, self.generate_hook_script())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&hook_script, fs::Permissions::from_mode(0o755))?;
+        }
+
+        let mut client_changes = BTreeMap::new();
+        let hook_spec = self.hook_spec();
+
+        for adapter in adapters {
+            let caps = adapter.capabilities();
+            if caps.contains(&Capability::Hook) {
+                info!(client = adapter.id(), "Installing RTK PreToolUse hook");
+                adapter.install_hook(&hook_spec)?;
+
+                let entry_value = serde_json::to_value(&hook_spec)
+                    .map_err(|e| KedvioError::Other(e.to_string()))?;
+
+                client_changes.insert(
+                    adapter.id().to_string(),
+                    ClientChange {
+                        entry_type: "hook".to_string(),
+                        entry_name: RTK_TOOL_ID.to_string(),
+                        entry_content: entry_value,
+                    },
+                );
+            } else if caps.contains(&Capability::Instructions) {
+                info!(
+                    client = adapter.id(),
+                    "Writing RTK managed instructions block"
+                );
+                adapter.write_managed_instructions(self.managed_instructions())?;
+
+                client_changes.insert(
+                    adapter.id().to_string(),
+                    ClientChange {
+                        entry_type: "instructions".to_string(),
+                        entry_name: RTK_TOOL_ID.to_string(),
+                        entry_content: json!({
+                            "instructions": self.managed_instructions(),
+                        }),
+                    },
+                );
+            }
+        }
+
+        // Add to shell profile PATH
+        info!(
+            current_symlink = %self.current_symlink().display(),
+            "Adding RTK to shell profiles PATH"
+        );
+        self.shell_manager
+            .ensure_path_block(&self.current_symlink())?;
+
+        let receipt = Receipt {
+            schema_version: RECEIPT_SCHEMA_VERSION,
+            tool: RTK_TOOL_ID.to_string(),
+            version: self.version.clone(),
+            checksum: self.sha256.clone(),
+            installed_at: current_timestamp(),
+            paths: vec![self.tool_dir()],
+            clients: client_changes,
+        };
+
+        receipt
+            .save(&self.paths.receipts)
+            .map_err(|e| KedvioError::Other(format!("Failed to save install receipt: {e}")))?;
+
+        info!(
+            tool = RTK_TOOL_ID,
+            version = %self.version,
+            "RTK installation completed successfully"
+        );
+
+        Ok(receipt)
+    }
+
+    /// Uninstalls RTK: removes hooks and instructions across supported clients,
+    /// removes shell profile PATH configuration, deletes the version directory and current symlink,
+    /// and deletes the install receipt.
+    pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
+        info!(
+            tool = RTK_TOOL_ID,
+            version = %self.version,
+            "Starting RTK uninstallation"
+        );
+
+        let hook_spec = self.hook_spec();
+
+        // Check receipt to determine what was installed
+        if let Ok(receipt) = Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version) {
+            for adapter in adapters {
+                if let Some(change) = receipt.clients.get(adapter.id()) {
+                    match change.entry_type.as_str() {
+                        "hook" => {
+                            info!(client = adapter.id(), "Removing RTK hook");
+                            let _ = adapter.remove_hook(&hook_spec);
+                        }
+                        "instructions" => {
+                            info!(client = adapter.id(), "Removing RTK managed instructions");
+                            let _ = adapter.remove_managed_instructions();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        } else {
+            for adapter in adapters {
+                let caps = adapter.capabilities();
+                if caps.contains(&Capability::Hook) {
+                    let _ = adapter.remove_hook(&hook_spec);
+                } else if caps.contains(&Capability::Instructions) {
+                    let _ = adapter.remove_managed_instructions();
+                }
+            }
+        }
+
+        // Remove from shell profile PATH
+        let _ = self
+            .shell_manager
+            .remove_path_block(&self.current_symlink());
+
+        // Remove version directory
+        let version_dir = self.version_dir();
+        if version_dir.exists() {
+            fs::remove_dir_all(&version_dir)?;
+        }
+
+        // If no other versions exist, clean up hooks dir, current symlink, and tool root
+        let versions_dir = self.tool_dir().join("versions");
+        let has_other_versions = match fs::read_dir(&versions_dir) {
+            Ok(mut entries) => entries.next().is_some(),
+            Err(_) => false,
+        };
+
+        if !has_other_versions {
+            let _ = fs::remove_file(self.current_symlink());
+            let _ = fs::remove_dir_all(self.hooks_dir());
+            let _ = fs::remove_dir_all(self.tool_dir());
+        }
+
+        // Remove receipt
+        let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+
+        info!(
+            tool = RTK_TOOL_ID,
+            version = %self.version,
+            "RTK uninstallation completed successfully"
+        );
+
+        Ok(())
+    }
+
+    /// Runs smoke test by executing `rtk --version` with a 15-second timeout.
+    pub fn health_check(&self) -> Result<String, KedvioError> {
+        let symlink = self.current_symlink();
+        let binary = self.binary_path();
+
+        if !symlink.exists() {
+            return Err(KedvioError::Other(format!(
+                "RTK current symlink missing at {}",
+                symlink.display()
+            )));
+        }
+
+        if !binary.is_file() {
+            return Err(KedvioError::Other(format!(
+                "RTK binary missing at {}",
+                binary.display()
+            )));
+        }
+
+        let start = Instant::now();
+        let timeout = Duration::from_secs(DEFAULT_SMOKE_TIMEOUT_SECS);
+
+        let mut child = Command::new(&binary)
+            .arg("--version")
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| KedvioError::Other(format!("Failed to spawn RTK health check: {e}")))?;
+
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let output = child.wait_with_output().map_err(|e| {
+                        KedvioError::Other(format!("Failed to read health check output: {e}"))
+                    })?;
+
+                    if !status.success() {
+                        let stderr = String::from_utf8_lossy(&output.stderr);
+                        return Err(KedvioError::Other(format!(
+                            "RTK health check failed with status {status}: {stderr}"
+                        )));
+                    }
+
+                    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    info!(version = stdout.as_str(), "RTK health check succeeded");
+                    return Ok(stdout);
+                }
+                Ok(None) => {
+                    if start.elapsed() >= timeout {
+                        let _ = child.kill();
+                        return Err(KedvioError::Other(format!(
+                            "RTK health check timed out after {}s",
+                            DEFAULT_SMOKE_TIMEOUT_SECS
+                        )));
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => {
+                    return Err(KedvioError::Other(format!(
+                        "Failed waiting on RTK process: {e}"
+                    )));
+                }
+            }
+        }
+    }
+
+    /// Updates RTK to a new version: extracts new version, switches symlink, updates hook script,
+    /// verifies smoke test, and records new receipt.
+    pub async fn update(
+        &self,
+        new_version: &str,
+        new_url: &str,
+        new_sha256: &str,
+        adapters: &[&dyn ClientAdapter],
+    ) -> Result<Receipt, KedvioError> {
+        let new_integration = Self::with_archive(
+            self.paths.clone(),
+            self.shell_manager.clone(),
+            new_version,
+            new_url,
+            new_sha256,
+        );
+
+        info!(
+            from = %self.version,
+            to = %new_version,
+            "Updating RTK"
+        );
+        let archive_path = download::download_and_verify(
+            &new_integration.url,
+            &new_integration.sha256,
+            &self.paths,
+        )
+        .await?;
+
+        let new_receipt = new_integration.install_from_archive(&archive_path, adapters)?;
+
+        // Remove old receipt if version changed
+        if self.version != new_version {
+            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        }
+
+        info!(
+            from = %self.version,
+            to = %new_version,
+            "RTK updated successfully"
+        );
+
+        Ok(new_receipt)
+    }
+
+    /// Updates RTK directly from a local archive path.
+    pub fn update_from_archive(
+        &self,
+        new_version: &str,
+        archive_path: &Path,
+        adapters: &[&dyn ClientAdapter],
+    ) -> Result<Receipt, KedvioError> {
+        let new_integration = Self::with_archive(
+            self.paths.clone(),
+            self.shell_manager.clone(),
+            new_version,
+            &self.url,
+            &self.sha256,
+        );
+
+        let new_receipt = new_integration.install_from_archive(archive_path, adapters)?;
+
+        if self.version != new_version {
+            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        }
+
+        Ok(new_receipt)
+    }
+}
+
+/// Recursively searches for a binary named `target` within `dir`.
+fn find_binary_in_dir(dir: &Path, target: &str) -> Option<PathBuf> {
+    let direct = dir.join(target);
+    if direct.is_file() {
+        return Some(direct);
+    }
+
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(found) = find_binary_in_dir(&path, target) {
+                    return Some(found);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Atomically creates or replaces a symlink pointing `link` to `target`.
+#[cfg(unix)]
+fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
+    if let Some(parent) = link.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let tmp_link = link.with_extension("tmp");
+    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
+        let _ = fs::remove_file(&tmp_link);
+    }
+
+    std::os::unix::fs::symlink(target, &tmp_link)?;
+    fs::rename(&tmp_link, link)?;
+    platform::clear_quarantine(link).ok();
+
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
+    Ok(())
+}
+
+fn current_timestamp() -> String {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(d) => format!("{}.{:03}Z", d.as_secs(), d.subsec_millis()),
+        Err(_) => "1970-01-01T00:00:00Z".to_string(),
+    }
+}

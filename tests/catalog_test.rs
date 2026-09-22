@@ -11,6 +11,7 @@ const EXPECTED_TOOLS: &[(&str, ToolKind)] = &[
     ("serena", ToolKind::Python),
     ("codebase-memory", ToolKind::Native),
     ("ponytail", ToolKind::Plugin),
+    ("rtk", ToolKind::Native),
 ];
 
 #[test]

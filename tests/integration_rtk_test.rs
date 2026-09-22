@@ -1,0 +1,358 @@
+//! Tests for RTK (Rust Token Killer) tool integration.
+//!
+//! Validates native binary installation, staging extraction, atomic symlink management,
+//! PreToolUse hook deployment for Claude Code, managed instructions for Codex and OpenCode,
+//! shell profile PATH integration, health checks, updates, and clean uninstallation.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
+
+use kedvio::clients::shell::ShellManager;
+use kedvio::clients::{
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+};
+use kedvio::core::paths::KedvioPaths;
+use kedvio::integrations::rtk::{RTK_TOOL_ID, RtkIntegration};
+use kedvio::state::receipt::Receipt;
+use tempfile::TempDir;
+
+/// Creates a tar archive with mock entries `(rel_path, content, is_executable)`.
+fn create_test_tar(dest: &Path, entries: &[(&str, &[u8], bool)]) {
+    let file = fs::File::create(dest).unwrap();
+    let mut tar = tar::Builder::new(file);
+
+    for (rel_path, content, is_executable) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(content.len() as u64);
+        header.set_cksum();
+        let mode = if *is_executable { 0o755 } else { 0o644 };
+        header.set_mode(mode);
+        tar.append_data(&mut header, *rel_path, *content).unwrap();
+    }
+
+    tar.finish().unwrap();
+}
+
+fn setup_env(temp: &TempDir) -> (KedvioPaths, ShellManager) {
+    let root = temp.path().join("kedvio_root");
+    let paths = KedvioPaths::from_root(root);
+    paths.ensure_dirs().unwrap();
+
+    let shell_profile = temp.path().join(".zshrc");
+    fs::write(&shell_profile, "# user zshrc\n").unwrap();
+    let shell_manager = ShellManager::with_targets(vec![shell_profile]);
+
+    (paths, shell_manager)
+}
+
+fn setup_client_adapters(
+    temp: &TempDir,
+    paths: &KedvioPaths,
+) -> (
+    ClaudeCodeAdapter,
+    ClaudeDesktopAdapter,
+    CodexAdapter,
+    OpenCodeAdapter,
+) {
+    let claude_home = temp.path().join("claude_home");
+    let desktop_home = temp.path().join("desktop_home");
+    let codex_home = temp.path().join("codex_home");
+    let opencode_home = temp.path().join("opencode_home");
+
+    fs::create_dir_all(&claude_home).unwrap();
+    fs::create_dir_all(&desktop_home).unwrap();
+    fs::create_dir_all(&codex_home).unwrap();
+    fs::create_dir_all(&opencode_home).unwrap();
+
+    let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
+    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
+
+    (claude, desktop, codex, opencode)
+}
+
+fn mock_binary_script(version: &str) -> String {
+    format!(
+        r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "rtk {version}"
+    exit 0
+fi
+if [ "$1" = "run" ] && [ "$2" = "--" ]; then
+    shift 2
+    echo "rtk compressed: $*"
+    exit 0
+fi
+echo "rtk runner"
+exit 0
+"#
+    )
+}
+
+#[test]
+fn rtk_paths_and_hook_spec() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager);
+
+    assert_eq!(integration.tool_dir(), paths.tools.join("rtk"));
+    assert_eq!(
+        integration.version_dir(),
+        paths.tools.join("rtk/versions/0.2.2")
+    );
+    assert_eq!(
+        integration.current_symlink(),
+        paths.tools.join("rtk/current")
+    );
+    assert_eq!(
+        integration.binary_path(),
+        paths.tools.join("rtk/current/rtk")
+    );
+    assert_eq!(integration.hooks_dir(), paths.tools.join("rtk/hooks"));
+    assert_eq!(
+        integration.hook_script_path(),
+        paths.tools.join("rtk/hooks/rtk-bash-filter.sh")
+    );
+
+    let hook_spec = integration.hook_spec();
+    assert_eq!(hook_spec.id, RTK_TOOL_ID);
+    assert_eq!(hook_spec.client, "claude");
+    assert_eq!(hook_spec.version, "0.2.2");
+
+    let script = integration.generate_hook_script();
+    assert!(script.contains("BEGIN KEDVIO MANAGED: rtk"));
+    assert!(script.contains("END KEDVIO MANAGED: rtk"));
+    assert!(script.contains(&integration.binary_path().to_string_lossy().to_string()));
+
+    let instructions = integration.managed_instructions();
+    assert!(instructions.contains("rtk"));
+}
+
+#[test]
+fn rtk_install_from_archive_and_receipt() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    let receipt = integration
+        .install_from_archive(&archive, &adapters)
+        .expect("RTK installation should succeed");
+
+    assert_eq!(receipt.tool, RTK_TOOL_ID);
+    assert_eq!(receipt.version, "0.2.2");
+
+    // Verify current symlink and binary existence
+    assert!(integration.current_symlink().exists());
+    assert!(integration.binary_path().exists());
+
+    // Verify hook script was deployed and marked executable
+    let hook_script = integration.hook_script_path();
+    assert!(hook_script.exists());
+    let metadata = fs::metadata(&hook_script).unwrap();
+    assert_eq!(metadata.permissions().mode() & 0o111, 0o111);
+
+    // Verify Claude Code hook registration in settings
+    let claude_settings = temp.path().join("claude_home/.claude/settings.json");
+    let claude_content = fs::read_to_string(&claude_settings).unwrap();
+    assert!(claude_content.contains(RTK_TOOL_ID));
+
+    // Verify Codex managed instructions in AGENTS.md
+    let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    let codex_content = fs::read_to_string(&codex_agents).unwrap();
+    assert!(codex_content.contains("rtk"));
+
+    // Verify OpenCode managed instructions in AGENTS.md
+    let opencode_agents = temp.path().join("opencode_home/.config/opencode/AGENTS.md");
+    let opencode_content = fs::read_to_string(&opencode_agents).unwrap();
+    assert!(opencode_content.contains("rtk"));
+
+    // Verify shell profile PATH addition
+    let profile = &shell_manager.targets()[0];
+    let profile_content = fs::read_to_string(profile).unwrap();
+    assert!(profile_content.contains(&integration.current_symlink().to_string_lossy().to_string()));
+
+    // Verify receipt file
+    let loaded_receipt = Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2")
+        .expect("receipt should be loaded successfully");
+    assert_eq!(loaded_receipt.tool, RTK_TOOL_ID);
+    assert_eq!(loaded_receipt.version, "0.2.2");
+    assert!(loaded_receipt.clients.contains_key("claude"));
+    assert!(loaded_receipt.clients.contains_key("codex"));
+    assert!(loaded_receipt.clients.contains_key("opencode"));
+}
+
+#[test]
+fn rtk_health_check_smoke_test() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    integration
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+
+    let version = integration
+        .health_check()
+        .expect("health check should succeed");
+    assert_eq!(version, "rtk 0.2.2");
+}
+
+#[test]
+fn rtk_uninstall_cleans_up_all_artifacts() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    integration
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+
+    // Perform uninstall
+    integration
+        .uninstall(&adapters)
+        .expect("uninstall should succeed");
+
+    // Verify hook removal from Claude Code
+    let claude_settings = temp.path().join("claude_home/.claude/settings.json");
+    let claude_content = fs::read_to_string(&claude_settings).unwrap();
+    assert!(!claude_content.contains(RTK_TOOL_ID));
+
+    // Verify instructions removal from Codex AGENTS.md
+    let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    if codex_agents.exists() {
+        let codex_content = fs::read_to_string(&codex_agents).unwrap();
+        assert!(!codex_content.contains("BEGIN KEDVIO MANAGED"));
+    }
+
+    // Verify PATH removal from shell profile
+    let profile = &shell_manager.targets()[0];
+    let profile_content = fs::read_to_string(profile).unwrap();
+    assert!(
+        !profile_content.contains(&integration.current_symlink().to_string_lossy().to_string())
+    );
+
+    // Verify directories and symlinks are removed
+    assert!(!integration.current_symlink().exists());
+    assert!(!integration.version_dir().exists());
+    assert!(!integration.hooks_dir().exists());
+    assert!(!integration.tool_dir().exists());
+
+    // Verify receipt deletion
+    assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2").is_err());
+}
+
+#[test]
+fn rtk_update_from_archive_switches_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin_v1 = mock_binary_script("0.2.2");
+    let archive_v1 = temp.path().join("rtk-v1.tar");
+    create_test_tar(&archive_v1, &[("rtk", mock_bin_v1.as_bytes(), true)]);
+
+    let integration_v1 = RtkIntegration::new(paths.clone(), shell_manager.clone());
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    integration_v1
+        .install_from_archive(&archive_v1, &adapters)
+        .unwrap();
+    assert_eq!(integration_v1.health_check().unwrap(), "rtk 0.2.2");
+
+    // Prepare version 0.3.0
+    let mock_bin_v2 = mock_binary_script("0.3.0");
+    let archive_v2 = temp.path().join("rtk-v2.tar");
+    create_test_tar(&archive_v2, &[("rtk", mock_bin_v2.as_bytes(), true)]);
+
+    let update_receipt = integration_v1
+        .update_from_archive("0.3.0", &archive_v2, &adapters)
+        .expect("update should succeed");
+
+    assert_eq!(update_receipt.version, "0.3.0");
+
+    let integration_v2 = RtkIntegration::with_archive(
+        paths.clone(),
+        shell_manager,
+        "0.3.0",
+        "https://example.com/rtk-0.3.0.tar.gz",
+        "sha256:dummy",
+    );
+
+    assert_eq!(integration_v2.health_check().unwrap(), "rtk 0.3.0");
+    assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.3.0").is_ok());
+    assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2").is_err());
+}
+
+#[test]
+fn rtk_hook_script_fast_path_and_fail_open() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    integration
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+
+    let hook_path = integration.hook_script_path();
+
+    // 1. Fast path: Empty command exits 0
+    let status = Command::new("bash")
+        .arg(&hook_path)
+        .status()
+        .expect("hook should run");
+    assert!(status.success());
+
+    // 2. Fast path: Non-matching command (e.g. echo) exits 0 immediately
+    let status = Command::new("bash")
+        .arg(&hook_path)
+        .arg("echo hello")
+        .status()
+        .expect("hook should run");
+    assert!(status.success());
+
+    // 3. Execution wrapper with verbose command
+    let output = Command::new("bash")
+        .arg(&hook_path)
+        .arg("--exec")
+        .arg("cargo")
+        .arg("test")
+        .output()
+        .expect("hook execution should succeed");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("rtk compressed: cargo test"));
+}

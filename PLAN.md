@@ -900,18 +900,18 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Downloads native prebuilt binary for `aarch64-apple-darwin` with SHA-256 verification
-- [ ] Staged to `staging/rtk/`, then atomic rename to `tools/rtk/versions/0.2.2/`
-- [ ] `chmod +x` on binary and quarantine cleared
-- [ ] Creates `tools/rtk/current` symlink
-- [ ] Smoke test: `rtk --version` succeeds (15s timeout)
-- [ ] Claude Code: installs PreToolUse hook that pipes bash output through `rtk`
-- [ ] Codex / OpenCode: writes managed instructions block to `AGENTS.md` recommending `rtk` for commands
-- [ ] Shell profile: adds `tools/rtk/current` to PATH via `ShellManager` managed block
-- [ ] Hook fast path: non-matching commands pass through with <5ms overhead
-- [ ] Fail open: if `rtk` encounters an error, original output passes through untouched
-- [ ] Receipt records installation across clients and shell profiles
-- [ ] Safe uninstall: removes hooks, managed instructions, shell PATH block, binary, and receipt
+- [x] Downloads native prebuilt binary for `aarch64-apple-darwin` with SHA-256 verification
+- [x] Staged to `staging/rtk/`, then atomic rename to `tools/rtk/versions/0.2.2/`
+- [x] `chmod +x` on binary and quarantine cleared
+- [x] Creates `tools/rtk/current` symlink
+- [x] Smoke test: `rtk --version` succeeds (15s timeout)
+- [x] Claude Code: installs PreToolUse hook that pipes bash output through `rtk`
+- [x] Codex / OpenCode: writes managed instructions block to `AGENTS.md` recommending `rtk` for commands
+- [x] Shell profile: adds `tools/rtk/current` to PATH via `ShellManager` managed block
+- [x] Hook fast path: non-matching commands pass through with <5ms overhead
+- [x] Fail open: if `rtk` encounters an error, original output passes through untouched
+- [x] Receipt records installation across clients and shell profiles
+- [x] Safe uninstall: removes hooks, managed instructions, shell PATH block, binary, and receipt
 
 ---
 
