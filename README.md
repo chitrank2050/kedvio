@@ -94,7 +94,7 @@ Release artifacts currently target macOS 14+ on Apple Silicon.
 
 | Document | Description |
 |---|---|
-| [PLAN.md](PLAN.md) | V1 implementation plan (24 phases) |
+| [PLAN.md](PLAN.md) | V2 roadmap for savings reporting, testing, releases, and optional optimization |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, design decisions, module structure |
 | [SECURITY.md](SECURITY.md) | Security model, threat mitigations, vulnerability reporting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, code style, testing guide |

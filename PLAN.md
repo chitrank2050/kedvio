@@ -1,0 +1,185 @@
+# Kedvio — V2 Implementation Plan
+
+> **For agentic workers:** Use the executing-plans skill to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax.
+
+**Goal:** Add optional token-savings visibility and stronger production validation while preserving Kedvio’s lightweight, direct-runtime architecture.
+
+**Architecture:** Kedvio remains a Rust control plane. The default path still configures clients and exits; it does not proxy MCP traffic, run a daemon, or collect telemetry. V2 adds opt-in local reporting and an optional optimization plane, both fail-open and disabled unless explicitly enabled.
+
+**Tech Stack:** Existing Rust CLI, `ratatui` only if a TUI is justified by the dashboard prototype, GitHub Actions on Apple Silicon, local HTTP fixtures, fake client binaries, `git-cliff`, and the existing release artifacts.
+
+**Spec:** [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), [docs/release/live-acceptance.md](docs/release/live-acceptance.md), and [docs/archive/PLAN-v1-completed.md](docs/archive/PLAN-v1-completed.md).
+
+## Global Constraints
+
+- V1 behavior remains supported and backward-compatible.
+- No background process is introduced for reporting or testing.
+- No network telemetry, account, cloud service, or remote database.
+- Runtime optimization is opt-in, local, reversible, and fail-open.
+- Token metrics are estimates unless supplied by a client/provider usage record.
+- MCP servers remain direct stdio connections by default.
+- The dashboard reads local receipts/logs and never sits in the MCP request path.
+- All downloads remain pinned and SHA-256 verified.
+- Every mutation keeps backups, receipts, atomic replacement, and rollback behavior.
+- No user content is persisted unless the user explicitly enables the relevant feature.
+- macOS 14+ Apple Silicon remains the supported product platform.
+
+## V2 Non-Goals
+
+```text
+Always-on daemon
+Mandatory proxy or gateway
+Cloud analytics
+Automatic model routing
+Unbounded transcript storage
+Docker as a substitute for macOS acceptance
+Support for every client or operating system
+```
+
+## Phase 1 — V2 Baseline and Measurement Contract
+
+**Goal:** Define what “saved tokens” means before building a display or optimizer.
+
+- [ ] Record the current V1 behavior and CLI output as compatibility fixtures.
+- [ ] Define metrics: input tokens, output tokens, estimated tokens, bytes, compression ratio, command/tool name, timestamp, and source.
+- [ ] Distinguish measured provider usage from estimates based on bytes or tokenizer counts.
+- [ ] Define retention defaults: aggregate counters only; no raw prompts, documents, or MCP payloads.
+- [ ] Add a local schema version and migration path for metrics.
+- [ ] Document the privacy and estimation limits in `README.md` and `SECURITY.md`.
+
+**Acceptance:** Existing setup/status/doctor/update/rollback/uninstall behavior is unchanged and the metric definitions can be tested without network access.
+
+## Phase 2 — Local Savings Ledger
+
+**Goal:** Provide a small, append-only local record that can power reports without affecting runtime calls.
+
+**Likely files:** `src/metrics/`, `src/state/`, CLI wiring, and focused integration tests.
+
+- [ ] Add a local ledger under the existing Kedvio state directory.
+- [ ] Record only aggregate events from RTK, MarkItDown, and optional optimization components.
+- [ ] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
+- [ ] Add pruning and reset commands with explicit confirmation for destructive reset.
+- [ ] Include schema migration tests, concurrent-write tests, and corrupt-ledger recovery tests.
+
+**Acceptance:** Removing or corrupting the ledger does not break any tool, hook, MCP server, or client configuration.
+
+## Phase 3 — Token Savings Dashboard
+
+**Goal:** Add an optional terminal dashboard, referred to in the product discussion as Dashroom, for local savings visibility.
+
+- [ ] Prototype a plain `kedvio savings` report before introducing a TUI dependency.
+- [ ] Provide filters for date range, tool, client, source, command, and measured versus estimated values.
+- [ ] Show total input/output tokens when measured, estimated tokens otherwise, bytes processed, savings ratio, and event count.
+- [ ] Add machine-readable JSON output for scripts and a compact table for terminals.
+- [ ] Add a TUI only if the plain report cannot satisfy the agreed workflows; keep it a separate optional command.
+- [ ] Ensure empty, corrupt, and partially written ledgers render a useful result.
+- [ ] Add snapshot tests for table, JSON, filter, and empty-state output.
+
+**Acceptance:** `kedvio savings`, `kedvio savings --json`, and the selected filters complete offline without starting a daemon or reading raw content.
+
+## Phase 4 — RTK and Hook Accounting
+
+**Goal:** Make the largest current savings source measurable and transparent.
+
+- [ ] Capture RTK before/after byte counts where the hook already has both values.
+- [ ] Record command category and fail-open outcomes without recording command arguments by default.
+- [ ] Expose `rtk gain` values in the Kedvio savings report when available.
+- [ ] Keep hook latency bounded and add a timeout/failure metric.
+- [ ] Verify that accounting failures preserve the original command path.
+
+**Acceptance:** RTK can be disabled, unavailable, or unable to write metrics without changing command behavior.
+
+## Phase 5 — Stronger Automated Testing
+
+**Goal:** Test the real failure boundaries without pretending Docker is macOS.
+
+### Local test layer
+
+- [ ] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
+- [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
+- [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
+- [ ] Add interrupted-write and process-timeout tests.
+
+### Automated CI layer
+
+- [ ] Run the quality gate on `macos-14` or newer Apple Silicon runners.
+- [ ] Keep downloads replaced by local fixtures in ordinary CI.
+- [ ] Run Linux container jobs only for portable archive, HTTP, ledger, and transaction behavior.
+- [ ] Pin all GitHub Actions by full commit SHA, set explicit permissions, use concurrency, harden runners, and set timeouts.
+- [ ] Add workflow linting and dependency/advisory scanning.
+- [ ] Upload compact test summaries and failure artifacts only when a job fails.
+
+### Scheduled live acceptance
+
+- [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
+- [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
+- [ ] Keep live acceptance scheduled and manually dispatchable; do not make every pull request depend on third-party services.
+- [ ] Record pass/fail summaries without uploading user content or credentials.
+
+**Acceptance:** Docker is used for deterministic portable failures, macOS CI covers host behavior, and scheduled acceptance covers real clients and downloads.
+
+## Phase 6 — Release Candidate and Recovery Pipeline
+
+**Goal:** Make releases fast, repeatable, and recoverable.
+
+- [ ] Build and validate a release candidate before creating a tag.
+- [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
+- [ ] Store the candidate as a workflow artifact between build and publication jobs.
+- [ ] Create the tag only after validation and packaging succeed.
+- [ ] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
+- [ ] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
+- [ ] Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
+- [ ] Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
+- [ ] Keep a short rollback runbook in the existing release documentation.
+
+**Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
+
+## Phase 7 — Changelog Quality
+
+**Goal:** Generate release notes that read like a user-facing changelog rather than a raw commit dump.
+
+- [ ] Keep `git-cliff` as the generator and preserve Conventional Commit grouping.
+- [ ] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
+- [ ] Include scopes, breaking-change markers, issue/PR links, and short commit links.
+- [ ] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
+- [ ] Generate notes from the exact tagged range and include a previous-release comparison link.
+- [ ] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
+- [ ] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
+- [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
+
+**Acceptance:** Release notes are concise, categorized, linked, and reproducible from the tag history.
+
+## Phase 8 — Optional Runtime Optimization Plane
+
+**Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
+
+- [ ] Start with an offline benchmark and one narrow data path, such as shell output or document conversion.
+- [ ] Keep the optimizer outside direct MCP stdio paths.
+- [ ] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path.
+- [ ] Bound buffering, memory, latency, and cache size.
+- [ ] Store originals only when explicitly enabled and provide reset/delete controls.
+- [ ] Report measured savings and added latency separately.
+- [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer.
+- [ ] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass.
+
+**Acceptance:** Turning the optimizer off restores the direct V1 path with no configuration loss and no client outage.
+
+## Phase 9 — Performance and Product Review
+
+- [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
+- [ ] Keep normal MCP overhead at zero Kedvio processes in the request path.
+- [ ] Keep non-document hook overhead under the existing p95 target.
+- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running.
+- [ ] Review dependency additions with a delete-first rule; avoid a TUI dependency if tables and JSON meet the need.
+- [ ] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable.
+
+## V2 Definition of Done
+
+- [ ] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
+- [ ] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
+- [ ] Metrics contain no raw user content by default and are resettable.
+- [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
+- [ ] Release artifacts are built once, attested, checksummed, and recoverable.
+- [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
+- [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
+- [ ] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
