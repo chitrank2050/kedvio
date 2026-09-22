@@ -86,6 +86,30 @@ pub enum Command {
         #[arg(long)]
         until: Option<String>,
     },
+    /// Record one aggregate hook event.
+    MetricsRecord {
+        /// Metrics producer.
+        #[arg(long)]
+        source: String,
+        /// Tool identifier.
+        #[arg(long)]
+        tool: String,
+        /// Client identifier.
+        #[arg(long, default_value = "claude")]
+        client: String,
+        /// Coarse command category.
+        #[arg(long, default_value = "other")]
+        category: String,
+        /// Input byte count.
+        #[arg(long)]
+        input_bytes: u64,
+        /// Output byte count.
+        #[arg(long)]
+        output_bytes: u64,
+        /// Whether processing fell open.
+        #[arg(long, default_value_t = false)]
+        failed_open: bool,
+    },
     /// Remove all kedvio-managed tools and configs.
     Uninstall {
         /// Preserve the download cache.
@@ -229,6 +253,27 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 eprintln!("Error reading savings: {e}");
                 return ExitCode::FAILURE;
             }
+            ExitCode::SUCCESS
+        }
+        Command::MetricsRecord {
+            source,
+            tool,
+            client,
+            category,
+            input_bytes,
+            output_bytes,
+            failed_open,
+        } => {
+            let _ = crate::commands::metrics::record(
+                paths,
+                &source,
+                &tool,
+                &client,
+                &category,
+                input_bytes,
+                output_bytes,
+                failed_open,
+            );
             ExitCode::SUCCESS
         }
         Command::Uninstall {
