@@ -38,9 +38,20 @@ pub enum Command {
     /// Show status of installed tools and client configs.
     Status,
     /// Diagnose environment issues.
-    Doctor,
+    Doctor {
+        /// Emit machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Repair drifted or broken installs.
-    Repair,
+    Repair {
+        /// Skip confirmation prompts.
+        #[arg(short, long)]
+        yes: bool,
+        /// Show what would be done without making changes.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Update installed tools.
     Update {
         /// Target a specific tool (default: all).
@@ -126,12 +137,18 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Doctor => {
-            println!("[doctor] placeholder: not yet implemented");
+        Command::Doctor { json } => {
+            if let Err(e) = crate::commands::doctor::run(paths, json) {
+                eprintln!("Error diagnosing environment: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
-        Command::Repair => {
-            println!("[repair] placeholder: not yet implemented");
+        Command::Repair { yes, dry_run } => {
+            if let Err(e) = crate::commands::repair::run(paths, yes, dry_run) {
+                eprintln!("Error repairing environment: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Command::Update { tool, check } => {

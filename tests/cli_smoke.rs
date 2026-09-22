@@ -98,7 +98,7 @@ fn status_parses() {
 fn doctor_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "doctor"]),
-        Ok(Command::Doctor)
+        Ok(Command::Doctor { .. })
     ));
 }
 
@@ -106,7 +106,7 @@ fn doctor_parses() {
 fn repair_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "repair"]),
-        Ok(Command::Repair)
+        Ok(Command::Repair { .. })
     ));
 }
 

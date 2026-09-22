@@ -1,0 +1,203 @@
+//! Repair engine: plans and executes automated repair actions for drifted components
+//! while strictly preserving user customizations.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use tracing::info;
+
+use crate::catalog::load_catalog;
+use crate::catalog::schema::McpEntry;
+use crate::clients::ClientAdapter;
+use crate::clients::shell::ShellManager;
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+use crate::health::doctor::DoctorReport;
+use crate::health::drift::DriftKind;
+use crate::integrations::{MarkItDownIntegration, RtkIntegration};
+use crate::runtime::PythonRuntime;
+use crate::state::receipt::Receipt;
+
+/// An automated repair action planned by the repair engine.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepairAction {
+    /// Affected tool or runtime ID.
+    pub tool_id: String,
+    /// Component being repaired (e.g. `current_symlink`, `claude_mcp`).
+    pub component: String,
+    /// Human-readable description of the planned fix.
+    pub description: String,
+}
+
+/// Generates a list of safe repair actions from a diagnostic report.
+///
+/// Filters out any issue categorized as [`DriftKind::UserModified`] to preserve user edits.
+pub fn plan_repairs(report: &DoctorReport) -> Vec<RepairAction> {
+    report
+        .issues
+        .iter()
+        .filter(|issue| issue.repairable && issue.kind != DriftKind::UserModified)
+        .map(|issue| RepairAction {
+            tool_id: issue.tool_id.clone(),
+            component: issue.component.clone(),
+            description: format!("Restore {}: {}", issue.component, issue.description),
+        })
+        .collect()
+}
+
+/// Executes planned repairs, returning the count of successful repairs applied.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if filesystem or configuration restoration fails.
+pub fn apply_repairs(
+    paths: &KedvioPaths,
+    actions: &[RepairAction],
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: &ShellManager,
+) -> Result<usize, KedvioError> {
+    let mut fixed_count = 0;
+    let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
+
+    for action in actions {
+        info!(
+            tool = %action.tool_id,
+            component = %action.component,
+            "Applying repair"
+        );
+
+        match action.component.as_str() {
+            "current_symlink" => {
+                let tool_dir = paths.tools.join(&action.tool_id);
+                let versions_dir = tool_dir.join("versions");
+                if let Ok(entries) = fs::read_dir(&versions_dir) {
+                    let mut version_dirs: Vec<PathBuf> = entries
+                        .flatten()
+                        .filter(|e| e.path().is_dir())
+                        .map(|e| e.path())
+                        .collect();
+                    version_dirs.sort();
+                    if let Some(latest_version_dir) = version_dirs.last() {
+                        let current_symlink = tool_dir.join("current");
+                        create_atomic_symlink(latest_version_dir, &current_symlink)?;
+                        fixed_count += 1;
+                    }
+                }
+            }
+            "hook_script" => {
+                if action.tool_id == "markitdown" {
+                    let python_runtime = PythonRuntime::new(paths.clone());
+                    let integration = MarkItDownIntegration::new(
+                        paths.clone(),
+                        python_runtime,
+                        shell_manager.clone(),
+                    );
+                    let hooks_dir = integration.hooks_dir();
+                    fs::create_dir_all(&hooks_dir)?;
+                    let script_path = integration.hook_script_path();
+                    fs::write(&script_path, integration.generate_hook_script())?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
+                    }
+                    fixed_count += 1;
+                } else if action.tool_id == "rtk" {
+                    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                    let hooks_dir = integration.hooks_dir();
+                    fs::create_dir_all(&hooks_dir)?;
+                    let script_path = integration.hook_script_path();
+                    fs::write(&script_path, integration.generate_hook_script())?;
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
+                    }
+                    fixed_count += 1;
+                }
+            }
+            "shell_path" => {
+                if action.tool_id == "markitdown" {
+                    let python_runtime = PythonRuntime::new(paths.clone());
+                    let integration = MarkItDownIntegration::new(
+                        paths.clone(),
+                        python_runtime,
+                        shell_manager.clone(),
+                    );
+                    shell_manager.ensure_path_block(&integration.venv_bin_dir())?;
+                    fixed_count += 1;
+                } else if action.tool_id == "rtk" {
+                    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                    shell_manager.ensure_path_block(&integration.current_symlink())?;
+                    fixed_count += 1;
+                }
+            }
+            comp if comp.ends_with("_mcp") => {
+                let client_id = comp.trim_end_matches("_mcp");
+                let adapter = adapters.iter().find(|a| a.id() == client_id);
+                if let Some(adapter) = adapter {
+                    if let Some(entry) = catalog.tools.get(&action.tool_id) {
+                        if let Ok(receipt) =
+                            Receipt::load(&paths.receipts, &action.tool_id, &entry.version)
+                        {
+                            if let Some(change) = receipt.clients.get(client_id) {
+                                if let Ok(mcp_entry) =
+                                    serde_json::from_value::<McpEntry>(change.entry_content.clone())
+                                {
+                                    adapter.write_mcp_entry(&action.tool_id, &mcp_entry)?;
+                                    fixed_count += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            comp if comp.ends_with("_instructions") => {
+                let client_id = comp.trim_end_matches("_instructions");
+                let adapter = adapters.iter().find(|a| a.id() == client_id);
+                if let Some(adapter) = adapter {
+                    if action.tool_id == "markitdown" {
+                        let python_runtime = PythonRuntime::new(paths.clone());
+                        let integration = MarkItDownIntegration::new(
+                            paths.clone(),
+                            python_runtime,
+                            shell_manager.clone(),
+                        );
+                        adapter.write_managed_instructions(integration.managed_instructions())?;
+                        fixed_count += 1;
+                    } else if action.tool_id == "rtk" {
+                        let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                        adapter.write_managed_instructions(integration.managed_instructions())?;
+                        fixed_count += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    Ok(fixed_count)
+}
+
+#[cfg(unix)]
+fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
+    if let Some(parent) = link.parent() {
+        fs::create_dir_all(parent)?;
+    }
+
+    let tmp_link = link.with_extension("tmp");
+    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
+        let _ = fs::remove_file(&tmp_link);
+    }
+
+    std::os::unix::fs::symlink(target, &tmp_link)?;
+    fs::rename(&tmp_link, link)?;
+
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
+    Ok(())
+}

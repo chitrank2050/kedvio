@@ -995,7 +995,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 **Acceptance criteria:**
 
-- [ ] Doctor checks (all work offline):
+- [x] Doctor checks (all work offline):
   - Client still installed and detectable
   - Client version recognized
   - Runtime exists at expected path
@@ -1008,11 +1008,11 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
   - Hook present
   - Symlink `current` points to valid version
   - MCP stdio handshake succeeds (if tool is alive)
-- [ ] Drift categories: `Missing`, `VersionMismatch`, `ChecksumMismatch`, `ConfigDrift`, `UserModified`, `Healthy`
-- [ ] `UserModified` is NOT treated as drift — it's an intentional user change
-- [ ] Repair only fixes `Missing`, `VersionMismatch`, `ChecksumMismatch`, `ConfigDrift`
-- [ ] Repair never touches `UserModified` entries
-- [ ] `kedvio repair` shows what it will fix and asks for confirmation
+- [x] Drift categories: `Missing`, `VersionMismatch`, `ChecksumMismatch`, `ConfigDrift`, `UserModified`, `Healthy`
+- [x] `UserModified` is NOT treated as drift — it's an intentional user change
+- [x] Repair only fixes `Missing`, `VersionMismatch`, `ChecksumMismatch`, `ConfigDrift`
+- [x] Repair never touches `UserModified` entries
+- [x] `kedvio repair` shows what it will fix and asks for confirmation
 
 ---
 

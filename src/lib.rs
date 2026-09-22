@@ -9,6 +9,7 @@ pub mod commands;
 pub mod config;
 pub mod core;
 pub mod download;
+pub mod health;
 pub mod integrations;
 pub mod platform;
 pub mod runtime;

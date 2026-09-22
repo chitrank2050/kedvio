@@ -1,0 +1,263 @@
+//! Tests for doctor diagnosis, drift detection, user modification preservation, and automated repair.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::fs;
+
+use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::shell::ShellManager;
+use kedvio::clients::{
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+};
+use kedvio::commands::doctor;
+use kedvio::commands::repair;
+use kedvio::core::paths::KedvioPaths;
+use kedvio::health::doctor::diagnose;
+use kedvio::health::drift::DriftKind;
+use kedvio::health::repair::{apply_repairs, plan_repairs};
+use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
+use tempfile::TempDir;
+
+fn setup_env(temp: &TempDir) -> (KedvioPaths, ShellManager) {
+    let root = temp.path().join("kedvio_root");
+    let paths = KedvioPaths::from_root(root);
+    paths.ensure_dirs().unwrap();
+
+    let shell_profile = temp.path().join(".zshrc");
+    fs::write(&shell_profile, "# user zshrc\n").unwrap();
+    let shell_manager = ShellManager::with_targets(vec![shell_profile]);
+
+    (paths, shell_manager)
+}
+
+fn setup_client_adapters(
+    temp: &TempDir,
+    paths: &KedvioPaths,
+) -> (
+    ClaudeCodeAdapter,
+    ClaudeDesktopAdapter,
+    CodexAdapter,
+    OpenCodeAdapter,
+) {
+    let claude_home = temp.path().join("claude_home");
+    let desktop_home = temp.path().join("desktop_home");
+    let codex_home = temp.path().join("codex_home");
+    let opencode_home = temp.path().join("opencode_home");
+
+    fs::create_dir_all(&claude_home).unwrap();
+    fs::create_dir_all(&desktop_home).unwrap();
+    fs::create_dir_all(&codex_home).unwrap();
+    fs::create_dir_all(&opencode_home).unwrap();
+
+    let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
+    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
+
+    (claude, desktop, codex, opencode)
+}
+
+fn mock_installed_mcp_tool(
+    paths: &KedvioPaths,
+    tool_id: &str,
+    version: &str,
+    adapter: &dyn ClientAdapter,
+) {
+    let tool_dir = paths.tools.join(tool_id);
+    let version_dir = tool_dir.join("versions").join(version);
+    fs::create_dir_all(&version_dir).unwrap();
+
+    let current_symlink = tool_dir.join("current");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&version_dir, &current_symlink).unwrap();
+
+    let mcp_entry = McpEntry {
+        command: format!("{}/bin", version_dir.display()),
+        args: vec!["--stdio".to_string()],
+        base_args: Vec::new(),
+        env: BTreeMap::new(),
+        env_var: None,
+    };
+
+    adapter.write_mcp_entry(tool_id, &mcp_entry).unwrap();
+
+    let mut client_changes = BTreeMap::new();
+    client_changes.insert(
+        adapter.id().to_string(),
+        ClientChange {
+            entry_type: "mcp".to_string(),
+            entry_name: tool_id.to_string(),
+            entry_content: serde_json::to_value(&mcp_entry).unwrap(),
+        },
+    );
+
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: tool_id.to_string(),
+        version: version.to_string(),
+        checksum: "sha256:dummy".to_string(),
+        installed_at: "2026-09-22T00:00:00Z".to_string(),
+        paths: vec![tool_dir],
+        clients: client_changes,
+    };
+    receipt.save(&paths.receipts).unwrap();
+}
+
+#[test]
+fn test_doctor_healthy_installed_system() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.10.8", &claude);
+
+    let report = diagnose(&paths, &adapters, &shell).expect("diagnose should succeed");
+
+    let cbm = report
+        .tools
+        .iter()
+        .find(|t| t.id == "codebase-memory")
+        .unwrap();
+    assert!(cbm.installed);
+    assert!(cbm.healthy);
+
+    // No issues on codebase-memory
+    let cbm_issues: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|i| i.tool_id == "codebase-memory")
+        .collect();
+    assert!(cbm_issues.is_empty());
+}
+
+#[test]
+fn test_drift_detects_missing_symlink_and_config() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.10.8", &claude);
+
+    // 1. Break current symlink
+    let symlink = paths.tools.join("codebase-memory/current");
+    fs::remove_file(&symlink).unwrap();
+
+    // 2. Break MCP config
+    claude.remove_mcp_entry("codebase-memory").unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).expect("diagnose should succeed");
+
+    let missing_symlink = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "codebase-memory" && i.component == "current_symlink");
+    assert!(missing_symlink.is_some());
+    assert_eq!(missing_symlink.unwrap().kind, DriftKind::Missing);
+    assert!(missing_symlink.unwrap().repairable);
+
+    let missing_mcp = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "codebase-memory" && i.component == "claude_mcp");
+    assert!(missing_mcp.is_some());
+    assert_eq!(missing_mcp.unwrap().kind, DriftKind::Missing);
+    assert!(missing_mcp.unwrap().repairable);
+}
+
+#[test]
+fn test_user_modified_config_is_preserved_and_not_repaired() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.10.8", &claude);
+
+    // Modify the entry intentionally (user customized ~/.claude.json)
+    let config_path = temp.path().join("claude_home/.claude.json");
+    let mut config_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+    config_json["mcpServers"]["codebase-memory"]["env"]["USER_CUSTOM_ENV"] = serde_json::json!("1");
+    fs::write(&config_path, serde_json::to_string(&config_json).unwrap()).unwrap();
+
+    let custom_entry = claude.read_mcp_entry("codebase-memory").unwrap().unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "codebase-memory" && i.component == "claude_mcp")
+        .expect("should detect user-modified entry");
+
+    assert_eq!(issue.kind, DriftKind::UserModified);
+    assert!(
+        !issue.repairable,
+        "User-modified entries must not be marked repairable"
+    );
+
+    // Ensure plan_repairs excludes it
+    let planned = plan_repairs(&report);
+    assert!(
+        planned
+            .iter()
+            .all(|a| !(a.tool_id == "codebase-memory" && a.component == "claude_mcp")),
+        "Planned repairs must NEVER touch user-modified configuration!"
+    );
+
+    // Apply any repairs and verify user config is preserved untouched
+    let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert_eq!(count, 0);
+
+    let live_after = claude.read_mcp_entry("codebase-memory").unwrap().unwrap();
+    assert_eq!(live_after, custom_entry);
+}
+
+#[test]
+fn test_repair_restores_symlink() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.10.8", &claude);
+
+    // Remove the current symlink
+    let symlink = paths.tools.join("codebase-memory/current");
+    fs::remove_file(&symlink).unwrap();
+    assert!(!symlink.exists());
+
+    // Diagnose and plan repairs
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let planned = plan_repairs(&report);
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].component, "current_symlink");
+
+    // Apply repairs
+    let applied = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert_eq!(applied, 1);
+
+    // Verify current symlink was restored and points to version directory
+    assert!(symlink.exists());
+    let target = fs::read_link(&symlink).unwrap();
+    assert!(target.ends_with("0.10.8"));
+}
+
+#[test]
+fn test_doctor_and_repair_commands() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Run doctor command
+    doctor::run_with_adapters(&paths, &adapters, &shell, false).unwrap();
+    doctor::run_with_adapters(&paths, &adapters, &shell, true).unwrap();
+
+    // Run repair command dry-run and non-interactive
+    repair::run_with_adapters(&paths, &adapters, &shell, true, true).unwrap();
+    repair::run_with_adapters(&paths, &adapters, &shell, true, false).unwrap();
+}
