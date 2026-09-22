@@ -56,7 +56,7 @@ Support for every client or operating system
 **Likely files:** `src/metrics/`, `src/state/`, CLI wiring, and focused integration tests.
 
 - [x] Add a local ledger under the existing Kedvio state directory.
-- [ ] Record only aggregate events from RTK, MarkItDown, and optional optimization components.
+- [x] Define the ledger boundary for aggregate events; integration producers are tracked in Phase 4.
 - [x] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
 - [x] Add pruning and reset operations with explicit confirmation deferred to the CLI layer.
 - [x] Include schema migration, corrupt-ledger, and concurrent-write coverage.
@@ -81,7 +81,12 @@ Support for every client or operating system
 
 **Goal:** Make the largest current savings source measurable and transparent.
 
+> **Phase 2 carry-over:** Finish wiring the ledger to RTK and MarkItDown producers here. The
+> Phase 2 ledger is ready for these producers; keep writes aggregate-only and fail-open.
+
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
+- [ ] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
+  prompts, documents, payloads, or command arguments by default.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
 - [ ] Expose `rtk gain` values in the Kedvio savings report when available.
 - [ ] Keep hook latency bounded and add a timeout/failure metric.
