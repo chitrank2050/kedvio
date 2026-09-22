@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use kedvio::metrics::{METRICS_SCHEMA_VERSION, MetricEvent, MetricsLedger};
+use std::sync::Arc;
 use tempfile::TempDir;
 
 fn event(timestamp: &str) -> MetricEvent {
@@ -68,4 +69,40 @@ fn prune_and_reset_are_idempotent() {
     MetricsLedger::reset(&path).unwrap();
     MetricsLedger::reset(&path).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn concurrent_records_are_serialized_without_losing_events() {
+    let temp = TempDir::new().unwrap();
+    let path = Arc::new(temp.path().join("metrics.json"));
+    let lock = Arc::new(temp.path().join("metrics.lock"));
+    let mut workers = Vec::new();
+    for index in 0..8 {
+        let path = Arc::clone(&path);
+        let lock = Arc::clone(&lock);
+        workers.push(std::thread::spawn(move || {
+            for event_index in 0..10 {
+                MetricsLedger::record(
+                    &path,
+                    &lock,
+                    event(&format!("2026-09-22T00:00:{index:02}{event_index:02}Z")),
+                )
+                .unwrap();
+            }
+        }));
+    }
+    for worker in workers {
+        worker.join().unwrap();
+    }
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 80);
+}
+
+#[test]
+fn best_effort_record_ignores_unwritable_ledger() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    std::fs::create_dir(&path).unwrap();
+    let lock = temp.path().join("metrics.lock");
+    MetricsLedger::record_best_effort(&path, &lock, event("2026-09-22T00:00:00Z"));
+    assert!(path.is_dir());
 }

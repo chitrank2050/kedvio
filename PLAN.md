@@ -57,9 +57,9 @@ Support for every client or operating system
 
 - [x] Add a local ledger under the existing Kedvio state directory.
 - [ ] Record only aggregate events from RTK, MarkItDown, and optional optimization components.
-- [ ] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
+- [x] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
 - [x] Add pruning and reset operations with explicit confirmation deferred to the CLI layer.
-- [x] Include schema migration and corrupt-ledger tests; concurrent-write coverage remains with the CLI integration.
+- [x] Include schema migration, corrupt-ledger, and concurrent-write coverage.
 
 **Acceptance:** Removing or corrupting the ledger does not break any tool, hook, MCP server, or client configuration.
 

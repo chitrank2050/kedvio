@@ -71,6 +71,28 @@ impl MetricsLedger {
         self.save(path)
     }
 
+    /// Loads, appends, and saves an event while holding the metrics lock.
+    pub fn record(path: &Path, lock_path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        let _lock = loop {
+            match crate::state::lock::StateLock::acquire(lock_path) {
+                Ok(lock) => break lock,
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        let mut ledger = Self::load(path)?;
+        ledger.append(path, event)
+    }
+
+    /// Records an event without allowing metrics failures to affect the caller.
+    pub fn record_best_effort(path: &Path, lock_path: &Path, event: MetricEvent) {
+        if let Err(error) = Self::record(path, lock_path, event) {
+            tracing::debug!(error = %error, path = %path.display(), "metrics recording failed open");
+        }
+    }
+
     /// Removes events older than the caller-supplied timestamp.
     pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
         let before = self.events.len();
