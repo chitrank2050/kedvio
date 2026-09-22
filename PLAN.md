@@ -51,6 +51,7 @@ No Docker:          no containers anywhere
 | Serena | Python (managed) | MCP (stdio) | Own venv (mandatory) |
 | Codebase Memory | Native binary | MCP (stdio) | Own binary + cache |
 | Ponytail | — | Plugin (native CLI) | Client-managed |
+| RTK | Native binary | Hook / Shell wrapper | Own binary |
 
 ## Non-Goals for V1
 
@@ -880,7 +881,41 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 16 — Setup Orchestrator + Progress Reporting
+# Phase 16 — Integration: RTK (Rust Token Killer)
+
+**Goal:** Install native RTK binary with SHA-256 verification, configure Claude Code PreToolUse hook for bash output filtering, configure shell profile PATH via ShellManager, and provide AGENTS.md instructions for Codex/OpenCode.
+
+**Files:**
+
+- Create: `src/integrations/rtk.rs`
+- Create: `assets/hooks/rtk-bash-filter.sh`
+- Test: `tests/integration_rtk_test.rs`
+- Modify: `assets/catalog.toml`
+- Modify: `src/integrations/mod.rs`
+
+**Interfaces:**
+
+- Consumes: `ClientAdapter`, `ShellManager`, `Transaction`, `Catalog`, download pipeline
+- Produces: `RtkIntegration { install, uninstall, health_check }`
+
+**Acceptance criteria:**
+
+- [ ] Downloads native prebuilt binary for `aarch64-apple-darwin` with SHA-256 verification
+- [ ] Staged to `staging/rtk/`, then atomic rename to `tools/rtk/versions/0.2.2/`
+- [ ] `chmod +x` on binary and quarantine cleared
+- [ ] Creates `tools/rtk/current` symlink
+- [ ] Smoke test: `rtk --version` succeeds (15s timeout)
+- [ ] Claude Code: installs PreToolUse hook that pipes bash output through `rtk`
+- [ ] Codex / OpenCode: writes managed instructions block to `AGENTS.md` recommending `rtk` for commands
+- [ ] Shell profile: adds `tools/rtk/current` to PATH via `ShellManager` managed block
+- [ ] Hook fast path: non-matching commands pass through with <5ms overhead
+- [ ] Fail open: if `rtk` encounters an error, original output passes through untouched
+- [ ] Receipt records installation across clients and shell profiles
+- [ ] Safe uninstall: removes hooks, managed instructions, shell PATH block, binary, and receipt
+
+---
+
+# Phase 17 — Setup Orchestrator + Progress Reporting
 
 **Goal:** `kedvio setup` — the main user command that detects, plans, and installs everything.
 
@@ -917,6 +952,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
     ⬡ Install Serena                  (venv + pip)
     ⬡ Download Codebase Memory        (~15 MB)
     ⬡ Install Ponytail               (plugin CLI)
+    ⬡ Download RTK                    (~5 MB)
 
   Apply? [Y/n]
   ```
@@ -932,12 +968,13 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
   ✓ Serena        mcp(claude, codex)
   ✓ Codebase Memory  mcp(claude, codex)
   ✓ Ponytail      plugin(claude, codex)
+  ✓ RTK           hook(claude) + instructions(codex)
   ```
 - [ ] Total time reported
 
 ---
 
-# Phase 17 — Doctor, Drift Detection, and Repair
+# Phase 18 — Doctor, Drift Detection, and Repair
 
 **Goal:** `kedvio doctor` checks system health; `kedvio repair` fixes drifted components.
 
@@ -979,7 +1016,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 18 — Updates, Rollback, and Self-Update Check
+# Phase 19 — Updates, Rollback, and Self-Update Check
 
 **Goal:** Update tools to newer pinned versions and roll back to previous versions.
 
@@ -1004,7 +1041,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 19 — Uninstall
+# Phase 20 — Uninstall
 
 **Goal:** Clean removal of all Kedvio-managed components.
 
@@ -1038,7 +1075,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 20 — Error Classification
+# Phase 21 — Error Classification
 
 **Goal:** Categorize errors so user-facing messages are actionable, not generic.
 
@@ -1065,7 +1102,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 21 — State Migration
+# Phase 22 — State Migration
 
 **Goal:** Forward-compatible state schema so Kedvio upgrades don't break existing installs.
 
@@ -1085,7 +1122,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 22 — Testing and Fixtures
+# Phase 23 — Testing and Fixtures
 
 **Goal:** Comprehensive test coverage with realistic fixtures.
 
@@ -1111,7 +1148,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 23 — Packaging and Distribution
+# Phase 24 — Packaging and Distribution
 
 **Goal:** Release pipeline producing a single binary via Homebrew and install script.
 
@@ -1132,7 +1169,7 @@ args = ["start-mcp-server", "--project-from-cwd", "--context", "codex", "--open-
 
 ---
 
-# Phase 24 — E2E Validation
+# Phase 25 — E2E Validation
 
 **Goal:** Full end-to-end test on a clean machine.
 
