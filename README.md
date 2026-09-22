@@ -86,7 +86,9 @@ kedvio plan         # Preview what setup would do
 
 ## Status
 
-**Pre-release — actively under development.** See [PLAN.md](PLAN.md) for the phased implementation plan.
+**V1 release process:** run the repository's **Release** workflow with a semantic version such as `0.1.0`. It validates and packages the candidate before creating `v0.1.0`, generates Keep-a-Changelog-style notes from Conventional Commits, and publishes the GitHub release with a SHA-256 file. If publication fails after tagging, rerun the workflow with the same version and `recover`; it verifies the existing asset instead of replacing it.
+
+Release artifacts currently target macOS 14+ on Apple Silicon.
 
 ## Documentation
 

@@ -38,6 +38,10 @@ body = """
 trim = true
 footer = ""
 
+[remote.github]
+owner = "chitrank2050"
+repo = "kedvio"
+
 [git]
 conventional_commits = true
 filter_unconventional = false
@@ -71,7 +75,7 @@ commit_parsers = [
   { message = "^ci|^build", group = "👷 CI/CD & Build" },
   { message = "^chore|^style|^maintenance", group = "⚙️ Maintenance" },
   { message = "^revert", group = "◀️ Revert" },
-  { message = ".*", group = "⚙️ Miscellaneous Tasks" },
+  { message = ".*", group = "⚙️ Maintenance" },
 ]
 
 protect_breaking_commits = true
@@ -79,7 +83,3 @@ filter_commits = true
 tag_pattern = "v?[0-9].*"
 topo_order = false
 sort_commits = "oldest"
-
-[remote.github]
-owner = "chitrank2050"
-repo = "kedvio"
