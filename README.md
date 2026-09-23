@@ -3,7 +3,7 @@
 [![CI](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml/badge.svg)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-> Local-first tool manager for AI coding agents. Install and maintain MCP servers, plugins, skills, and hooks across Claude and Codex — without a runtime proxy.
+> Local-first tool manager for AI coding agents. Install and maintain MCP servers, plugins, skills, and hooks across Claude, Codex, and OpenCode — without a runtime proxy.
 
 **Kedvio is a control plane.** It sets up your tools, configures your agents, and gets out of the way. At runtime, tools talk directly to your agent — Kedvio adds zero overhead.
 
@@ -24,6 +24,7 @@
 | **Serena** | MCP (stdio) | Code-aware LSP assistant |
 | **Codebase Memory** | MCP (stdio) | Persistent codebase knowledge graph |
 | **Ponytail** | Plugin (native) | Prompt history and session management |
+| **RTK** | Hook / Instructions | Reduce verbose shell output before an agent reads it |
 
 ## Supported agents
 
@@ -31,6 +32,7 @@
 - Claude Desktop
 - Codex CLI
 - Codex App
+- OpenCode
 
 ## Quick start
 
@@ -82,6 +84,18 @@ kedvio uninstall    # Remove only Kedvio-owned changes
 kedvio clients      # Show detected agents
 kedvio tools        # Show installed tools
 kedvio plan         # Preview what setup would do
+kedvio savings      # Show local aggregate savings
+kedvio savings --json
+kedvio savings --source rtk --tool rtk --category cargo
+kedvio savings --client codex --since 2026-09-01T00:00:00Z
+```
+
+Setup can target one client and can be previewed without changes:
+
+```bash
+kedvio plan --client codex
+kedvio setup --client codex --dry-run
+kedvio setup --client codex --yes
 ```
 
 ## Status
@@ -98,6 +112,28 @@ command arguments, or credentials. Values supplied by a client are labeled
 **measured**. Values derived from bytes or tokenizers are labeled **estimated**
 and are not billing-accurate. Metrics are versioned, resettable, and best effort;
 if reporting fails, agent tools continue unchanged.
+
+The ledger is stored in Kedvio's local application-support directory. Use the
+filters on `kedvio savings` to narrow results by source, tool, command category,
+client, or ISO-8601 date range. RTK and MarkItDown hooks invoke accounting only
+when the recorder is available; the original hook path remains fail-open.
+
+The V2 optimizer and terminal TUI are deferred. Kedvio does not run a daemon,
+proxy MCP traffic, upload metrics, or route requests through a cloud service.
+
+### Testing and releases
+
+The repository has three testing layers:
+
+- Rust unit and integration tests for adapters, transactions, archives, hooks,
+  metrics, and failure paths.
+- macOS Apple Silicon CI plus a portable Linux container job.
+- A scheduled/manual macOS acceptance workflow documented in
+  [docs/release/live-acceptance.md](docs/release/live-acceptance.md).
+
+Releases are GitHub-only for now. The workflow builds and validates one Apple
+Silicon archive, writes a SHA-256 checksum, generates release notes with
+`git-cliff`, and supports `recover` mode when publication needs to be retried.
 
 ## Documentation
 
@@ -120,8 +156,9 @@ cargo build --release
 
 ```bash
 cargo fmt --check           # Formatting
-cargo clippy -- -D warnings # Linting
-cargo test                  # Tests
+cargo clippy --all-targets -- -D warnings # Linting
+cargo test                  # Full test suite
+cargo doc --no-deps         # Documentation build
 cargo deny check            # License + security audit
 ```
 
