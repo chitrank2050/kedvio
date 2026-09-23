@@ -182,7 +182,7 @@ jobs:
           --volume "$GITHUB_WORKSPACE:/workspace"
           --workdir /workspace
           rust:1.85-bookworm
-          sh -lc 'apt-get update && apt-get install --yes --no-install-recommends jq && cargo test --all-features'
+          sh -c 'apt-get update && apt-get install --yes --no-install-recommends jq && cargo test --all-features'
 
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
