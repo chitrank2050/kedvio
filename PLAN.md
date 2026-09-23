@@ -1,5 +1,9 @@
 # Kedvio — V2 Implementation Plan
 
+> **Audit status (2026-09-23): V2 is incomplete.** Moving work to Tech Debt does not
+> satisfy a phase's acceptance criteria. Checked items describe implemented scope,
+> not release readiness. The correction backlog below takes priority over new features.
+
 > **For agentic workers:** Use the executing-plans skill to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax.
 
 **Goal:** Add optional token-savings visibility and stronger production validation while preserving Kedvio’s lightweight, direct-runtime architecture.
@@ -38,6 +42,8 @@ Support for every client or operating system
 
 ## Phase 1 — V2 Baseline and Measurement Contract
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 **Goal:** Define what “saved tokens” means before building a display or optimizer.
 
 - [x] Record the current V1 behavior and CLI output as compatibility fixtures.
@@ -50,6 +56,8 @@ Support for every client or operating system
 **Acceptance:** Existing setup/status/doctor/update/rollback/uninstall behavior is unchanged and the metric definitions can be tested without network access.
 
 ## Phase 2 — Local Savings Ledger
+
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
 
 **Goal:** Provide a small, append-only local record that can power reports without affecting runtime calls.
 
@@ -65,44 +73,42 @@ Support for every client or operating system
 
 ## Phase 3 — Token Savings Dashboard
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 **Goal:** Add an optional terminal dashboard, referred to in the product discussion as Dashroom, for local savings visibility.
 
 - [x] Prototype a plain `kedvio savings` report before introducing a TUI dependency.
-- [x] Provide filters for date range, client, and source.
 - [x] Show input/output bytes, byte savings, measured token totals, fail-open count, and event count.
 - [x] Add machine-readable JSON output for scripts and a compact table for terminals.
-- [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [x] Add report tests covering table aggregation, JSON shape, filters, and empty-state output.
 
 **Acceptance:** `kedvio savings`, `kedvio savings --json`, and the selected filters complete offline without starting a daemon or reading raw content.
 
 ## Phase 4 — RTK and Hook Accounting
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 **Goal:** Make the largest current savings source measurable and transparent. The Phase 2 ledger
 is ready for producer wiring; all events remain aggregate-only and fail-open.
 
-- [x] Capture RTK before/after byte counts where the hook already has both values.
 - [x] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
   prompts, documents, payloads, or command arguments by default.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
 - [x] Finish the Phase 3 tool and command-category filters once those producer fields exist.
-- [x] Record command category and fail-open outcomes without recording command arguments by default.
-- [x] Expose `rtk gain` values in the Kedvio savings report when available.
 - [x] Keep metrics lock wait bounded and add timeout/failure coverage.
-- [x] Verify that accounting failures preserve the original command path.
 
 **Acceptance:** RTK can be disabled, unavailable, or unable to write metrics without changing command behavior.
 
 ## Phase 5 — Stronger Automated Testing
+
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
 
 **Goal:** Test the real failure boundaries without pretending Docker is macOS.
 
 ### Local test layer
 
 - [x] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
-- [x] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
-- [x] Add interrupted-write and process-timeout tests.
 
 ### Automated CI layer
 
@@ -120,33 +126,32 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ## Phase 6 — Release Candidate and Recovery Pipeline
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 **Goal:** Make releases fast, repeatable, and recoverable.
 
 - [x] Build and validate a release candidate before creating a tag.
 - [x] Create the tag only after validation and packaging succeed.
-- [x] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
 - [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
-- [x] Add manual recovery targets for tag verification and GitHub Release publication.
-- [x] Emit a job summary showing candidate commit, tag, checksum, and publication result.
-- [x] Keep a short rollback runbook in the existing release documentation.
 
 **Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
 
 ## Phase 7 — Changelog Quality
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 **Goal:** Generate release notes that read like a user-facing changelog rather than a raw commit dump.
 
 - [x] Keep `git-cliff` as the generator and preserve Conventional Commit grouping.
 - [x] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
-- [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
 - [x] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
-- [x] Generate notes from the exact tagged range and include a previous-release comparison link.
-- [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
 - [x] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
 
 **Acceptance:** Release notes are concise, categorized, linked, and reproducible from the tag history.
 
 ## Phase 8 — Optional Runtime Optimization Plane
+
+**Status:** Deferred and unimplemented; all requirements remain in Tech Debt.
 
 **Status: Deferred.** No benchmark evidence currently justifies an optimizer. The direct V1 path
 remains the supported default. The complete Phase 8 scope is preserved under Tech Debt below.
@@ -157,24 +162,72 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 
 ## Phase 9 — Performance and Product Review
 
+**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+
 - [x] Keep normal MCP overhead at zero Kedvio processes in the request path.
-- [x] Confirm idle Kedvio CPU and memory remain zero when no command is running.
 - [x] Review dependency additions with a delete-first rule; avoid a TUI dependency if tables and JSON meet the need.
 
 ## V2 Definition of Done
 
-- [x] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
-- [x] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
-- [x] Metrics contain no raw user content by default and are resettable.
+- [ ] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
+- [ ] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
+- [ ] Metrics contain no raw user content by default and are resettable.
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-- [x] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
+- [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
 - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Tech Debt and Deferred Decisions
 
-These items are deliberately deferred while the ledger and report remain lightweight:
+These items remain unfinished. Correctness and release acceptance gaps are required work; optional product decisions may remain deferred.
+
+### Required corrections before further feature work
+
+- [ ] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either.
+- [ ] **Opt-in and privacy (Phases 1–4):** Add an explicit disabled-by-default recording setting, validate producer metadata, and provide user-facing reset/prune controls. Current hooks invoke the recorder whenever available; reset/prune currently exist only as library APIs.
+- [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, and distinguish corrupt ledgers from empty data in JSON.
+- [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
+- [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
+- [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
+- [ ] **Release identity (Phase 6):** Verify the requested tag commit, reuse the original candidate artifact on recovery, verify archive and checksum assets, and report publication/attestation outcomes. Current recovery rebuilds the selected checkout.
+- [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
+
+### Reopened requirements from the phase audit
+
+The original requirements below are preserved verbatim. Their previous completion
+marks lacked sufficient implementation or test evidence; they remain release work.
+
+- [ ] Provide filters for date range, client, and source.
+- [ ] Ensure empty, corrupt, and partially written ledgers render a useful result.
+- [ ] Capture RTK before/after byte counts where the hook already has both values.
+- [ ] Record command category and fail-open outcomes without recording command arguments by default.
+- [ ] Expose `rtk gain` values in the Kedvio savings report when available.
+- [ ] Verify that accounting failures preserve the original command path.
+- [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
+- [ ] Add interrupted-write and process-timeout tests.
+- [ ] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
+- [ ] Add manual recovery targets for tag verification and GitHub Release publication.
+- [ ] Emit a job summary showing candidate commit, tag, checksum, and publication result.
+- [ ] Keep a short rollback runbook in the existing release documentation.
+- [ ] Include scopes, breaking-change markers, issue/PR links, and short commit links.
+- [ ] Generate notes from the exact tagged range and include a previous-release comparison link.
+- [ ] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
+- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running.
+
+### Requirements restored from the original plan
+
+These were narrowed or omitted in earlier checklist edits and remain pending.
+
+- [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
+- [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
+- [ ] **Phase 3:** Add snapshot tests for table, JSON, filter, and empty-state output; aggregation assertions alone do not verify rendered output.
+- [ ] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
+- [ ] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
+- [ ] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
+
+### Previously deferred work
+
 
 - **Phase 5 — Testing:**
   - [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
