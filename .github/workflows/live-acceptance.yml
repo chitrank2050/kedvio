@@ -1,0 +1,50 @@
+name: Live Acceptance
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 6"
+
+permissions: {}
+
+concurrency:
+  group: live-acceptance
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: macOS Acceptance
+    runs-on: macos-14
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          components: rustfmt, clippy
+          target: aarch64-apple-darwin
+      - name: Run host acceptance suite
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --all-features
+          cargo run --quiet -- --version
+      - name: Write acceptance summary
+        if: always()
+        run: |
+          {
+            echo "# Live acceptance"
+            echo
+            echo "- Runner: $RUNNER_OS ($ImageOS)"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Real third-party client checks: follow docs/release/live-acceptance.md"
+          } >> "$GITHUB_STEP_SUMMARY"

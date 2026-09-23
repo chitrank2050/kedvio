@@ -118,7 +118,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 - [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
 - [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
-- [ ] Keep live acceptance scheduled and manually dispatchable; do not make every pull request depend on third-party services.
+- [x] Keep live acceptance scheduled and manually dispatchable; do not make every pull request depend on third-party services.
 - [ ] Record pass/fail summaries without uploading user content or credentials.
 
 **Acceptance:** Docker is used for deterministic portable failures, macOS CI covers host behavior, and scheduled acceptance covers real clients and downloads.
