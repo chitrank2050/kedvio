@@ -152,48 +152,8 @@ cd kedvio
 cargo build --release
 ```
 
-### Running the local build
-
-Use `cargo run --` to run Kedvio directly from the checkout without installing
-the binary globally:
-
-```bash
-# Preview setup for one client
-cargo run -- plan --client codex
-
-# Install and configure one client
-cargo run -- setup --client codex --yes
-
-# Verify clients, runtimes, tools, hooks, and configuration
-cargo run -- doctor
-cargo run -- status
-
-# Remove Kedvio-managed state safely
-cargo run -- uninstall --dry-run
-cargo run -- uninstall --yes
-```
-
-To start completely fresh, remove Kedvio's local application data after
-uninstalling:
-
-```bash
-rm -rf "$HOME/Library/Application Support/Kedvio"
-```
-
-This deletes Kedvio's local runtimes, tools, cache, receipts, backups, logs,
-state, and metrics. It does not remove Claude, Codex, or OpenCode themselves.
-
-Cargo build artifacts are separate from Kedvio state. Remove them when you need
-disk space:
-
-```bash
-du -sh target
-cargo clean
-```
-
-`cargo clean` deletes compiled dependencies, debug data, test binaries, and
-incremental artifacts under `target/`; it does not delete source files or
-Kedvio's application data.
+For the full local Cargo workflow, including fresh-state reset and build-cache
+cleanup, see [Local Cargo Workflow](docs/development/local-cargo.md).
 
 ### Development
 
