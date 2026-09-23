@@ -102,8 +102,8 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 - [x] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
 - [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
-- [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
-- [ ] Add interrupted-write and process-timeout tests.
+- [x] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
+- [x] Add interrupted-write and process-timeout tests.
 
 ### Automated CI layer
 
