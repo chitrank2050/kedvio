@@ -127,14 +127,14 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 **Goal:** Make releases fast, repeatable, and recoverable.
 
-- [ ] Build and validate a release candidate before creating a tag.
+- [x] Build and validate a release candidate before creating a tag.
 - [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
 - [ ] Store the candidate as a workflow artifact between build and publication jobs.
-- [ ] Create the tag only after validation and packaging succeed.
-- [ ] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
-- [ ] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
-- [ ] Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
-- [ ] Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
+- [x] Create the tag only after validation and packaging succeed.
+- [x] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
+- [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
+- [x] Add manual recovery targets for tag verification and GitHub Release publication.
+- [x] Emit a job summary showing candidate commit, tag, checksum, and publication result.
 - [ ] Keep a short rollback runbook in the existing release documentation.
 
 **Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
@@ -143,13 +143,13 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 **Goal:** Generate release notes that read like a user-facing changelog rather than a raw commit dump.
 
-- [ ] Keep `git-cliff` as the generator and preserve Conventional Commit grouping.
+- [x] Keep `git-cliff` as the generator and preserve Conventional Commit grouping.
 - [ ] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
 - [ ] Include scopes, breaking-change markers, issue/PR links, and short commit links.
 - [ ] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
-- [ ] Generate notes from the exact tagged range and include a previous-release comparison link.
-- [ ] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
-- [ ] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
+- [x] Generate notes from the exact tagged range and include a previous-release comparison link.
+- [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
+- [x] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
 - [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 
 **Acceptance:** Release notes are concise, categorized, linked, and reproducible from the tag history.
