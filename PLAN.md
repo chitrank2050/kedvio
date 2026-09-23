@@ -86,9 +86,9 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
   prompts, documents, payloads, or command arguments by default.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
-- [ ] Finish the Phase 3 tool and command-category filters once those producer fields exist.
+- [x] Finish the Phase 3 tool and command-category filters once those producer fields exist.
 - [x] Record command category and fail-open outcomes without recording command arguments by default.
-- [ ] Expose `rtk gain` values in the Kedvio savings report when available.
+- [x] Expose `rtk gain` values in the Kedvio savings report when available.
 - [ ] Keep hook latency bounded and add a timeout/failure metric.
 - [x] Verify that accounting failures preserve the original command path.
 
