@@ -7,11 +7,14 @@ use crate::core::paths::KedvioPaths;
 use crate::metrics::{MetricEvent, MetricsLedger};
 
 /// Runs the local savings report with optional filters.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     paths: &KedvioPaths,
     json: bool,
     source: Option<&str>,
     client: Option<&str>,
+    tool: Option<&str>,
+    category: Option<&str>,
     since: Option<&str>,
     until: Option<&str>,
 ) -> Result<(), KedvioError> {
@@ -25,7 +28,7 @@ pub fn run(
     let events: Vec<&MetricEvent> = ledger
         .events
         .iter()
-        .filter(|event| matches_filters(event, source, client, since, until))
+        .filter(|event| matches_filters(event, source, client, tool, category, since, until))
         .collect();
     let report = SavingsReport::from_events(&events);
     if json {
@@ -41,6 +44,7 @@ pub fn run(
         println!("  Input bytes: {}", report.input_bytes);
         println!("  Output bytes: {}", report.output_bytes);
         println!("  Estimated bytes saved: {}", report.bytes_saved);
+        println!("  RTK bytes saved: {}", report.rtk_bytes_saved);
         println!("  Measured input tokens: {}", report.measured_input_tokens);
         println!(
             "  Measured output tokens: {}",
@@ -56,11 +60,15 @@ pub fn matches_filters(
     event: &MetricEvent,
     source: Option<&str>,
     client: Option<&str>,
+    tool: Option<&str>,
+    category: Option<&str>,
     since: Option<&str>,
     until: Option<&str>,
 ) -> bool {
     source.is_none_or(|value| event.source == value)
         && client.is_none_or(|value| event.client == value)
+        && tool.is_none_or(|value| event.tool.as_deref() == Some(value))
+        && category.is_none_or(|value| event.command_category.as_deref() == Some(value))
         && since.is_none_or(|value| event.timestamp.as_str() >= value)
         && until.is_none_or(|value| event.timestamp.as_str() <= value)
 }
@@ -82,6 +90,8 @@ pub struct SavingsReport {
     pub measured_output_tokens: u64,
     /// Number of events that used fail-open behavior.
     pub failed_open_events: usize,
+    /// Bytes saved by RTK events.
+    pub rtk_bytes_saved: u64,
 }
 
 impl SavingsReport {
@@ -103,6 +113,11 @@ impl SavingsReport {
                 .filter_map(|event| event.measured_output_tokens)
                 .sum(),
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
+            rtk_bytes_saved: events
+                .iter()
+                .filter(|event| event.source == "rtk")
+                .map(|event| event.input_bytes.saturating_sub(event.output_bytes))
+                .sum(),
         }
     }
 }

@@ -79,6 +79,12 @@ pub enum Command {
         /// Filter by client.
         #[arg(long)]
         client: Option<String>,
+        /// Filter by tool identifier.
+        #[arg(long)]
+        tool: Option<String>,
+        /// Filter by command category.
+        #[arg(long)]
+        category: Option<String>,
         /// Include events at or after this ISO-8601 timestamp.
         #[arg(long)]
         since: Option<String>,
@@ -239,6 +245,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             json,
             source,
             client,
+            tool,
+            category,
             since,
             until,
         } => {
@@ -247,6 +255,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 json,
                 source.as_deref(),
                 client.as_deref(),
+                tool.as_deref(),
+                category.as_deref(),
                 since.as_deref(),
                 until.as_deref(),
             ) {

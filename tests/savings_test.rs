@@ -58,12 +58,16 @@ fn filters_match_source_client_and_date_range() {
         &event,
         Some("rtk"),
         Some("codex"),
+        Some("rtk"),
+        Some("test"),
         Some("2026-01-01T00:00:00Z"),
         Some("2026-12-31T23:59:59Z")
     ));
     assert!(!matches_filters(
         &event,
         Some("markitdown"),
+        None,
+        None,
         None,
         None,
         None
