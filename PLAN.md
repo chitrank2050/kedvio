@@ -156,19 +156,10 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ## Phase 8 — Optional Runtime Optimization Plane
 
-> Deferred: no benchmark evidence currently justifies an optimizer. The direct V1 path remains the
-> supported default and the optimizer stays in Tech Debt until a measured use case is approved.
+**Status: Deferred.** No benchmark evidence currently justifies an optimizer. The direct V1 path
+remains the supported default. The complete Phase 8 scope is preserved under Tech Debt below.
 
 **Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
-
-- [ ] Start with an offline benchmark and one narrow data path, such as shell output or document conversion.
-- [ ] Keep the optimizer outside direct MCP stdio paths.
-- [ ] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path.
-- [ ] Bound buffering, memory, latency, and cache size.
-- [ ] Store originals only when explicitly enabled and provide reset/delete controls.
-- [ ] Report measured savings and added latency separately.
-- [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer.
-- [ ] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass.
 
 **Acceptance:** Turning the optimizer off restores the direct V1 path with no configuration loss and no client outage.
 
@@ -202,5 +193,13 @@ These items are deliberately deferred while the ledger and report remain lightwe
 - [ ] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
 - Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
-  that it is needed.
+  that it is needed. The preserved Phase 8 scope is:
+  - [ ] Start with an offline benchmark and one narrow data path, such as shell output or document conversion.
+  - [ ] Keep the optimizer outside direct MCP stdio paths.
+  - [ ] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path.
+  - [ ] Bound buffering, memory, latency, and cache size.
+  - [ ] Store originals only when explicitly enabled and provide reset/delete controls.
+  - [ ] Report measured savings and added latency separately.
+  - [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer.
+  - [ ] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
