@@ -193,10 +193,10 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
   - [x] Limit ledger reads/writes to 16 MiB and new serialized events to 4 KiB; reject oversized input without replacing stored data. These are input-size limits, not a whole-process memory or latency guarantee.
   - [ ] Avoid full-ledger rewrites on append with a migration-safe storage design.
-  - [ ] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes.
+  - [x] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes at the pre-rename boundary.
     - [x] Concurrent append/prune preserves new records; concurrent append/reset allows only valid serialized outcomes.
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
-    - [ ] Exercise actual process interruption during writing; the abandoned-file fixture only simulates the pre-rename state.
+    - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
 - [ ] **Release identity (Phase 6):** Verify the requested tag commit, reuse the original candidate artifact on recovery, verify archive and checksum assets, and report publication/attestation outcomes. Current recovery rebuilds the selected checkout.
 - [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
