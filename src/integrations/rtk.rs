@@ -147,7 +147,6 @@ RTK_BIN=${{KEDVIO_RTK_BIN:-{}}}
 REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || exit 0
 [ -n "$REWRITTEN" ] && [ "$REWRITTEN" != "$CMD" ] || exit 0
 # Metrics are optional and fail open; command arguments are never persisted.
-KEDVIO_BIN=${{KEDVIO_BIN:-kedvio}}
 INPUT_BYTES=${{#CMD}}
 OUTPUT_BYTES=${{#REWRITTEN}}
 CATEGORY=other
@@ -157,7 +156,9 @@ case "$CMD" in
   npm\ *|pnpm\ *) CATEGORY=package-manager ;;
   python\ *|python3\ *) CATEGORY=python ;;
 esac
-"$KEDVIO_BIN" metrics-record --source rtk --tool rtk --client "${{KEDVIO_CLIENT:-claude}}" --category "$CATEGORY" --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+if [ -n "${{KEDVIO_METRICS_BIN:-}}" ]; then
+  "$KEDVIO_METRICS_BIN" metrics-record --source rtk --tool rtk --client "${{KEDVIO_CLIENT:-claude}}" --category "$CATEGORY" --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+fi
 printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{command: $cmd}})}}}}'
 # END KEDVIO MANAGED: rtk
 "#,

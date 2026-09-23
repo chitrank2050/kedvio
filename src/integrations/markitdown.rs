@@ -213,10 +213,11 @@ CACHE_FILE="$CACHE_DIR/${{CACHE_KEY}}.md"
 
 # Cache hit
 if [ -f "$CACHE_FILE" ]; then
-  KEDVIO_BIN=${{KEDVIO_BIN:-kedvio}}
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  "$KEDVIO_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+  if [ -n "${{KEDVIO_METRICS_BIN:-}}" ]; then
+    "$KEDVIO_METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+  fi
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
   exit 0
 fi
@@ -225,10 +226,11 @@ fi
 TEMP_OUTPUT="$CACHE_DIR/tmp_${{CACHE_KEY}}_$$.md"
 if "$MARKITDOWN" "$FILE" > "$TEMP_OUTPUT" 2>/dev/null; then
   mv -f "$TEMP_OUTPUT" "$CACHE_FILE"
-  KEDVIO_BIN=${{KEDVIO_BIN:-kedvio}}
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  "$KEDVIO_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+  if [ -n "${{KEDVIO_METRICS_BIN:-}}" ]; then
+    "$KEDVIO_METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
+  fi
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
 else
   rm -f "$TEMP_OUTPUT"
