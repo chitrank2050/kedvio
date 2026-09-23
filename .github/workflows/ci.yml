@@ -157,6 +157,32 @@ jobs:
       - name: License & Advisory Audit
         run: cargo-deny check
 
+  portable:
+    name: Portable Linux Tests 🐧
+    needs: changes
+    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {}
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run portable tests in Rust container
+        run: >-
+          docker run --rm
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          rust:1.85-bookworm
+          cargo test --all-features
+
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
     name: Secret Scan 🔑
@@ -217,6 +243,7 @@ jobs:
       - changes
       - quality
       - audit
+      - portable
       - secret_scan
       - workflow_security
     runs-on: ubuntu-latest
