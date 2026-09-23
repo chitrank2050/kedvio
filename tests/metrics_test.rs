@@ -2,7 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use kedvio::metrics::{METRICS_SCHEMA_VERSION, MetricEvent, MetricsLedger, command_category};
+use kedvio::metrics::{
+    MAX_METRIC_EVENTS, METRICS_SCHEMA_VERSION, MetricEvent, MetricsLedger, command_category,
+};
 use std::sync::Arc;
 use tempfile::TempDir;
 
@@ -79,6 +81,28 @@ fn prune_and_reset_are_idempotent() {
     MetricsLedger::reset(&path).unwrap();
     MetricsLedger::reset(&path).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn append_retains_only_the_newest_events() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger {
+        events: (0..MAX_METRIC_EVENTS)
+            .map(|index| event(&format!("2026-09-22T00:00:{index:05}Z")))
+            .collect(),
+        ..MetricsLedger::default()
+    };
+    ledger
+        .append(&path, event("2026-09-22T00:00:10000Z"))
+        .unwrap();
+
+    assert_eq!(ledger.events.len(), MAX_METRIC_EVENTS);
+    assert_eq!(ledger.events[0].timestamp, "2026-09-22T00:00:00001Z");
+    assert_eq!(
+        MetricsLedger::load(&path).unwrap().events.len(),
+        MAX_METRIC_EVENTS
+    );
 }
 
 #[test]

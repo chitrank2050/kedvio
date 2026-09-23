@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 /// Current metrics ledger schema.
 pub const METRICS_SCHEMA_VERSION: u32 = 1;
 
+/// Maximum number of aggregate events retained in the local ledger.
+pub const MAX_METRIC_EVENTS: usize = 10_000;
+
 /// One aggregate savings observation without user content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetricEvent {
@@ -90,6 +93,10 @@ impl MetricsLedger {
     /// Appends an event and atomically replaces the ledger.
     pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
         self.events.push(event);
+        if self.events.len() > MAX_METRIC_EVENTS {
+            let excess = self.events.len() - MAX_METRIC_EVENTS;
+            self.events.drain(..excess);
+        }
         self.save(path)
     }
 
