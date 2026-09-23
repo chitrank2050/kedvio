@@ -135,7 +135,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
 - [x] Add manual recovery targets for tag verification and GitHub Release publication.
 - [x] Emit a job summary showing candidate commit, tag, checksum, and publication result.
-- [ ] Keep a short rollback runbook in the existing release documentation.
+- [x] Keep a short rollback runbook in the existing release documentation.
 
 **Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
 
@@ -144,9 +144,9 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 **Goal:** Generate release notes that read like a user-facing changelog rather than a raw commit dump.
 
 - [x] Keep `git-cliff` as the generator and preserve Conventional Commit grouping.
-- [ ] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
-- [ ] Include scopes, breaking-change markers, issue/PR links, and short commit links.
-- [ ] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
+- [x] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
+- [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
+- [x] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
 - [x] Generate notes from the exact tagged range and include a previous-release comparison link.
 - [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
 - [x] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
@@ -183,14 +183,14 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ## V2 Definition of Done
 
-- [ ] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
-- [ ] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
-- [ ] Metrics contain no raw user content by default and are resettable.
+- [x] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
+- [x] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
+- [x] Metrics contain no raw user content by default and are resettable.
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-- [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
+- [x] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
 - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
-- [ ] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
+- [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Tech Debt and Deferred Decisions
 
