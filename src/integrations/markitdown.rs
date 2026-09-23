@@ -195,8 +195,15 @@ fi
 # Resolve absolute path
 ABS_PATH=$(cd "$(dirname "$FILE")" 2>/dev/null && pwd)/$(basename "$FILE")
 
-# Extract size and modification time (macOS stat -f, Linux stat -c)
-STAT_INFO=$(stat -f "%z_%m" "$FILE" 2>/dev/null || stat -c "%s_%Y" "$FILE" 2>/dev/null || echo "0_0")
+# Extract size and modification time using the host platform's stat syntax.
+case "$(uname -s 2>/dev/null)" in
+  Darwin)
+    STAT_INFO=$(stat -f "%z_%m" "$FILE" 2>/dev/null || echo "0_0")
+    ;;
+  *)
+    STAT_INFO=$(stat -c "%s_%Y" "$FILE" 2>/dev/null || echo "0_0")
+    ;;
+esac
 
 RAW_KEY="${{ABS_PATH}}:${{STAT_INFO}}:${{MARKITDOWN_VER}}"
 if command -v shasum >/dev/null 2>&1; then
