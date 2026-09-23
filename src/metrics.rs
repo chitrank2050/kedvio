@@ -95,10 +95,17 @@ impl MetricsLedger {
 
     /// Loads, appends, and saves an event while holding the metrics lock.
     pub fn record(path: &Path, lock_path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
         let _lock = loop {
             match crate::state::lock::StateLock::acquire(lock_path) {
                 Ok(lock) => break lock,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    if std::time::Instant::now() >= deadline {
+                        return Err(io::Error::new(
+                            io::ErrorKind::TimedOut,
+                            "metrics lock acquisition timed out",
+                        ));
+                    }
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
                 Err(error) => return Err(error),

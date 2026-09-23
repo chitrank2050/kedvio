@@ -116,3 +116,14 @@ fn best_effort_record_ignores_unwritable_ledger() {
     MetricsLedger::record_best_effort(&path, &lock, event("2026-09-22T00:00:00Z"));
     assert!(path.is_dir());
 }
+
+#[test]
+fn record_times_out_when_metrics_lock_is_held() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let lock_path = temp.path().join("metrics.lock");
+    let _lock = kedvio::state::lock::StateLock::acquire(&lock_path).unwrap();
+    let error =
+        MetricsLedger::record(&path, &lock_path, event("2026-09-22T00:00:00Z")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+}

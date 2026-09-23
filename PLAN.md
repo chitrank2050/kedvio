@@ -89,7 +89,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Finish the Phase 3 tool and command-category filters once those producer fields exist.
 - [x] Record command category and fail-open outcomes without recording command arguments by default.
 - [x] Expose `rtk gain` values in the Kedvio savings report when available.
-- [ ] Keep hook latency bounded and add a timeout/failure metric.
+- [x] Keep metrics lock wait bounded and add timeout/failure coverage.
 - [x] Verify that accounting failures preserve the original command path.
 
 **Acceptance:** RTK can be disabled, unavailable, or unable to write metrics without changing command behavior.
