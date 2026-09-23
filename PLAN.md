@@ -101,14 +101,12 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 ### Local test layer
 
 - [x] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
-- [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
 - [x] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
 - [x] Add interrupted-write and process-timeout tests.
 
 ### Automated CI layer
 
 - [x] Run the quality gate on a macOS Apple Silicon runner.
-- [ ] Keep downloads replaced by local fixtures in ordinary CI.
 - [x] Run a Linux container job for portable archive, ledger, transaction, and related test behavior.
 - [x] Pin all GitHub Actions by full commit SHA, set explicit permissions, use concurrency, harden runners, and set timeouts.
 - [x] Add workflow linting and dependency/advisory scanning.
@@ -116,10 +114,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ### Scheduled live acceptance
 
-- [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
-- [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
 - [x] Keep live acceptance scheduled and manually dispatchable; do not make every pull request depend on third-party services.
-- [ ] Record pass/fail summaries without uploading user content or credentials.
 
 **Acceptance:** Docker is used for deterministic portable failures, macOS CI covers host behavior, and scheduled acceptance covers real clients and downloads.
 
@@ -128,8 +123,6 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 **Goal:** Make releases fast, repeatable, and recoverable.
 
 - [x] Build and validate a release candidate before creating a tag.
-- [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
-- [ ] Store the candidate as a workflow artifact between build and publication jobs.
 - [x] Create the tag only after validation and packaging succeed.
 - [x] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
 - [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
@@ -150,7 +143,6 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Generate notes from the exact tagged range and include a previous-release comparison link.
 - [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
 - [x] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
-- [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 
 **Acceptance:** Release notes are concise, categorized, linked, and reproducible from the tag history.
 
@@ -165,12 +157,9 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 
 ## Phase 9 — Performance and Product Review
 
-- [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
 - [x] Keep normal MCP overhead at zero Kedvio processes in the request path.
-- [ ] Keep non-document hook overhead under the existing p95 target.
 - [x] Confirm idle Kedvio CPU and memory remain zero when no command is running.
 - [x] Review dependency additions with a delete-first rule; avoid a TUI dependency if tables and JSON meet the need.
-- [ ] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable.
 
 ## V2 Definition of Done
 
@@ -187,6 +176,25 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 
 These items are deliberately deferred while the ledger and report remain lightweight:
 
+- **Phase 5 — Testing:**
+  - [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
+  - [ ] Keep downloads replaced by local fixtures in ordinary CI.
+  - [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
+  - [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
+  - [ ] Record pass/fail summaries without uploading user content or credentials.
+- **Phase 6 — Release:**
+  - [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
+  - [ ] Store the candidate as a workflow artifact between build and publication jobs.
+- **Phase 7 — Changelog:**
+  - [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
+- **Phase 9 — Performance and documentation:**
+  - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
+  - [ ] Keep non-document hook overhead under the existing p95 target.
+  - [ ] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable.
+- **V2 acceptance:**
+  - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
+  - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
+  - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
