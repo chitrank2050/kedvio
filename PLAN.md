@@ -81,16 +81,16 @@ Support for every client or operating system
 **Goal:** Make the largest current savings source measurable and transparent. The Phase 2 ledger
 is ready for producer wiring; all events remain aggregate-only and fail-open.
 
-- [ ] Capture RTK before/after byte counts where the hook already has both values.
-- [ ] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
+- [x] Capture RTK before/after byte counts where the hook already has both values.
+- [x] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
   prompts, documents, payloads, or command arguments by default.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
 - [ ] Finish the Phase 3 tool and command-category filters once those producer fields exist.
-- [ ] Record command category and fail-open outcomes without recording command arguments by default.
+- [x] Record command category and fail-open outcomes without recording command arguments by default.
 - [ ] Expose `rtk gain` values in the Kedvio savings report when available.
 - [ ] Keep hook latency bounded and add a timeout/failure metric.
-- [ ] Verify that accounting failures preserve the original command path.
+- [x] Verify that accounting failures preserve the original command path.
 
 **Acceptance:** RTK can be disabled, unavailable, or unable to write metrics without changing command behavior.
 
