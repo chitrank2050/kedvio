@@ -91,34 +91,37 @@ impl MetricsLedger {
     }
 
     /// Appends an event and atomically replaces the ledger.
+    /// Reloads persisted events under the adjacent `.lock` file before mutation.
     pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
-        self.events.push(event);
-        if self.events.len() > MAX_METRIC_EVENTS {
-            let excess = self.events.len() - MAX_METRIC_EVENTS;
-            self.events.drain(..excess);
+        let _lock = acquire_metrics_lock(path)?;
+        let mut current = if path.exists() {
+            Self::load(path)?
+        } else {
+            Self {
+                extra: self.extra.clone(),
+                ..Self::default()
+            }
+        };
+        current.events.push(event);
+        if current.events.len() > MAX_METRIC_EVENTS {
+            let excess = current.events.len() - MAX_METRIC_EVENTS;
+            current.events.drain(..excess);
         }
-        self.save(path)
+        current.save(path)?;
+        *self = current;
+        Ok(())
     }
 
     /// Loads, appends, and saves an event while holding the metrics lock.
+    /// `lock_path` must equal `path.with_extension("lock")` so all mutations serialize.
     pub fn record(path: &Path, lock_path: &Path, event: MetricEvent) -> Result<(), io::Error> {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-        let _lock = loop {
-            match crate::state::lock::StateLock::acquire(lock_path) {
-                Ok(lock) => break lock,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if std::time::Instant::now() >= deadline {
-                        return Err(io::Error::new(
-                            io::ErrorKind::TimedOut,
-                            "metrics lock acquisition timed out",
-                        ));
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(error) => return Err(error),
-            }
-        };
-        let mut ledger = Self::load(path)?;
+        if lock_path != path.with_extension("lock") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "metrics lock must be adjacent to the ledger with a .lock extension",
+            ));
+        }
+        let mut ledger = Self::default();
         ledger.append(path, event)
     }
 
@@ -131,15 +134,20 @@ impl MetricsLedger {
 
     /// Removes events older than the caller-supplied timestamp.
     pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
-        let before = self.events.len();
-        self.events
+        let _lock = acquire_metrics_lock(path)?;
+        let mut current = Self::load(path)?;
+        let before = current.events.len();
+        current
+            .events
             .retain(|event| event.timestamp.as_str() >= cutoff);
-        self.save(path)?;
+        current.save(path)?;
+        *self = current;
         Ok(before - self.events.len())
     }
 
     /// Deletes the ledger if present.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
+        let _lock = acquire_metrics_lock(path)?;
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -169,4 +177,24 @@ fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {
 
 fn invalid_data(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+}
+
+fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    let lock = loop {
+        match crate::state::lock::StateLock::acquire(&path.with_extension("lock")) {
+            Ok(lock) => break lock,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if std::time::Instant::now() >= deadline {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "metrics lock acquisition timed out",
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    Ok(lock)
 }

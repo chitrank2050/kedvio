@@ -93,6 +93,7 @@ fn append_retains_only_the_newest_events() {
             .collect(),
         ..MetricsLedger::default()
     };
+    std::fs::write(&path, serde_json::to_vec(&ledger).unwrap()).unwrap();
     ledger
         .append(&path, event("2026-09-22T00:00:10000Z"))
         .unwrap();
@@ -150,4 +151,45 @@ fn record_times_out_when_metrics_lock_is_held() {
     let error =
         MetricsLedger::record(&path, &lock_path, event("2026-09-22T00:00:00Z")).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+}
+
+#[test]
+fn stale_handles_preserve_new_records_and_do_not_resurrect_reset_events() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut first = MetricsLedger::default();
+    let mut stale = MetricsLedger::default();
+    first.append(&path, event("2026-01-01T00:00:00Z")).unwrap();
+    stale.append(&path, event("2026-09-22T00:00:00Z")).unwrap();
+    assert_eq!(
+        first.prune_before(&path, "2026-09-01T00:00:00Z").unwrap(),
+        1
+    );
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+    MetricsLedger::reset(&path).unwrap();
+    stale.append(&path, event("2026-09-23T00:00:00Z")).unwrap();
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+}
+
+#[test]
+fn lifecycle_mutations_time_out_without_changing_disk() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger::default();
+    ledger.append(&path, event("2026-09-22T00:00:00Z")).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let _lock = kedvio::state::lock::StateLock::acquire(&path.with_extension("lock")).unwrap();
+    assert_eq!(
+        ledger.append(&path, event("later")).unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    assert_eq!(
+        ledger.prune_before(&path, "later").unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    assert_eq!(
+        MetricsLedger::reset(&path).unwrap_err().kind(),
+        std::io::ErrorKind::TimedOut
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), original);
 }

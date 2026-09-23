@@ -189,6 +189,11 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, and distinguish corrupt ledgers from empty data in JSON.
 - [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
+  - [x] Retain at most 10,000 events after append (commit `05fc197`).
+  - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
+  - [ ] Bound file reads and event sizes; the event-count cap alone does not bound memory.
+  - [ ] Avoid full-ledger rewrites on append with a migration-safe storage design.
+  - [ ] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
 - [ ] **Release identity (Phase 6):** Verify the requested tag commit, reuse the original candidate artifact on recovery, verify archive and checksum assets, and report publication/attestation outcomes. Current recovery rebuilds the selected checkout.
 - [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
