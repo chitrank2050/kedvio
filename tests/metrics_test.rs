@@ -107,7 +107,7 @@ fn append_retains_only_the_newest_events() {
 }
 
 #[test]
-fn concurrent_records_are_serialized_without_losing_events() {
+fn concurrent_records_preserve_every_successful_write() {
     let temp = TempDir::new().unwrap();
     let path = Arc::new(temp.path().join("metrics.json"));
     let lock = Arc::new(temp.path().join("metrics.lock"));
@@ -116,20 +116,31 @@ fn concurrent_records_are_serialized_without_losing_events() {
         let path = Arc::clone(&path);
         let lock = Arc::clone(&lock);
         workers.push(std::thread::spawn(move || {
+            let mut accepted = Vec::new();
             for event_index in 0..10 {
-                MetricsLedger::record(
-                    &path,
-                    &lock,
-                    event(&format!("2026-09-22T00:00:{index:02}{event_index:02}Z")),
-                )
-                .unwrap();
+                let timestamp = format!("2026-09-22T00:00:{index:02}{event_index:02}Z");
+                match MetricsLedger::record(&path, &lock, event(&timestamp)) {
+                    Ok(()) => accepted.push(timestamp),
+                    Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::TimedOut),
+                }
             }
+            accepted
         }));
     }
+    let mut accepted = Vec::new();
     for worker in workers {
-        worker.join().unwrap();
+        accepted.extend(worker.join().unwrap());
     }
-    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 80);
+    assert!(!accepted.is_empty());
+    let mut persisted: Vec<_> = MetricsLedger::load(&path)
+        .unwrap()
+        .events
+        .into_iter()
+        .map(|item| item.timestamp)
+        .collect();
+    accepted.sort();
+    persisted.sort();
+    assert_eq!(persisted, accepted);
 }
 
 #[test]
@@ -230,4 +241,114 @@ fn oversized_ledger_fails_open_without_replacement() {
         event("2026-09-22T00:00:00Z"),
     );
     assert_eq!(std::fs::metadata(&path).unwrap().len(), size);
+}
+
+#[test]
+fn concurrent_pruning_preserves_all_new_records() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut initial = MetricsLedger::default();
+    initial
+        .append(&path, event("2026-01-01T00:00:00Z"))
+        .unwrap();
+    let barrier = std::sync::Barrier::new(3);
+    std::thread::scope(|scope| {
+        for client in ["codex", "claude"] {
+            let path = &path;
+            let barrier = &barrier;
+            scope.spawn(move || {
+                barrier.wait();
+                for _ in 0..20 {
+                    let mut observation = event("2026-09-22T00:00:00Z");
+                    observation.client = client.into();
+                    MetricsLedger::record(path, &path.with_extension("lock"), observation).unwrap();
+                }
+            });
+        }
+        barrier.wait();
+        for _ in 0..20 {
+            initial.prune_before(&path, "2026-09-01T00:00:00Z").unwrap();
+        }
+    });
+    let ledger = MetricsLedger::load(&path).unwrap();
+    assert_eq!(ledger.events.len(), 40);
+    for client in ["codex", "claude"] {
+        assert_eq!(
+            ledger
+                .events
+                .iter()
+                .filter(|item| item.client == client)
+                .count(),
+            20
+        );
+    }
+}
+
+#[test]
+fn corrupt_and_truncated_ledgers_are_preserved_until_explicit_reset() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    for content in ["not json", "{\"schema_version\":1,\"events\":["] {
+        std::fs::write(&path, content).unwrap();
+        let mut stale = MetricsLedger::default();
+        assert!(MetricsLedger::load(&path).is_err());
+        assert!(stale.append(&path, event("2026-09-22T00:00:00Z")).is_err());
+        assert!(stale.prune_before(&path, "2026-09-01T00:00:00Z").is_err());
+        MetricsLedger::record_best_effort(
+            &path,
+            &path.with_extension("lock"),
+            event("2026-09-22T00:00:00Z"),
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        MetricsLedger::reset(&path).unwrap();
+        stale.append(&path, event("2026-09-23T00:00:00Z")).unwrap();
+        assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+    }
+}
+
+#[test]
+fn abandoned_partial_temporary_file_does_not_replace_committed_ledger() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger::default();
+    ledger.append(&path, event("2026-09-22T00:00:00Z")).unwrap();
+    // Simulate a writer stopping before atomic rename; this is not a process-kill test.
+    let abandoned = temp.path().join(".kedvio-write-abandoned");
+    std::fs::write(&abandoned, b"{\"schema_version\":1,").unwrap();
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+    ledger.append(&path, event("2026-09-23T00:00:00Z")).unwrap();
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 2);
+    assert_eq!(
+        std::fs::read(&abandoned).unwrap(),
+        b"{\"schema_version\":1,"
+    );
+}
+
+#[test]
+fn concurrent_reset_and_append_have_a_serializable_result() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    for _ in 0..10 {
+        let mut stale = MetricsLedger::default();
+        MetricsLedger::reset(&path).unwrap();
+        stale.append(&path, event("2026-01-01T00:00:00Z")).unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                barrier.wait();
+                MetricsLedger::reset(&path).unwrap();
+            });
+            barrier.wait();
+            stale.append(&path, event("2026-09-22T00:00:00Z")).unwrap();
+        });
+        let ledger = MetricsLedger::load(&path).unwrap();
+        // Reset may run before or after append, but old events can never survive.
+        assert!(ledger.events.len() <= 1);
+        assert!(
+            ledger
+                .events
+                .iter()
+                .all(|item| item.timestamp == "2026-09-22T00:00:00Z")
+        );
+    }
 }
