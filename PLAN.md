@@ -156,6 +156,9 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ## Phase 8 — Optional Runtime Optimization Plane
 
+> Deferred: no benchmark evidence currently justifies an optimizer. The direct V1 path remains the
+> supported default and the optimizer stays in Tech Debt until a measured use case is approved.
+
 **Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
 
 - [ ] Start with an offline benchmark and one narrow data path, such as shell output or document conversion.
@@ -172,10 +175,10 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 ## Phase 9 — Performance and Product Review
 
 - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
-- [ ] Keep normal MCP overhead at zero Kedvio processes in the request path.
+- [x] Keep normal MCP overhead at zero Kedvio processes in the request path.
 - [ ] Keep non-document hook overhead under the existing p95 target.
-- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running.
-- [ ] Review dependency additions with a delete-first rule; avoid a TUI dependency if tables and JSON meet the need.
+- [x] Confirm idle Kedvio CPU and memory remain zero when no command is running.
+- [x] Review dependency additions with a delete-first rule; avoid a TUI dependency if tables and JSON meet the need.
 - [ ] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable.
 
 ## V2 Definition of Done
@@ -200,3 +203,4 @@ These items are deliberately deferred while the ledger and report remain lightwe
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
 - Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
   that it is needed.
+- Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
