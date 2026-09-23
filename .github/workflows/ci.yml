@@ -109,6 +109,26 @@ jobs:
       - name: Run test suite
         run: cargo test --all-features
 
+      - name: Capture failure summary
+        if: failure()
+        run: |
+          {
+            echo "# CI failure summary"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Runner: $RUNNER_OS"
+            echo "- Rust: $(rustc --version)"
+            echo "- Cargo: $(cargo --version)"
+          } > ci-failure-summary.md
+
+      - name: Upload failure summary
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-failure-summary
+          path: ci-failure-summary.md
+          if-no-files-found: ignore
+
   # ─── DEPENDENCY & LICENSE AUDIT ──────────────────────────────
   audit:
     name: Cargo Deny Audit 🛡️

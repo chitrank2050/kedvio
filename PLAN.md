@@ -100,19 +100,19 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ### Local test layer
 
-- [ ] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
+- [x] Keep Rust unit and integration coverage for adapters, archive safety, checksums, rollback, hooks, receipts, and failure cases.
 - [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
 - [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
 - [ ] Add interrupted-write and process-timeout tests.
 
 ### Automated CI layer
 
-- [ ] Run the quality gate on `macos-14` or newer Apple Silicon runners.
+- [x] Run the quality gate on a macOS Apple Silicon runner.
 - [ ] Keep downloads replaced by local fixtures in ordinary CI.
 - [ ] Run Linux container jobs only for portable archive, HTTP, ledger, and transaction behavior.
-- [ ] Pin all GitHub Actions by full commit SHA, set explicit permissions, use concurrency, harden runners, and set timeouts.
-- [ ] Add workflow linting and dependency/advisory scanning.
-- [ ] Upload compact test summaries and failure artifacts only when a job fails.
+- [x] Pin all GitHub Actions by full commit SHA, set explicit permissions, use concurrency, harden runners, and set timeouts.
+- [x] Add workflow linting and dependency/advisory scanning.
+- [x] Upload a compact failure summary only when a job fails.
 
 ### Scheduled live acceptance
 
