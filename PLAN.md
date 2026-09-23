@@ -191,7 +191,7 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
-  - [ ] Bound file reads and event sizes; the event-count cap alone does not bound memory.
+  - [x] Limit ledger reads/writes to 16 MiB and new serialized events to 4 KiB; reject oversized input without replacing stored data. These are input-size limits, not a whole-process memory or latency guarantee.
   - [ ] Avoid full-ledger rewrites on append with a migration-safe storage design.
   - [ ] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.

@@ -193,3 +193,41 @@ fn lifecycle_mutations_time_out_without_changing_disk() {
     );
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }
+
+#[test]
+fn oversized_event_preserves_disk_and_in_memory_state() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger::default();
+    ledger.append(&path, event("2026-09-22T00:00:00Z")).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let mut oversized = event("2026-09-23T00:00:00Z");
+    oversized.source = "x".repeat(kedvio::metrics::MAX_METRIC_EVENT_BYTES + 1);
+    assert_eq!(
+        ledger.append(&path, oversized).unwrap_err().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+    assert_eq!(ledger.events.len(), 1);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn oversized_ledger_fails_open_without_replacement() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let file = std::fs::File::create(&path).unwrap();
+    let size = kedvio::metrics::MAX_METRICS_BYTES as u64 + 1;
+    file.set_len(size).unwrap();
+    assert!(
+        MetricsLedger::load(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("size limit")
+    );
+    MetricsLedger::record_best_effort(
+        &path,
+        &path.with_extension("lock"),
+        event("2026-09-22T00:00:00Z"),
+    );
+    assert_eq!(std::fs::metadata(&path).unwrap().len(), size);
+}

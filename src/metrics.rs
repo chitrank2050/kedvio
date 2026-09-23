@@ -1,6 +1,6 @@
 //! Optional local savings metrics ledger.
 
-use std::io;
+use std::io::{self, Read};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,12 @@ pub const METRICS_SCHEMA_VERSION: u32 = 1;
 
 /// Maximum number of aggregate events retained in the local ledger.
 pub const MAX_METRIC_EVENTS: usize = 10_000;
+
+/// Maximum serialized ledger size accepted for reads and writes (16 MiB).
+pub const MAX_METRICS_BYTES: usize = 16 * 1024 * 1024;
+
+/// Maximum serialized aggregate event size (4 KiB).
+pub const MAX_METRIC_EVENT_BYTES: usize = 4096;
 
 /// One aggregate savings observation without user content.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,17 +88,25 @@ impl Default for MetricsLedger {
 impl MetricsLedger {
     /// Loads a ledger, returning an empty one when the file does not exist.
     pub fn load(path: &Path) -> Result<Self, io::Error> {
-        if !path.exists() {
-            return Ok(Self::default());
+        let file = match std::fs::File::open(path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(error),
+        };
+        let mut content = Vec::new();
+        file.take(MAX_METRICS_BYTES as u64 + 1)
+            .read_to_end(&mut content)?;
+        if content.len() > MAX_METRICS_BYTES {
+            return Err(invalid_data("metrics ledger exceeds size limit"));
         }
-        let content = std::fs::read_to_string(path)?;
-        let ledger: Self = serde_json::from_str(&content).map_err(invalid_data)?;
+        let ledger: Self = serde_json::from_slice(&content).map_err(invalid_data)?;
         migrate(ledger)
     }
 
     /// Appends an event and atomically replaces the ledger.
     /// Reloads persisted events under the adjacent `.lock` file before mutation.
     pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        validate_event(&event)?;
         let _lock = acquire_metrics_lock(path)?;
         let mut current = if path.exists() {
             Self::load(path)?
@@ -157,6 +171,9 @@ impl MetricsLedger {
 
     fn save(&self, path: &Path) -> Result<(), io::Error> {
         let rendered = serde_json::to_vec_pretty(self).map_err(invalid_data)?;
+        if rendered.len() > MAX_METRICS_BYTES {
+            return Err(invalid_data("metrics ledger exceeds size limit"));
+        }
         crate::config::atomic_write(path, &rendered)
     }
 }
@@ -197,4 +214,21 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
         }
     };
     Ok(lock)
+}
+
+fn validate_event(event: &MetricEvent) -> io::Result<()> {
+    // Bound caller-controlled strings before allocating their JSON representation.
+    let text_bytes = event
+        .timestamp
+        .len()
+        .saturating_add(event.client.len())
+        .saturating_add(event.source.len())
+        .saturating_add(event.tool.as_ref().map_or(0, String::len))
+        .saturating_add(event.command_category.as_ref().map_or(0, String::len));
+    if text_bytes > MAX_METRIC_EVENT_BYTES
+        || serde_json::to_vec(event).map_err(invalid_data)?.len() > MAX_METRIC_EVENT_BYTES
+    {
+        return Err(invalid_data("metrics event exceeds size limit"));
+    }
+    Ok(())
 }
