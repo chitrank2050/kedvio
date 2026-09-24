@@ -362,6 +362,32 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
     assert!(arguments.contains("metrics-record --source markitdown --tool markitdown"));
     assert!(arguments.contains("--client claude --category document"));
 
+    let markitdown_bin = integration.markitdown_bin();
+    fs::write(&markitdown_bin, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::write(&log, "").unwrap();
+    let failed_document = temp.path().join("failed-conversion.pdf");
+    fs::write(&failed_document, "%PDF failed conversion").unwrap();
+    let failed = execute_hook_with_metrics_bin(
+        &integration.hook_script_path(),
+        &failed_document,
+        Some(&recorder),
+    );
+    assert!(failed.status.success());
+    assert!(
+        failed.stdout.is_empty(),
+        "failed conversion must preserve client input"
+    );
+    for _ in 0..100 {
+        if log.exists() && fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        fs::read_to_string(&log).unwrap().contains("--failed-open"),
+        "opted-in accounting should record conversion fail-open"
+    );
+
     let pid_file = temp.path().join("recorder-pid");
     fs::write(
         &recorder,

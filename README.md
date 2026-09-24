@@ -134,7 +134,8 @@ opt-in marker exists and the local `kedvio` binary is available on `PATH` (or vi
 `KEDVIO_METRICS_BIN`). The recorder runs asynchronously with a one-second watchdog,
 so it cannot delay the client hook response. After upgrading Kedvio, rerun setup
 for Claude Code to refresh the managed hook. Document sizes are not a token savings
-comparison. New
+comparison; when opted in, failed document conversion is counted as a fail-open
+event without storing the document. New
 RTK hooks only rewrite commands and do not record savings because they never see
 command output. Existing installed hooks are not changed by rebuilding Kedvio;
 the report excludes their legacy RTK lengths as well.

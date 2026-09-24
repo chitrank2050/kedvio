@@ -167,8 +167,10 @@ record_metrics() {{
   [ -f "$METRICS_ENABLED_FILE" ] || return 0
   METRICS_BIN=${{KEDVIO_METRICS_BIN:-$(command -v kedvio 2>/dev/null || true)}}
   [ -x "$METRICS_BIN" ] || return 0
+  FAILED_OPEN_FLAG=()
+  [ "$3" = "true" ] && FAILED_OPEN_FLAG=(--failed-open)
   (
-    "$METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$1" --output-bytes "$2" >/dev/null 2>&1 &
+    "$METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$1" --output-bytes "$2" "${{FAILED_OPEN_FLAG[@]}}" >/dev/null 2>&1 &
     METRICS_PID=$!
     (
       sleep 1
@@ -244,7 +246,7 @@ CACHE_FILE="$CACHE_DIR/${{CACHE_KEY}}.md"
 if [ -f "$CACHE_FILE" ]; then
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES"
+  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES" false
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
   exit 0
 fi
@@ -255,10 +257,12 @@ if "$MARKITDOWN" "$FILE" > "$TEMP_OUTPUT" 2>/dev/null; then
   mv -f "$TEMP_OUTPUT" "$CACHE_FILE"
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES"
+  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES" false
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
 else
   rm -f "$TEMP_OUTPUT"
+  INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
+  record_metrics "$INPUT_BYTES" 0 true
   echo "kedvio: warning: markitdown conversion failed for $FILE; passing original file through" >&2
 fi
 # END KEDVIO MANAGED: markitdown
