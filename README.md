@@ -74,7 +74,7 @@ SETUP                          RUNTIME
 ## Commands
 
 ```bash
-kedvio setup        # Detect agents, install + configure all tools
+kedvio setup        # Select detected clients, then install + configure tools
 kedvio status       # Show current state
 kedvio doctor       # Check for drift and broken components
 kedvio repair       # Fix broken or drifted components
@@ -90,7 +90,7 @@ kedvio savings --source rtk --tool rtk --category cargo
 kedvio savings --client codex --since 2026-09-01T00:00:00Z
 ```
 
-Setup can target one client and can be previewed without changes:
+In an interactive terminal, setup starts with detected clients selected; use Space to toggle clients and Enter to confirm. `--client` selects one client directly and keeps scripted setup non-interactive. Canceling the picker makes no changes.
 
 ```bash
 kedvio plan --client codex
