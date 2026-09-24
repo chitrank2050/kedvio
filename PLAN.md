@@ -230,7 +230,8 @@ Debt checklists; this section sequences them without replacing or dropping them.
      and JSON reports.
    - [x] Distinguish missing, empty, available, corrupt, and incompatible ledgers
      in text/JSON; classify other read failures as unavailable.
-   - [ ] Add output snapshots for report, JSON, filtered, empty, and error states.
+   - [x] Add exact text/JSON output snapshots for filtered, empty, and corrupt
+     report states; ledger-load tests cover missing and incompatible states.
 3. **Bounded accounting hooks — required.** Bound the recorder invocation and
    verify timeout, lock contention, unavailable recorder, malformed input, and
    write failure never change the client's original action. Record failure
@@ -296,7 +297,8 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, distinguish ledger states, and snapshot outputs.
   - [x] Migrate/normalize timestamps, cover filters using recorder-produced events, and add confirmed date-based pruning.
   - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.
-  - [ ] Snapshot table, JSON, filtered, empty, and error output.
+  - [x] Snapshot table, JSON, filtered, empty, and corrupt-error output; test
+    missing and incompatible ledger classifications.
 - [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).

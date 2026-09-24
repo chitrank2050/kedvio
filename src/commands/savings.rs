@@ -44,35 +44,9 @@ pub fn run(
         .collect();
     let report = SavingsReport::from_events(&events).with_ledger_status(ledger_status);
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).map_err(|error| {
-                KedvioError::Other(format!("failed to serialize savings report: {error}"))
-            })?
-        );
+        println!("{}", report.render_json()?);
     } else {
-        println!("Kedvio Savings Report");
-        println!("  Ledger: {}", report.ledger_status.as_str());
-        println!("  Events: {}", report.event_count);
-        println!(
-            "  Recorded input bytes (excluding RTK): {}",
-            report.input_bytes
-        );
-        println!(
-            "  Recorded output bytes (excluding RTK): {}",
-            report.output_bytes
-        );
-        println!("  Bytes saved: unavailable (no validated output comparison)");
-        println!("  RTK bytes saved: unavailable (rewrite hook has no output)");
-        println!(
-            "  Measured input tokens: {}",
-            format_optional_count(report.measured_input_tokens)
-        );
-        println!(
-            "  Measured output tokens: {}",
-            format_optional_count(report.measured_output_tokens)
-        );
-        println!("  Failed open: {}", report.failed_open_events);
+        print!("{}", report.render_text());
     }
     Ok(())
 }
@@ -266,6 +240,27 @@ impl SavingsReport {
     pub fn with_ledger_status(mut self, status: SavingsLedgerStatus) -> Self {
         self.ledger_status = status;
         self
+    }
+
+    /// Renders the human-readable offline report.
+    pub fn render_text(&self) -> String {
+        format!(
+            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
+            self.ledger_status.as_str(),
+            self.event_count,
+            self.input_bytes,
+            self.output_bytes,
+            format_optional_count(self.measured_input_tokens),
+            format_optional_count(self.measured_output_tokens),
+            self.failed_open_events,
+        )
+    }
+
+    /// Renders the machine-readable offline report as pretty JSON.
+    pub fn render_json(&self) -> Result<String, KedvioError> {
+        serde_json::to_string_pretty(self).map_err(|error| {
+            KedvioError::Other(format!("failed to serialize savings report: {error}"))
+        })
     }
 }
 

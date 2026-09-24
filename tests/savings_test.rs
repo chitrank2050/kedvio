@@ -36,6 +36,18 @@ fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
 }
 
 #[test]
+fn text_report_snapshot_covers_table_and_unavailable_measurements() {
+    let mut measured = event("markitdown", "claude", 80, 20, true);
+    measured.measured_input_tokens = None;
+    measured.measured_output_tokens = None;
+    let report = SavingsReport::from_events(&[&measured]);
+    assert_eq!(
+        report.render_text(),
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+    );
+}
+
+#[test]
 fn json_report_has_stable_machine_readable_shape() {
     let report = SavingsReport::from_events(&[]);
     let value = serde_json::to_value(report).unwrap();
@@ -43,6 +55,65 @@ fn json_report_has_stable_machine_readable_shape() {
     assert_eq!(value["bytes_saved"], serde_json::Value::Null);
     assert_eq!(value["failed_open_events"], 0);
     assert_eq!(value["ledger_status"], "empty");
+}
+
+#[test]
+fn json_report_snapshot_covers_filtered_and_empty_states() {
+    let matching = event("markitdown", "claude", 80, 20, true);
+    let other = event("rtk", "codex", 100, 30, false);
+    let filtered_events: Vec<_> = [&matching, &other]
+        .into_iter()
+        .filter(|observation| {
+            matches_filters(
+                observation,
+                Some("markitdown"),
+                Some("claude"),
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+    let filtered = SavingsReport::from_events(&filtered_events);
+    assert_eq!(
+        filtered.render_json().unwrap(),
+        r#"{
+  "ledger_status": "available",
+  "event_count": 1,
+  "input_bytes": 80,
+  "output_bytes": 20,
+  "bytes_saved": null,
+  "measured_input_tokens": 40,
+  "measured_output_tokens": 10,
+  "failed_open_events": 1,
+  "rtk_bytes_saved": null
+}"#
+    );
+
+    let empty = SavingsReport::from_events(&[]);
+    assert_eq!(
+        empty.render_json().unwrap(),
+        r#"{
+  "ledger_status": "empty",
+  "event_count": 0,
+  "input_bytes": 0,
+  "output_bytes": 0,
+  "bytes_saved": null,
+  "measured_input_tokens": null,
+  "measured_output_tokens": null,
+  "failed_open_events": 0,
+  "rtk_bytes_saved": null
+}"#
+    );
+
+    let error = SavingsReport::from_events(&[]).with_ledger_status(SavingsLedgerStatus::Corrupt);
+    assert!(
+        error
+            .render_json()
+            .unwrap()
+            .contains("\"ledger_status\": \"corrupt\"")
+    );
 }
 
 #[test]
