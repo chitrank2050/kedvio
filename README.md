@@ -107,6 +107,8 @@ kedvio setup --client codex --yes
 
 **V1 release process:** run the repository's **Release** workflow with a semantic version such as `0.1.0`. It validates and packages the candidate before creating `v0.1.0`, generates offline categorized notes from Conventional Commits, checks those notes and a changelog fixture, then publishes the GitHub release with a SHA-256 file. The workflow summary records the candidate run ID. If publication fails after tagging, rerun the workflow with the same version, select `recover`, and provide that original candidate run ID; recovery reuses the archived candidate for 90 days and verifies its tag, source commit, and digest before publication.
 
+See the [release recovery and rollback procedure](docs/release/live-acceptance.md#release-recovery-and-rollback) before operating a failed release.
+
 Release artifacts currently target macOS 14+ on Apple Silicon.
 
 ### Optional savings reporting

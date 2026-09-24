@@ -331,7 +331,7 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
     - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
-- [ ] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. Remaining manual recovery targets and rollback instructions are tracked below.
+- [ ] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. The remaining release limitation is conditional provenance attestation for the private repository; see the preserved item below.
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
   - [x] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout; verify the artifact's tag, source commit, archive digest, and checksum before publication.
@@ -350,10 +350,10 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [ ] Verify that accounting failures preserve the original command path.
 - [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
 - [ ] Add interrupted-write and process-timeout tests.
-- [ ] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
-- [ ] Add manual recovery targets for tag verification and GitHub Release publication.
-- [ ] Emit a job summary showing candidate commit, tag, checksum, and publication result.
-- [ ] Keep a short rollback runbook in the existing release documentation.
+- [x] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
+- [x] Add manual recovery targets for tag verification, GitHub Release publication, and missing-asset upload through the workflow's `recover` mode.
+- [x] Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
+- [x] Keep a short rollback runbook in the existing release documentation.
 - [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
 - [x] Generate notes from the exact tagged range and include a previous-release comparison link.
 - [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
@@ -370,7 +370,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.
   - [x] Persist conversion fail-open outcomes only when opted in.
   - [x] Persist metrics-recorder timeout/failure outcomes without extending the hook deadline; if the ledger itself is unavailable, that second write remains best effort.
-- [ ] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
+- [x] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
 - [x] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
 
 ### Previously deferred work
