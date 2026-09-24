@@ -175,9 +175,9 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 
 ## V2 Definition of Done
 
-- [ ] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible.
-- [ ] `kedvio savings` provides useful offline aggregate reporting with filters and JSON output.
-- [ ] Metrics contain no raw user content by default and are resettable.
+- [x] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible (covered by lifecycle and command regression suites).
+- [x] `kedvio savings` provides offline aggregate reporting with filters and JSON output; unavailable savings stay explicitly unavailable until a producer supplies validated measurements.
+- [x] Metrics contain no raw user content by default and are resettable (covered by consent, serialization, reset, and hook integration tests).
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
@@ -322,12 +322,12 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.
   - [x] Snapshot table, JSON, filtered, empty, and corrupt-error output; test
     missing and incompatible ledger classifications.
-- [ ] **Bounded hooks (Phase 4):** MarkItDown's optional recorder is fire-and-forget with a one-second watchdog; conversion fail-open and recorder failure/timeout outcomes are attempted only when opted in, and the user-facing hook response does not wait for accounting. Outcome writes remain best effort if the ledger is unavailable. RTK accounting remains unavailable until a producer can supply validated comparisons.
+- [x] **Bounded hooks (Phase 4):** MarkItDown's optional recorder is fire-and-forget with a one-second watchdog; conversion fail-open and recorder failure/timeout outcomes are attempted only when opted in, and the user-facing hook response does not wait for accounting. Outcome writes remain best effort if the ledger is unavailable. RTK accounting remains unavailable until a producer can supply validated comparisons.
   - [x] Bind the MarkItDown hook producer to the local opt-in marker and enforce a one-second watchdog.
   - [x] Test disabled recording, successful record invocation, hung recorder termination, and unchanged hook output.
   - [x] Record opted-in MarkItDown conversion fail-open events without persisting document content.
   - [x] Record metrics-recorder timeout/failure outcomes while preserving the hook deadline; outcome writes are aggregate-only, opt-in, and best effort.
-- [ ] **Ledger lifecycle (Phase 2):** Retention, size bounds, locking, and corruption behavior are covered. Appends rewrite JSON, but the maximum-retention benchmark currently meets the 150 ms interactive target; redesign remains conditional on benchmark regression.
+- [x] **Ledger lifecycle (Phase 2):** Retention, size bounds, locking, and corruption behavior are covered. Appends rewrite JSON, but the maximum-retention benchmark currently meets the 150 ms interactive target; redesign remains conditional on benchmark regression.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
   - [x] Limit ledger reads/writes to 16 MiB and new serialized events to 4 KiB; reject oversized input without replacing stored data. These are input-size limits, not a whole-process memory or latency guarantee.
