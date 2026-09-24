@@ -57,3 +57,45 @@ fn reset_requires_yes_when_running_without_a_terminal() {
     assert!(result.is_err());
     assert_eq!(MetricsLedger::load(&paths.metrics).unwrap().events.len(), 1);
 }
+
+#[test]
+fn prune_uses_normalized_utc_cutoff_and_requires_noninteractive_confirmation() {
+    let temp = TempDir::new().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
+    let mut ledger = MetricsLedger::default();
+    ledger
+        .append(&paths.metrics, event_with_time("2026-09-21T23:00:00Z"))
+        .unwrap();
+    ledger
+        .append(&paths.metrics, event_with_time("2026-09-22T00:00:00Z"))
+        .unwrap();
+
+    let cancelled = manage(
+        &paths,
+        MetricsCommand::Prune {
+            before: "2026-09-22T00:00:00Z".into(),
+            yes: false,
+        },
+    );
+    assert!(cancelled.is_err());
+    assert_eq!(MetricsLedger::load(&paths.metrics).unwrap().events.len(), 2);
+
+    manage(
+        &paths,
+        MetricsCommand::Prune {
+            before: "2026-09-22T02:00:00+02:00".into(),
+            yes: true,
+        },
+    )
+    .unwrap();
+    let remaining = MetricsLedger::load(&paths.metrics).unwrap();
+    assert_eq!(remaining.events.len(), 1);
+    assert_eq!(remaining.events[0].timestamp, "2026-09-22T00:00:00Z");
+}
+
+fn event_with_time(timestamp: &str) -> MetricEvent {
+    MetricEvent {
+        timestamp: timestamp.into(),
+        ..event()
+    }
+}

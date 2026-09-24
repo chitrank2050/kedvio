@@ -165,6 +165,15 @@ pub enum MetricsCommand {
         #[arg(short, long)]
         yes: bool,
     },
+    /// Delete events older than the specified UTC timestamp.
+    Prune {
+        /// Delete events before an RFC 3339 timestamp.
+        #[arg(long)]
+        before: String,
+        /// Skip the confirmation prompt.
+        #[arg(short, long)]
+        yes: bool,
+    },
 }
 
 /// Executes a parsed command, resolving default Kedvio paths.

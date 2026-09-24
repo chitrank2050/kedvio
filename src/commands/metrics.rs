@@ -1,7 +1,5 @@
 //! Internal metrics recording command used by managed hooks.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::metrics::{MetricEvent, MetricsLedger};
@@ -27,32 +25,52 @@ pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result
             println!("Local metrics recording disabled; stored events were kept.");
         }
         crate::cli::MetricsCommand::Reset { yes } => {
-            if !confirm_reset(yes)? {
+            if !confirm_action(yes, "Delete all stored metrics events?")? {
                 println!("Metrics reset cancelled.");
                 return Ok(());
             }
             MetricsLedger::reset(&paths.metrics)?;
             println!("Stored metrics events were deleted.");
         }
+        crate::cli::MetricsCommand::Prune { before, yes } => {
+            let parsed_before = time::OffsetDateTime::parse(
+                &before,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .map_err(|_| KedvioError::Other("--before must be an RFC 3339 timestamp".into()))?;
+            let before = parsed_before
+                .to_offset(time::UtcOffset::UTC)
+                .format(&time::format_description::well_known::Rfc3339)
+                .map_err(|error| {
+                    KedvioError::Other(format!("invalid --before timestamp: {error}"))
+                })?;
+            if !confirm_action(yes, "Delete stored metrics events before this time?")? {
+                println!("Metrics prune cancelled.");
+                return Ok(());
+            }
+            let mut ledger = MetricsLedger::default();
+            let pruned = ledger.prune_before(&paths.metrics, &before)?;
+            println!("Deleted {pruned} metrics events.");
+        }
     }
     Ok(())
 }
 
-fn confirm_reset(yes: bool) -> Result<bool, KedvioError> {
+fn confirm_action(yes: bool, prompt: &str) -> Result<bool, KedvioError> {
     use std::io::IsTerminal;
     if yes {
         return Ok(true);
     }
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return Err(KedvioError::Other(
-            "metrics reset requires confirmation; pass --yes in non-interactive use".into(),
+            "metrics change requires confirmation; pass --yes in non-interactive use".into(),
         ));
     }
     dialoguer::Confirm::new()
-        .with_prompt("Delete all stored metrics events?")
+        .with_prompt(prompt)
         .default(false)
         .interact()
-        .map_err(|error| KedvioError::Other(format!("metrics reset confirmation failed: {error}")))
+        .map_err(|error| KedvioError::Other(format!("metrics confirmation failed: {error}")))
 }
 
 /// Records one aggregate event for a managed hook.
@@ -67,11 +85,9 @@ pub fn record(
     output_bytes: u64,
     failed_open: bool,
 ) -> Result<(), KedvioError> {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| KedvioError::Other(format!("clock error: {error}")))?
-        .as_secs()
-        .to_string();
+    let timestamp = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|error| KedvioError::Other(format!("clock error: {error}")))?;
     MetricsLedger::record_best_effort_if_enabled(
         &paths.metrics,
         &paths.metrics_lock,

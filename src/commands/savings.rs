@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::metrics::{MetricEvent, MetricsLedger};
+use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
 /// Runs the local savings report with optional filters.
 #[allow(clippy::too_many_arguments)]
@@ -18,6 +19,13 @@ pub fn run(
     since: Option<&str>,
     until: Option<&str>,
 ) -> Result<(), KedvioError> {
+    let since = normalize_filter_timestamp(since, "--since")?;
+    let until = normalize_filter_timestamp(until, "--until")?;
+    if matches!((&since, &until), (Some(start), Some(end)) if start > end) {
+        return Err(KedvioError::Other(
+            "--since must be earlier than or equal to --until".into(),
+        ));
+    }
     let ledger = match MetricsLedger::load(&paths.metrics) {
         Ok(ledger) => ledger,
         Err(error) => {
@@ -28,7 +36,17 @@ pub fn run(
     let events: Vec<&MetricEvent> = ledger
         .events
         .iter()
-        .filter(|event| matches_filters(event, source, client, tool, category, since, until))
+        .filter(|event| {
+            matches_filters(
+                event,
+                source,
+                client,
+                tool,
+                category,
+                since.as_deref(),
+                until.as_deref(),
+            )
+        })
         .collect();
     let report = SavingsReport::from_events(&events);
     if json {
@@ -59,6 +77,37 @@ pub fn run(
         println!("  Failed open: {}", report.failed_open_events);
     }
     Ok(())
+}
+
+fn normalize_filter_timestamp(
+    value: Option<&str>,
+    flag: &str,
+) -> Result<Option<String>, KedvioError> {
+    value
+        .map(|value| {
+            let timestamp = OffsetDateTime::parse(value, &Rfc3339)
+                .map_err(|_| KedvioError::Other(format!("{flag} must be an RFC 3339 timestamp")))?;
+            timestamp
+                .to_offset(UtcOffset::UTC)
+                .format(&Rfc3339)
+                .map_err(|error| KedvioError::Other(format!("invalid {flag} timestamp: {error}")))
+        })
+        .transpose()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod tests {
+    use super::normalize_filter_timestamp;
+
+    #[test]
+    fn date_filter_requires_rfc3339_and_normalizes_offset_to_utc() {
+        assert_eq!(
+            normalize_filter_timestamp(Some("2026-09-22T02:00:00+02:00"), "--since").unwrap(),
+            Some("2026-09-22T00:00:00Z".into())
+        );
+        assert!(normalize_filter_timestamp(Some("not-a-date"), "--until").is_err());
+    }
 }
 
 /// Returns whether an event matches all supplied report filters.

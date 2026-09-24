@@ -90,3 +90,39 @@ fn legacy_rewrite_lengths_and_document_sizes_do_not_claim_savings() {
     assert_eq!(report.input_bytes, 0);
     assert_eq!(report.output_bytes, 0);
 }
+
+#[test]
+fn date_filters_accept_recorder_produced_utc_timestamps() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("kedvio"));
+    kedvio::metrics::MetricsLedger::set_recording_enabled(
+        &paths.metrics,
+        &paths.metrics_lock,
+        true,
+    )
+    .unwrap();
+    kedvio::commands::metrics::record(
+        &paths,
+        "markitdown",
+        "markitdown",
+        "codex",
+        "document",
+        20,
+        10,
+        false,
+    )
+    .unwrap();
+
+    let ledger = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
+    let recorded = &ledger.events[0];
+    assert!(recorded.timestamp.contains('T'));
+    assert!(matches_filters(
+        recorded,
+        Some("markitdown"),
+        Some("codex"),
+        Some("markitdown"),
+        Some("document"),
+        Some(&recorded.timestamp),
+        Some(&recorded.timestamp)
+    ));
+}

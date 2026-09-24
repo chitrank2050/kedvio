@@ -4,9 +4,10 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
 /// Current metrics ledger schema.
-pub const METRICS_SCHEMA_VERSION: u32 = 1;
+pub const METRICS_SCHEMA_VERSION: u32 = 2;
 
 /// Maximum number of aggregate events retained in the local ledger.
 pub const MAX_METRIC_EVENTS: usize = 10_000;
@@ -106,6 +107,8 @@ impl MetricsLedger {
     /// Appends an event and atomically replaces the ledger.
     /// Reloads persisted events under the adjacent `.lock` file before mutation.
     pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        let mut event = event;
+        event.timestamp = normalize_timestamp(&event.timestamp)?;
         validate_event(&event)?;
         let _lock = acquire_metrics_lock(path)?;
         let mut current = if path.exists() {
@@ -170,6 +173,8 @@ impl MetricsLedger {
         event: MetricEvent,
     ) -> Result<bool, io::Error> {
         validate_lock_path(path, lock_path)?;
+        let mut event = event;
+        event.timestamp = normalize_timestamp(&event.timestamp)?;
         validate_event(&event)?;
         let _lock = acquire_metrics_lock(path)?;
         if !recording_setting_path(path).is_file() {
@@ -206,11 +211,15 @@ impl MetricsLedger {
     /// Removes events older than the caller-supplied timestamp.
     pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
+        let cutoff = normalize_timestamp(cutoff)?;
+        if !path.exists() {
+            return Ok(0);
+        }
         let mut current = Self::load(path)?;
         let before = current.events.len();
         current
             .events
-            .retain(|event| event.timestamp.as_str() >= cutoff);
+            .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
         current.save(path)?;
         *self = current;
         Ok(before - self.events.len())
@@ -259,8 +268,23 @@ fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {
             ),
         ));
     }
+    for event in &mut ledger.events {
+        event.timestamp = normalize_timestamp(&event.timestamp)?;
+    }
     ledger.schema_version = METRICS_SCHEMA_VERSION;
     Ok(ledger)
+}
+
+/// Converts a Unix-second or RFC 3339 timestamp to canonical UTC RFC 3339.
+pub fn normalize_timestamp(timestamp: &str) -> Result<String, io::Error> {
+    let datetime = match timestamp.parse::<i64>() {
+        Ok(seconds) => OffsetDateTime::from_unix_timestamp(seconds).map_err(invalid_data)?,
+        Err(_) => OffsetDateTime::parse(timestamp, &Rfc3339).map_err(invalid_data)?,
+    };
+    datetime
+        .to_offset(UtcOffset::UTC)
+        .format(&Rfc3339)
+        .map_err(invalid_data)
 }
 
 fn invalid_data(error: impl std::fmt::Display) -> io::Error {

@@ -110,6 +110,36 @@ fn ledger_rejects_future_schema_without_overwriting() {
 }
 
 #[test]
+fn loading_legacy_unix_timestamps_normalizes_them_to_utc() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    std::fs::write(
+        &path,
+        r#"{"schema_version":1,"events":[{"timestamp":"1790035200","client":"codex","source":"rtk","input_bytes":10,"output_bytes":5,"failed_open":false}]}"#,
+    )
+    .unwrap();
+
+    let ledger = MetricsLedger::load(&path).unwrap();
+    assert_eq!(ledger.events[0].timestamp, "2026-09-22T00:00:00Z");
+}
+
+#[test]
+fn recording_normalizes_offset_timestamps_to_utc() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger::default();
+
+    ledger
+        .append(&path, event("2026-09-22T02:00:00+02:00"))
+        .unwrap();
+
+    assert_eq!(
+        MetricsLedger::load(&path).unwrap().events[0].timestamp,
+        "2026-09-22T00:00:00Z"
+    );
+}
+
+#[test]
 fn prune_and_reset_are_idempotent() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.json");
@@ -133,17 +163,17 @@ fn append_retains_only_the_newest_events() {
     let path = temp.path().join("metrics.json");
     let mut ledger = MetricsLedger {
         events: (0..MAX_METRIC_EVENTS)
-            .map(|index| event(&format!("2026-09-22T00:00:{index:05}Z")))
+            .map(|index| event(&format!("2026-09-22T00:00:00.{index:09}Z")))
             .collect(),
         ..MetricsLedger::default()
     };
     std::fs::write(&path, serde_json::to_vec(&ledger).unwrap()).unwrap();
     ledger
-        .append(&path, event("2026-09-22T00:00:10000Z"))
+        .append(&path, event("2026-09-22T00:00:00.000010000Z"))
         .unwrap();
 
     assert_eq!(ledger.events.len(), MAX_METRIC_EVENTS);
-    assert_eq!(ledger.events[0].timestamp, "2026-09-22T00:00:00001Z");
+    assert_eq!(ledger.events[0].timestamp, "2026-09-22T00:00:00.000000001Z");
     assert_eq!(
         MetricsLedger::load(&path).unwrap().events.len(),
         MAX_METRIC_EVENTS
@@ -162,7 +192,10 @@ fn concurrent_records_preserve_every_successful_write() {
         workers.push(std::thread::spawn(move || {
             let mut accepted = Vec::new();
             for event_index in 0..10 {
-                let timestamp = format!("2026-09-22T00:00:{index:02}{event_index:02}Z");
+                let timestamp = format!(
+                    "2026-09-22T00:00:00.{:09}Z",
+                    index * 100 + event_index * 2 + 1
+                );
                 match MetricsLedger::record(&path, &lock, event(&timestamp)) {
                     Ok(()) => accepted.push(timestamp),
                     Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::TimedOut),
@@ -235,11 +268,17 @@ fn lifecycle_mutations_time_out_without_changing_disk() {
     let original = std::fs::read(&path).unwrap();
     let _lock = kedvio::state::lock::StateLock::acquire(&path.with_extension("lock")).unwrap();
     assert_eq!(
-        ledger.append(&path, event("later")).unwrap_err().kind(),
+        ledger
+            .append(&path, event("2026-09-23T00:00:00Z"))
+            .unwrap_err()
+            .kind(),
         std::io::ErrorKind::TimedOut
     );
     assert_eq!(
-        ledger.prune_before(&path, "later").unwrap_err().kind(),
+        ledger
+            .prune_before(&path, "2026-09-23T00:00:00Z")
+            .unwrap_err()
+            .kind(),
         std::io::ErrorKind::TimedOut
     );
     assert_eq!(

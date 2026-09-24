@@ -272,6 +272,19 @@ fn metrics_management_commands_parse() {
             command: kedvio::cli::MetricsCommand::Reset { yes: true }
         })
     ));
+    assert!(matches!(
+        parse_sub(&[
+            "kedvio",
+            "metrics",
+            "prune",
+            "--before",
+            "2026-09-22T00:00:00Z",
+            "--yes"
+        ]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Prune { ref before, yes: true }
+        }) if before == "2026-09-22T00:00:00Z"
+    ));
 }
 
 #[test]
