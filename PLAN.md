@@ -184,6 +184,8 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 
 ### Required corrections before further feature work
 
+- [x] **Setup regression:** Treat Claude Ponytail enable’s exact already-enabled diagnostic as success during repeat setup; retain errors for other plugins and permission failures. Covered by fake CLI integration tests.
+
 - [ ] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either.
 - [ ] **Opt-in and privacy (Phases 1–4):** Add an explicit disabled-by-default recording setting, validate producer metadata, and provide user-facing reset/prune controls. Current hooks invoke the recorder whenever available; reset/prune currently exist only as library APIs.
 - [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, and distinguish corrupt ledgers from empty data in JSON.
