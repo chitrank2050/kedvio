@@ -121,6 +121,19 @@ jobs:
           SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
         run: |
           set -euo pipefail
+          candidate_run="$(gh run view "$CANDIDATE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json event,headSha,workflowName)"
+          if [ "$(jq -r '.workflowName' <<< "$candidate_run")" != "Release" ] || \
+            [ "$(jq -r '.headSha' <<< "$candidate_run")" != "$SOURCE_COMMIT" ]; then
+            echo "::error::Candidate run must be this Release workflow for the tag's source commit"
+            exit 1
+          fi
+          candidate_event="$(jq -r '.event' <<< "$candidate_run")"
+          if [ "$candidate_event" != "workflow_dispatch" ] && [ "$candidate_event" != "push" ]; then
+            echo "::error::Candidate run event must be workflow_dispatch or a tag push"
+            exit 1
+          fi
           gh run download "$CANDIDATE_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name kedvio-release-candidate \
@@ -187,10 +200,25 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
         uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
         with:
+          version: v2.14.2
           config: cliff.toml
-          args: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'create' && '--unreleased' || '--current' }} --tag ${{ steps.release.outputs.tag_name }} --strip header --output ${{ runner.temp }}/release-notes.md
+          args: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'create' && format('--unreleased --tag {0}', steps.release.outputs.tag_name) || '--current' }} --offline --strip header --output ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate release notes and changelog fixture
+        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
+        env:
+          NOTES_PATH: ${{ runner.temp }}/release-notes.md
+          GIT_CLIFF_BIN: ${{ runner.temp }}/git-cliff/bin/git-cliff
+        run: |
+          set -euo pipefail
+          test -s "$NOTES_PATH"
+          grep -Eq '^### (🚀 Features|🐛 Bug Fixes|⚡ Performance|🚜 Refactoring|📚 Documentation|🧪 Testing|👷 CI/CD & Build|⚙️ Maintenance|◀️ Revert)$' "$NOTES_PATH"
+          grep -Eq '^\[Full Changelog\]\(https://github.com/chitrank2050/kedvio/(compare|commits)/' "$NOTES_PATH"
+          duplicates="$(grep -Eo '/commit/[0-9a-f]+' "$NOTES_PATH" | sort | uniq -d)"
+          test -z "$duplicates"
+          bash tests/release/changelog-fixture.sh "$GIT_CLIFF_BIN"
 
       - name: Prepare release candidate artifact
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'

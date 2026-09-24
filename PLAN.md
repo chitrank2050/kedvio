@@ -135,13 +135,13 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Build and validate a release candidate before creating a tag.
 - [x] Create the tag only after validation and packaging succeed.
 - [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
-- [x] Store the checksummed archive and release notes as a 90-day workflow artifact; recovery requires its original workflow run ID and verifies tag, commit, and digest before publishing.
+- [x] Store the checksummed archive and release notes as a 90-day workflow artifact; recovery requires its original Release workflow run ID and verifies workflow identity, event, tag, commit, and digest before publishing.
 
 **Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
 
 ## Phase 7 — Changelog Quality
 
-**Status:** Partial; outstanding requirements are tracked in Tech Debt below.
+**Status:** Complete; generator behavior and output checks are covered by the release workflow and fixture test.
 
 **Goal:** Generate release notes that read like a user-facing changelog rather than a raw commit dump.
 
@@ -149,6 +149,8 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Use Keep-a-Changelog sections: Features, Bug Fixes, Performance, Refactoring, Documentation, Testing, and Maintenance.
 - [x] Exclude merge/release/dependency noise while retaining unknown commits under Maintenance.
 - [x] Keep the generated notes attached to the GitHub Release unless a reviewed, user-facing `CHANGELOG.md` is intentionally added later.
+- [x] Keep generation offline and reproducible; use explicit section ordering and include author attribution, scopes, breaking markers, issue/PR/commit links, and the previous-release comparison link.
+- [x] Validate generated notes and run a synthetic fixture for categories, order, links, breaking markers, and duplicate commit entries before publication.
 
 **Acceptance:** Release notes are concise, categorized, linked, and reproducible from the tag history.
 
@@ -177,7 +179,7 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 - [ ] Metrics contain no raw user content by default and are resettable.
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-- [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
+- [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
 - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
@@ -352,9 +354,9 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [ ] Add manual recovery targets for tag verification and GitHub Release publication.
 - [ ] Emit a job summary showing candidate commit, tag, checksum, and publication result.
 - [ ] Keep a short rollback runbook in the existing release documentation.
-- [ ] Include scopes, breaking-change markers, issue/PR links, and short commit links.
-- [ ] Generate notes from the exact tagged range and include a previous-release comparison link.
-- [ ] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
+- [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
+- [x] Generate notes from the exact tagged range and include a previous-release comparison link.
+- [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
 - [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running.
 
 ### Requirements restored from the original plan
@@ -384,7 +386,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
   - [x] Store the candidate as a workflow artifact for 90 days so recovery can reuse the exact archive and notes.
 - **Phase 7 — Changelog:**
-  - [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
+  - [x] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 - **Phase 9 — Performance and documentation:**
   - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
   - [ ] Keep non-document hook overhead under the existing p95 target.
