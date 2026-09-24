@@ -129,14 +129,71 @@ impl MetricsLedger {
     /// Loads, appends, and saves an event while holding the metrics lock.
     /// `lock_path` must equal `path.with_extension("lock")` so all mutations serialize.
     pub fn record(path: &Path, lock_path: &Path, event: MetricEvent) -> Result<(), io::Error> {
-        if lock_path != path.with_extension("lock") {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "metrics lock must be adjacent to the ledger with a .lock extension",
-            ));
-        }
+        validate_lock_path(path, lock_path)?;
         let mut ledger = Self::default();
         ledger.append(path, event)
+    }
+
+    /// Returns whether the user explicitly enabled local metrics recording.
+    pub fn recording_enabled(path: &Path, lock_path: &Path) -> Result<bool, io::Error> {
+        validate_lock_path(path, lock_path)?;
+        let _lock = acquire_metrics_lock(path)?;
+        Ok(recording_setting_path(path).is_file())
+    }
+
+    /// Enables or disables recording while serializing with ledger writes.
+    pub fn set_recording_enabled(
+        path: &Path,
+        lock_path: &Path,
+        enabled: bool,
+    ) -> Result<(), io::Error> {
+        validate_lock_path(path, lock_path)?;
+        let _lock = acquire_metrics_lock(path)?;
+        let setting = recording_setting_path(path);
+        if enabled {
+            crate::config::atomic_write(&setting, b"enabled\n")
+        } else {
+            match std::fs::remove_file(setting) {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(error) => Err(error),
+            }
+        }
+    }
+
+    /// Records an event only when the user has explicitly enabled recording.
+    ///
+    /// Returns `Ok(false)` without creating or changing the ledger while disabled.
+    pub fn record_if_enabled(
+        path: &Path,
+        lock_path: &Path,
+        event: MetricEvent,
+    ) -> Result<bool, io::Error> {
+        validate_lock_path(path, lock_path)?;
+        validate_event(&event)?;
+        let _lock = acquire_metrics_lock(path)?;
+        if !recording_setting_path(path).is_file() {
+            return Ok(false);
+        }
+        let mut current = if path.exists() {
+            Self::load(path)?
+        } else {
+            Self::default()
+        };
+        current.events.push(event);
+        if current.events.len() > MAX_METRIC_EVENTS {
+            let excess = current.events.len() - MAX_METRIC_EVENTS;
+            current.events.drain(..excess);
+        }
+        current.save(path)?;
+        Ok(true)
+    }
+
+    /// Records an event best-effort when metrics recording is enabled.
+    pub fn record_best_effort_if_enabled(path: &Path, lock_path: &Path, event: MetricEvent) {
+        if let Err(error) = Self::record_if_enabled(path, lock_path, event) {
+            tracing::debug!(error = %error, path = %path.display(), "metrics recording failed open");
+        }
     }
 
     /// Records an event without allowing metrics failures to affect the caller.
@@ -176,6 +233,20 @@ impl MetricsLedger {
         }
         crate::config::atomic_write(path, &rendered)
     }
+}
+
+fn validate_lock_path(path: &Path, lock_path: &Path) -> Result<(), io::Error> {
+    if lock_path != path.with_extension("lock") {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "metrics lock must be adjacent to the ledger with a .lock extension",
+        ));
+    }
+    Ok(())
+}
+
+fn recording_setting_path(path: &Path) -> std::path::PathBuf {
+    path.with_extension("enabled")
 }
 
 fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {

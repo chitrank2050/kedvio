@@ -48,6 +48,50 @@ fn ledger_round_trips_and_preserves_unknown_fields() {
 }
 
 #[test]
+fn hook_recording_requires_explicit_consent_and_disable_preserves_history() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let lock = path.with_extension("lock");
+
+    assert!(
+        !MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-22T00:00:00Z")).unwrap()
+    );
+    assert!(!path.exists());
+    assert!(!MetricsLedger::recording_enabled(&path, &lock).unwrap());
+
+    MetricsLedger::set_recording_enabled(&path, &lock, true).unwrap();
+    assert!(MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-22T00:00:01Z")).unwrap());
+    assert!(MetricsLedger::recording_enabled(&path, &lock).unwrap());
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+
+    MetricsLedger::set_recording_enabled(&path, &lock, false).unwrap();
+    assert!(
+        !MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-22T00:00:02Z")).unwrap()
+    );
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+}
+
+#[test]
+fn metrics_record_command_does_not_create_a_ledger_before_opt_in() {
+    let temp = TempDir::new().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().to_path_buf());
+
+    kedvio::commands::metrics::record(
+        &paths,
+        "markitdown",
+        "markitdown",
+        "codex",
+        "document",
+        12,
+        8,
+        false,
+    )
+    .unwrap();
+
+    assert!(!paths.metrics.exists());
+}
+
+#[test]
 fn ledger_rejects_future_schema_without_overwriting() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.json");

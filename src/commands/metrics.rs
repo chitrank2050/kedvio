@@ -23,7 +23,7 @@ pub fn record(
         .map_err(|error| KedvioError::Other(format!("clock error: {error}")))?
         .as_secs()
         .to_string();
-    MetricsLedger::record_best_effort(
+    MetricsLedger::record_best_effort_if_enabled(
         &paths.metrics,
         &paths.metrics_lock,
         MetricEvent {
