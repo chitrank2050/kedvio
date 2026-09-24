@@ -150,6 +150,7 @@ impl MarkItDownIntegration {
     pub fn generate_hook_script(&self) -> String {
         let bin_path = self.markitdown_bin();
         let cache_dir = self.paths.cache.join("markitdown");
+        let metrics_enabled_file = self.paths.metrics.with_extension("enabled");
 
         format!(
             r#"#!/bin/bash
@@ -158,6 +159,27 @@ impl MarkItDownIntegration {
 # Fast path: non-document files exit immediately (<5ms).
 
 command -v jq >/dev/null 2>&1 || exit 0
+METRICS_ENABLED_FILE=${{KEDVIO_METRICS_ENABLED_FILE:-{metrics_enabled_file}}}
+
+# Metrics run asynchronously and are killed after one second; accounting can
+# never delay the client hook response.
+record_metrics() {{
+  [ -f "$METRICS_ENABLED_FILE" ] || return 0
+  METRICS_BIN=${{KEDVIO_METRICS_BIN:-$(command -v kedvio 2>/dev/null || true)}}
+  [ -x "$METRICS_BIN" ] || return 0
+  (
+    "$METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$1" --output-bytes "$2" >/dev/null 2>&1 &
+    METRICS_PID=$!
+    (
+      sleep 1
+      kill "$METRICS_PID" 2>/dev/null || true
+    ) >/dev/null 2>&1 &
+    WATCHDOG_PID=$!
+    wait "$METRICS_PID" 2>/dev/null || true
+    kill "$WATCHDOG_PID" 2>/dev/null || true
+  ) </dev/null >/dev/null 2>&1 &
+}}
+
 INPUT=$(cat)
 FILE=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Read") | .tool_input.file_path | select(type == "string")' 2>/dev/null) || exit 0
 if [ -z "$FILE" ]; then
@@ -222,9 +244,7 @@ CACHE_FILE="$CACHE_DIR/${{CACHE_KEY}}.md"
 if [ -f "$CACHE_FILE" ]; then
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  if [ -n "${{KEDVIO_METRICS_BIN:-}}" ]; then
-    "$KEDVIO_METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
-  fi
+  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES"
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
   exit 0
 fi
@@ -235,9 +255,7 @@ if "$MARKITDOWN" "$FILE" > "$TEMP_OUTPUT" 2>/dev/null; then
   mv -f "$TEMP_OUTPUT" "$CACHE_FILE"
   INPUT_BYTES=$(wc -c < "$FILE" 2>/dev/null || echo 0)
   OUTPUT_BYTES=$(wc -c < "$CACHE_FILE" 2>/dev/null || echo 0)
-  if [ -n "${{KEDVIO_METRICS_BIN:-}}" ]; then
-    "$KEDVIO_METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$INPUT_BYTES" --output-bytes "$OUTPUT_BYTES" >/dev/null 2>&1 || true
-  fi
+  record_metrics "$INPUT_BYTES" "$OUTPUT_BYTES"
   printf '%s' "$INPUT" | jq -c --arg file "$CACHE_FILE" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{file_path: $file}})}}}}'
 else
   rm -f "$TEMP_OUTPUT"
@@ -252,6 +270,13 @@ fi
             cache_dir = format_args!(
                 "'{}'",
                 cache_dir.display().to_string().replace('\'', "'\\''")
+            ),
+            metrics_enabled_file = format_args!(
+                "'{}'",
+                metrics_enabled_file
+                    .display()
+                    .to_string()
+                    .replace('\'', "'\\''")
             ),
             version = self.version
         )

@@ -50,8 +50,10 @@ token savings. Raw prompts, documents, MCP payloads, command arguments, API
 keys, and transcripts are not stored. `kedvio metrics disable` stops future
 writes and keeps existing events; `kedvio metrics reset` deletes stored events
 after confirmation, and `kedvio metrics prune --before` removes older events.
-Hooks continue if metrics cannot be recorded. Future schema migrations operate
-on a copy and replace the ledger atomically only after successful validation;
+The MarkItDown hook starts its recorder only when the opt-in marker exists and
+uses a one-second watchdog; accounting cannot delay its response. Hooks continue
+if metrics cannot be recorded. Future schema migrations operate on a copy and
+replace the ledger atomically only after successful validation;
 unknown fields are preserved and unsupported future versions remain read-only.
 A corrupt or incompatible ledger is reported or rebuilt without affecting
 client execution.

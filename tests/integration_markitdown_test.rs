@@ -209,13 +209,24 @@ fn execute_hook_with_json(
     script: &std::path::Path,
     file_path: &std::path::Path,
 ) -> std::process::Output {
+    execute_hook_with_metrics_bin(script, file_path, None)
+}
+
+fn execute_hook_with_metrics_bin(
+    script: &std::path::Path,
+    file_path: &std::path::Path,
+    metrics_bin: Option<&std::path::Path>,
+) -> std::process::Output {
     use std::io::Write;
-    let mut child = Command::new(script)
+    let mut command = Command::new(script);
+    command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+        .stderr(std::process::Stdio::piped());
+    if let Some(metrics_bin) = metrics_bin {
+        command.env("KEDVIO_METRICS_BIN", metrics_bin);
+    }
+    let mut child = command.spawn().unwrap();
     let payload = serde_json::json!({
         "tool_name": "Read",
         "tool_input": {
@@ -305,6 +316,87 @@ async fn markitdown_hook_fast_path_and_cache() {
     assert!(cached_output.status.success());
     let cached_stdout = String::from_utf8_lossy(&cached_output.stdout);
     assert!(cached_stdout.contains("hookSpecificOutput"));
+}
+
+#[tokio::test]
+async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    let document = temp.path().join("accounting.pdf");
+    fs::write(&document, "%PDF test input").unwrap();
+    let recorder = temp.path().join("metrics-recorder");
+    let log = temp.path().join("metrics-args");
+    fs::write(
+        &recorder,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let disabled =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(disabled.status.success());
+    assert!(
+        !log.exists(),
+        "default-off metrics must not invoke the recorder"
+    );
+
+    fs::write(paths.metrics.with_extension("enabled"), b"enabled").unwrap();
+    let enabled =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(enabled.status.success());
+    let stdout = String::from_utf8_lossy(&enabled.stdout);
+    assert!(stdout.contains("hookSpecificOutput"));
+    for _ in 0..100 {
+        if log.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let arguments = fs::read_to_string(&log).unwrap();
+    assert!(arguments.contains("metrics-record --source markitdown --tool markitdown"));
+    assert!(arguments.contains("--client claude --category document"));
+
+    let pid_file = temp.path().join("recorder-pid");
+    fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\nprintf '%s' \"$$\" > '{}'\nexec sleep 5\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    let start = Instant::now();
+    let bounded =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(bounded.status.success());
+    assert!(
+        start.elapsed().as_millis() < 750,
+        "metrics delayed the hook response"
+    );
+
+    for _ in 0..150 {
+        if pid_file.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let pid: String = fs::read_to_string(pid_file).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let still_running = Command::new("/bin/kill")
+        .args(["-0", pid.trim()])
+        .status()
+        .unwrap()
+        .success();
+    assert!(
+        !still_running,
+        "hung metrics recorder should be killed by watchdog"
+    );
 }
 
 #[tokio::test]

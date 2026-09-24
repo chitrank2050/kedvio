@@ -130,7 +130,11 @@ if reporting fails, agent tools continue unchanged.
 The ledger is stored in Kedvio's local application-support directory. Use the
 filters on `kedvio savings` to narrow results by source, tool, command category,
 client, or ISO-8601 date range. MarkItDown hooks invoke accounting when the
-recorder is available; document sizes are not a token savings comparison. New
+opt-in marker exists and the local `kedvio` binary is available on `PATH` (or via
+`KEDVIO_METRICS_BIN`). The recorder runs asynchronously with a one-second watchdog,
+so it cannot delay the client hook response. After upgrading Kedvio, rerun setup
+for Claude Code to refresh the managed hook. Document sizes are not a token savings
+comparison. New
 RTK hooks only rewrite commands and do not record savings because they never see
 command output. Existing installed hooks are not changed by rebuilding Kedvio;
 the report excludes their legacy RTK lengths as well.

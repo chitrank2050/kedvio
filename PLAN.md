@@ -91,8 +91,10 @@ Support for every client or operating system
 **Goal:** Make the largest current savings source measurable and transparent. The Phase 2 ledger
 is ready for producer wiring; all events remain aggregate-only and fail-open.
 
-- [x] Record RTK and MarkItDown aggregate events through the Phase 2 ledger API; never persist raw
-  prompts, documents, payloads, or command arguments by default.
+- [x] Record MarkItDown aggregate events through the Phase 2 ledger API only after explicit metrics
+  opt-in; never persist raw documents or prompts.
+- [ ] Record RTK aggregate savings only after a supported source provides validated before/after
+  output measurements. The current RTK hook does not expose comparable output savings.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
 - [x] Finish the Phase 3 tool and command-category filters once those producer fields exist.
@@ -237,6 +239,11 @@ Debt checklists; this section sequences them without replacing or dropping them.
    write failure never change the client's original action. Record failure
    outcomes only when metrics consent is enabled and without command arguments.
    Do not wrap the main command or MCP call in a proxy.
+   - [x] MarkItDown accounting runs only when the opt-in marker exists, invokes the local Kedvio
+     binary, and is isolated behind a one-second watchdog so metrics cannot delay the hook response.
+   - [x] Test default-off behavior, successful recorder invocation, timeout kill, and unchanged hook
+     output when recording is slow.
+   - [ ] Capture timeout/failure outcomes in the ledger without extending the client hook deadline.
 4. **Resolve ledger append cost with evidence.** Benchmark append/read/prune at
    realistic and configured maximum ledger sizes. Keep the current bounded JSON
    ledger if the target is met; otherwise choose the smallest migration-safe
@@ -288,18 +295,21 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [ ] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either.
   - [x] Remove command-length recording from generated RTK hooks. Exclude legacy RTK lengths from report byte totals, retain historical events, and report unverified savings as unavailable (`null` in JSON). Document byte counts remain volume observations only. Covered by hook execution and report regression tests.
   - [ ] Add a validated output comparison or `rtk gain` producer before enabling savings totals; command rewrite hooks alone cannot supply this evidence. Existing installed hooks are unchanged by this source edit; report safeguards also apply to their historical events.
-- [ ] **Opt-in and privacy (Phases 1–4):** Add an explicit disabled-by-default recording setting, validate producer metadata, and provide user-facing reset/prune controls. Current hooks invoke the recorder whenever available; reset/prune currently exist only as library APIs.
+- [x] **Opt-in and privacy (Phases 1–4):** Recording defaults off, producer metadata is validated, and status/enable/disable/reset/prune are user-facing. The MarkItDown hook checks consent before starting its recorder.
   - [x] Gate the internal recorder on an explicit owner-private setting that defaults off; updates serialize with metric writes.
   - [x] Add user-facing consent status, enable, disable, and reset commands; disabled writes remain no-ops and reset preserves the setting.
   - [x] Add user-facing prune control after timestamp normalization; pruning requires confirmation or `--yes`.
   - [x] Validate producer metadata at the write boundary; only short lowercase
     identifier labels can enter the local ledger.
-- [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, distinguish ledger states, and snapshot outputs.
+- [x] **Dates and reporting (Phase 3):** Normalize legacy and new timestamps; test recorder-produced date filters; distinguish unavailable tokens from measured zero; report ledger states; and snapshot text/JSON output.
   - [x] Migrate/normalize timestamps, cover filters using recorder-produced events, and add confirmed date-based pruning.
   - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.
   - [x] Snapshot table, JSON, filtered, empty, and corrupt-error output; test
     missing and incompatible ledger classifications.
-- [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
+- [ ] **Bounded hooks (Phase 4):** MarkItDown's optional recorder is fire-and-forget with a one-second watchdog; the user-facing hook response does not wait for it. Add durable timeout/failure outcome recording without extending hook latency. RTK accounting remains unavailable until a producer can supply validated comparisons.
+  - [x] Bind the MarkItDown hook producer to the local opt-in marker and enforce a one-second watchdog.
+  - [x] Test disabled recording, successful record invocation, hung recorder termination, and unchanged hook output.
+  - [ ] Record timeout/failure outcomes in the ledger while preserving the hook deadline.
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
@@ -341,8 +351,10 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 
 - [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
 - [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
-- [ ] **Phase 3:** Add snapshot tests for table, JSON, filter, and empty-state output; aggregation assertions alone do not verify rendered output.
+- [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.
 - [ ] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
+  - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.
+  - [ ] Persist timeout/failure outcomes without extending the hook deadline.
 - [ ] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
 - [ ] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
 
