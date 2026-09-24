@@ -74,7 +74,24 @@ jobs:
           else
             tag="$REF_NAME"
           fi
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "recover" ]; then
+            source_commit="$(git rev-list -n 1 "refs/tags/$tag")"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            source_commit="$(git rev-list -n 1 "refs/tags/$tag")"
+            if [ "$source_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $tag resolves to $source_commit, not event commit $GITHUB_SHA"
+              exit 1
+            fi
+          else
+            source_commit="$GITHUB_SHA"
+          fi
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
+
+      - name: Check out release candidate
+        env:
+          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
+        run: git checkout --detach "$SOURCE_COMMIT"
 
       - name: Set up Rust
         uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
@@ -117,20 +134,34 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}"
-          git tag -a "$TAG_NAME" -m "Release $TAG_NAME"
-          git push origin "$TAG_NAME"
+          remote_commit="$(git ls-remote origin "refs/tags/$TAG_NAME^{}" | cut -f 1)"
+          if [ -z "$remote_commit" ]; then
+            remote_commit="$(git ls-remote origin "refs/tags/$TAG_NAME" | cut -f 1)"
+          fi
+          if [ -n "$remote_commit" ]; then
+            if [ "$remote_commit" != "$SOURCE_COMMIT" ]; then
+              echo "::error::Remote tag $TAG_NAME points to $remote_commit, expected $SOURCE_COMMIT"
+              exit 1
+            fi
+            git fetch origin "refs/tags/$TAG_NAME:refs/tags/$TAG_NAME"
+            echo "Tag $TAG_NAME already points to the validated candidate commit."
+          else
+            git tag -a "$TAG_NAME" "$SOURCE_COMMIT" -m "Release $TAG_NAME"
+            git push origin "refs/tags/$TAG_NAME"
+          fi
 
       - name: Generate release notes
         id: notes
         uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
         with:
           config: cliff.toml
-          args: --latest --strip header --output ${{ runner.temp }}/release-notes.md
+          args: --current --tag ${{ steps.release.outputs.tag_name }} --strip header --output ${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -163,12 +194,13 @@ jobs:
         if: always()
         env:
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
+          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
         run: |
           {
             echo "# Release summary"
             echo
             echo "- Tag: $TAG_NAME"
-            echo "- Commit: $GITHUB_SHA"
+            echo "- Commit: $SOURCE_COMMIT"
             echo "- Archive: dist/kedvio-aarch64-apple-darwin.tar.gz"
             echo "- Checksum: $(cut -d ' ' -f 1 dist/kedvio-aarch64-apple-darwin.tar.gz.sha256 2>/dev/null || echo unavailable)"
           } >> "$GITHUB_STEP_SUMMARY"

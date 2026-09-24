@@ -328,7 +328,9 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
     - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
-- [ ] **Release identity (Phase 6):** Verify the requested tag commit, reuse the original candidate artifact on recovery, verify archive and checksum assets, and report publication/attestation outcomes. Current recovery rebuilds the selected checkout.
+- [ ] **Release identity (Phase 6):** Tag/source commit identity is now verified and changelog generation is bound to the current tag; still reuse the original candidate artifact on recovery, verify both archive and checksum assets, and report attestation/publication outcomes.
+  - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
+  - [ ] Reuse the original candidate artifact on recovery; verify archive and checksum assets before changing a release.
 - [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
 
 ### Reopened requirements from the phase audit
