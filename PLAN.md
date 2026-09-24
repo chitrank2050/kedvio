@@ -185,6 +185,7 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 ### Required corrections before further feature work
 
 - [x] **Setup regression:** Treat Claude Ponytail enable’s exact already-enabled diagnostic as success during repeat setup; retain errors for other plugins and permission failures. Covered by fake CLI integration tests.
+- [ ] **Setup client selection (V2 UX):** When setup runs in an interactive terminal without `--client`, show detected clients in a keyboard multi-select picker (Space toggles, Enter confirms) so users choose which clients receive configuration. Keep `kedvio setup --client codex` as a direct non-interactive target. Preserve predictable non-interactive behavior for `--yes` and `--json`, and make cancellation leave all files and client configs untouched. Avoid introducing a full-screen TUI; choose a small selector dependency only if it does not affect normal command startup or runtime behavior.
 
 - [ ] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either.
 - [ ] **Opt-in and privacy (Phases 1–4):** Add an explicit disabled-by-default recording setting, validate producer metadata, and provide user-facing reset/prune controls. Current hooks invoke the recorder whenever available; reset/prune currently exist only as library APIs.
