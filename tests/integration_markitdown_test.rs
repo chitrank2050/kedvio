@@ -400,6 +400,10 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
     let failed_recording =
         execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
     assert!(failed_recording.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed_recording.stdout).contains("hookSpecificOutput"),
+        "recorder failure must preserve the successful conversion path"
+    );
     for _ in 0..200 {
         if fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
             break;
@@ -428,6 +432,10 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
     let bounded =
         execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
     assert!(bounded.status.success());
+    assert!(
+        String::from_utf8_lossy(&bounded.stdout).contains("hookSpecificOutput"),
+        "recorder timeout must preserve the successful conversion path"
+    );
     assert!(
         start.elapsed().as_millis() < 750,
         "metrics delayed the hook response"

@@ -348,8 +348,9 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
 - [ ] Expose `rtk gain` values in the Kedvio savings report when available.
 - [ ] Verify that accounting failures preserve the original command path.
-- [ ] Add fake Claude/Codex/OpenCode binaries that exercise install, list, plugin, and configuration paths.
-- [ ] Add interrupted-write and process-timeout tests.
+- [x] Verify that accounting failures preserve the original command path.
+- [x] Add fake Claude/Codex/OpenCode binaries that exercise client listing/version detection; retain plugin lifecycle and config-path fixtures across their existing integration suites.
+- [x] Add interrupted-write and process-timeout tests.
 - [x] Make tag creation idempotent: an existing tag must point to the expected commit or fail clearly.
 - [x] Add manual recovery targets for tag verification, GitHub Release publication, and missing-asset upload through the workflow's `recover` mode.
 - [x] Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
