@@ -26,13 +26,7 @@ pub fn run(
             "--since must be earlier than or equal to --until".into(),
         ));
     }
-    let ledger = match MetricsLedger::load(&paths.metrics) {
-        Ok(ledger) => ledger,
-        Err(error) => {
-            eprintln!("warning: savings ledger unavailable: {error}");
-            MetricsLedger::default()
-        }
-    };
+    let (ledger_status, ledger) = load_report_ledger(&paths.metrics);
     let events: Vec<&MetricEvent> = ledger
         .events
         .iter()
@@ -48,7 +42,7 @@ pub fn run(
             )
         })
         .collect();
-    let report = SavingsReport::from_events(&events);
+    let report = SavingsReport::from_events(&events).with_ledger_status(ledger_status);
     if json {
         println!(
             "{}",
@@ -58,6 +52,7 @@ pub fn run(
         );
     } else {
         println!("Kedvio Savings Report");
+        println!("  Ledger: {}", report.ledger_status.as_str());
         println!("  Events: {}", report.event_count);
         println!(
             "  Recorded input bytes (excluding RTK): {}",
@@ -80,6 +75,31 @@ pub fn run(
         println!("  Failed open: {}", report.failed_open_events);
     }
     Ok(())
+}
+
+fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLedger) {
+    match std::fs::metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            (SavingsLedgerStatus::Missing, MetricsLedger::default())
+        }
+        Err(error) => {
+            eprintln!("warning: savings ledger unavailable: {error}");
+            (SavingsLedgerStatus::Unavailable, MetricsLedger::default())
+        }
+        Ok(_) => match MetricsLedger::load(path) {
+            Ok(ledger) if ledger.events.is_empty() => (SavingsLedgerStatus::Empty, ledger),
+            Ok(ledger) => (SavingsLedgerStatus::Available, ledger),
+            Err(error) => {
+                eprintln!("warning: savings ledger unavailable: {error}");
+                let status = match error.kind() {
+                    std::io::ErrorKind::Unsupported => SavingsLedgerStatus::Incompatible,
+                    std::io::ErrorKind::InvalidData => SavingsLedgerStatus::Corrupt,
+                    _ => SavingsLedgerStatus::Unavailable,
+                };
+                (status, MetricsLedger::default())
+            }
+        },
+    }
 }
 
 fn format_optional_count(value: Option<u64>) -> String {
@@ -105,7 +125,7 @@ fn normalize_filter_timestamp(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::normalize_filter_timestamp;
+    use super::{SavingsLedgerStatus, load_report_ledger, normalize_filter_timestamp};
 
     #[test]
     fn date_filter_requires_rfc3339_and_normalizes_offset_to_utc() {
@@ -114,6 +134,25 @@ mod tests {
             Some("2026-09-22T00:00:00Z".into())
         );
         assert!(normalize_filter_timestamp(Some("not-a-date"), "--until").is_err());
+    }
+
+    #[test]
+    fn ledger_loading_reports_missing_empty_corrupt_and_incompatible_states() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("metrics.json");
+        assert_eq!(load_report_ledger(&path).0, SavingsLedgerStatus::Missing);
+
+        std::fs::write(&path, r#"{"schema_version":2,"events":[]}"#).unwrap();
+        assert_eq!(load_report_ledger(&path).0, SavingsLedgerStatus::Empty);
+
+        std::fs::write(&path, "not json").unwrap();
+        assert_eq!(load_report_ledger(&path).0, SavingsLedgerStatus::Corrupt);
+
+        std::fs::write(&path, r#"{"schema_version":99,"events":[]}"#).unwrap();
+        assert_eq!(
+            load_report_ledger(&path).0,
+            SavingsLedgerStatus::Incompatible
+        );
     }
 }
 
@@ -138,6 +177,8 @@ pub fn matches_filters(
 /// Aggregate values displayed by the savings report.
 #[derive(Debug, Serialize)]
 pub struct SavingsReport {
+    /// Availability of the local ledger used to build this report.
+    pub ledger_status: SavingsLedgerStatus,
     /// Number of matching events.
     pub event_count: usize,
     /// Total input bytes.
@@ -156,6 +197,37 @@ pub struct SavingsReport {
     pub rtk_bytes_saved: Option<u64>,
 }
 
+/// State of the local savings ledger when a report was generated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavingsLedgerStatus {
+    /// No ledger file exists.
+    Missing,
+    /// A valid ledger exists but has no events matching the filters.
+    Empty,
+    /// A valid ledger has matching events.
+    Available,
+    /// The ledger is malformed or violates its constraints.
+    Corrupt,
+    /// The ledger schema is newer than this Kedvio version supports.
+    Incompatible,
+    /// The ledger could not be read for another reason.
+    Unavailable,
+}
+
+impl SavingsLedgerStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Empty => "empty",
+            Self::Available => "available",
+            Self::Corrupt => "corrupt",
+            Self::Incompatible => "incompatible",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
@@ -170,6 +242,11 @@ impl SavingsReport {
             .map(|event| event.output_bytes)
             .sum();
         Self {
+            ledger_status: if events.is_empty() {
+                SavingsLedgerStatus::Empty
+            } else {
+                SavingsLedgerStatus::Available
+            },
             event_count: events.len(),
             input_bytes,
             output_bytes,
@@ -183,6 +260,12 @@ impl SavingsReport {
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
             rtk_bytes_saved: None,
         }
+    }
+
+    /// Sets the ledger availability classification attached to this report.
+    pub fn with_ledger_status(mut self, status: SavingsLedgerStatus) -> Self {
+        self.ledger_status = status;
+        self
     }
 }
 

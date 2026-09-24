@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use kedvio::commands::savings::{SavingsReport, matches_filters};
+use kedvio::commands::savings::{SavingsLedgerStatus, SavingsReport, matches_filters};
 use kedvio::metrics::MetricEvent;
 
 fn event(source: &str, client: &str, input: u64, output: u64, failed_open: bool) -> MetricEvent {
@@ -32,6 +32,7 @@ fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
     assert_eq!(report.measured_input_tokens, Some(90));
     assert_eq!(report.measured_output_tokens, Some(30));
     assert_eq!(report.failed_open_events, 1);
+    assert_eq!(report.ledger_status, SavingsLedgerStatus::Available);
 }
 
 #[test]
@@ -41,6 +42,21 @@ fn json_report_has_stable_machine_readable_shape() {
     assert_eq!(value["event_count"], 0);
     assert_eq!(value["bytes_saved"], serde_json::Value::Null);
     assert_eq!(value["failed_open_events"], 0);
+    assert_eq!(value["ledger_status"], "empty");
+}
+
+#[test]
+fn report_ledger_status_serializes_distinct_unavailable_states() {
+    for (status, expected) in [
+        (SavingsLedgerStatus::Missing, "missing"),
+        (SavingsLedgerStatus::Corrupt, "corrupt"),
+        (SavingsLedgerStatus::Incompatible, "incompatible"),
+        (SavingsLedgerStatus::Unavailable, "unavailable"),
+    ] {
+        let report = SavingsReport::from_events(&[]).with_ledger_status(status);
+        let value = serde_json::to_value(report).unwrap();
+        assert_eq!(value["ledger_status"], expected);
+    }
 }
 
 #[test]

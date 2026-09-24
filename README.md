@@ -121,7 +121,10 @@ metadata only; it does not store prompts, documents, transcripts, MCP payloads,
 command arguments, or credentials. Values supplied by a client are labeled
 **measured**. Byte counts describe processing volume, not token or billing savings. Savings
 remain **unavailable** (`null` in JSON) until a validated output comparison is
-implemented. Historical RTK command lengths are excluded from byte totals. Metrics are versioned, resettable, and best effort;
+implemented. Unmeasured token totals are `null`; a measured zero remains `0`. The
+report's `ledger_status` distinguishes `missing`, `empty`, `available`, `corrupt`,
+`incompatible`, and `unavailable` data. Historical RTK command lengths are
+excluded from byte totals. Metrics are versioned, resettable, and best effort;
 if reporting fails, agent tools continue unchanged.
 
 The ledger is stored in Kedvio's local application-support directory. Use the

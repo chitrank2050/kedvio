@@ -261,7 +261,7 @@ fn recording_setting_path(path: &Path) -> std::path::PathBuf {
 fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {
     if ledger.schema_version > METRICS_SCHEMA_VERSION {
         return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
+            io::ErrorKind::Unsupported,
             format!(
                 "unsupported metrics schema version {}",
                 ledger.schema_version

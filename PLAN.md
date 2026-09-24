@@ -227,7 +227,8 @@ Debt checklists; this section sequences them without replacing or dropping them.
    - [ ] Validate producer metadata at the write boundary.
    - [x] Represent missing measured tokens distinctly from measured zero in text
      and JSON reports.
-   - [ ] Distinguish missing, empty, corrupt, and incompatible ledgers in text/JSON.
+   - [x] Distinguish missing, empty, available, corrupt, and incompatible ledgers
+     in text/JSON; classify other read failures as unavailable.
    - [ ] Add output snapshots for report, JSON, filtered, empty, and error states.
 3. **Bounded accounting hooks — required.** Bound the recorder invocation and
    verify timeout, lock contention, unavailable recorder, malformed input, and
@@ -290,9 +291,10 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Add user-facing consent status, enable, disable, and reset commands; disabled writes remain no-ops and reset preserves the setting.
   - [x] Add user-facing prune control after timestamp normalization; pruning requires confirmation or `--yes`.
   - [ ] Validate producer metadata at the write boundary.
-- [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, and distinguish corrupt ledgers from empty data in JSON.
+- [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, distinguish ledger states, and snapshot outputs.
   - [x] Migrate/normalize timestamps, cover filters using recorder-produced events, and add confirmed date-based pruning.
-  - [ ] Preserve unavailable token counts distinctly from measured zero and distinguish corrupt ledgers from empty data in JSON.
+  - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.
+  - [ ] Snapshot table, JSON, filtered, empty, and error output.
 - [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
