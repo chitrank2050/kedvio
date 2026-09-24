@@ -371,8 +371,8 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 
 
 - **Phase 5 — Testing:**
-  - [ ] Add deterministic local HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches.
-  - [ ] Keep downloads replaced by local fixtures in ordinary CI.
+  - [x] Add deterministic loopback HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches; verify failed downloads clean partial staging and local redirects cannot leave the loopback HTTP boundary.
+  - [x] Keep downloads replaced by local fixtures in ordinary CI; tests bind only to ephemeral loopback ports and use no third-party service.
   - [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
   - [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
   - [ ] Record pass/fail summaries without uploading user content or credentials.

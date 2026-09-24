@@ -6,7 +6,7 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 | Threat | Mitigation |
 |---|---|
-| Malicious or tampered download | HTTPS only, pinned versions, SHA-256 checksum from catalog |
+| Malicious or tampered download | HTTPS for production sources, pinned versions, SHA-256 checksum from catalog; HTTP is limited to loopback fixtures |
 | Archive traversal (`../` in archive) | Staged extraction, reject paths that escape the staging root |
 | Malicious symlinks in archives | Symlinks validated; links pointing outside the staging root are rejected |
 | Partial/corrupt install left behind | Transactional install with rollback; staging cleaned on exit |
@@ -20,7 +20,9 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## Supply chain
 
-- All downloads over HTTPS with TLS (rustls, OS trust store).
+- Production downloads use HTTPS with TLS (rustls, OS trust store). Plain HTTP is
+  accepted only for loopback fixtures; redirects from that boundary cannot target
+  external plain HTTP hosts.
 - Versions are pinned in `assets/catalog.toml`; there is no `latest`.
 - Every artifact carries a SHA-256 checksum verified before staging.
 - Tool versions are immutable on disk under `tools/<tool>/versions/<version>/`.
@@ -78,7 +80,7 @@ We aim to acknowledge reports within 48 hours and to release fixes in a point re
 
 ## Security requirements checklist (V1)
 
-- [x] HTTPS-only downloads
+- [x] HTTPS-only external downloads; loopback-only HTTP is reserved for local fixtures
 - [x] SHA-256 verification of every downloaded release artifact and prebuilt binary
 - [x] Pinned versions, no `latest`
 - [x] Atomic writes for state, configs, and version switches

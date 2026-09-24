@@ -6,6 +6,7 @@ pub mod checksum;
 pub mod staging;
 
 use std::io::Write;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -20,12 +21,41 @@ use crate::platform;
 const MAX_DOWNLOAD_BYTES: u64 = 500 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// Builds a `reqwest` client with timeout and size limits.
+/// Builds a `reqwest` client with timeout and redirect boundaries.
+///
+/// HTTPS redirects are allowed. Plain HTTP is limited to loopback fixtures and
+/// cannot redirect to an external HTTP host.
 pub fn http_client() -> Result<Client, KedvioError> {
-    Ok(Client::builder().timeout(DOWNLOAD_TIMEOUT).build()?)
+    let redirects = reqwest::redirect::Policy::custom(|attempt| {
+        let target = attempt.url();
+        let previous = attempt.previous().last();
+        if target.scheme() == "https"
+            || (is_loopback_http(target) && previous.is_some_and(is_loopback_http))
+        {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    Ok(Client::builder()
+        .timeout(DOWNLOAD_TIMEOUT)
+        .redirect(redirects)
+        .build()?)
 }
 
-/// Downloads `url` into a fresh staging directory under `paths`, verifies its
+fn is_loopback_http(url: &reqwest::Url) -> bool {
+    url.scheme() == "http"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.host_str().is_some_and(|host| {
+            host.eq_ignore_ascii_case("localhost")
+                || host
+                    .parse::<IpAddr>()
+                    .is_ok_and(|address| address.is_loopback())
+        })
+}
+
+/// Downloads an HTTPS or loopback HTTP `url` into a fresh staging directory under `paths`, verifies its
 /// SHA-256 digest, and returns the path to the downloaded file. On any failure
 /// the staging directory is removed and a `ChecksumMismatch` or `Network` error
 /// is returned.
@@ -35,7 +65,9 @@ pub async fn download_and_verify(
     paths: &KedvioPaths,
 ) -> Result<PathBuf, KedvioError> {
     let url = url.trim();
-    if !url.starts_with("https://") {
+    let parsed_url = reqwest::Url::parse(url)
+        .map_err(|_| KedvioError::Other(format!("URL must use https: {url}")))?;
+    if parsed_url.scheme() != "https" && !is_loopback_http(&parsed_url) {
         return Err(KedvioError::Other(format!("URL must use https: {url}")));
     }
 
@@ -70,6 +102,10 @@ pub async fn download_and_verify(
 
     let filename = url.rsplit('/').next().unwrap_or("download");
     let staging_dir = staging::create_staging_dir(paths, "download")?;
+    let mut staging_guard = StagingGuard {
+        path: staging_dir.clone(),
+        keep: false,
+    };
     let tmp_path = staging_dir.join(format!("{filename}.part"));
 
     let mut streamed = 0u64;
@@ -101,8 +137,22 @@ pub async fn download_and_verify(
     atomic_rename(&tmp_path, &final_path)?;
 
     platform::clear_quarantine(&staging_dir).ok();
+    staging_guard.keep = true;
 
     Ok(final_path)
+}
+
+struct StagingGuard {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for StagingGuard {
+    fn drop(&mut self) {
+        if !self.keep {
+            staging::remove_staging_dir(&self.path);
+        }
+    }
 }
 
 /// Extracts a tar or zip archive into `dest`, returning the destination root.
