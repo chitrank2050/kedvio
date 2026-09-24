@@ -92,6 +92,30 @@ fn metrics_record_command_does_not_create_a_ledger_before_opt_in() {
 }
 
 #[test]
+fn metrics_record_command_surfaces_ledger_failures_to_its_supervisor() {
+    let temp = TempDir::new().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().to_path_buf());
+    MetricsLedger::set_recording_enabled(&paths.metrics, &paths.metrics_lock, true).unwrap();
+    std::fs::create_dir(&paths.metrics).unwrap();
+
+    let result = kedvio::commands::metrics::record(
+        &paths,
+        "markitdown",
+        "markitdown",
+        "codex",
+        "document",
+        12,
+        8,
+        false,
+    );
+
+    assert!(
+        result.is_err(),
+        "ledger failures must reach the hook supervisor"
+    );
+}
+
+#[test]
 fn ledger_rejects_future_schema_without_overwriting() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.json");

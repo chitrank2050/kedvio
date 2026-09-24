@@ -161,8 +161,8 @@ impl MarkItDownIntegration {
 command -v jq >/dev/null 2>&1 || exit 0
 METRICS_ENABLED_FILE=${{KEDVIO_METRICS_ENABLED_FILE:-{metrics_enabled_file}}}
 
-# Metrics run asynchronously and are killed after one second; accounting can
-# never delay the client hook response.
+# Metrics run asynchronously and each recorder attempt is killed after one
+# second; accounting can never delay the client hook response.
 record_metrics() {{
   [ -f "$METRICS_ENABLED_FILE" ] || return 0
   METRICS_BIN=${{KEDVIO_METRICS_BIN:-$(command -v kedvio 2>/dev/null || true)}}
@@ -170,15 +170,38 @@ record_metrics() {{
   FAILED_OPEN_FLAG=()
   [ "$3" = "true" ] && FAILED_OPEN_FLAG=(--failed-open)
   (
-    "$METRICS_BIN" metrics-record --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$1" --output-bytes "$2" "${{FAILED_OPEN_FLAG[@]}}" >/dev/null 2>&1 &
-    METRICS_PID=$!
-    (
-      sleep 1
-      kill "$METRICS_PID" 2>/dev/null || true
-    ) >/dev/null 2>&1 &
-    WATCHDOG_PID=$!
-    wait "$METRICS_PID" 2>/dev/null || true
-    kill "$WATCHDOG_PID" 2>/dev/null || true
+    run_recorder() {{
+      TIMEOUT_FILE="${{TMPDIR:-/tmp}}/kedvio-metrics-timeout-${{BASHPID:-$$}}-${{RANDOM}}"
+      "$METRICS_BIN" metrics-record "$@" >/dev/null 2>&1 &
+      METRICS_PID=$!
+      (
+        sleep 1
+        : > "$TIMEOUT_FILE"
+        kill "$METRICS_PID" 2>/dev/null || true
+      ) >/dev/null 2>&1 &
+      WATCHDOG_PID=$!
+      if wait "$METRICS_PID" 2>/dev/null; then
+        METRICS_STATUS=0
+      else
+        METRICS_STATUS=$?
+      fi
+      kill "$WATCHDOG_PID" 2>/dev/null || true
+      if [ -f "$TIMEOUT_FILE" ]; then
+        METRICS_STATUS=124
+      fi
+      rm -f "$TIMEOUT_FILE"
+      return "$METRICS_STATUS"
+    }}
+
+    if ! run_recorder --source markitdown --tool markitdown --client "${{KEDVIO_CLIENT:-claude}}" --category document --input-bytes "$1" --output-bytes "$2" "${{FAILED_OPEN_FLAG[@]}}"; then
+      if [ "$METRICS_STATUS" -eq 124 ]; then
+        OUTCOME_CATEGORY=recorder_timeout
+      else
+        OUTCOME_CATEGORY=recorder_failure
+      fi
+      # Make one bounded, aggregate-only attempt to save why recording failed.
+      run_recorder --source markitdown --tool metrics-recorder --client "${{KEDVIO_CLIENT:-claude}}" --category "$OUTCOME_CATEGORY" --input-bytes 0 --output-bytes 0 --failed-open || true
+    fi
   ) </dev/null >/dev/null 2>&1 &
 }}
 

@@ -132,7 +132,10 @@ filters on `kedvio savings` to narrow results by source, tool, command category,
 client, or ISO-8601 date range. MarkItDown hooks invoke accounting when the
 opt-in marker exists and the local `kedvio` binary is available on `PATH` (or via
 `KEDVIO_METRICS_BIN`). The recorder runs asynchronously with a one-second watchdog,
-so it cannot delay the client hook response. After upgrading Kedvio, rerun setup
+so it cannot delay the client hook response. If the first recording fails or times out,
+the hook makes one separately bounded attempt to record an aggregate
+`recorder_failure` or `recorder_timeout` event; recording that outcome is best effort
+when the ledger itself is unavailable. After upgrading Kedvio, rerun setup
 for Claude Code to refresh the managed hook. Document sizes are not a token savings
 comparison; when opted in, failed document conversion is counted as a fail-open
 event without storing the document. New

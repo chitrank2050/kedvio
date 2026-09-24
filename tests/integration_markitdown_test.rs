@@ -388,15 +388,42 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
         "opted-in accounting should record conversion fail-open"
     );
 
+    fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *--category\\ recorder_failure*) printf '%s\\n' \"$*\" >> '{}'; exit 0 ;; *) exit 7 ;; esac\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::write(&log, "").unwrap();
+    let failed_recording =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(failed_recording.status.success());
+    for _ in 0..200 {
+        if fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("--category recorder_failure"),
+        "a failed recorder should trigger an aggregate failure outcome"
+    );
+
     let pid_file = temp.path().join("recorder-pid");
     fs::write(
         &recorder,
         format!(
-            "#!/bin/sh\nprintf '%s' \"$$\" > '{}'\nexec sleep 5\n",
-            pid_file.display()
+            "#!/bin/sh\ncase \"$*\" in *--category\\ recorder_timeout*) printf '%s\\n' \"$*\" >> '{}'; exit 0 ;; esac\nprintf '%s' \"$$\" > '{}'; exec sleep 5\n",
+            log.display(),
+            pid_file.display(),
         ),
     )
     .unwrap();
+    fs::write(&log, "").unwrap();
     let start = Instant::now();
     let bounded =
         execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
@@ -413,15 +440,30 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let pid: String = fs::read_to_string(pid_file).unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(1100));
-    let still_running = Command::new("/bin/kill")
-        .args(["-0", pid.trim()])
-        .status()
-        .unwrap()
-        .success();
+    let mut still_running = true;
+    for _ in 0..200 {
+        still_running = Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()
+            .unwrap()
+            .success();
+        if !still_running
+            && fs::read_to_string(&log)
+                .is_ok_and(|contents| contents.contains("--category recorder_timeout"))
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     assert!(
         !still_running,
         "hung metrics recorder should be killed by watchdog"
+    );
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("--category recorder_timeout"),
+        "a timed-out recorder should trigger an aggregate timeout outcome"
     );
 }
 

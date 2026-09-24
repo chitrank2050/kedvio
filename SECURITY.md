@@ -53,8 +53,11 @@ keys, and transcripts are not stored. `kedvio metrics disable` stops future
 writes and keeps existing events; `kedvio metrics reset` deletes stored events
 after confirmation, and `kedvio metrics prune --before` removes older events.
 The MarkItDown hook starts its recorder only when the opt-in marker exists and
-uses a one-second watchdog; accounting cannot delay its response. Hooks continue
-if metrics cannot be recorded. Future schema migrations operate on a copy and
+uses a one-second watchdog; accounting cannot delay its response. On a recorder
+failure or timeout, it makes one additional bounded, aggregate-only attempt to
+record the outcome while consent remains enabled. That outcome is best effort if
+the ledger itself is unavailable. Hooks continue if metrics cannot be recorded.
+Future schema migrations operate on a copy and
 replace the ledger atomically only after successful validation;
 unknown fields are preserved and unsupported future versions remain read-only.
 A corrupt or incompatible ledger is reported or rebuilt without affecting

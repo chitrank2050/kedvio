@@ -247,7 +247,7 @@ Debt checklists; this section sequences them without replacing or dropping them.
    - [x] Test default-off behavior, successful recorder invocation, timeout kill, and unchanged hook
      output when recording is slow.
    - [x] Record MarkItDown conversion failures as `failed_open` events only while metrics are opted in.
-   - [ ] Capture metrics-recorder timeout/failure outcomes without extending the client hook deadline.
+   - [x] Capture metrics-recorder timeout/failure outcomes with one separately bounded best-effort event write; neither attempt extends the client hook deadline.
 4. **Resolve ledger append cost with evidence.** Benchmark append/read/prune at
    realistic and configured maximum ledger sizes. Keep the current bounded JSON
    ledger if the target is met; otherwise choose the smallest migration-safe
@@ -315,11 +315,11 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.
   - [x] Snapshot table, JSON, filtered, empty, and corrupt-error output; test
     missing and incompatible ledger classifications.
-- [ ] **Bounded hooks (Phase 4):** MarkItDown's optional recorder is fire-and-forget with a one-second watchdog; conversion fail-open events are recorded when opted in, and the user-facing hook response does not wait for accounting. Recorder-timeout outcomes remain unresolved. RTK accounting remains unavailable until a producer can supply validated comparisons.
+- [ ] **Bounded hooks (Phase 4):** MarkItDown's optional recorder is fire-and-forget with a one-second watchdog; conversion fail-open and recorder failure/timeout outcomes are attempted only when opted in, and the user-facing hook response does not wait for accounting. Outcome writes remain best effort if the ledger is unavailable. RTK accounting remains unavailable until a producer can supply validated comparisons.
   - [x] Bind the MarkItDown hook producer to the local opt-in marker and enforce a one-second watchdog.
   - [x] Test disabled recording, successful record invocation, hung recorder termination, and unchanged hook output.
   - [x] Record opted-in MarkItDown conversion fail-open events without persisting document content.
-  - [ ] Record metrics-recorder timeout/failure outcomes while preserving the hook deadline.
+  - [x] Record metrics-recorder timeout/failure outcomes while preserving the hook deadline; outcome writes are aggregate-only, opt-in, and best effort.
 - [ ] **Ledger lifecycle (Phase 2):** Retention, size bounds, locking, and corruption behavior are covered. Appends rewrite JSON, but the maximum-retention benchmark currently meets the 150 ms interactive target; redesign remains conditional on benchmark regression.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
@@ -366,10 +366,10 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
 - [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
 - [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.
-- [ ] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
+- [x] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
   - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.
   - [x] Persist conversion fail-open outcomes only when opted in.
-  - [ ] Persist metrics-recorder timeout/failure outcomes without extending the hook deadline.
+  - [x] Persist metrics-recorder timeout/failure outcomes without extending the hook deadline; if the ledger itself is unavailable, that second write remains best effort.
 - [ ] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
 - [x] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
 

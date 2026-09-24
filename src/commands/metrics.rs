@@ -88,7 +88,7 @@ pub fn record(
     let timestamp = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|error| KedvioError::Other(format!("clock error: {error}")))?;
-    MetricsLedger::record_best_effort_if_enabled(
+    MetricsLedger::record_if_enabled(
         &paths.metrics,
         &paths.metrics_lock,
         MetricEvent {
@@ -103,6 +103,6 @@ pub fn record(
             measured_output_tokens: None,
             failed_open,
         },
-    );
+    )?;
     Ok(())
 }

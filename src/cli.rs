@@ -307,7 +307,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             output_bytes,
             failed_open,
         } => {
-            let _ = crate::commands::metrics::record(
+            if let Err(error) = crate::commands::metrics::record(
                 paths,
                 &source,
                 &tool,
@@ -316,7 +316,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 input_bytes,
                 output_bytes,
                 failed_open,
-            );
+            ) {
+                eprintln!("Error recording metrics: {error}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Command::Metrics { command } => {
