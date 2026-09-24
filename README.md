@@ -105,7 +105,7 @@ kedvio setup --client codex --yes
 
 ## Status
 
-**V1 release process:** run the repository's **Release** workflow with a semantic version such as `0.1.0`. It validates and packages the candidate before creating `v0.1.0`, generates Keep-a-Changelog-style notes from Conventional Commits, and publishes the GitHub release with a SHA-256 file. If publication fails after tagging, rerun the workflow with the same version and `recover`; it verifies the existing asset instead of replacing it.
+**V1 release process:** run the repository's **Release** workflow with a semantic version such as `0.1.0`. It validates and packages the candidate before creating `v0.1.0`, generates categorized notes from Conventional Commits, and publishes the GitHub release with a SHA-256 file. The workflow summary records the candidate run ID. If publication fails after tagging, rerun the workflow with the same version, select `recover`, and provide that original candidate run ID; recovery reuses the archived candidate for 90 days and verifies its tag, source commit, and digest before publication.
 
 Release artifacts currently target macOS 14+ on Apple Silicon.
 
@@ -155,7 +155,11 @@ The repository has three testing layers:
 
 Releases are GitHub-only for now. The workflow builds and validates one Apple
 Silicon archive, writes a SHA-256 checksum, generates release notes with
-`git-cliff`, and supports `recover` mode when publication needs to be retried.
+`git-cliff`, and stores the archive, checksum, and notes as a 90-day candidate
+artifact. To recover a failed publication, use `recover` with the original
+candidate workflow run ID from its summary; Kedvio verifies the artifact's tag,
+commit, and digest before reusing it. Recovery does not rebuild or create a new
+attestation; the summary identifies the original candidate run.
 
 ## Documentation
 

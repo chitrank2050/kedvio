@@ -135,6 +135,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Build and validate a release candidate before creating a tag.
 - [x] Create the tag only after validation and packaging succeed.
 - [x] Make release publication idempotent: an existing matching asset is verified; a mismatched asset fails without overwrite.
+- [x] Store the checksummed archive and release notes as a 90-day workflow artifact; recovery requires its original workflow run ID and verifies tag, commit, and digest before publishing.
 
 **Acceptance:** A failed publication can be retried without rebuilding a different artifact or moving a tag.
 
@@ -328,10 +329,10 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
     - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
-- [ ] **Release identity (Phase 6):** Tag/source commit identity is now verified and changelog generation is bound to the current tag; still reuse the original candidate artifact on recovery, verify both archive and checksum assets, and report attestation/publication outcomes.
+- [ ] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. Remaining manual recovery targets and rollback instructions are tracked below.
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
-  - [ ] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout.
+  - [x] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout; verify the artifact's tag, source commit, archive digest, and checksum before publication.
 - [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
 
 ### Reopened requirements from the phase audit
@@ -368,7 +369,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Persist conversion fail-open outcomes only when opted in.
   - [ ] Persist metrics-recorder timeout/failure outcomes without extending the hook deadline.
 - [ ] **Phase 6:** Add manual recovery targets for tag verification, GitHub Release publication, and artifact re-upload.
-- [ ] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
+- [x] **Phase 6:** Emit a job summary showing candidate commit, tag, checksum, attestation, and publication result.
 
 ### Previously deferred work
 
@@ -381,7 +382,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [ ] Record pass/fail summaries without uploading user content or credentials.
 - **Phase 6 — Release:**
   - [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
-  - [ ] Store the candidate as a workflow artifact between build and publication jobs.
+  - [x] Store the candidate as a workflow artifact for 90 days so recovery can reuse the exact archive and notes.
 - **Phase 7 — Changelog:**
   - [ ] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 - **Phase 9 — Performance and documentation:**
