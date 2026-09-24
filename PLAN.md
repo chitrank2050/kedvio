@@ -181,7 +181,7 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
-- [x] No runtime optimizer ships in V2; any future optimizer must be opt-in, bounded, fail-open, and independently measurable.
+- [x] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable. No optimizer ships in V2; the complete scope remains deferred below.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Remaining V2 Execution Order
@@ -403,7 +403,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **V2 acceptance:**
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.
   - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-  - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
+  - [x] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable; no optimizer ships in V2, and its preserved requirements remain deferred below.
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
