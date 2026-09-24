@@ -330,7 +330,8 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
 - [ ] **Release identity (Phase 6):** Tag/source commit identity is now verified and changelog generation is bound to the current tag; still reuse the original candidate artifact on recovery, verify both archive and checksum assets, and report attestation/publication outcomes.
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
-  - [ ] Reuse the original candidate artifact on recovery; verify archive and checksum assets before changing a release.
+  - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
+  - [ ] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout.
 - [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
 
 ### Reopened requirements from the phase audit
