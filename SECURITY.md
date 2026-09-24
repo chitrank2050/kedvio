@@ -42,16 +42,18 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## V2 metrics privacy
 
-Savings metrics are disabled until the user opts in. When enabled, Kedvio
-stores a `schema_version: 1` metrics envelope with aggregate counters under its
-existing state directory. Each value is
-classified as measured (provided by a client/provider) or estimated (derived
-from bytes or a tokenizer). Raw prompts, documents, MCP payloads, command
-arguments, API keys, and transcripts are not stored. Users can prune or reset
-the ledger. Future schema migrations operate on a copy and replace the ledger
-atomically only after successful validation; unknown fields are preserved and
-unsupported future versions remain read-only. A corrupt or incompatible ledger
-is reported or rebuilt without affecting client execution.
+Savings metrics are disabled until the user runs `kedvio metrics enable`. When
+enabled, Kedvio stores a `schema_version: 1` metrics envelope with aggregate
+counts and metadata under its existing state directory. Byte counts describe
+processing volume; Kedvio does not currently derive token estimates or claim
+token savings. Raw prompts, documents, MCP payloads, command arguments, API
+keys, and transcripts are not stored. `kedvio metrics disable` stops future
+writes and keeps existing events; `kedvio metrics reset` deletes stored events
+after confirmation. Hooks continue if metrics cannot be recorded. Future schema
+migrations operate on a copy and replace the ledger atomically only after
+successful validation; unknown fields are preserved and unsupported future
+versions remain read-only. A corrupt or incompatible ledger is reported or
+rebuilt without affecting client execution.
 
 ## Runtime posture
 

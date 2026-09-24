@@ -247,6 +247,34 @@ fn unknown_subcommand_rejected() {
 }
 
 #[test]
+fn metrics_management_commands_parse() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "status"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Status
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "enable"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Enable
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "disable"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Disable
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "reset", "--yes"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Reset { yes: true }
+        })
+    ));
+}
+
+#[test]
 fn missing_required_argument_rejected() {
     let result = Cli::try_parse_from(["kedvio", "update", "--check", "a", "b"]);
     assert!(result.is_err(), "extra positional should be rejected");

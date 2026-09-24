@@ -210,7 +210,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
    - [x] Add a private, atomic opt-in marker serialized with metric writes; the
      internal recorder creates no ledger while disabled and disable preserves
      existing history. Verified at the ledger and recorder-command boundaries.
-   - [ ] Add the public status/enable/disable/reset/prune commands and confirmation.
+   - [x] Add public status/enable/disable/reset commands; reset requires an
+     interactive confirmation or explicit `--yes`. Cover CLI parsing, state
+     transitions, non-interactive safety, and preserve the consent setting on reset.
+   - [ ] Add the prune command after timestamp normalization in packet 2.
 2. **Ledger and report correctness — required.** Validate producer metadata and
    timestamps at entry; migrate legacy Unix-second timestamps to a canonical UTC
    representation; represent absent token counts separately from zero; and make
@@ -276,7 +279,8 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [ ] Add a validated output comparison or `rtk gain` producer before enabling savings totals; command rewrite hooks alone cannot supply this evidence. Existing installed hooks are unchanged by this source edit; report safeguards also apply to their historical events.
 - [ ] **Opt-in and privacy (Phases 1–4):** Add an explicit disabled-by-default recording setting, validate producer metadata, and provide user-facing reset/prune controls. Current hooks invoke the recorder whenever available; reset/prune currently exist only as library APIs.
   - [x] Gate the internal recorder on an explicit owner-private setting that defaults off; updates serialize with metric writes.
-  - [ ] Add user-facing consent and ledger management commands; validate metadata as part of report correctness.
+  - [x] Add user-facing consent status, enable, disable, and reset commands; disabled writes remain no-ops and reset preserves the setting.
+  - [ ] Add user-facing prune control after timestamps are normalized; validate metadata as part of report correctness.
 - [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, and distinguish corrupt ledgers from empty data in JSON.
 - [ ] **Bounded hooks (Phase 4):** Enforce a deadline around the whole recorder invocation, including hung executables and filesystem operations; emit failure/timeout outcomes without changing hook output. The current 500 ms lock deadline does not bound the entire hook.
 - [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.

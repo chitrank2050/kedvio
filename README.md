@@ -88,6 +88,10 @@ kedvio savings      # Show local aggregate savings
 kedvio savings --json
 kedvio savings --source rtk --tool rtk --category cargo
 kedvio savings --client codex --since 2026-09-01T00:00:00Z
+kedvio metrics status
+kedvio metrics enable
+kedvio metrics disable
+kedvio metrics reset
 ```
 
 In an interactive terminal, setup starts with detected clients selected; use Space to toggle clients and Enter to confirm. `--client` selects one client directly and keeps scripted setup non-interactive. Canceling the picker makes no changes.
@@ -106,7 +110,11 @@ Release artifacts currently target macOS 14+ on Apple Silicon.
 
 ### Optional savings reporting
 
-V2 savings reporting is opt-in and local. It records aggregate counts and
+V2 savings reporting is disabled by default and local. Run `kedvio metrics enable`
+to opt in; `kedvio metrics disable` stops future writes while keeping existing
+events, and `kedvio metrics reset` prompts before deleting stored events. For
+non-interactive reset, pass `--yes`. `kedvio metrics status` shows the recording
+setting and stored event count. It records aggregate counts and
 metadata only; it does not store prompts, documents, transcripts, MCP payloads,
 command arguments, or credentials. Values supplied by a client are labeled
 **measured**. Byte counts describe processing volume, not token or billing savings. Savings

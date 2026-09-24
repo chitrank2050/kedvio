@@ -92,7 +92,14 @@ pub enum Command {
         #[arg(long)]
         until: Option<String>,
     },
+    /// Manage opt-in local metrics recording and stored events.
+    Metrics {
+        /// Metrics action.
+        #[command(subcommand)]
+        command: MetricsCommand,
+    },
     /// Record one aggregate hook event.
+    #[command(hide = true)]
     MetricsRecord {
         /// Metrics producer.
         #[arg(long)]
@@ -140,6 +147,23 @@ pub enum Command {
         /// Emit machine-readable output.
         #[arg(long)]
         json: bool,
+    },
+}
+
+/// User-facing metrics recording and ledger actions.
+#[derive(Subcommand, Debug)]
+pub enum MetricsCommand {
+    /// Show whether recording is enabled and the stored event count.
+    Status,
+    /// Enable local aggregate metrics recording.
+    Enable,
+    /// Disable local aggregate metrics recording without deleting stored events.
+    Disable,
+    /// Delete stored events while preserving the recording preference.
+    Reset {
+        /// Skip the confirmation prompt.
+        #[arg(short, long)]
+        yes: bool,
     },
 }
 
@@ -284,6 +308,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 output_bytes,
                 failed_open,
             );
+            ExitCode::SUCCESS
+        }
+        Command::Metrics { command } => {
+            if let Err(e) = crate::commands::metrics::manage(paths, command) {
+                eprintln!("Error managing metrics: {e}");
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Command::Uninstall {
