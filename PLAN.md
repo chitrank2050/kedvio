@@ -264,6 +264,9 @@ Debt checklists; this section sequences them without replacing or dropping them.
    cases. Verify portable-only Linux test selection and private-repository CI
    access. Keep the scheduled live run separate and record real clean-machine
    Apple Silicon acceptance evidence before checking it complete.
+   - [x] Run the full portable Rust suite in a digest-pinned Linux container with CPU, memory, and process limits; force the image's installed Rust toolchain and install the hook test prerequisite locally in the container.
+   - [x] Keep CI checkout on the built-in `GITHUB_TOKEN` with `contents: read`; no bot key or additional repository secret is required for this job.
+   - [ ] Record a successful run of these jobs on the private repository before claiming hosted CI evidence complete.
 6. **Make release recovery evidence-complete.** Bind the requested tag to the
    expected commit; build one immutable candidate and reuse that artifact for
    publication/recovery; verify archive and checksum assets; report attestation
@@ -330,7 +333,7 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
     - [x] Concurrent append/prune preserves new records; concurrent append/reset allows only valid serialized outcomes.
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
     - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
-- [ ] **CI evidence (Phase 5):** Validate Linux toolchain compatibility with the lockfile, private-repository checkout permissions, container pinning, and portable-only test selection. The current container job runs all tests. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
+- [ ] **CI evidence (Phase 5):** The portable job now pins the Rust 1.85.1 Bookworm multi-platform image by digest, forces its installed toolchain, bounds Docker resources, installs `jq`, and runs the all-features suite on Linux. Checkout uses the built-in `GITHUB_TOKEN` with `contents: read`; no additional secret is needed. Still record a successful private-repository workflow run. The scheduled macOS workflow runs fixture tests, not real-client acceptance.
 - [ ] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. The remaining release limitation is conditional provenance attestation for the private repository; see the preserved item below.
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
