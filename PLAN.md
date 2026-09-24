@@ -224,7 +224,8 @@ Debt checklists; this section sequences them without replacing or dropping them.
    - [x] Migrate legacy Unix-second timestamps to UTC RFC 3339 in memory;
      normalize new events and filter/prune bounds to UTC. Add the confirmed prune
      command and test recorder-produced events through date filters.
-   - [ ] Validate producer metadata at the write boundary.
+   - [x] Validate producer metadata at the write boundary as bounded lowercase
+     identifiers; reject empty, path-like, whitespace, uppercase, and oversized labels.
    - [x] Represent missing measured tokens distinctly from measured zero in text
      and JSON reports.
    - [x] Distinguish missing, empty, available, corrupt, and incompatible ledgers
@@ -290,7 +291,8 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Gate the internal recorder on an explicit owner-private setting that defaults off; updates serialize with metric writes.
   - [x] Add user-facing consent status, enable, disable, and reset commands; disabled writes remain no-ops and reset preserves the setting.
   - [x] Add user-facing prune control after timestamp normalization; pruning requires confirmation or `--yes`.
-  - [ ] Validate producer metadata at the write boundary.
+  - [x] Validate producer metadata at the write boundary; only short lowercase
+    identifier labels can enter the local ledger.
 - [ ] **Dates and reporting (Phase 3):** Normalize existing Unix-second timestamps and new events to a validated time representation; test date filters against recorder-produced events. Show unavailable token counts distinctly from measured zero, distinguish ledger states, and snapshot outputs.
   - [x] Migrate/normalize timestamps, cover filters using recorder-produced events, and add confirmed date-based pruning.
   - [x] Preserve unavailable token counts distinctly from measured zero and expose ledger status in text and JSON.

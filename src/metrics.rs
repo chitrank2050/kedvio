@@ -312,6 +312,20 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
 }
 
 fn validate_event(event: &MetricEvent) -> io::Result<()> {
+    for (name, value) in [
+        ("client", event.client.as_str()),
+        ("source", event.source.as_str()),
+    ] {
+        validate_metadata_label(name, value)?;
+    }
+    for (name, value) in [
+        ("tool", event.tool.as_deref()),
+        ("command_category", event.command_category.as_deref()),
+    ] {
+        if let Some(value) = value {
+            validate_metadata_label(name, value)?;
+        }
+    }
     // Bound caller-controlled strings before allocating their JSON representation.
     let text_bytes = event
         .timestamp
@@ -324,6 +338,24 @@ fn validate_event(event: &MetricEvent) -> io::Result<()> {
         || serde_json::to_vec(event).map_err(invalid_data)?.len() > MAX_METRIC_EVENT_BYTES
     {
         return Err(invalid_data("metrics event exceeds size limit"));
+    }
+    Ok(())
+}
+
+fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
+    let mut bytes = value.bytes();
+    let valid_first = bytes
+        .next()
+        .is_some_and(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit());
+    if value.len() > 64
+        || !valid_first
+        || !bytes.all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'_' | b'-')
+        })
+    {
+        return Err(invalid_data(format!(
+            "metrics {name} must be a 1-64 character lowercase identifier"
+        )));
     }
     Ok(())
 }

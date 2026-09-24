@@ -140,6 +140,22 @@ fn recording_normalizes_offset_timestamps_to_utc() {
 }
 
 #[test]
+fn ledger_rejects_non_label_producer_metadata_without_writing() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let mut ledger = MetricsLedger::default();
+    for invalid in ["", "../codex", "codex client", "Codex"] {
+        let mut observation = event("2026-09-22T00:00:00Z");
+        observation.client = invalid.into();
+        assert_eq!(
+            ledger.append(&path, observation).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert!(!path.exists());
+    }
+}
+
+#[test]
 fn prune_and_reset_are_idempotent() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.json");
