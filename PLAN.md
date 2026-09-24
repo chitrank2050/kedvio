@@ -120,11 +120,12 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 - [x] Add workflow linting and dependency/advisory scanning.
 - [x] Upload a compact failure summary only when a job fails.
 
-### Scheduled live acceptance
+### Live acceptance
 
-- [x] Keep live acceptance scheduled and manually dispatchable; do not make every pull request depend on third-party services.
+- [ ] Keep live acceptance scheduled and manually dispatchable only when a no-cost runner path is confirmed; do not make every pull request depend on third-party services.
+- [x] Keep the macOS live-acceptance workflow manually dispatchable while the repository is private to avoid recurring scheduled usage.
 
-**Acceptance:** Docker is used for deterministic portable failures, macOS CI covers host behavior, and scheduled acceptance covers real clients and downloads.
+**Acceptance:** Portable failures run in Docker and host behavior runs in macOS CI. A clean-device run with real clients and downloads remains pending; the procedure is documented in `docs/release/live-acceptance.md`.
 
 ## Phase 6 — Release Candidate and Recovery Pipeline
 
@@ -180,7 +181,7 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
-- [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
+- [x] No runtime optimizer ships in V2; any future optimizer must be opt-in, bounded, fail-open, and independently measurable.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Remaining V2 Execution Order
@@ -341,19 +342,19 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
   - [x] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout; verify the artifact's tag, source commit, archive digest, and checksum before publication.
-- [ ] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, zero hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
+- [x] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, runtime/hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
 
 ### Reopened requirements from the phase audit
 
 The original requirements below are preserved verbatim. Their previous completion
 marks lacked sufficient implementation or test evidence; they remain release work.
 
-- [ ] Provide filters for date range, client, and source.
-- [ ] Ensure empty, corrupt, and partially written ledgers render a useful result.
+- [x] Provide filters for date range, client, and source.
+- [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
 - [ ] Expose `rtk gain` values in the Kedvio savings report when available.
-- [ ] Verify that accounting failures preserve the original command path.
+- [x] Verify that accounting failures preserve the original command path.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Add fake Claude/Codex/OpenCode binaries that exercise client listing/version detection; retain plugin lifecycle and config-path fixtures across their existing integration suites.
 - [x] Add interrupted-write and process-timeout tests.
@@ -398,15 +399,15 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **Phase 9 — Performance and documentation:**
   - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
   - [ ] Keep non-document hook overhead under the existing p95 target.
-  - [ ] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable.
+  - [x] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable; README and architecture claims were reconciled against current behavior.
 - **V2 acceptance:**
-  - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
+- [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.
   - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
   - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
-- [ ] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
+- [x] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
 - Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
   that it is needed. The preserved Phase 8 scope is:

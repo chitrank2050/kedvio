@@ -5,15 +5,15 @@
 
 > Local-first tool manager for AI coding agents. Install and maintain MCP servers, plugins, skills, and hooks across Claude, Codex, and OpenCode — without a runtime proxy.
 
-**Kedvio is a control plane.** It sets up your tools, configures your agents, and gets out of the way. At runtime, tools talk directly to your agent — Kedvio adds zero overhead.
+**Kedvio is a control plane.** It sets up your tools, configures your agents, and gets out of the way. It does not run a daemon or proxy MCP traffic. Managed hooks run only for their configured events; optional metrics recording runs asynchronously.
 
 ## Why Kedvio
 
-- **Zero runtime overhead** — no proxy, no daemon, no gateway
-- **Zero prerequisites** — no Python, Node, npm, uv, or Docker required
+- **No always-on overhead** — no proxy, daemon, or gateway
+- **No external runtime prerequisites** — Kedvio manages Python and Node for installed tools
 - **Fully reversible** — every change is tracked, backed up, and can be rolled back
 - **Privacy-first** — no telemetry, no cloud, no accounts
-- **Single binary** — one `brew install` and you're done
+- **Single binary** — download the GitHub Release archive and verify its checksum
 
 ## What it manages
 
@@ -37,8 +37,19 @@
 ## Quick start
 
 ```bash
-# Install
-brew install chitrank2050/tap/kedvio
+# Download a published Apple Silicon release and verify its checksum.
+VERSION=0.1.0
+WORK_DIR="$(mktemp -d)"
+ARCHIVE="kedvio-aarch64-apple-darwin.tar.gz"
+RELEASE_URL="https://github.com/chitrank2050/kedvio/releases/download/v${VERSION}"
+curl -fL "${RELEASE_URL}/${ARCHIVE}" -o "${WORK_DIR}/${ARCHIVE}"
+curl -fL "${RELEASE_URL}/${ARCHIVE}.sha256" -o "${WORK_DIR}/${ARCHIVE}.sha256"
+EXPECTED="$(awk '{print $1}' "${WORK_DIR}/${ARCHIVE}.sha256")"
+ACTUAL="$(shasum -a 256 "${WORK_DIR}/${ARCHIVE}" | awk '{print $1}')"
+test "${EXPECTED}" = "${ACTUAL}"
+tar -xzf "${WORK_DIR}/${ARCHIVE}" -C "${WORK_DIR}"
+mkdir -p "$HOME/.local/bin"
+install -m 0755 "${WORK_DIR}/kedvio" "$HOME/.local/bin/kedvio"
 
 # Set up everything
 kedvio setup
@@ -46,6 +57,9 @@ kedvio setup
 # Check health
 kedvio doctor
 ```
+
+Ensure `~/.local/bin` is on your `PATH`. Homebrew distribution can be restored
+after the tap and release automation are ready for public distribution.
 
 ### Prerequisites
 

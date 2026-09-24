@@ -4,7 +4,7 @@ Kedvio is a control plane for AI coding agent tooling. This document explains th
 
 ## Design goals
 
-1. **Zero runtime footprint.** After setup, Kedvio runs nothing. No daemon, no proxy, no gateway. MCP traffic goes directly from Claude/Codex to the tools.
+1. **No always-on runtime footprint.** Kedvio starts no daemon, proxy, or gateway. MCP traffic goes directly from Claude/Codex to the tools. Managed hooks run only for configured events.
 2. **Zero user prerequisites.** Users should only need macOS and their agent client(s). All runtimes are managed by Kedvio.
 3. **Reversible, verifiable operations.** Every change is planned, backed up, and can be rolled back. Every install produces a receipt that records exactly what was changed.
 4. **Deterministic builds.** Tool versions are pinned. There is no `latest`.
@@ -34,7 +34,7 @@ Claude/Codex
 Kedvio is not running.
 ```
 
-Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches the tools directly via their native mechanisms. Normal Kedvio overhead in the runtime path is 0 ms.
+Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches MCP tools directly via native mechanisms. Kedvio itself is not resident in that path; configured hooks do run when their client events fire. The optional metrics recorder is asynchronous and bounded.
 
 ## Module structure
 
@@ -118,21 +118,23 @@ The split is by responsibility, not by Cargo crates. A second crate would only a
 ## V2 measurement boundary
 
 V2 savings reporting is an optional observation layer, not a runtime proxy. The
-versioned ledger envelope starts at `schema_version: 1` and records aggregate
-events only: timestamp, client, source tool, input/output byte counts, measured
-token counts when a client provides them, estimated token counts otherwise, and
-whether the event failed open. It never stores prompts, document text, command
-arguments, MCP payloads, or credentials.
+versioned ledger envelope currently uses `schema_version: 2` and records
+aggregate events only: timestamp, client, source tool, input/output byte
+counts, optional measured token counts, and whether the event failed open. The
+current producers do not generate token estimates, so unavailable token counts
+remain absent rather than being inferred from bytes. The ledger never stores
+prompts, document text, command arguments, MCP payloads, or credentials.
 
 Future schema changes must migrate a copy into the newest version before it is
 used, preserve unknown fields, and leave the original ledger untouched until a
 successful atomic replacement. An unsupported future version is read-only and
 reported clearly; it must not be overwritten or block agent work.
 
-Provider-reported usage is labeled **measured**. Byte- or tokenizer-derived
-values are labeled **estimated** and must never be presented as exact billing
-data. Ledger writes are best effort; a missing, locked, or corrupt ledger cannot
-block a hook, MCP server, client, or setup operation. The dashboard reads this
+Provider-reported usage is labeled **measured**. If a future estimator is added,
+byte- or tokenizer-derived values must be labeled **estimated** and never
+presented as exact billing data. Ledger writes are best effort; a missing,
+locked, or corrupt ledger cannot block a hook, MCP server, client, or setup
+operation. The dashboard reads this
 ledger on demand and is never placed in the MCP request path.
 
 ## State and transactions

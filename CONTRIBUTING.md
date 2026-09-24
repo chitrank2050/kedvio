@@ -41,7 +41,7 @@ All four must pass before you open a PR.
 
 - Unit tests live next to the code they test.
 - Integration tests go in `tests/`.
-- Config-mutation behavior must be covered by tests using fixtures: clean config, existing Claude config, existing Codex config, existing MCP tools, partial install, corrupt state, modified config, missing client, offline mode, bad checksum, upgrade, rollback, uninstall (see Phase 16 of PLAN.md).
+- Config-mutation behavior must be covered by tests using fixtures: clean config, existing Claude config, existing Codex config, existing MCP tools, partial install, corrupt state, modified config, missing client, offline mode, bad checksum, upgrade, rollback, uninstall (see [PLAN.md](PLAN.md)).
 - Snapshot tests are expected for CLI output (`setup`, `status`, `doctor`, `plan`).
 
 ## Adding a managed tool
