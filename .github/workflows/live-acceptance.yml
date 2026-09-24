@@ -1,9 +1,9 @@
 name: Live Acceptance
 
+# Manual-only for this private repository: scheduled macOS runs consume the
+# account's included Actions minutes and can incur charges beyond that quota.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 3 * * 6"
 
 permissions: {}
 

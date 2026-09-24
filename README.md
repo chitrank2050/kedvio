@@ -155,8 +155,12 @@ The repository has three testing layers:
 - Rust unit and integration tests for adapters, transactions, archives, hooks,
   metrics, and failure paths.
 - macOS Apple Silicon CI plus a portable Linux container job.
-- A scheduled/manual macOS acceptance workflow documented in
+- A manually triggered macOS acceptance workflow documented in
   [docs/release/live-acceptance.md](docs/release/live-acceptance.md).
+
+The macOS acceptance workflow is manual-only while this repository is private,
+to avoid recurring scheduled usage. GitHub's included private-repository
+minutes depend on the account plan, and usage beyond the allowance can be billed.
 
 Releases are GitHub-only for now. The workflow builds and validates one Apple
 Silicon archive, writes a SHA-256 checksum, generates release notes with
