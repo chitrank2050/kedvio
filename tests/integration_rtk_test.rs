@@ -320,7 +320,14 @@ fn execute_rtk_hook_with_json(
     json_payload: &serde_json::Value,
 ) -> std::process::Output {
     use std::io::Write;
+    let recorder_dir = TempDir::new().unwrap();
+    let recorder = recorder_dir.path().join("recorder");
+    let marker = recorder_dir.path().join("called");
+    fs::write(&recorder, "#!/bin/bash\ntouch \"$RECORDER_MARKER\"\n").unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
     let mut child = Command::new("bash")
+        .env("KEDVIO_METRICS_BIN", &recorder)
+        .env("RECORDER_MARKER", &marker)
         .arg(script)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -334,7 +341,12 @@ fn execute_rtk_hook_with_json(
         .unwrap()
         .write_all(&payload_bytes)
         .unwrap();
-    child.wait_with_output().unwrap()
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        !marker.exists(),
+        "rewrite hook must not record command lengths"
+    );
+    output
 }
 
 #[test]

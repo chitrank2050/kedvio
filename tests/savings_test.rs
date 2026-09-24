@@ -26,9 +26,9 @@ fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
     let second = event("markitdown", "claude", 80, 20, true);
     let report = SavingsReport::from_events(&[&first, &second]);
     assert_eq!(report.event_count, 2);
-    assert_eq!(report.input_bytes, 180);
-    assert_eq!(report.output_bytes, 60);
-    assert_eq!(report.bytes_saved, 120);
+    assert_eq!(report.input_bytes, 80);
+    assert_eq!(report.output_bytes, 20);
+    assert_eq!(report.bytes_saved, None);
     assert_eq!(report.measured_input_tokens, 90);
     assert_eq!(report.measured_output_tokens, 30);
     assert_eq!(report.failed_open_events, 1);
@@ -39,7 +39,7 @@ fn json_report_has_stable_machine_readable_shape() {
     let report = SavingsReport::from_events(&[]);
     let value = serde_json::to_value(report).unwrap();
     assert_eq!(value["event_count"], 0);
-    assert_eq!(value["bytes_saved"], 0);
+    assert_eq!(value["bytes_saved"], serde_json::Value::Null);
     assert_eq!(value["failed_open_events"], 0);
 }
 
@@ -48,7 +48,7 @@ fn empty_report_is_useful_and_never_negative() {
     let report = SavingsReport::from_events(&[]);
     assert_eq!(report.input_bytes, 0);
     assert_eq!(report.output_bytes, 0);
-    assert_eq!(report.bytes_saved, 0);
+    assert_eq!(report.bytes_saved, None);
 }
 
 #[test]
@@ -72,4 +72,21 @@ fn filters_match_source_client_and_date_range() {
         None,
         None
     ));
+}
+
+#[test]
+fn legacy_rewrite_lengths_and_document_sizes_do_not_claim_savings() {
+    let rtk = event("rtk", "claude", 1000, 2, false);
+    let document = event("markitdown", "claude", 10000, 10, false);
+    for events in [vec![&rtk], vec![&document], vec![&rtk, &document]] {
+        let report = SavingsReport::from_events(&events);
+        assert_eq!(report.bytes_saved, None);
+        assert_eq!(report.rtk_bytes_saved, None);
+        let json = serde_json::to_value(report).unwrap();
+        assert!(json["bytes_saved"].is_null());
+        assert!(json["rtk_bytes_saved"].is_null());
+    }
+    let report = SavingsReport::from_events(&[&rtk]);
+    assert_eq!(report.input_bytes, 0);
+    assert_eq!(report.output_bytes, 0);
 }

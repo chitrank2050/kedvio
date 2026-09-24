@@ -41,10 +41,16 @@ pub fn run(
     } else {
         println!("Kedvio Savings Report");
         println!("  Events: {}", report.event_count);
-        println!("  Input bytes: {}", report.input_bytes);
-        println!("  Output bytes: {}", report.output_bytes);
-        println!("  Estimated bytes saved: {}", report.bytes_saved);
-        println!("  RTK bytes saved: {}", report.rtk_bytes_saved);
+        println!(
+            "  Recorded input bytes (excluding RTK): {}",
+            report.input_bytes
+        );
+        println!(
+            "  Recorded output bytes (excluding RTK): {}",
+            report.output_bytes
+        );
+        println!("  Bytes saved: unavailable (no validated output comparison)");
+        println!("  RTK bytes saved: unavailable (rewrite hook has no output)");
         println!("  Measured input tokens: {}", report.measured_input_tokens);
         println!(
             "  Measured output tokens: {}",
@@ -82,28 +88,36 @@ pub struct SavingsReport {
     pub input_bytes: u64,
     /// Total output bytes.
     pub output_bytes: u64,
-    /// Difference between input and output bytes.
-    pub bytes_saved: u64,
+    /// Validated output savings; unavailable until a comparable output producer exists.
+    pub bytes_saved: Option<u64>,
     /// Measured input tokens, when available.
     pub measured_input_tokens: u64,
     /// Measured output tokens, when available.
     pub measured_output_tokens: u64,
     /// Number of events that used fail-open behavior.
     pub failed_open_events: usize,
-    /// Bytes saved by RTK events.
-    pub rtk_bytes_saved: u64,
+    /// Validated RTK output savings; command rewrite lengths are not output.
+    pub rtk_bytes_saved: Option<u64>,
 }
 
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
-        let input_bytes = events.iter().map(|event| event.input_bytes).sum();
-        let output_bytes = events.iter().map(|event| event.output_bytes).sum();
+        let input_bytes = events
+            .iter()
+            .filter(|event| event.source != "rtk")
+            .map(|event| event.input_bytes)
+            .sum();
+        let output_bytes = events
+            .iter()
+            .filter(|event| event.source != "rtk")
+            .map(|event| event.output_bytes)
+            .sum();
         Self {
             event_count: events.len(),
             input_bytes,
             output_bytes,
-            bytes_saved: input_bytes.saturating_sub(output_bytes),
+            bytes_saved: None,
             measured_input_tokens: events
                 .iter()
                 .filter_map(|event| event.measured_input_tokens)
@@ -113,11 +127,7 @@ impl SavingsReport {
                 .filter_map(|event| event.measured_output_tokens)
                 .sum(),
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
-            rtk_bytes_saved: events
-                .iter()
-                .filter(|event| event.source == "rtk")
-                .map(|event| event.input_bytes.saturating_sub(event.output_bytes))
-                .sum(),
+            rtk_bytes_saved: None,
         }
     }
 }

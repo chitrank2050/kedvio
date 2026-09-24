@@ -109,14 +109,18 @@ Release artifacts currently target macOS 14+ on Apple Silicon.
 V2 savings reporting is opt-in and local. It records aggregate counts and
 metadata only; it does not store prompts, documents, transcripts, MCP payloads,
 command arguments, or credentials. Values supplied by a client are labeled
-**measured**. Values derived from bytes or tokenizers are labeled **estimated**
-and are not billing-accurate. Metrics are versioned, resettable, and best effort;
+**measured**. Byte counts describe processing volume, not token or billing savings. Savings
+remain **unavailable** (`null` in JSON) until a validated output comparison is
+implemented. Historical RTK command lengths are excluded from byte totals. Metrics are versioned, resettable, and best effort;
 if reporting fails, agent tools continue unchanged.
 
 The ledger is stored in Kedvio's local application-support directory. Use the
 filters on `kedvio savings` to narrow results by source, tool, command category,
-client, or ISO-8601 date range. RTK and MarkItDown hooks invoke accounting only
-when the recorder is available; the original hook path remains fail-open.
+client, or ISO-8601 date range. MarkItDown hooks invoke accounting when the
+recorder is available; document sizes are not a token savings comparison. New
+RTK hooks only rewrite commands and do not record savings because they never see
+command output. Existing installed hooks are not changed by rebuilding Kedvio;
+the report excludes their legacy RTK lengths as well.
 
 The V2 optimizer and terminal TUI are deferred. Kedvio does not run a daemon,
 proxy MCP traffic, upload metrics, or route requests through a cloud service.
