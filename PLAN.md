@@ -1,6 +1,6 @@
 # Kedvio — V2 Implementation Plan
 
-> **Audit status (2026-09-23): V2 is incomplete.** Moving work to Tech Debt does not
+> **Audit status (2026-09-24): V2 is incomplete.** Moving work to Tech Debt does not
 > satisfy a phase's acceptance criteria. Checked items describe implemented scope,
 > not release readiness. The correction backlog below takes priority over new features.
 
@@ -177,6 +177,86 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 - [ ] Changelog output is categorized, linked, reproducible, and reviewed by the workflow.
 - [ ] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
+
+## Remaining V2 Execution Order
+
+This order is based on the unchecked requirements below and the current code audit
+(2026-09-24). The detailed requirements remain in their original phase and Tech
+Debt checklists; this section sequences them without replacing or dropping them.
+
+### Execution principles
+
+- Keep reporting disabled until the user explicitly enables it. Disabling it must
+  stop new writes while leaving existing local records available until reset.
+- Keep Kedvio out of the MCP request path. Hooks stay fail-open, bounded, and
+  aggregate-only; no daemon or telemetry is added.
+- Show savings only when a producer provides a validated comparable measurement.
+  Until then show byte volume and event counts, with savings/tokens as unavailable.
+- Prefer the existing JSON ledger and compact table/JSON report. Add a storage
+  format, dependency, tokenizer, or TUI only when a measured requirement needs it.
+- Update these checkboxes only after implementation and the named verification
+  pass. Keep deferred requirements visible here or in Tech Debt; never delete them.
+
+### Ordered work packets
+
+1. **Recording consent and controls — required.** Add an explicit metrics setting
+   that defaults off and make every producer honor it. Proposed public CLI:
+   `kedvio metrics status|enable|disable|reset`; add `prune --before <UTC-time>`
+   with the reporting/date work in packet 2. Reset/prune require confirmation
+   unless `--yes` is supplied. Test a fresh install produces no ledger writes,
+   enabling records only aggregate data, disabling stops recording, and reset /
+   prune preserve fail-open behavior. Addresses the opt-in/privacy and
+   ledger-control items in Tech Debt.
+2. **Ledger and report correctness — required.** Validate producer metadata and
+   timestamps at entry; migrate legacy Unix-second timestamps to a canonical UTC
+   representation; represent absent token counts separately from zero; and make
+   missing, empty, and corrupt ledgers distinct in text and JSON. Test real
+   recorder-produced events through date/client/source filters and snapshot the
+   rendered table, JSON, filtered, empty, and error states. Addresses the Phase 2
+   lifecycle and Phase 3 reporting items.
+3. **Bounded accounting hooks — required.** Bound the recorder invocation and
+   verify timeout, lock contention, unavailable recorder, malformed input, and
+   write failure never change the client's original action. Record failure
+   outcomes only when metrics consent is enabled and without command arguments.
+   Do not wrap the main command or MCP call in a proxy.
+4. **Resolve ledger append cost with evidence.** Benchmark append/read/prune at
+   realistic and configured maximum ledger sizes. Keep the current bounded JSON
+   ledger if the target is met; otherwise choose the smallest migration-safe
+   design and preserve the existing migration, locking, and corruption guarantees.
+   Do not add a database dependency based only on the fact that appends rewrite
+   the file.
+5. **Complete deterministic and live validation.** Add local HTTP fixtures for
+   download failure boundaries, fake client CLI coverage, and process-timeout
+   cases. Verify portable-only Linux test selection and private-repository CI
+   access. Keep the scheduled live run separate and record real clean-machine
+   Apple Silicon acceptance evidence before checking it complete.
+6. **Make release recovery evidence-complete.** Bind the requested tag to the
+   expected commit; build one immutable candidate and reuse that artifact for
+   publication/recovery; verify archive and checksum assets; report attestation
+   and publication outcomes; and retain manual recovery targets and rollback
+   instructions. Do not broaden distribution beyond GitHub Releases.
+7. **Lock changelog quality and finish docs.** Add a fixture test for headings,
+   order, links, and duplicate commits; ensure notes come from the exact tagged
+   range and cannot publish empty; review README, ARCHITECTURE, SECURITY,
+   CONTRIBUTING, and release docs against the implemented defaults and commands.
+   Reconcile every V2 Definition of Done checkbox with test or release evidence.
+
+### Optional feature gates
+
+- **Terminal TUI:** Not required; the existing offline table and JSON report meet
+  the lightweight V2 need. Revisit only if users identify a concrete gap.
+- **Estimated token counts/tokenizer:** Not required for truthful reporting. Keep
+  token totals unavailable unless measured by a provider or a validated estimator
+  is explicitly selected and labeled.
+- **RTK `gain` import:** Do not enable totals until the JSON schema and scope are
+  validated on the host, and integration can read aggregate summaries without
+  collecting command history or changing RTK state. The current sandbox query
+  could not open RTK's tracking database, so there is no verified source yet.
+- **Phase 8 runtime optimizer:** Remains deferred. Start only after benchmark
+  evidence identifies a narrow use case and the user explicitly opts in. The
+  direct V1 path remains the V2 release path without it.
+- **Append storage redesign:** Conditional on packet 4's benchmark; a rewrite is
+  not automatically part of V2 if the bounded current ledger meets its target.
 
 ## Tech Debt and Deferred Decisions
 

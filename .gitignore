@@ -32,3 +32,6 @@ tarpaulin-report.html
 # Staging / temp
 /staging/
 *.tmp
+
+# Local Codebase Memory cache and index data
+.kedvio/
