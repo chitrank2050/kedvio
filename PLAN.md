@@ -251,6 +251,11 @@ Debt checklists; this section sequences them without replacing or dropping them.
    design and preserve the existing migration, locking, and corruption guarantees.
    Do not add a database dependency based only on the fact that appends rewrite
    the file.
+   - [x] Add a dependency-free manual benchmark at 100, 1,000, and 10,000 events
+     with 15 samples each. On this Apple Silicon macOS host, 10,000 events occupied
+     1.85 MB; p95 append/read/prune measured 103/48/108 ms. Keep JSON under the
+     provisional 150 ms interactive-operation target; this is local evidence, not
+     a cross-machine CI threshold.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -312,11 +317,12 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Test disabled recording, successful record invocation, hung recorder termination, and unchanged hook output.
   - [x] Record opted-in MarkItDown conversion fail-open events without persisting document content.
   - [ ] Record metrics-recorder timeout/failure outcomes while preserving the hook deadline.
-- [ ] **Ledger lifecycle (Phase 2):** Bound retention and memory use, serialize append/prune/reset consistently, and test contention and corruption. Current appends rewrite the complete JSON event list.
+- [ ] **Ledger lifecycle (Phase 2):** Retention, size bounds, locking, and corruption behavior are covered. Appends rewrite JSON, but the maximum-retention benchmark currently meets the 150 ms interactive target; redesign remains conditional on benchmark regression.
   - [x] Retain at most 10,000 events after append (commit `05fc197`).
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
   - [x] Limit ledger reads/writes to 16 MiB and new serialized events to 4 KiB; reject oversized input without replacing stored data. These are input-size limits, not a whole-process memory or latency guarantee.
-  - [ ] Avoid full-ledger rewrites on append with a migration-safe storage design.
+  - [x] Benchmark append/read/prune at representative and maximum event counts; retain the bounded JSON design based on measured p95 results.
+  - [ ] Avoid full-ledger rewrites only if future representative benchmarks exceed the target; currently deferred.
   - [x] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes at the pre-rename boundary.
     - [x] Concurrent append/prune preserves new records; concurrent append/reset allows only valid serialized outcomes.
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
