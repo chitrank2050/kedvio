@@ -225,7 +225,8 @@ Debt checklists; this section sequences them without replacing or dropping them.
      normalize new events and filter/prune bounds to UTC. Add the confirmed prune
      command and test recorder-produced events through date filters.
    - [ ] Validate producer metadata at the write boundary.
-   - [ ] Represent missing measured tokens distinctly from measured zero.
+   - [x] Represent missing measured tokens distinctly from measured zero in text
+     and JSON reports.
    - [ ] Distinguish missing, empty, corrupt, and incompatible ledgers in text/JSON.
    - [ ] Add output snapshots for report, JSON, filtered, empty, and error states.
 3. **Bounded accounting hooks — required.** Bound the recorder invocation and

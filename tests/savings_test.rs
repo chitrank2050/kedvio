@@ -29,8 +29,8 @@ fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
     assert_eq!(report.input_bytes, 80);
     assert_eq!(report.output_bytes, 20);
     assert_eq!(report.bytes_saved, None);
-    assert_eq!(report.measured_input_tokens, 90);
-    assert_eq!(report.measured_output_tokens, 30);
+    assert_eq!(report.measured_input_tokens, Some(90));
+    assert_eq!(report.measured_output_tokens, Some(30));
     assert_eq!(report.failed_open_events, 1);
 }
 
@@ -49,6 +49,29 @@ fn empty_report_is_useful_and_never_negative() {
     assert_eq!(report.input_bytes, 0);
     assert_eq!(report.output_bytes, 0);
     assert_eq!(report.bytes_saved, None);
+    assert_eq!(report.measured_input_tokens, None);
+    assert_eq!(report.measured_output_tokens, None);
+}
+
+#[test]
+fn report_preserves_measured_zero_separately_from_unavailable() {
+    let unavailable = event("markitdown", "codex", 10, 5, false);
+    let mut unavailable = unavailable;
+    unavailable.measured_input_tokens = None;
+    unavailable.measured_output_tokens = None;
+    let mut measured_zero = unavailable.clone();
+    measured_zero.measured_input_tokens = Some(0);
+    measured_zero.measured_output_tokens = Some(0);
+
+    let no_measurement = SavingsReport::from_events(&[&unavailable]);
+    let zero_measurement = SavingsReport::from_events(&[&measured_zero]);
+    assert_eq!(no_measurement.measured_input_tokens, None);
+    assert_eq!(zero_measurement.measured_input_tokens, Some(0));
+
+    let unavailable_json = serde_json::to_value(no_measurement).unwrap();
+    let zero_json = serde_json::to_value(zero_measurement).unwrap();
+    assert!(unavailable_json["measured_input_tokens"].is_null());
+    assert_eq!(zero_json["measured_input_tokens"], 0);
 }
 
 #[test]

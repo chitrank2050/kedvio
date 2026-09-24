@@ -69,14 +69,21 @@ pub fn run(
         );
         println!("  Bytes saved: unavailable (no validated output comparison)");
         println!("  RTK bytes saved: unavailable (rewrite hook has no output)");
-        println!("  Measured input tokens: {}", report.measured_input_tokens);
+        println!(
+            "  Measured input tokens: {}",
+            format_optional_count(report.measured_input_tokens)
+        );
         println!(
             "  Measured output tokens: {}",
-            report.measured_output_tokens
+            format_optional_count(report.measured_output_tokens)
         );
         println!("  Failed open: {}", report.failed_open_events);
     }
     Ok(())
+}
+
+fn format_optional_count(value: Option<u64>) -> String {
+    value.map_or_else(|| "unavailable".into(), |count| count.to_string())
 }
 
 fn normalize_filter_timestamp(
@@ -140,9 +147,9 @@ pub struct SavingsReport {
     /// Validated output savings; unavailable until a comparable output producer exists.
     pub bytes_saved: Option<u64>,
     /// Measured input tokens, when available.
-    pub measured_input_tokens: u64,
+    pub measured_input_tokens: Option<u64>,
     /// Measured output tokens, when available.
-    pub measured_output_tokens: u64,
+    pub measured_output_tokens: Option<u64>,
     /// Number of events that used fail-open behavior.
     pub failed_open_events: usize,
     /// Validated RTK output savings; command rewrite lengths are not output.
@@ -167,16 +174,23 @@ impl SavingsReport {
             input_bytes,
             output_bytes,
             bytes_saved: None,
-            measured_input_tokens: events
-                .iter()
-                .filter_map(|event| event.measured_input_tokens)
-                .sum(),
-            measured_output_tokens: events
-                .iter()
-                .filter_map(|event| event.measured_output_tokens)
-                .sum(),
+            measured_input_tokens: aggregate_optional_counts(
+                events.iter().map(|event| event.measured_input_tokens),
+            ),
+            measured_output_tokens: aggregate_optional_counts(
+                events.iter().map(|event| event.measured_output_tokens),
+            ),
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
             rtk_bytes_saved: None,
         }
     }
+}
+
+fn aggregate_optional_counts(values: impl Iterator<Item = Option<u64>>) -> Option<u64> {
+    let mut measured = false;
+    let total = values
+        .flatten()
+        .inspect(|_| measured = true)
+        .fold(0_u64, u64::saturating_add);
+    measured.then_some(total)
 }
