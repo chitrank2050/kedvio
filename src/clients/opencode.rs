@@ -54,36 +54,22 @@ function foldRepeatedLines(text) {
   return output;
 }
 
-export const plugin = {
-  name: "kedvio-output-optimizer",
-  tool: {
-    execute: {
-      after: async (_context, result) => {
-        if (!result) return result;
-        if (typeof result === "string") {
-          return foldRepeatedLines(result);
-        }
-        if (typeof result === "object") {
-          if (typeof result.stdout === "string") {
-            const folded = foldRepeatedLines(result.stdout);
-            if (folded.length < result.stdout.length) {
-              return { ...result, stdout: folded };
-            }
-          }
-          if (typeof result.output === "string") {
-            const folded = foldRepeatedLines(result.output);
-            if (folded.length < result.output.length) {
-              return { ...result, output: folded };
-            }
-          }
-        }
-        return result;
-      },
+export const KedvioOutputOptimizer = async () => {
+  return {
+    name: "kedvio-output-optimizer",
+    "tool.execute.after": async (_input, output) => {
+      if (!output) return;
+      if (typeof output.output === "string") {
+        output.output = foldRepeatedLines(output.output);
+      }
+      if (typeof output.stdout === "string") {
+        output.stdout = foldRepeatedLines(output.stdout);
+      }
     },
-  },
+  };
 };
 
-export default plugin;
+export default KedvioOutputOptimizer;
 "#;
 
 /// Return a mutable reference to the object inside `value`, replacing it with an
