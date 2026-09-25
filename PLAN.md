@@ -164,12 +164,13 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 The experimental adapter requires explicit user opt-in; the direct V1 path remains the
 supported default. Synthetic fixtures do not prove representative savings or output quality.
-Claude Code is the only client with a verified output-replacement contract so far
-([hook reference](https://code.claude.com/docs/en/hooks)). Codex PostToolUse hooks do not
-currently support general tool-output replacement ([hook reference](https://developers.openai.com/codex/hooks)),
-and OpenCode's plugin output path must be validated against the supported client version
-before adding an adapter ([plugin reference](https://opencode.ai/docs/plugins)). Claude
-Desktop has no verified native output-replacement hook. Keep unsupported clients on their
+Claude Code is the sole adapter implemented so far targeting hooks documentation
+([hook reference](https://code.claude.com/docs/en/hooks)), with protocol compatibility validated
+and live acceptance pending. Client execution priority for subsequent optimization work is
+OpenCode > Codex > Claude Code: OpenCode's plugin output path must be validated against the
+supported client version before adding an adapter ([plugin reference](https://opencode.ai/docs/plugins)),
+Codex PostToolUse hooks do not currently support general tool-output replacement ([hook reference](https://developers.openai.com/codex/hooks)),
+and Claude Desktop has no verified native output-replacement hook. Keep unsupported clients on their
 normal direct path; do not add a proxy to make adapters uniform.
 The complete Phase 8 scope is preserved under Tech Debt below.
 
@@ -210,7 +211,8 @@ Debt checklists; this section sequences them without replacing or dropping them.
 - Use a client-native output replacement adapter where supported. Adapters may
   differ by client; enable only clients whose output contract and fallback
   behavior pass their own acceptance tests. Do not add a universal proxy only
-  to make client integrations uniform.
+  to make client integrations uniform. Client execution priority for optimization
+  is OpenCode > Codex > Claude Code (finishing existing Claude qualification first).
 - Show savings only when a producer provides a validated comparable measurement.
   Until then show byte volume and event counts, with savings/tokens as unavailable.
 - Prefer the existing JSON ledger and compact table/JSON report. Add a storage
@@ -285,9 +287,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
      (enabled 3.96-3.98 ms, disabled 3.96-3.99 ms, added-over-disabled 0.00-0.05 ms)
      and in-process handler latency (added p50/p95 0.02-0.04 ms). This excludes
      process startup and client scheduling, and does not establish representative
-     output quality or real-client performance. A hermetic isolated-profile acceptance
-     run confirms hook installation, output rewriting, unrelated config preservation,
-     disable, and uninstall without paid API calls.
+     output quality or real-client performance. A hermetic isolated-profile simulation
+     test confirms hook installation, protocol-level output rewriting, unrelated config preservation,
+     disable, and uninstall without paid API calls; it does not launch Claude Code or verify
+     live client consumption of rewritten output.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -451,21 +454,22 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path. The current native adapter uses no proxy/listener; if a proxy is introduced later, this boundary becomes an open gate.
   - [x] Bound buffering, memory, latency, and cache size. Hook payloads are capped at 256 KiB, Claude's hook timeout is two seconds, and the prototype has no cache.
   - [x] Store originals only when explicitly enabled and provide reset/delete controls. The prototype stores no original output, so there is no originals store to reset or delete.
-  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions. On 2026-09-25 the manual synthetic benchmark measured:
+  - [x] Report measured savings and added latency separately. Opt-in ledger events report byte reductions. On 2026-09-25 the manual synthetic benchmark measured:
     - Repetitive fixture (5,120 B input): reduced by 5,020 B (98.0%); in-process handler added p50/p95 = 0.037/0.043 ms; spawned process enabled p50/p95 = 3.964/3.981 ms, disabled = 3.963/3.970 ms, added-over-disabled = 0.003/0.054 ms.
     - Mixed fixture (1,414 B input): reduced by 860 B (60.8%); in-process handler added p50/p95 = 0.036/0.039 ms; spawned process enabled p50/p95 = 3.974/4.023 ms, disabled = 3.972/3.998 ms, added-over-disabled = 0.003/0.058 ms.
     - Unique fixture (2,624 B input): reduced by 0 B (0.0%); in-process handler added p50/p95 = 0.022/0.030 ms; spawned process enabled p50/p95 = 3.980/4.034 ms, disabled = 3.986/4.044 ms, added-over-disabled = 0.000/0.035 ms.
-    - Offline synthetic payloads only; process startup (~3.96 ms) dominates handler time (~0.03 ms), and Claude client scheduling or end-to-end client latency is excluded. Real-workflow representative savings remain unverified.
+    - Offline synthetic payloads only; process startup (~3.96 ms) dominates handler time (~0.03 ms), and Claude client scheduling or end-to-end client latency is excluded. Real-workflow representative savings and live client latency remain pending.
   - [x] Verify transformation usefulness, fact preservation, and failure safety:
-    - Synthetic test corpus (`tests/optimizer_transformation_test.rs`) verifies that build logs, test runner outputs, repeated warnings, unique git status, compiler errors, and mixed diagnostics preserve 100% of critical facts (file paths, line numbers, error descriptions, test results) while accounting byte reductions separately. Multi-line blocks and carriage returns fail open without alteration.
-    - Deterministic failure coverage (`tests/optimizer_lifecycle_test.rs`) validates that oversized payloads (>256 KiB), malformed payloads, non-Bash events, unfoldable output, write failures, metrics enabled/disabled paths, customized hook entries, and missing entries emit no replacement, preserve user edits, retain receipts on incomplete cleanup, and exit 0 to prevent blocking tool execution.
-    - Hermetic Claude Code acceptance test (`tests/claude_code_acceptance_test.rs`) confirms default-off status, opt-in hook installation, preservation of unrelated settings and hooks, PostToolUse payload rewriting, clean disable, and complete uninstall without paid API calls.
-  - [x] Client support boundaries and unsupported client conditions:
-    - Claude Code is the sole supported optimizer adapter (tested on Claude Code >= 2.1.0).
-    - Codex adapter deferred to Tech Debt: OpenAI/Codex PostToolUse hooks do not currently support general tool-output replacement. Condition to revisit: Codex documents and exposes a native output-replacement contract.
-    - OpenCode adapter deferred to Tech Debt: plugin output path must demonstrably rewrite model-facing results for native Bash and MCP paths. Condition to revisit: validated model-facing plugin rewrite support in the supported OpenCode version.
-    - Claude Desktop adapter deferred to Tech Debt: no verified native output-replacement interface exists. Condition to revisit: Claude Desktop introduces a native output-replacement hook.
+    - Synthetic test corpus (`tests/optimizer_transformation_test.rs`) verifies that build logs, test runner outputs, repeated warnings, unique git status, compiler errors, and mixed diagnostics preserve all asserted facts (file paths, line numbers, error descriptions, test results) within curated synthetic cases while accounting byte reductions separately; general semantic preservation across dynamic or line-offset-sensitive tooling remains unverified. Multi-line blocks and carriage returns fail open without alteration.
+    - Deterministic failure coverage (`tests/optimizer_lifecycle_test.rs`) validates that oversized payloads (>256 KiB), malformed payloads, non-Bash events, unfoldable output, write failures, metrics flag transitions, customized hook entries, and missing entries emit no replacement, preserve user edits, retain receipts on incomplete cleanup, and exit 0 to prevent blocking tool execution; isolated tests also assert no ledger creation when disabled, and bounded persistence of aggregate-only events without leaking command arguments or raw content when enabled.
+    - Hermetic Claude Code lifecycle simulation (`tests/claude_code_acceptance_test.rs`) confirms default-off status, opt-in hook installation, preservation of unrelated settings and hooks, protocol-level PostToolUse payload rewriting, clean disable, and complete uninstall without paid API calls; live Claude Code process acceptance remains pending.
+  - [ ] Client support boundaries, execution priority, and unsupported client conditions:
+    - **Optimization client execution priority**: Finish current Claude qualification items first, then prioritize **OpenCode > Codex > Claude Code**:
+      1. **Claude Code (Current prototype qualification)**: Sole adapter implemented so far targeting hooks docs; protocol compatibility validated, with live consumption and versioned client acceptance pending.
+      2. **OpenCode (Primary next target)**: Prioritize native plugin-based tool output rewriting for model-facing results (Bash + MCP) alongside hardened token-budget and MCP-first navigation rules in `AGENTS.md`. Condition to advance: validated model-facing plugin rewrite support in the supported OpenCode version ([plugin reference](https://opencode.ai/docs/plugins)).
+      3. **Codex (Secondary next target)**: Prioritize hardened `AGENTS.md` instructions and monitor Codex output-replacement capabilities. Condition to advance: Codex exposes a native output-replacement contract ([hook reference](https://developers.openai.com/codex/hooks)).
+      4. **Claude Desktop**: Deferred to Tech Debt; no verified native output-replacement interface exists. Condition to revisit: Claude Desktop introduces a native output-replacement hook.
     - Universal proxy rejected: universal proxying would introduce background daemons, port contention, and runtime overhead, violating the zero-runtime-overhead architectural principle. Clients remain on their native, direct paths.
-  - [x] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input emits no replacement, and Claude enforces the two-second timeout.
+  - [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input exits 0 with no replacement. Real-client acceptance and live fallback behavior on timeout, crash, or unavailable optimizer remain pending.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.

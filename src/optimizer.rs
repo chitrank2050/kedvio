@@ -120,11 +120,15 @@ fn record_aggregate_async(
     if !paths.metrics.with_extension("enabled").is_file() {
         return;
     }
-    let Ok(executable) = std::env::current_exe() else {
+    let executable = std::env::var_os("KEDVIO_METRICS_BIN")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
+    let Some(executable) = executable else {
         return;
     };
     let mut child = Command::new(executable);
     child
+        .env("KEDVIO_ROOT", &paths.root)
         .args([
             "metrics-record",
             "--source",

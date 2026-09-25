@@ -455,8 +455,12 @@ fn test_metrics_disabled_and_enabled_paths() {
             .expect("str")
             .contains("secret123")
     );
+    assert!(
+        !harness.paths.metrics.exists(),
+        "metrics ledger must not be created when recording is disabled"
+    );
 
-    // 2. Metrics enabled: verify recording flag is checked and no raw content is stored
+    // 2. Metrics enabled: verify recording flag is checked and aggregate event is persisted without leaking raw content
     kedvio::metrics::MetricsLedger::set_recording_enabled(
         &harness.paths.metrics,
         &harness.paths.metrics_lock,
@@ -471,11 +475,67 @@ fn test_metrics_disabled_and_enabled_paths() {
         .expect("check metrics")
     );
 
-    let mut output_with_metrics = Vec::new();
-    run_claude_hook(
-        &harness.paths,
-        Cursor::new(&encoded),
-        &mut output_with_metrics,
+    let exe = env!("CARGO_BIN_EXE_kedvio");
+    let mut child = Command::new(exe)
+        .arg("optimize-hook")
+        .env("KEDVIO_ROOT", &harness.paths.root)
+        .env("KEDVIO_METRICS_BIN", exe)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn kedvio optimize-hook");
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(&encoded).expect("write hook stdin");
+    }
+
+    let result = child.wait_with_output().expect("wait for optimize-hook");
+    assert!(
+        result.status.success(),
+        "optimize-hook must exit successfully"
     );
-    assert!(!output_with_metrics.is_empty());
+    assert!(
+        !result.stdout.is_empty(),
+        "replacement must be emitted when metrics enabled"
+    );
+
+    // Bounded poll for async metrics-record subprocess to persist the aggregate event
+    let start = std::time::Instant::now();
+    let mut persisted_ledger = None;
+    while start.elapsed() < std::time::Duration::from_secs(3) {
+        if harness.paths.metrics.exists() {
+            if let Ok(ledger) = kedvio::metrics::MetricsLedger::load(&harness.paths.metrics) {
+                if !ledger.events.is_empty() {
+                    persisted_ledger = Some(ledger);
+                    break;
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+
+    let ledger = persisted_ledger.expect("metrics event must be persisted to ledger within 3s");
+    assert_eq!(
+        ledger.events.len(),
+        1,
+        "exactly one aggregate event should be recorded"
+    );
+    let event = &ledger.events[0];
+    assert_eq!(event.source, "optimizer");
+    assert_eq!(event.tool.as_deref(), Some("bash"));
+    assert_eq!(event.client, "claude");
+    assert_eq!(event.command_category.as_deref(), Some("shell"));
+    assert!(
+        event.input_bytes > event.output_bytes,
+        "input bytes ({}) must exceed output bytes ({})",
+        event.input_bytes,
+        event.output_bytes
+    );
+
+    // Verify privacy: raw metrics file must NEVER contain command arguments, secrets, or output content
+    let raw_metrics = fs::read_to_string(&harness.paths.metrics).expect("read metrics file");
+    assert!(!raw_metrics.contains("secret123"));
+    assert!(!raw_metrics.contains("secret_internal_command"));
+    assert!(!raw_metrics.contains("warning: duplicate line"));
 }
