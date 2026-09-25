@@ -22,6 +22,7 @@ use crate::runtime::PythonRuntime;
 
 const COMMAND_SAMPLES: usize = 20;
 const HOOK_SAMPLES: usize = 100;
+const SPAWNED_HOOK_SAMPLES: usize = 20;
 const LEDGER_SAMPLES: usize = 20;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
 const HOOK_TIMEOUT: Duration = Duration::from_secs(2);
@@ -39,7 +40,7 @@ pub fn run() -> Result<(), KedvioError> {
     );
     println!();
 
-    match std::env::current_exe() {
+    let executable = match std::env::current_exe() {
         Ok(executable) => {
             report(
                 "status command",
@@ -51,11 +52,13 @@ pub fn run() -> Result<(), KedvioError> {
                 "plan command",
                 measure(COMMAND_SAMPLES, || measure_subcommand(&executable, "plan")),
             );
+            Some(executable)
         }
         Err(error) => {
             println!("status/plan commands: unavailable ({error})");
+            None
         }
-    }
+    };
 
     match benchmark_hook() {
         Ok(summary) => println!(
@@ -68,7 +71,7 @@ pub fn run() -> Result<(), KedvioError> {
         Err(error) => println!("non-document hook: unavailable ({error})"),
     }
     benchmark_shell_output_folding();
-    benchmark_optimizer_hook();
+    benchmark_optimizer_hook(executable.as_deref());
     benchmark_ledger()?;
     Ok(())
 }
@@ -233,9 +236,9 @@ fn benchmark_shell_output_folding() {
     }
 }
 
-fn benchmark_optimizer_hook() {
+fn benchmark_optimizer_hook(executable: Option<&Path>) {
     println!(
-        "experimental Claude hook (synthetic JSON parse, transform, encode; excludes process/client scheduling):"
+        "experimental Claude hook (spawned process & in-process handler; offline synthetic payloads, excludes Claude scheduling and client-side hook latency):"
     );
     let workspace = match TemporaryWorkspace::create() {
         Ok(workspace) => workspace,
@@ -279,9 +282,9 @@ fn benchmark_optimizer_hook() {
             reduced_bytes as f64 * 100.0 / stdout.len() as f64
         };
 
-        let mut enabled_samples = Vec::with_capacity(HOOK_SAMPLES);
-        let mut added_samples = Vec::with_capacity(HOOK_SAMPLES);
-        let mut failed = None;
+        let mut in_process_enabled_samples = Vec::with_capacity(HOOK_SAMPLES);
+        let mut in_process_added_samples = Vec::with_capacity(HOOK_SAMPLES);
+        let mut in_process_failed = None;
         for sample in 0..HOOK_SAMPLES {
             let (disabled, enabled) = if sample % 2 == 0 {
                 let disabled = measure_optimizer_hook_once(&disabled_paths, &payload);
@@ -294,29 +297,121 @@ fn benchmark_optimizer_hook() {
             };
             match (disabled, enabled) {
                 (Ok(disabled), Ok(enabled)) => {
-                    enabled_samples.push(enabled);
-                    added_samples.push(enabled.saturating_sub(disabled));
+                    in_process_enabled_samples.push(enabled);
+                    in_process_added_samples.push(enabled.saturating_sub(disabled));
                 }
                 (Err(error), _) | (_, Err(error)) => {
-                    failed = Some(error);
+                    in_process_failed = Some(error);
                     break;
                 }
             }
         }
-        if let Some(error) = failed {
+        if let Some(error) = in_process_failed {
             println!("  {name}: unavailable ({error})");
             continue;
         }
-        let enabled = summarize(&mut enabled_samples);
-        let added = summarize(&mut added_samples);
-        println!(
-            "  {name}: stdout reduction={reduced_bytes} B ({reduction_percent:.1}%), enabled p50/p95={}/{} ms, added-over-disabled p50/p95={}/{} ms",
-            milliseconds(enabled.p50),
-            milliseconds(enabled.p95),
-            milliseconds(added.p50),
-            milliseconds(added.p95)
-        );
+        let in_process_added = summarize(&mut in_process_added_samples);
+
+        if let Some(exe) = executable {
+            let mut spawned_enabled_samples = Vec::with_capacity(SPAWNED_HOOK_SAMPLES);
+            let mut spawned_disabled_samples = Vec::with_capacity(SPAWNED_HOOK_SAMPLES);
+            let mut spawned_added_samples = Vec::with_capacity(SPAWNED_HOOK_SAMPLES);
+            let mut spawned_failed = None;
+
+            let _ = measure_spawned_optimizer_hook_once(exe, &disabled_paths.root, &payload);
+            let _ = measure_spawned_optimizer_hook_once(exe, &enabled_paths.root, &payload);
+
+            for sample in 0..SPAWNED_HOOK_SAMPLES {
+                let (disabled, enabled) = if sample % 2 == 0 {
+                    let disabled =
+                        measure_spawned_optimizer_hook_once(exe, &disabled_paths.root, &payload);
+                    let enabled =
+                        measure_spawned_optimizer_hook_once(exe, &enabled_paths.root, &payload);
+                    (disabled, enabled)
+                } else {
+                    let enabled =
+                        measure_spawned_optimizer_hook_once(exe, &enabled_paths.root, &payload);
+                    let disabled =
+                        measure_spawned_optimizer_hook_once(exe, &disabled_paths.root, &payload);
+                    (disabled, enabled)
+                };
+                match (disabled, enabled) {
+                    (Ok(disabled), Ok(enabled)) => {
+                        spawned_disabled_samples.push(disabled);
+                        spawned_enabled_samples.push(enabled);
+                        spawned_added_samples.push(enabled.saturating_sub(disabled));
+                    }
+                    (Err(error), _) | (_, Err(error)) => {
+                        spawned_failed = Some(error);
+                        break;
+                    }
+                }
+            }
+            if let Some(error) = spawned_failed {
+                println!(
+                    "  {name}: stdout reduction={reduced_bytes} B ({reduction_percent:.1}%), in-process added p50/p95={}/{} ms (spawned process unavailable: {error})",
+                    milliseconds(in_process_added.p50),
+                    milliseconds(in_process_added.p95)
+                );
+            } else {
+                let spawned_enabled = summarize(&mut spawned_enabled_samples);
+                let spawned_disabled = summarize(&mut spawned_disabled_samples);
+                let spawned_added = summarize(&mut spawned_added_samples);
+                println!(
+                    "  {name}: stdout reduction={reduced_bytes} B ({reduction_percent:.1}%), in-process added p50/p95={}/{} ms, spawned process enabled p50/p95={}/{} ms, disabled={}/{} ms, added-over-disabled={}/{} ms",
+                    milliseconds(in_process_added.p50),
+                    milliseconds(in_process_added.p95),
+                    milliseconds(spawned_enabled.p50),
+                    milliseconds(spawned_enabled.p95),
+                    milliseconds(spawned_disabled.p50),
+                    milliseconds(spawned_disabled.p95),
+                    milliseconds(spawned_added.p50),
+                    milliseconds(spawned_added.p95)
+                );
+            }
+        } else {
+            println!(
+                "  {name}: stdout reduction={reduced_bytes} B ({reduction_percent:.1}%), in-process handler added p50/p95={}/{} ms (spawned process measurement unavailable)",
+                milliseconds(in_process_added.p50),
+                milliseconds(in_process_added.p95)
+            );
+        }
     }
+}
+
+fn measure_spawned_optimizer_hook_once(
+    executable: &Path,
+    root: &Path,
+    payload: &[u8],
+) -> Result<Duration, String> {
+    let started = Instant::now();
+    let mut command = Command::new(executable);
+    command
+        .arg("optimize-hook")
+        .env("KEDVIO_ROOT", root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    command.process_group(0);
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("could not start optimize-hook: {error}"))?;
+    let process_group_id = child.id();
+    let Some(mut stdin) = child.stdin.take() else {
+        stop_process(&mut child, process_group_id);
+        return Err("optimize-hook stdin was unavailable".into());
+    };
+    if let Err(error) = stdin.write_all(payload) {
+        stop_process(&mut child, process_group_id);
+        return Err(format!("could not write optimize-hook input: {error}"));
+    }
+    drop(stdin);
+    let status = wait_for_child(&mut child, process_group_id, HOOK_TIMEOUT)?;
+    if !status.success() {
+        return Err(format!("optimize-hook exited with {status}"));
+    }
+    Ok(started.elapsed())
 }
 
 fn measure_optimizer_hook_once(paths: &KedvioPaths, payload: &[u8]) -> Result<Duration, String> {
