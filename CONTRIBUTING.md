@@ -17,10 +17,11 @@ cd kedvio
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo doc --no-deps
 cargo build --release
 ```
 
-All four must pass before you open a PR.
+All five must pass before you open a PR.
 
 ## Development workflow
 

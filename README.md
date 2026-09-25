@@ -193,8 +193,11 @@ Silicon archive, writes a SHA-256 checksum, generates release notes with
 `git-cliff`, and stores the archive, checksum, and notes as a 90-day candidate
 artifact. To recover a failed publication, use `recover` with the original
 candidate workflow run ID from its summary; Kedvio verifies the artifact's tag,
-commit, and digest before reusing it. Recovery does not rebuild or create a new
-attestation; the summary identifies the original candidate run.
+commit, digest, and checksum before reusing it. If the original candidate has a
+provenance attestation, recovery verifies it against the archive, repository,
+and Release workflow identity. Candidates created while attestations are
+unavailable are reported as unattested. Recovery does not rebuild or create a
+new attestation; the summary identifies the original candidate run.
 
 ## Documentation
 
