@@ -1,5 +1,6 @@
 //! Command implementations for the Kedvio CLI.
 
+pub mod benchmark;
 pub mod clients;
 pub mod doctor;
 pub mod metrics;

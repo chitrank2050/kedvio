@@ -40,6 +40,8 @@ pub enum Command {
     },
     /// Show status of installed tools and client configs.
     Status,
+    /// Run opt-in local performance benchmarks.
+    Benchmark,
     /// Diagnose environment issues.
     Doctor {
         /// Emit machine-readable output.
@@ -230,6 +232,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Status => {
             if let Err(e) = crate::commands::status::run(paths, false) {
                 eprintln!("Error checking status: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Benchmark => {
+            if let Err(error) = crate::commands::benchmark::run() {
+                eprintln!("Error running benchmarks: {error}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

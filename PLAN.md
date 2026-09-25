@@ -263,9 +263,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
      provisional 150 ms interactive-operation target; this is local evidence, not
      a cross-machine CI threshold. A repeat on 2026-09-25 measured p95
      append/read/prune at 110/50/120 ms (p50 103/47/107 ms); the bounded JSON
-     ledger remains below the provisional target on this host. This benchmark
-     covers ledger operations only; status, plan, hook latency, and optimizer
-     latency remain unmeasured and their Phase 9 items stay pending.
+     ledger remains below the provisional target on this host. The later
+     `kedvio benchmark` command uses 20 samples for ledger timing and also
+     measures status, plan, and hook latency; optimizer timing remains
+     unavailable while the optimizer is deferred.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -405,9 +406,10 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **Phase 7 — Changelog:**
   - [x] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 - **Phase 9 — Performance and documentation:**
-  - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
+  - [x] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency. It runs only on request, uses synthetic hook/ledger data in a private temporary workspace, makes no client configuration changes, and reports optimizer timing unavailable while the optimizer is deferred. Verified with `cargo run -- benchmark`.
   - [x] Keep non-document hook overhead under the existing p95 target.
     - The paired 1,000-sample local fixture benchmark measured incremental hook-over-control p95 at 4.58 ms and 4.56 ms across two runs, under the 5 ms target. Total invocation p95 was about 5.9 ms because it includes roughly 1.6 ms of no-op process startup; standalone end-to-end runs were noisier. This is local evidence, not a cross-machine guarantee.
+    - The repeatable `kedvio benchmark` command measured incremental hook-over-control p95 at 3.950 ms on 2026-09-25. Its 20-sample ledger run measured 10,000-event append/read/prune p95 at 109/51/56 ms. These are local host measurements, not cross-machine guarantees.
   - [x] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable; README and architecture claims were reconciled against current behavior.
 - **V2 acceptance:**
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.

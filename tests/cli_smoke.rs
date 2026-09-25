@@ -182,6 +182,14 @@ fn savings_rtk_import_is_opt_in() {
 }
 
 #[test]
+fn benchmark_command_parses_without_options() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "benchmark"]),
+        Ok(Command::Benchmark)
+    ));
+}
+
+#[test]
 fn rollback_without_tool_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "rollback"]),
