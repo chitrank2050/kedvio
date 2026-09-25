@@ -2,7 +2,7 @@
 //!
 //! Validates virtual environment setup, atomic symlinks, PreToolUse hook
 //! installation on Claude Code, managed instructions on Codex, shell profile PATH
-//! updates, fast path execution (<5ms), disk caching, fail-open behavior, health checks,
+//! updates, fast path execution, disk caching, fail-open behavior, health checks,
 //! updates, and clean uninstallation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -593,4 +593,39 @@ async fn markitdown_uninstall_cleans_up() {
 
     // Verify receipt removed
     assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+}
+
+/// Measures the local non-document hook fast path without imposing a timing
+/// threshold on ordinary CI runs.
+#[tokio::test]
+#[ignore = "manual local latency benchmark; run with cargo test --test integration_markitdown_test benchmark_non_document_hook_latency -- --ignored --nocapture"]
+async fn benchmark_non_document_hook_latency() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+    let integration = MarkItDownIntegration::new(paths, runtime, shell);
+    integration.install(&[&claude, &codex]).await.unwrap();
+
+    let hook_script = integration.hook_script_path();
+    let non_doc = temp.path().join("source.rs");
+    fs::write(&non_doc, "fn main() {}\n").unwrap();
+
+    for _ in 0..5 {
+        let output = execute_hook_with_json(&hook_script, &non_doc);
+        assert!(output.status.success());
+    }
+
+    let mut samples = Vec::with_capacity(100);
+    for _ in 0..100 {
+        let started = Instant::now();
+        let output = execute_hook_with_json(&hook_script, &non_doc);
+        samples.push(started.elapsed());
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+    }
+    samples.sort_unstable();
+
+    let p50 = samples[samples.len() / 2].as_micros();
+    let p95 = samples[(samples.len() * 95).div_ceil(100) - 1].as_micros();
+    println!("non_document_hook samples=100 p50={p50}us p95={p95}us");
 }

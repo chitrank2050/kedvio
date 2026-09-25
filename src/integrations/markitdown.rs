@@ -156,7 +156,7 @@ impl MarkItDownIntegration {
             r#"#!/bin/bash
 # BEGIN KEDVIO MANAGED: markitdown
 # Intercepts document reads for Claude Code, converting to markdown via MarkItDown.
-# Fast path: non-document files exit immediately (<5ms).
+# Fast path: non-document files exit without running conversion or accounting.
 
 command -v jq >/dev/null 2>&1 || exit 0
 METRICS_ENABLED_FILE=${{KEDVIO_METRICS_ENABLED_FILE:-{metrics_enabled_file}}}
@@ -205,7 +205,7 @@ record_metrics() {{
   ) </dev/null >/dev/null 2>&1 &
 }}
 
-INPUT=$(cat)
+INPUT=$(</dev/stdin)
 FILE=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Read") | .tool_input.file_path | select(type == "string")' 2>/dev/null) || exit 0
 if [ -z "$FILE" ]; then
   exit 0
