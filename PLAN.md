@@ -261,7 +261,11 @@ Debt checklists; this section sequences them without replacing or dropping them.
      with 15 samples each. On this Apple Silicon macOS host, 10,000 events occupied
      1.85 MB; p95 append/read/prune measured 103/48/108 ms. Keep JSON under the
      provisional 150 ms interactive-operation target; this is local evidence, not
-     a cross-machine CI threshold.
+     a cross-machine CI threshold. A repeat on 2026-09-25 measured p95
+     append/read/prune at 110/50/120 ms (p50 103/47/107 ms); the bounded JSON
+     ledger remains below the provisional target on this host. This benchmark
+     covers ledger operations only; status, plan, hook latency, and optimizer
+     latency remain unmeasured and their Phase 9 items stay pending.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
