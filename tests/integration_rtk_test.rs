@@ -318,6 +318,7 @@ fn rtk_update_from_archive_switches_version() {
 fn execute_rtk_hook_with_json(
     script: &std::path::Path,
     json_payload: &serde_json::Value,
+    rtk_binary: &std::path::Path,
 ) -> std::process::Output {
     use std::io::Write;
     let recorder_dir = TempDir::new().unwrap();
@@ -326,6 +327,7 @@ fn execute_rtk_hook_with_json(
     fs::write(&recorder, "#!/bin/bash\ntouch \"$RECORDER_MARKER\"\n").unwrap();
     fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
     let mut child = Command::new("bash")
+        .env("KEDVIO_RTK_BIN", rtk_binary)
         .env("KEDVIO_METRICS_BIN", &recorder)
         .env("RECORDER_MARKER", &marker)
         .arg(script)
@@ -375,7 +377,8 @@ fn rtk_hook_script_fast_path_and_fail_open() {
             "file_path": "foo.txt"
         }
     });
-    let output = execute_rtk_hook_with_json(&hook_path, &non_bash_payload);
+    let output =
+        execute_rtk_hook_with_json(&hook_path, &non_bash_payload, &integration.binary_path());
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
 
@@ -386,7 +389,7 @@ fn rtk_hook_script_fast_path_and_fail_open() {
             "command": ""
         }
     });
-    let output = execute_rtk_hook_with_json(&hook_path, &empty_payload);
+    let output = execute_rtk_hook_with_json(&hook_path, &empty_payload, &integration.binary_path());
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
 
@@ -397,7 +400,8 @@ fn rtk_hook_script_fast_path_and_fail_open() {
             "command": "cargo test"
         }
     });
-    let output = execute_rtk_hook_with_json(&hook_path, &verbose_payload);
+    let output =
+        execute_rtk_hook_with_json(&hook_path, &verbose_payload, &integration.binary_path());
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("hookSpecificOutput"));
@@ -406,4 +410,39 @@ fn rtk_hook_script_fast_path_and_fail_open() {
         resp["hookSpecificOutput"]["updatedInput"]["command"],
         "rtk compressed: cargo test"
     );
+}
+
+#[test]
+fn rtk_hook_fails_open_when_binary_is_unavailable_or_fails() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+    let integration = RtkIntegration::new(paths, shell_manager);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    integration
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+    let payload = serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": "cargo test --package private-project"
+        }
+    });
+
+    let missing_binary = temp.path().join("missing-rtk");
+    let output =
+        execute_rtk_hook_with_json(&integration.hook_script_path(), &payload, &missing_binary);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+
+    let failing_binary = temp.path().join("failing-rtk");
+    fs::write(&failing_binary, "#!/bin/sh\nexit 17\n").unwrap();
+    fs::set_permissions(&failing_binary, fs::Permissions::from_mode(0o755)).unwrap();
+    let output =
+        execute_rtk_hook_with_json(&integration.hook_script_path(), &payload, &failing_binary);
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
 }

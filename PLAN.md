@@ -97,6 +97,7 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
   opt-in; never persist raw documents or prompts.
 - [ ] Record RTK aggregate savings only after a supported source provides validated before/after
   output measurements. The current RTK hook does not expose comparable output savings.
+  - [x] Verify a missing or failing RTK binary emits no hook update, preserving the client's original command path.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
 - [x] Finish the Phase 3 tool and command-category filters once those producer fields exist.
