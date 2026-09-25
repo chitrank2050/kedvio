@@ -2,6 +2,22 @@
 
 Use this workflow when running Kedvio directly from a source checkout.
 
+## Local development helper
+
+Use the helper to rebuild the Cargo-installed executable or clean local build
+artifacts without mixing those actions with managed application data:
+
+```bash
+./scripts/dev-local.sh install
+./scripts/dev-local.sh clean-build
+./scripts/dev-local.sh uninstall-binary
+```
+
+`install` replaces the `kedvio` executable in Cargo's install directory (usually
+`~/.cargo/bin`) with a build from this checkout. `clean-build` removes only this
+checkout's `target/` directory; Cargo will rebuild dependencies the next time.
+`uninstall-binary` removes only the Cargo-installed executable.
+
 ## Run from source
 
 ```bash
@@ -16,23 +32,27 @@ cargo run -- status
 
 ```bash
 cargo run -- uninstall --dry-run
-cargo run -- uninstall --yes
-rm -rf "$HOME/Library/Application Support/Kedvio"
+./scripts/dev-local.sh reset-managed
 ```
 
-The final command removes Kedvio's local runtimes, tools, cache, receipts,
-backups, logs, state, and metrics. It does not remove Claude, Codex, or
-OpenCode.
+The helper invokes the source checkout's uninstaller interactively. Review the
+dry run first; confirm in Kedvio when ready. It removes Kedvio-managed
+components and its application-support state while preserving unrelated client
+configuration. This is separate from uninstalling the Cargo binary or cleaning
+Cargo's build cache.
 
 ## Cargo build cache
 
-Cargo artifacts are separate from Kedvio state:
+Cargo artifacts are separate from Kedvio state. Inspect their size and clear
+them only when you need the disk space:
 
 ```bash
 du -sh target
 cargo clean
 ```
 
-`cargo clean` deletes compiled dependencies, debug data, test binaries, and
-incremental artifacts under `target/`. It does not delete source files or
-Kedvio application data.
+`cargo clean` (or `./scripts/dev-local.sh clean-build`) deletes compiled
+dependencies, debug data, test binaries, and incremental artifacts under
+`target/`. It does not delete source files, the Cargo-installed `kedvio`
+executable, or Kedvio application data. This can free substantial disk space,
+but subsequent builds will take longer while dependencies are rebuilt.
