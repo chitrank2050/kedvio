@@ -1,7 +1,7 @@
 //! Opt-in local performance benchmarks for common Kedvio paths.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -68,6 +68,7 @@ pub fn run() -> Result<(), KedvioError> {
         Err(error) => println!("non-document hook: unavailable ({error})"),
     }
     benchmark_shell_output_folding();
+    benchmark_optimizer_hook();
     benchmark_ledger()?;
     Ok(())
 }
@@ -230,6 +231,99 @@ fn benchmark_shell_output_folding() {
             Err(error) => println!("  {name}: unavailable ({error})"),
         }
     }
+}
+
+fn benchmark_optimizer_hook() {
+    println!(
+        "experimental Claude hook (synthetic JSON parse, transform, encode; excludes process/client scheduling):"
+    );
+    let workspace = match TemporaryWorkspace::create() {
+        Ok(workspace) => workspace,
+        Err(error) => {
+            println!("  unavailable ({error})");
+            return;
+        }
+    };
+    let disabled_paths = KedvioPaths::from_root(workspace.root.join("optimizer-disabled"));
+    let enabled_paths = KedvioPaths::from_root(workspace.root.join("optimizer-enabled"));
+    if let Err(error) = fs::create_dir_all(&enabled_paths.root) {
+        println!("  unavailable (could not create temporary state directory: {error})");
+        return;
+    }
+    if let Err(error) = fs::write(&enabled_paths.optimizer_enabled, b"enabled\n") {
+        println!("  unavailable (could not create opt-in marker: {error})");
+        return;
+    }
+
+    for (name, stdout) in synthetic_shell_outputs() {
+        let payload = match serde_json::to_vec(&serde_json::json!({
+            "tool_name": "Bash",
+            "tool_response": {
+                "stdout": stdout,
+                "stderr": "",
+                "interrupted": false,
+                "isImage": false,
+            }
+        })) {
+            Ok(payload) => payload,
+            Err(error) => {
+                println!("  {name}: unavailable (could not encode fixture: {error})");
+                continue;
+            }
+        };
+        let folded = crate::optimizer::fold_repeated_lines(&stdout);
+        let reduced_bytes = stdout.len().saturating_sub(folded.len());
+        let reduction_percent = if stdout.is_empty() {
+            0.0
+        } else {
+            reduced_bytes as f64 * 100.0 / stdout.len() as f64
+        };
+
+        let mut enabled_samples = Vec::with_capacity(HOOK_SAMPLES);
+        let mut added_samples = Vec::with_capacity(HOOK_SAMPLES);
+        let mut failed = None;
+        for sample in 0..HOOK_SAMPLES {
+            let (disabled, enabled) = if sample % 2 == 0 {
+                let disabled = measure_optimizer_hook_once(&disabled_paths, &payload);
+                let enabled = measure_optimizer_hook_once(&enabled_paths, &payload);
+                (disabled, enabled)
+            } else {
+                let enabled = measure_optimizer_hook_once(&enabled_paths, &payload);
+                let disabled = measure_optimizer_hook_once(&disabled_paths, &payload);
+                (disabled, enabled)
+            };
+            match (disabled, enabled) {
+                (Ok(disabled), Ok(enabled)) => {
+                    enabled_samples.push(enabled);
+                    added_samples.push(enabled.saturating_sub(disabled));
+                }
+                (Err(error), _) | (_, Err(error)) => {
+                    failed = Some(error);
+                    break;
+                }
+            }
+        }
+        if let Some(error) = failed {
+            println!("  {name}: unavailable ({error})");
+            continue;
+        }
+        let enabled = summarize(&mut enabled_samples);
+        let added = summarize(&mut added_samples);
+        println!(
+            "  {name}: stdout reduction={reduced_bytes} B ({reduction_percent:.1}%), enabled p50/p95={}/{} ms, added-over-disabled p50/p95={}/{} ms",
+            milliseconds(enabled.p50),
+            milliseconds(enabled.p95),
+            milliseconds(added.p50),
+            milliseconds(added.p95)
+        );
+    }
+}
+
+fn measure_optimizer_hook_once(paths: &KedvioPaths, payload: &[u8]) -> Result<Duration, String> {
+    let started = Instant::now();
+    let mut output = Vec::new();
+    crate::optimizer::run_claude_hook(paths, Cursor::new(payload), &mut output);
+    Ok(started.elapsed())
 }
 
 fn synthetic_shell_outputs() -> Vec<(&'static str, String)> {

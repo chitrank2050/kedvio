@@ -280,8 +280,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
      `kedvio benchmark` command uses 20 samples for ledger timing and also
      measures status, plan, hook latency, ledger work, and the offline synthetic
      shell compression candidate. The separate opt-in Claude prototype now
-     transforms client output; its full hook overhead and representative output
-     quality are not yet benchmarked.
+     transforms client output. Its manual synthetic hook-path benchmark reports
+     byte reduction separately from in-process p50/p95 overhead; this excludes
+     process startup and client scheduling, and does not establish representative
+     output quality or real-client performance.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -445,7 +447,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path. The current native adapter uses no proxy/listener; if a proxy is introduced later, this boundary becomes an open gate.
   - [x] Bound buffering, memory, latency, and cache size. Hook payloads are capped at 256 KiB, Claude's hook timeout is two seconds, and the prototype has no cache.
   - [x] Store originals only when explicitly enabled and provide reset/delete controls. The prototype stores no original output, so there is no originals store to reset or delete.
-  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions and the offline benchmark measures transform time; end-to-end hook overhead and representative savings remain unverified.
+  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions. On 2026-09-25 the manual synthetic full-handler microbenchmark measured added-over-disabled p50/p95 at 0.037/0.048 ms (repetitive), 0.032/0.040 ms (mixed), and 0.023/0.033 ms (unique); these in-process figures exclude process startup and client scheduling. Representative savings, output quality, and real-client performance remain unverified.
   - [x] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input emits no replacement, and Claude enforces the two-second timeout.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
