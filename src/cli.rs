@@ -91,6 +91,9 @@ pub enum Command {
         /// Include events at or before this ISO-8601 timestamp.
         #[arg(long)]
         until: Option<String>,
+        /// Include RTK's global aggregate summary (estimated; independent of Kedvio filters).
+        #[arg(long)]
+        include_rtk: bool,
     },
     /// Manage opt-in local metrics recording and stored events.
     Metrics {
@@ -282,6 +285,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             category,
             since,
             until,
+            include_rtk,
         } => {
             if let Err(e) = crate::commands::savings::run(
                 paths,
@@ -292,6 +296,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 category.as_deref(),
                 since.as_deref(),
                 until.as_deref(),
+                include_rtk,
             ) {
                 eprintln!("Error reading savings: {e}");
                 return ExitCode::FAILURE;

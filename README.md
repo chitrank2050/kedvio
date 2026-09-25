@@ -100,6 +100,7 @@ kedvio tools        # Show installed tools
 kedvio plan         # Preview what setup would do
 kedvio savings      # Show local aggregate savings
 kedvio savings --json
+kedvio savings --include-rtk # Include RTK's global aggregate estimates on demand
 kedvio savings --source rtk --tool rtk --category cargo
 kedvio savings --client codex --since 2026-09-01T00:00:00Z
 kedvio metrics status
@@ -137,7 +138,11 @@ metadata only; it does not store prompts, documents, transcripts, MCP payloads,
 command arguments, or credentials. Values supplied by a client are labeled
 **measured**. Byte counts describe processing volume, not token or billing savings. Savings
 remain **unavailable** (`null` in JSON) until a validated output comparison is
-implemented. Unmeasured token totals are `null`; a measured zero remains `0`. The
+available. `kedvio savings --include-rtk` separately asks the managed RTK binary
+for its global aggregate summary; RTK token counts are estimates and ignore
+Kedvio's report filters. The option is off by default, does not copy RTK command
+history into Kedvio, and reports unavailable if RTK cannot respond. Unmeasured
+Kedvio token totals are `null`; a measured zero remains `0`. The
 report's `ledger_status` distinguishes `missing`, `empty`, `available`, `corrupt`,
 `incompatible`, and `unavailable` data. Historical RTK command lengths are
 excluded from byte totals. Metrics are versioned, resettable, and best effort;

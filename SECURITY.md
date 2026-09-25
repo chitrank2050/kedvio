@@ -63,6 +63,11 @@ unknown fields are preserved and unsupported future versions remain read-only.
 A corrupt or incompatible ledger is reported or rebuilt without affecting
 client execution.
 
+`kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
+managed RTK binary for its aggregate JSON summary, labels its token figures as
+estimates, and does not persist the summary in Kedvio's ledger or import RTK's
+per-command history. RTK failures leave the local Kedvio report available.
+
 ## Runtime posture
 
 - No daemon, no background process, no network listener after setup.

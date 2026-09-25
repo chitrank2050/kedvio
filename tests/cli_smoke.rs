@@ -164,6 +164,24 @@ fn rollback_with_tool_parses() {
 }
 
 #[test]
+fn savings_rtk_import_is_opt_in() {
+    let default = expect_sub("savings", parse_sub(&["kedvio", "savings"]));
+    match default {
+        Command::Savings { include_rtk, .. } => assert!(!include_rtk),
+        _ => std::process::abort(),
+    }
+
+    let enabled = expect_sub(
+        "savings",
+        parse_sub(&["kedvio", "savings", "--include-rtk"]),
+    );
+    match enabled {
+        Command::Savings { include_rtk, .. } => assert!(include_rtk),
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
 fn rollback_without_tool_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "rollback"]),

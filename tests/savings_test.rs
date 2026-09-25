@@ -43,7 +43,7 @@ fn text_report_snapshot_covers_table_and_unavailable_measurements() {
     let report = SavingsReport::from_events(&[&measured]);
     assert_eq!(
         report.render_text(),
-        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
     );
 }
 
@@ -87,7 +87,15 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "measured_input_tokens": 40,
   "measured_output_tokens": 10,
   "failed_open_events": 1,
-  "rtk_bytes_saved": null
+  "rtk_bytes_saved": null,
+  "rtk_summary": {
+    "status": "not_requested",
+    "total_commands": null,
+    "estimated_input_tokens": null,
+    "estimated_output_tokens": null,
+    "estimated_tokens_saved": null,
+    "average_savings_percent": null
+  }
 }"#
     );
 
@@ -103,7 +111,15 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "measured_input_tokens": null,
   "measured_output_tokens": null,
   "failed_open_events": 0,
-  "rtk_bytes_saved": null
+  "rtk_bytes_saved": null,
+  "rtk_summary": {
+    "status": "not_requested",
+    "total_commands": null,
+    "estimated_input_tokens": null,
+    "estimated_output_tokens": null,
+    "estimated_tokens_saved": null,
+    "average_savings_percent": null
+  }
 }"#
     );
 

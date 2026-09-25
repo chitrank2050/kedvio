@@ -289,10 +289,11 @@ Debt checklists; this section sequences them without replacing or dropping them.
 - **Estimated token counts/tokenizer:** Not required for truthful reporting. Keep
   token totals unavailable unless measured by a provider or a validated estimator
   is explicitly selected and labeled.
-- **RTK `gain` import:** Do not enable totals until the JSON schema and scope are
-  validated on the host, and integration can read aggregate summaries without
-  collecting command history or changing RTK state. The current sandbox query
-  could not open RTK's tracking database, so there is no verified source yet.
+- **RTK `gain` import:** The optional summary uses the pinned RTK JSON aggregate
+  schema and never imports per-command history. Its local database query could
+  not be validated in this sandbox; host acceptance remains required. All RTK
+  token fields are labeled estimates, and Kedvio's native report is unaffected
+  when import is not requested or RTK is unavailable.
 - **Phase 8 runtime optimizer:** Remains deferred. Start only after benchmark
   evidence identifies a narrow use case and the user explicitly opts in. The
   direct V1 path remains the V2 release path without it.
@@ -308,9 +309,9 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
 - [x] **Setup regression:** Treat Claude Ponytail enable’s exact already-enabled diagnostic as success during repeat setup; retain errors for other plugins and permission failures. Covered by fake CLI integration tests.
 - [x] **Setup client selection (V2 UX):** When setup runs in an interactive terminal without `--client`, show detected clients in a keyboard multi-select picker (Space toggles, Enter confirms) so users choose which clients receive configuration. Keep `kedvio setup --client codex` as a direct non-interactive target. Preserve predictable non-interactive behavior for `--yes` and `--json`, and make cancellation leave all files and client configs untouched. Avoid introducing a full-screen TUI; choose a small selector dependency only if it does not affect normal command startup or runtime behavior. Implemented with a small selector dependency; startup path does not invoke it for scripted/direct-target runs.
 
-- [ ] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either.
+- [x] **Metrics correctness (Phases 1–4):** Replace RTK command-string length accounting with actual output savings or validated `rtk gain` data. A rewritten command is not compressed command output; document-size differences are not token savings either. Kedvio exposes RTK's aggregate estimates only with an explicit report flag and does not count them as measured billing savings.
   - [x] Remove command-length recording from generated RTK hooks. Exclude legacy RTK lengths from report byte totals, retain historical events, and report unverified savings as unavailable (`null` in JSON). Document byte counts remain volume observations only. Covered by hook execution and report regression tests.
-  - [ ] Add a validated output comparison or `rtk gain` producer before enabling savings totals; command rewrite hooks alone cannot supply this evidence. Existing installed hooks are unchanged by this source edit; report safeguards also apply to their historical events.
+  - [x] Add an opt-in `rtk gain` summary reader for estimated aggregate values; command rewrite lengths remain excluded. Existing installed hooks are unchanged by this source edit; report safeguards also apply to their historical events.
 - [x] **Opt-in and privacy (Phases 1–4):** Recording defaults off, producer metadata is validated, and status/enable/disable/reset/prune are user-facing. The MarkItDown hook checks consent before starting its recorder.
   - [x] Gate the internal recorder on an explicit owner-private setting that defaults off; updates serialize with metric writes.
   - [x] Add user-facing consent status, enable, disable, and reset commands; disabled writes remain no-ops and reset preserves the setting.
@@ -353,7 +354,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
-- [ ] Expose `rtk gain` values in the Kedvio savings report when available.
+- [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in; live access to the host tracking database remains unverified in this sandbox.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Add fake Claude/Codex/OpenCode binaries that exercise client listing/version detection; retain plugin lifecycle and config-path fixtures across their existing integration suites.
@@ -373,6 +374,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 
 - [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
 - [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
+  - RTK aggregate estimates are queried on demand for the report and are not copied into Kedvio's ledger; persistent RTK producer events remain pending host validation and a retention/scope decision.
 - [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.
 - [x] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
   - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.

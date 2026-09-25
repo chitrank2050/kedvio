@@ -125,6 +125,12 @@ current producers do not generate token estimates, so unavailable token counts
 remain absent rather than being inferred from bytes. The ledger never stores
 prompts, document text, command arguments, MCP payloads, or credentials.
 
+`kedvio savings --include-rtk` can request RTK's aggregate JSON report on demand.
+Its estimated token totals are displayed separately, remain global to RTK, and
+are not copied into the Kedvio ledger or filtered by Kedvio's date/client/source
+options. A missing, timed-out, or invalid RTK response leaves the Kedvio report
+available with RTK values marked unavailable.
+
 Future schema changes must migrate a copy into the newest version before it is
 used, preserve unknown fields, and leave the original ledger untouched until a
 successful atomic replacement. An unsupported future version is read-only and
