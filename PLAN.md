@@ -399,6 +399,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **Phase 5 — Testing:**
   - [x] Add deterministic loopback HTTP fixtures for redirects, 404s, truncated archives, slow responses, and checksum mismatches; verify failed downloads clean partial staging and local redirects cannot leave the loopback HTTP boundary.
   - [x] Keep downloads replaced by local fixtures in ordinary CI; tests bind only to ephemeral loopback ports and use no third-party service.
+  - [x] Report the manual macOS host-validation result, runner architecture, commit, and Kedvio version in the workflow summary; state clearly that real-client acceptance is not run there and upload no extra artifacts.
   - [ ] Run the existing procedure in [live-acceptance.md](docs/release/live-acceptance.md) on a clean disposable Apple Silicon macOS environment.
   - [ ] Re-enable scheduled live acceptance only after confirming a no-cost hosted runner path; keep it manual while the repository is private.
   - [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.

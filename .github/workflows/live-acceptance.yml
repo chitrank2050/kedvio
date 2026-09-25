@@ -32,19 +32,29 @@ jobs:
         with:
           components: rustfmt, clippy
           target: aarch64-apple-darwin
-      - name: Run host acceptance suite
+      - name: Run macOS host validation
+        id: host_validation
         run: |
           cargo fmt --all -- --check
           cargo clippy --all-targets -- -D warnings
           cargo test --all-features
-          cargo run --quiet -- --version
+          version="$(cargo run --quiet -- --version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$version"
       - name: Write acceptance summary
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          HOST_VALIDATION_STATUS: ${{ steps.host_validation.outcome }}
+          KEDVIO_VERSION: ${{ steps.host_validation.outputs.version }}
         run: |
           {
-            echo "# Live acceptance"
+            echo "# macOS host validation"
             echo
-            echo "- Runner: $RUNNER_OS ($ImageOS)"
+            echo "- Workflow result: $JOB_STATUS"
+            echo "- Host validation: $HOST_VALIDATION_STATUS"
+            echo "- Runner: $RUNNER_OS/$RUNNER_ARCH ($ImageOS)"
             echo "- Commit: $GITHUB_SHA"
-            echo "- Real third-party client checks: follow docs/release/live-acceptance.md"
+            echo "- Kedvio version: ${KEDVIO_VERSION:-unavailable}"
+            echo "- Real-client/download/MCP acceptance: not run by this workflow; follow docs/release/live-acceptance.md on a clean device"
           } >> "$GITHUB_STEP_SUMMARY"

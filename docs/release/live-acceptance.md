@@ -4,6 +4,11 @@ This procedure is intentionally separate from fixture and integration tests. It
 must be run on a clean macOS 14+ Apple Silicon machine with Claude Code and/or
 Codex installed, network access, and no existing Kedvio state.
 
+The manually triggered GitHub workflow runs the macOS host validation suite and
+reports its runner, commit, Kedvio version, and result. It does not install
+third-party clients or execute this procedure; that acceptance evidence must be
+collected separately on the clean device.
+
 1. Build or install the exact candidate binary and record its version and SHA-256.
 2. Run `kedvio clients` and record detected clients.
 3. Run `kedvio setup --yes --json`, retaining the JSON output and the command log.
