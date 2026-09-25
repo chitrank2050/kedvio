@@ -13,7 +13,7 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
         clients.push(c);
     }
 
-    // Claude Desktop app adapter is excluded to target CLI clients only.
+    // @TODO: Claude Desktop app adapter is excluded to target CLI clients only.
     // if let Some(c) = detect_claude_desktop() {
     //     clients.push(c);
     // }

@@ -32,7 +32,7 @@ pub fn run(
         .unwrap_or_else(|| PathBuf::from("."));
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
-    // Claude Desktop app adapter commented out; targeting CLI clients only
+    // @TODO: Claude Desktop app adapter commented out; targeting CLI clients only
     // let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
