@@ -298,9 +298,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
   is explicitly selected and labeled.
 - **RTK `gain` import:** The optional summary uses the pinned RTK JSON aggregate
   schema and never imports per-command history. Its local database query could
-  not be validated in this sandbox; host acceptance remains required. All RTK
-  token fields are labeled estimates, and Kedvio's native report is unaffected
-  when import is not requested or RTK is unavailable.
+  not be validated on 2026-09-25 because RTK 0.49.0 returned SQLite error code 14
+  while opening its tracking database; host acceptance with a readable RTK store
+  remains required. All RTK token fields are labeled estimates, and Kedvio's
+  native report is unaffected when import is not requested or RTK is unavailable.
 - **Phase 8 runtime optimizer:** Remains deferred. Start only after benchmark
   evidence identifies a narrow use case and the user explicitly opts in. The
   direct V1 path remains the V2 release path without it.
@@ -361,7 +362,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [ ] Record command category and fail-open outcomes without recording command arguments by default.
-- [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in; live access to the host tracking database remains unverified in this sandbox.
+- [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in. Host validation on 2026-09-25 invoked RTK 0.49.0, but its tracking database could not be opened (SQLite error code 14); Kedvio correctly reported the aggregate as unavailable. A positive database-backed import remains unverified.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Add fake Claude/Codex/OpenCode binaries that exercise client listing/version detection; retain plugin lifecycle and config-path fixtures across their existing integration suites.
@@ -373,7 +374,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
 - [x] Generate notes from the exact tagged range and include a previous-release comparison link.
 - [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
-- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running. A source scan found no service-manager or daemon integration; sandbox restrictions blocked `pgrep` and `ps`, so empirical process evidence remains pending.
+- [x] Confirm idle Kedvio CPU and memory remain zero when no command is running. A read-only `pgrep -x kedvio` sample once per second for 15 seconds on 2026-09-25 found no Kedvio process after the CLI exited. With no resident process, Kedvio used no idle CPU or memory during this host-local sample; this is not a cross-machine guarantee.
 
 ### Requirements restored from the original plan
 
