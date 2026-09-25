@@ -297,11 +297,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
   token totals unavailable unless measured by a provider or a validated estimator
   is explicitly selected and labeled.
 - **RTK `gain` import:** The optional summary uses the pinned RTK JSON aggregate
-  schema and never imports per-command history. Its local database query could
-  not be validated on 2026-09-25 because RTK 0.49.0 returned SQLite error code 14
-  while opening its tracking database; host acceptance with a readable RTK store
-  remains required. All RTK token fields are labeled estimates, and Kedvio's
-  native report is unaffected when import is not requested or RTK is unavailable.
+  schema and never imports per-command history. On 2026-09-25, the host RTK 0.49.0
+  summary parsed successfully and Kedvio reported it as available when explicitly
+  requested. All RTK token fields are labeled estimates, and Kedvio's native
+  report is unaffected when import is not requested or RTK is unavailable.
 - **Phase 8 runtime optimizer:** Remains deferred. Start only after benchmark
   evidence identifies a narrow use case and the user explicitly opts in. The
   direct V1 path remains the V2 release path without it.
@@ -362,7 +361,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
 - [x] Record coarse producer category and fail-open outcomes without recording command arguments by default for MarkItDown. The hook sends only aggregate byte counts and metadata; conversion and recorder failures are covered in integration tests, and the source path is explicitly excluded by the MarkItDown accounting test. RTK before/after output measurements remain pending separately.
-- [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in. Host validation on 2026-09-25 invoked RTK 0.49.0, but its tracking database could not be opened (SQLite error code 14); Kedvio correctly reported the aggregate as unavailable. A positive database-backed import remains unverified.
+- [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in. On 2026-09-25, RTK 0.49.0 returned a valid aggregate summary and Kedvio reported `available`; verification checked the schema without displaying aggregate values or command history.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Add fake Claude/Codex/OpenCode binaries that exercise client listing/version detection; retain plugin lifecycle and config-path fixtures across their existing integration suites.
@@ -382,7 +381,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 
 - [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
 - [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
-  - RTK aggregate estimates are queried on demand for the report and are not copied into Kedvio's ledger; persistent RTK producer events remain pending host validation and a retention/scope decision.
+  - RTK aggregate estimates are host-validated and queried on demand for the report, but are not copied into Kedvio's ledger. Persistent RTK producer events remain pending an explicit retention/scope decision.
 - [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.
 - [x] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
   - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.
