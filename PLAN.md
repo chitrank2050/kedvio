@@ -368,7 +368,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Include scopes, breaking-change markers, issue/PR links, and short commit links.
 - [x] Generate notes from the exact tagged range and include a previous-release comparison link.
 - [x] Review generated notes in the release workflow before publication; do not silently publish an empty notes section.
-- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running.
+- [ ] Confirm idle Kedvio CPU and memory remain zero when no command is running. A source scan found no service-manager or daemon integration; sandbox restrictions blocked `pgrep` and `ps`, so empirical process evidence remains pending.
 
 ### Requirements restored from the original plan
 
