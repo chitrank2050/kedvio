@@ -281,9 +281,13 @@ Debt checklists; this section sequences them without replacing or dropping them.
      measures status, plan, hook latency, ledger work, and the offline synthetic
      shell compression candidate. The separate opt-in Claude prototype now
      transforms client output. Its manual synthetic hook-path benchmark reports
-     byte reduction separately from in-process p50/p95 overhead; this excludes
+     payload bytes reduced separately from spawned process p50/p95 overhead
+     (enabled 3.96-3.98 ms, disabled 3.96-3.99 ms, added-over-disabled 0.00-0.05 ms)
+     and in-process handler latency (added p50/p95 0.02-0.04 ms). This excludes
      process startup and client scheduling, and does not establish representative
-     output quality or real-client performance.
+     output quality or real-client performance. A hermetic isolated-profile acceptance
+     run confirms hook installation, output rewriting, unrelated config preservation,
+     disable, and uninstall without paid API calls.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -447,7 +451,21 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path. The current native adapter uses no proxy/listener; if a proxy is introduced later, this boundary becomes an open gate.
   - [x] Bound buffering, memory, latency, and cache size. Hook payloads are capped at 256 KiB, Claude's hook timeout is two seconds, and the prototype has no cache.
   - [x] Store originals only when explicitly enabled and provide reset/delete controls. The prototype stores no original output, so there is no originals store to reset or delete.
-  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions. On 2026-09-25 the manual synthetic full-handler microbenchmark measured added-over-disabled p50/p95 at 0.037/0.048 ms (repetitive), 0.032/0.040 ms (mixed), and 0.023/0.033 ms (unique); these in-process figures exclude process startup and client scheduling. Representative savings, output quality, and real-client performance remain unverified.
+  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions. On 2026-09-25 the manual synthetic benchmark measured:
+    - Repetitive fixture (5,120 B input): reduced by 5,020 B (98.0%); in-process handler added p50/p95 = 0.037/0.043 ms; spawned process enabled p50/p95 = 3.964/3.981 ms, disabled = 3.963/3.970 ms, added-over-disabled = 0.003/0.054 ms.
+    - Mixed fixture (1,414 B input): reduced by 860 B (60.8%); in-process handler added p50/p95 = 0.036/0.039 ms; spawned process enabled p50/p95 = 3.974/4.023 ms, disabled = 3.972/3.998 ms, added-over-disabled = 0.003/0.058 ms.
+    - Unique fixture (2,624 B input): reduced by 0 B (0.0%); in-process handler added p50/p95 = 0.022/0.030 ms; spawned process enabled p50/p95 = 3.980/4.034 ms, disabled = 3.986/4.044 ms, added-over-disabled = 0.000/0.035 ms.
+    - Offline synthetic payloads only; process startup (~3.96 ms) dominates handler time (~0.03 ms), and Claude client scheduling or end-to-end client latency is excluded. Real-workflow representative savings remain unverified.
+  - [x] Verify transformation usefulness, fact preservation, and failure safety:
+    - Synthetic test corpus (`tests/optimizer_transformation_test.rs`) verifies that build logs, test runner outputs, repeated warnings, unique git status, compiler errors, and mixed diagnostics preserve 100% of critical facts (file paths, line numbers, error descriptions, test results) while accounting byte reductions separately. Multi-line blocks and carriage returns fail open without alteration.
+    - Deterministic failure coverage (`tests/optimizer_lifecycle_test.rs`) validates that oversized payloads (>256 KiB), malformed payloads, non-Bash events, unfoldable output, write failures, metrics enabled/disabled paths, customized hook entries, and missing entries emit no replacement, preserve user edits, retain receipts on incomplete cleanup, and exit 0 to prevent blocking tool execution.
+    - Hermetic Claude Code acceptance test (`tests/claude_code_acceptance_test.rs`) confirms default-off status, opt-in hook installation, preservation of unrelated settings and hooks, PostToolUse payload rewriting, clean disable, and complete uninstall without paid API calls.
+  - [x] Client support boundaries and unsupported client conditions:
+    - Claude Code is the sole supported optimizer adapter (tested on Claude Code >= 2.1.0).
+    - Codex adapter deferred to Tech Debt: OpenAI/Codex PostToolUse hooks do not currently support general tool-output replacement. Condition to revisit: Codex documents and exposes a native output-replacement contract.
+    - OpenCode adapter deferred to Tech Debt: plugin output path must demonstrably rewrite model-facing results for native Bash and MCP paths. Condition to revisit: validated model-facing plugin rewrite support in the supported OpenCode version.
+    - Claude Desktop adapter deferred to Tech Debt: no verified native output-replacement interface exists. Condition to revisit: Claude Desktop introduces a native output-replacement hook.
+    - Universal proxy rejected: universal proxying would introduce background daemons, port contention, and runtime overhead, violating the zero-runtime-overhead architectural principle. Clients remain on their native, direct paths.
   - [x] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input emits no replacement, and Claude enforces the two-second timeout.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
