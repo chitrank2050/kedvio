@@ -111,7 +111,7 @@ binary; only the install/run method differs. Developers can also use
 Optional features have separate controls: enable/disable local recording with
 `kedvio metrics enable` / `kedvio metrics disable`; request RTK's estimates for
 one report with `kedvio savings --include-rtk`; and enable/disable the experimental
-Claude Code optimizer with `kedvio optimize enable --client claude` /
+optimizer with `kedvio optimize enable --client <claude|opencode>` /
 `kedvio optimize disable`. Details, reset behavior, and limitations are below.
 
 `kedvio benchmark` is opt-in. It reports p50/p95 timings for `status`, `plan`,
@@ -179,13 +179,14 @@ the report excludes their legacy RTK lengths as well.
 
 ### Experimental output optimization
 
-The first optimizer adapter is Claude Code only and disabled by default. Enable
-it with `kedvio optimize enable --client claude`; it attaches a `PostToolUse`
-hook to Bash and folds consecutive identical stdout lines only when the result
-is smaller. Input is capped at 256 KiB, the hook has a two-second client
-timeout, and malformed, unsupported, oversized, or non-reducing output is left
-unchanged. It does not intercept MCP, retain original output, run a daemon, or
-send data over the network. Disable with `kedvio optimize disable`.
+The experimental optimizer adapters are disabled by default. Enable with
+`kedvio optimize enable --client claude` (attaches a native `PostToolUse` Bash hook)
+or `kedvio optimize enable --client opencode` (installs a native output plugin in
+`~/.config/opencode/plugins/`). Both fold consecutive identical stdout lines only
+when the result is smaller. Input is capped at 256 KiB, hooks fail open, and
+malformed, unsupported, oversized, or non-reducing output is left unchanged.
+It does not intercept MCP, retain original output, run a daemon, or send data
+over the network. Disable with `kedvio optimize disable`.
 
 This is an experimental lossy display transformation: repeated lines are
 replaced by one line with a repetition count, so review the changed output

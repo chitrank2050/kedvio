@@ -34,7 +34,7 @@ Claude/Codex
 Kedvio is not running.
 ```
 
-Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches MCP tools directly via native mechanisms. Kedvio itself is not resident in that path; configured hooks do run when their client events fire. The optional MarkItDown metrics recorder is asynchronous and bounded. The experimental Claude output optimizer is a separate opt-in native hook and is disabled by default.
+Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches MCP tools directly via native mechanisms. Kedvio itself is not resident in that path; configured hooks do run when their client events fire. The optional MarkItDown metrics recorder is asynchronous and bounded. The experimental output optimizer provides separate opt-in native adapters for Claude Code (Bash hook) and OpenCode (tool-output plugin), both disabled by default.
 
 ## Module structure
 
@@ -125,13 +125,13 @@ current producers do not generate token estimates, so unavailable token counts
 remain absent rather than being inferred from bytes. The ledger never stores
 prompts, document text, command arguments, MCP payloads, or credentials.
 
-The experimental output optimizer runs only when explicitly enabled and only
-on Claude Code Bash `PostToolUse` output. It accepts at most 256 KiB, retains no
-original output, and does not touch MCP stdio. Its native hook is bounded by a
-two-second client timeout and fails open by emitting no replacement when it
-cannot safely transform the output. Aggregate byte reductions are recorded
-only when the independent metrics preference is enabled, through a short-lived
-best-effort recorder process that does not block output replacement.
+The experimental output optimizer runs only when explicitly enabled via native
+client mechanisms: a Claude Code Bash `PostToolUse` hook or an OpenCode tool-output
+plugin (`~/.config/opencode/plugins/`). It accepts at most 256 KiB, retains no
+original output, and does not touch MCP stdio. Adapters fail open by emitting no
+replacement or returning unmodified output when unable to safely transform. Aggregate
+byte reductions are recorded only when the independent metrics preference is enabled,
+through a short-lived best-effort recorder process that does not block output replacement.
 
 `kedvio savings --include-rtk` can request RTK's aggregate JSON report on demand.
 Its estimated token totals are displayed separately, remain global to RTK, and

@@ -74,15 +74,16 @@ kedvio savings --include-rtk
 
 RTK token values are estimates. Omit the flag for the normal Kedvio report.
 
-### Experimental Claude Code output optimizer
+### Experimental output optimizer
 
-This opt-in changes the Bash output Claude Code receives by folding repeated
-lines. It is lossy and currently supports Claude Code only. Enable and disable it
-separately from metrics:
+This opt-in changes tool output by folding repeated lines. It is lossy and
+currently supports Claude Code (native Bash hook) and OpenCode (native output plugin).
+Enable and disable it separately from metrics:
 
 ```bash
 kedvio optimize status
 kedvio optimize enable --client claude
+kedvio optimize enable --client opencode
 kedvio optimize disable
 ```
 
