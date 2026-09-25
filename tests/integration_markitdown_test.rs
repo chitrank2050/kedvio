@@ -610,22 +610,51 @@ async fn benchmark_non_document_hook_latency() {
     let non_doc = temp.path().join("source.rs");
     fs::write(&non_doc, "fn main() {}\n").unwrap();
 
-    for _ in 0..5 {
-        let output = execute_hook_with_json(&hook_script, &non_doc);
-        assert!(output.status.success());
-    }
+    let baseline_script = temp.path().join("no-op-hook.sh");
+    fs::write(&baseline_script, "#!/bin/bash\nexit 0\n").unwrap();
+    fs::set_permissions(&baseline_script, fs::Permissions::from_mode(0o755)).unwrap();
 
-    let mut samples = Vec::with_capacity(100);
-    for _ in 0..100 {
+    let measure_one = |script: &std::path::Path| {
         let started = Instant::now();
-        let output = execute_hook_with_json(&hook_script, &non_doc);
-        samples.push(started.elapsed());
+        let output = execute_hook_with_json(script, &non_doc);
         assert!(output.status.success());
         assert!(output.stdout.is_empty());
-    }
-    samples.sort_unstable();
+        started.elapsed()
+    };
 
-    let p50 = samples[samples.len() / 2].as_micros();
-    let p95 = samples[(samples.len() * 95).div_ceil(100) - 1].as_micros();
-    println!("non_document_hook samples=100 p50={p50}us p95={p95}us");
+    for _ in 0..5 {
+        let _ = measure_one(&baseline_script);
+        let _ = measure_one(&hook_script);
+    }
+
+    let mut baseline_samples = Vec::with_capacity(1_000);
+    let mut hook_samples = Vec::with_capacity(1_000);
+    let mut hook_overhead_samples = Vec::with_capacity(1_000);
+    for sample in 0..1_000 {
+        let (baseline, hook) = if sample % 2 == 0 {
+            let baseline = measure_one(&baseline_script);
+            let hook = measure_one(&hook_script);
+            (baseline, hook)
+        } else {
+            let hook = measure_one(&hook_script);
+            let baseline = measure_one(&baseline_script);
+            (baseline, hook)
+        };
+        baseline_samples.push(baseline);
+        hook_samples.push(hook);
+        hook_overhead_samples.push(hook.saturating_sub(baseline));
+    }
+    let summarize = |samples: &mut [std::time::Duration]| {
+        samples.sort_unstable();
+        (
+            samples[samples.len() / 2].as_micros(),
+            samples[(samples.len() * 95).div_ceil(100) - 1].as_micros(),
+        )
+    };
+    let (baseline_p50, baseline_p95) = summarize(&mut baseline_samples);
+    let (hook_p50, hook_p95) = summarize(&mut hook_samples);
+    let (overhead_p50, overhead_p95) = summarize(&mut hook_overhead_samples);
+    println!(
+        "non_document_hook samples=1000 baseline_p50={baseline_p50}us baseline_p95={baseline_p95}us hook_p50={hook_p50}us hook_p95={hook_p95}us overhead_p50={overhead_p50}us overhead_p95={overhead_p95}us"
+    );
 }

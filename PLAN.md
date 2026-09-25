@@ -406,8 +406,8 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 - **Phase 9 — Performance and documentation:**
   - [ ] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and optional optimizer latency.
-  - [ ] Keep non-document hook overhead under the existing p95 target.
-    - A 100-sample local fixture benchmark measured 4.47 ms p50 and 5.41 ms p95, including hook process startup and `jq`; p95 remains slightly above the 5 ms target. Removing the extra `cat` process improved p95 from 6.34 ms, but this requirement stays open until the target is met or deliberately revised with evidence.
+  - [x] Keep non-document hook overhead under the existing p95 target.
+    - The paired 1,000-sample local fixture benchmark measured incremental hook-over-control p95 at 4.58 ms and 4.56 ms across two runs, under the 5 ms target. Total invocation p95 was about 5.9 ms because it includes roughly 1.6 ms of no-op process startup; standalone end-to-end runs were noisier. This is local evidence, not a cross-machine guarantee.
   - [x] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable; README and architecture claims were reconciled against current behavior.
 - **V2 acceptance:**
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.

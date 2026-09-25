@@ -206,7 +206,7 @@ record_metrics() {{
 }}
 
 INPUT=$(</dev/stdin)
-FILE=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Read") | .tool_input.file_path | select(type == "string")' 2>/dev/null) || exit 0
+FILE=$(jq -er 'select(.tool_name == "Read") | .tool_input.file_path | select(type == "string")' <<< "$INPUT" 2>/dev/null) || exit 0
 if [ -z "$FILE" ]; then
   exit 0
 fi
