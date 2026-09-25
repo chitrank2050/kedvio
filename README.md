@@ -51,10 +51,8 @@ tar -xzf "${WORK_DIR}/${ARCHIVE}" -C "${WORK_DIR}"
 mkdir -p "$HOME/.local/bin"
 install -m 0755 "${WORK_DIR}/kedvio" "$HOME/.local/bin/kedvio"
 
-# Set up everything
+# These commands use the downloaded release binary installed above.
 kedvio setup
-
-# Check health
 kedvio doctor
 ```
 
@@ -68,6 +66,9 @@ after the tap and release automation are ready for public distribution.
 - Internet during first setup
 
 That's it. No Python, Node, Docker, or anything else.
+
+This quick start installs the published release. To run from source or install a
+local Cargo build during development, use the [Local Cargo Workflow](docs/development/local-cargo.md).
 
 ## How it works
 
@@ -100,19 +101,18 @@ kedvio tools        # Show installed tools
 kedvio plan         # Preview what setup would do
 kedvio benchmark    # Measure local command, hook, ledger, and offline compression paths
 kedvio savings      # Show local aggregate savings
-kedvio savings --json
-kedvio savings --include-rtk # Include RTK's global aggregate estimates on demand
-kedvio savings --source markitdown --tool markitdown --category document
-kedvio savings --client codex --since 2026-09-01T00:00:00Z
-kedvio metrics status
-kedvio metrics enable
-kedvio metrics disable
-kedvio metrics reset
-kedvio metrics prune --before 2026-09-01T00:00:00Z
-kedvio optimize status
-kedvio optimize enable --client claude
-kedvio optimize disable
 ```
+
+All CLI commands are the same for a published binary and a Cargo-installed
+binary; only the install/run method differs. Developers can also use
+`cargo run -- <command>` to run the checkout without installing it. See the
+[Local Cargo Workflow](docs/development/local-cargo.md) for exact commands.
+
+Optional features have separate controls: enable/disable local recording with
+`kedvio metrics enable` / `kedvio metrics disable`; request RTK's estimates for
+one report with `kedvio savings --include-rtk`; and enable/disable the experimental
+Claude Code optimizer with `kedvio optimize enable --client claude` /
+`kedvio optimize disable`. Details, reset behavior, and limitations are below.
 
 `kedvio benchmark` is opt-in. It reports p50/p95 timings for `status`, `plan`,
 the synthetic MarkItDown non-document path, temporary ledger operations, and an
@@ -232,6 +232,7 @@ new attestation; the summary identifies the original candidate run.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, design decisions, module structure |
 | [SECURITY.md](SECURITY.md) | Security model, threat mitigations, vulnerability reporting |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, code style, testing guide |
+| [Local Cargo Workflow](docs/development/local-cargo.md) | Source runs, local binary installation, opt-in controls, and cleanup |
 
 ## Building from source
 
@@ -241,8 +242,9 @@ cd kedvio
 cargo build --release
 ```
 
-For the full local Cargo workflow, including fresh-state reset and build-cache
-cleanup, see [Local Cargo Workflow](docs/development/local-cargo.md).
+This builds `target/release/kedvio`; it does not install or replace a `kedvio`
+command on your `PATH`. For source runs, Cargo installation, opt-in controls,
+fresh-state reset, and build-cache cleanup, see the [Local Cargo Workflow](docs/development/local-cargo.md).
 
 ### Development
 
