@@ -473,3 +473,6 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input exits 0 with no replacement. Real-client acceptance and live fallback behavior on timeout, crash, or unavailable optimizer remain pending.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
+- **Dynamic MCP and Tool Toggle Commands:**
+  - [ ] Add CLI commands to enable/disable individual tools or MCP servers on the fly per client (e.g. `kedvio mcp enable <tool> --client <client>`, `kedvio mcp disable <tool> --client <client>`).
+  - [ ] Allow dynamic tuning of active tool schemas to preserve context for local models without requiring manual JSON/TOML configuration editing.
