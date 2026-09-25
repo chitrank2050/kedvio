@@ -34,7 +34,9 @@ const HOOK_TIMEOUT: Duration = Duration::from_secs(2);
 /// benchmark ledger cannot be serialized.
 pub fn run() -> Result<(), KedvioError> {
     println!("Kedvio Performance Benchmark");
-    println!("Local measurements; optimizer is not implemented.");
+    println!(
+        "Local measurements; synthetic compression candidate only, no client output is processed."
+    );
     println!();
 
     match std::env::current_exe() {
@@ -65,8 +67,8 @@ pub fn run() -> Result<(), KedvioError> {
         ),
         Err(error) => println!("non-document hook: unavailable ({error})"),
     }
+    benchmark_shell_output_folding();
     benchmark_ledger()?;
-    println!("optimizer latency: unavailable");
     Ok(())
 }
 
@@ -200,6 +202,99 @@ fn benchmark_hook() -> Result<HookSummary, String> {
     let total = summarize(&mut hook_samples);
     let overhead = summarize(&mut overhead_samples);
     Ok(HookSummary { total, overhead })
+}
+
+fn benchmark_shell_output_folding() {
+    println!("synthetic shell-output folding candidate (bytes, not token estimates):");
+    for (name, input) in synthetic_shell_outputs() {
+        let candidate = fold_repeated_lines(&input);
+        let input_bytes = input.len();
+        let candidate_bytes = candidate.len();
+        let reduced_bytes = input_bytes.saturating_sub(candidate_bytes);
+        let reduction_percent = if input_bytes == 0 {
+            0.0
+        } else {
+            reduced_bytes as f64 * 100.0 / input_bytes as f64
+        };
+        let result = measure(HOOK_SAMPLES, || {
+            let started = Instant::now();
+            let _candidate = fold_repeated_lines(&input);
+            Ok(started.elapsed())
+        });
+        match result {
+            Ok(summary) => println!(
+                "  {name}: input={input_bytes} B, candidate={candidate_bytes} B, reduced={reduced_bytes} B ({reduction_percent:.1}%), transform p50/p95={}/{} ms",
+                milliseconds(summary.p50),
+                milliseconds(summary.p95)
+            ),
+            Err(error) => println!("  {name}: unavailable ({error})"),
+        }
+    }
+}
+
+fn synthetic_shell_outputs() -> Vec<(&'static str, String)> {
+    let repeated_line =
+        "warning: generated fixture contains an unused variable in src/generated.rs:14:5\n";
+    let repetitive = repeated_line.repeat(64);
+
+    let mut mixed = String::from("Checking kedvio v0.1.0\n");
+    for index in 0..12 {
+        mixed.push_str(&format!("Compiling fixture-crate-{index:02} v1.0.0\n"));
+    }
+    mixed.push_str(&repeated_line.repeat(12));
+    mixed.push_str("Finished `dev` profile\n");
+
+    let mut unique = String::new();
+    for index in 0..64 {
+        unique.push_str(&format!(
+            "Compiling unique-fixture-crate-{index:02} v1.0.0\n"
+        ));
+    }
+
+    vec![
+        ("repetitive", repetitive),
+        ("mixed", mixed),
+        ("unique", unique),
+    ]
+}
+
+fn fold_repeated_lines(input: &str) -> String {
+    if input.is_empty() || input.contains('\r') {
+        return input.to_owned();
+    }
+
+    let lines: Vec<&str> = input.split_inclusive('\n').collect();
+    let mut output = String::with_capacity(input.len());
+    let mut index = 0;
+
+    while index < lines.len() {
+        let mut end = index + 1;
+        while end < lines.len() && lines[end] == lines[index] {
+            end += 1;
+        }
+
+        let repeated = end - index;
+        if repeated > 1 {
+            let line = lines[index];
+            let (content, newline) = line
+                .strip_suffix('\n')
+                .map_or((line, ""), |content| (content, "\n"));
+            let folded = format!("{content} [repeated {repeated} times]{newline}");
+            let original_bytes: usize = lines[index..end].iter().map(|line| line.len()).sum();
+            if folded.len() < original_bytes {
+                output.push_str(&folded);
+            } else {
+                for original in &lines[index..end] {
+                    output.push_str(original);
+                }
+            }
+        } else {
+            output.push_str(lines[index]);
+        }
+        index = end;
+    }
+
+    output
 }
 
 fn run_hook_script(script: &Path, payload: &[u8]) -> Result<Duration, String> {
@@ -395,7 +490,7 @@ impl Drop for TemporaryWorkspace {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{TemporaryWorkspace, summarize, wait_for_child};
+    use super::{TemporaryWorkspace, fold_repeated_lines, summarize, wait_for_child};
     use std::process::{Command, Stdio};
     use std::time::Duration;
 
@@ -408,6 +503,43 @@ mod tests {
         let summary = summarize(&mut samples);
         assert_eq!(summary.p50, Duration::from_millis(11));
         assert_eq!(summary.p95, Duration::from_millis(19));
+    }
+
+    #[test]
+    fn folds_only_adjacent_duplicate_lines_when_the_output_shrinks() {
+        let repeated = "a long repeated diagnostic line\n".repeat(4);
+        assert_eq!(
+            fold_repeated_lines(&repeated),
+            "a long repeated diagnostic line [repeated 4 times]\n"
+        );
+
+        let unique = "first line\nsecond line\n";
+        assert_eq!(fold_repeated_lines(unique), unique);
+
+        let short_repeated = "x\n".repeat(4);
+        assert_eq!(fold_repeated_lines(&short_repeated), short_repeated);
+    }
+
+    #[test]
+    fn preserves_mixed_order_and_skips_carriage_return_progress_output() {
+        let mixed = concat!(
+            "a long repeated diagnostic line\n",
+            "a long repeated diagnostic line\n",
+            "distinct result\n",
+            "a long repeated diagnostic line\n",
+            "a long repeated diagnostic line\n",
+        );
+        assert_eq!(
+            fold_repeated_lines(mixed),
+            concat!(
+                "a long repeated diagnostic line [repeated 2 times]\n",
+                "distinct result\n",
+                "a long repeated diagnostic line [repeated 2 times]\n",
+            )
+        );
+
+        let progress = "\rBuilding 1/2\rBuilding 2/2\n";
+        assert_eq!(fold_repeated_lines(progress), progress);
     }
 
     #[test]

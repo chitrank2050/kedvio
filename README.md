@@ -98,7 +98,7 @@ kedvio uninstall    # Remove only Kedvio-owned changes
 kedvio clients      # Show detected agents
 kedvio tools        # Show installed tools
 kedvio plan         # Preview what setup would do
-kedvio benchmark    # Measure common local command, hook, and ledger paths
+kedvio benchmark    # Measure local command, hook, ledger, and offline compression paths
 kedvio savings      # Show local aggregate savings
 kedvio savings --json
 kedvio savings --include-rtk # Include RTK's global aggregate estimates on demand
@@ -112,10 +112,13 @@ kedvio metrics prune --before 2026-09-01T00:00:00Z
 ```
 
 `kedvio benchmark` is opt-in. It reports p50/p95 timings for `status`, `plan`,
-the synthetic MarkItDown non-document path, and temporary ledger operations.
-It does not install tools or edit client configuration; plan timing includes
-the local client version checks used by setup planning. Optimizer timing is
-unavailable because the optional optimizer is deferred.
+the synthetic MarkItDown non-document path, temporary ledger operations, and an
+offline repeated-line shell-output candidate using synthetic repetitive, mixed,
+and unique fixtures. The compression candidate reports byte reduction and
+transform latency, not token savings, and never processes client output. The
+benchmark does not install tools or edit client configuration; plan timing
+includes the local client version checks used by setup planning. A runtime
+optimizer remains deferred.
 
 In an interactive terminal, setup starts with detected clients selected; use Space to toggle clients and Enter to confirm. `--client` selects one client directly and keeps scripted setup non-interactive. Canceling the picker makes no changes.
 
