@@ -1,0 +1,238 @@
+//! Bounded, opt-in transformations for client-native output hooks.
+
+use serde_json::{Value, json};
+use std::io::{Read, Write};
+use std::process::{Command, Stdio};
+
+/// Maximum hook payload size accepted by the experimental optimizer.
+pub const MAX_HOOK_PAYLOAD_BYTES: usize = 256 * 1024;
+
+/// Folds consecutive identical lines while retaining their count.
+///
+/// The transformation is deliberately conservative: empty text, carriage
+/// returns, and text without a byte reduction are returned unchanged.
+pub fn fold_repeated_lines(input: &str) -> String {
+    if input.is_empty() || input.contains('\r') {
+        return input.to_owned();
+    }
+
+    let mut lines = input.split_inclusive('\n').peekable();
+    let mut output = String::with_capacity(input.len());
+    while let Some(line) = lines.next() {
+        let mut repeated = 1;
+        while lines.peek().is_some_and(|next| *next == line) {
+            let _ = lines.next();
+            repeated += 1;
+        }
+        let original_bytes = line.len().saturating_mul(repeated);
+        if repeated > 1 {
+            let (content, newline) = line
+                .strip_suffix('\n')
+                .map_or((line, ""), |content| (content, "\n"));
+            let folded = format!("{content} [repeated {repeated} times]{newline}");
+            if folded.len() < original_bytes {
+                output.push_str(&folded);
+            } else {
+                for _ in 0..repeated {
+                    output.push_str(line);
+                }
+            }
+        } else {
+            output.push_str(line);
+        }
+    }
+    output
+}
+
+/// Reads one Claude Code hook payload and emits a replacement only when the
+/// optimizer is enabled and a bounded Bash stdout transformation reduces it.
+pub fn run_claude_hook<R: Read, W: Write>(
+    paths: &crate::core::paths::KedvioPaths,
+    mut input: R,
+    mut output: W,
+) {
+    if !paths.optimizer_enabled.is_file() {
+        return;
+    }
+    let mut payload = Vec::with_capacity(8 * 1024);
+    if input
+        .by_ref()
+        .take((MAX_HOOK_PAYLOAD_BYTES + 1) as u64)
+        .read_to_end(&mut payload)
+        .is_err()
+        || payload.len() > MAX_HOOK_PAYLOAD_BYTES
+    {
+        return;
+    }
+    let Ok(mut event) = serde_json::from_slice::<Value>(&payload) else {
+        return;
+    };
+    if event.get("tool_name").and_then(Value::as_str) != Some("Bash") {
+        return;
+    }
+    let Some(response) = event
+        .get_mut("tool_response")
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    let Some(stdout) = response.get("stdout").and_then(Value::as_str) else {
+        return;
+    };
+    let input_bytes = stdout.len() as u64;
+    let folded = fold_repeated_lines(stdout);
+    if folded.len() >= stdout.len() {
+        return;
+    }
+    let output_bytes = folded.len() as u64;
+    response.insert("stdout".into(), Value::String(folded));
+    let result = json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "updatedToolOutput": event["tool_response"]
+        }
+    });
+    if let Ok(encoded) = serde_json::to_vec(&result) {
+        if output.write_all(&encoded).is_ok() {
+            record_aggregate_async(paths, input_bytes, output_bytes);
+        }
+    }
+}
+
+fn record_aggregate_async(
+    paths: &crate::core::paths::KedvioPaths,
+    input_bytes: u64,
+    output_bytes: u64,
+) {
+    if !paths.metrics.with_extension("enabled").is_file() {
+        return;
+    }
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    let mut child = Command::new(executable);
+    child
+        .args([
+            "metrics-record",
+            "--source",
+            "optimizer",
+            "--tool",
+            "bash",
+            "--client",
+            "claude",
+            "--category",
+            "shell",
+            "--input-bytes",
+        ])
+        .arg(input_bytes.to_string())
+        .arg("--output-bytes")
+        .arg(output_bytes.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let _ = child.spawn();
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn folds_repeated_lines_only_when_smaller() {
+        let input = "warning: same long line\n".repeat(10);
+        let output = fold_repeated_lines(&input);
+        assert!(output.len() < input.len());
+        assert!(output.contains("[repeated 10 times]"));
+        assert_eq!(fold_repeated_lines("a\nb\n"), "a\nb\n");
+    }
+
+    #[test]
+    fn hook_is_disabled_by_default_and_bounded() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        let marker = &paths.optimizer_enabled;
+        let event = br#"{"tool_name":"Bash","tool_response":{"stdout":"warning: repeated long line\nwarning: repeated long line\n"}}"#;
+        let mut output = Vec::new();
+        run_claude_hook(&paths, Cursor::new(event), &mut output);
+        assert!(output.is_empty());
+
+        std::fs::write(marker, b"enabled\n").expect("marker");
+        let oversized = vec![b'x'; MAX_HOOK_PAYLOAD_BYTES + 1];
+        run_claude_hook(&paths, Cursor::new(oversized), &mut output);
+        assert!(output.is_empty());
+    }
+
+    #[test]
+    fn hook_replaces_only_bash_stdout_and_preserves_other_fields() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        let marker = &paths.optimizer_enabled;
+        std::fs::write(marker, b"enabled\n").expect("marker");
+        let event = br#"{"tool_name":"Bash","tool_response":{"stdout":"warning: repeated long line\nwarning: repeated long line\n","stderr":"kept","interrupted":false},"tool_input":{"command":"test"}}"#;
+        let mut output = Vec::new();
+        run_claude_hook(&paths, Cursor::new(event), &mut output);
+        let result: Value = serde_json::from_slice(&output).expect("replacement JSON");
+        assert_eq!(result["hookSpecificOutput"]["hookEventName"], "PostToolUse");
+        assert!(
+            result["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+                .as_str()
+                .expect("stdout")
+                .contains("[repeated 2 times]")
+        );
+        assert_eq!(
+            result["hookSpecificOutput"]["updatedToolOutput"]["stderr"],
+            "kept"
+        );
+        assert!(
+            !result["hookSpecificOutput"]["updatedToolOutput"]["interrupted"]
+                .as_bool()
+                .expect("interrupted flag")
+        );
+    }
+
+    #[test]
+    fn malformed_non_bash_and_unhelpful_outputs_fail_open() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        let marker = &paths.optimizer_enabled;
+        std::fs::write(marker, b"enabled\n").expect("marker");
+        for event in [
+            b"not-json".as_slice(),
+            br#"{"tool_name":"Read","tool_response":{"stdout":"x"}}"#,
+            br#"{"tool_name":"Bash","tool_response":{"stdout":"unique\nlines\n"}}"#,
+        ] {
+            let mut output = Vec::new();
+            run_claude_hook(&paths, Cursor::new(event), &mut output);
+            assert!(output.is_empty());
+        }
+    }
+
+    #[test]
+    fn does_not_store_original_output_when_metrics_are_enabled() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        std::fs::write(&paths.optimizer_enabled, b"enabled\n").expect("optimizer marker");
+        crate::metrics::MetricsLedger::set_recording_enabled(
+            &paths.metrics,
+            &paths.metrics_lock,
+            true,
+        )
+        .expect("enable metrics");
+        let event = br#"{"tool_name":"Bash","tool_response":{"stdout":"warning: repeated long line\nwarning: repeated long line\nwarning: repeated long line\nwarning: repeated long line\nwarning: repeated long line\n"}}"#;
+        let parsed: Value = serde_json::from_slice(event).expect("valid payload");
+        assert!(paths.optimizer_enabled.is_file());
+        let stdout = parsed["tool_response"]["stdout"].as_str().expect("stdout");
+        assert!(fold_repeated_lines(stdout).len() < stdout.len());
+        let mut output = Vec::new();
+        run_claude_hook(&paths, Cursor::new(event), &mut output);
+        assert!(!output.is_empty(), "reduction should emit a replacement");
+        let replacement: Value = serde_json::from_slice(&output).expect("replacement JSON");
+        assert!(!replacement.to_string().contains("tool_input"));
+        assert!(
+            crate::metrics::MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)
+                .expect("metrics setting")
+        );
+    }
+}

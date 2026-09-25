@@ -394,16 +394,35 @@ impl ClaudeCodeAdapter {
     }
 
     fn mutate_hook(&self, hook: &HookSpec, install: bool) -> Result<(), KedvioError> {
+        if !matches!(hook.event.as_str(), "PreToolUse" | "PostToolUse") {
+            return Err(KedvioError::InvalidConfig(format!(
+                "unsupported Claude hook event '{}'",
+                hook.event
+            )));
+        }
         let path = self.settings_path();
         let receipt_path = self.receipt_path(&format!("hook_{}", hook.id));
-        let receipt = json::read_json(&receipt_path)?.map(|(value, _)| value);
+        let receipt = json::read_json(&receipt_path)?.map(|(value, _)| {
+            if value.get("entry").is_some() {
+                (
+                    value["event"].as_str().unwrap_or("PreToolUse").to_string(),
+                    value["entry"].clone(),
+                )
+            } else {
+                ("PreToolUse".to_string(), value)
+            }
+        });
         if !install && !path.exists() {
             if receipt_path.exists() {
                 std::fs::remove_file(receipt_path)?;
             }
             return Ok(());
         }
-        let desired = json!({"matcher": hook.matcher, "hooks": [{"type": "command", "command": hook.command}]});
+        let mut command_hook = json!({"type": "command", "command": hook.command});
+        if let Some(timeout) = hook.timeout {
+            command_hook["timeout"] = json!(timeout);
+        }
+        let desired = json!({"matcher": hook.matcher, "hooks": [command_hook]});
         for _ in 0..3 {
             let (mut settings, indent) = json::read_json(&path)?.unwrap_or((json!({}), 2));
             let obj = settings.as_object_mut().ok_or_else(|| {
@@ -416,20 +435,26 @@ impl ClaudeCodeAdapter {
             let hooks = hooks.as_object_mut().ok_or_else(|| {
                 KedvioError::InvalidConfig("Claude hooks must be an object".into())
             })?;
-            let entries = hooks.entry("PreToolUse").or_insert_with(|| json!([]));
-            let entries = entries.as_array_mut().ok_or_else(|| {
-                KedvioError::InvalidConfig("Claude PreToolUse must be an array".into())
-            })?;
-            if let Some(old) = &receipt {
-                if let Some(index) = entries.iter().position(|entry| entry == old) {
-                    entries.remove(index);
-                } else {
+            if let Some((old_event, old_entry)) = &receipt {
+                if !remove_hook_entry(hooks, old_event, old_entry) {
                     // A removed or customized registration no longer belongs to us.
                     return Ok(());
                 }
             }
-            if install && !entries.contains(&desired) {
-                entries.push(desired.clone());
+            if install {
+                let entries = hooks
+                    .entry(&hook.event)
+                    .or_insert_with(|| json!([]))
+                    .as_array_mut()
+                    .ok_or_else(|| {
+                        KedvioError::InvalidConfig(format!(
+                            "Claude {} must be an array",
+                            hook.event
+                        ))
+                    })?;
+                if !entries.contains(&desired) {
+                    entries.push(desired.clone());
+                }
             }
             json::write_json(
                 &path,
@@ -441,7 +466,12 @@ impl ClaudeCodeAdapter {
                 continue;
             }
             if install {
-                json::write_json(&receipt_path, &desired, 2, None)?;
+                json::write_json(
+                    &receipt_path,
+                    &json!({"event": hook.event, "entry": desired}),
+                    2,
+                    None,
+                )?;
             } else if receipt_path.exists() {
                 std::fs::remove_file(&receipt_path)?;
             }
@@ -451,4 +481,20 @@ impl ClaudeCodeAdapter {
             client: "claude".into(),
         })
     }
+}
+
+fn remove_hook_entry(hooks: &mut Map<String, Value>, event: &str, entry: &Value) -> bool {
+    let mut removed = false;
+    let mut event_empty = false;
+    if let Some(entries) = hooks.get_mut(event).and_then(Value::as_array_mut) {
+        if let Some(index) = entries.iter().position(|candidate| candidate == entry) {
+            entries.remove(index);
+            removed = true;
+            event_empty = entries.is_empty();
+        }
+    }
+    if event_empty {
+        hooks.remove(event);
+    }
+    removed
 }

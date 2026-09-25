@@ -155,6 +155,8 @@ async fn test_full_lifecycle_sequence() {
         version: "0.49.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     claude.install_hook(&hook_spec).unwrap();

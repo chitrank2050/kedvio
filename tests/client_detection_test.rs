@@ -114,6 +114,8 @@ fn addon_and_hook_spec_are_constructible() {
         version: "0.1.0".to_string(),
         client: "codex".to_string(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     assert_eq!(hook.client, "codex");

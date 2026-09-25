@@ -4,6 +4,7 @@ pub mod benchmark;
 pub mod clients;
 pub mod doctor;
 pub mod metrics;
+pub mod optimize;
 pub mod plan;
 pub mod repair;
 pub mod rollback;

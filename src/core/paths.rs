@@ -32,6 +32,8 @@ pub struct KedvioPaths {
     pub metrics: PathBuf,
     /// Lockfile for serialized metrics updates.
     pub metrics_lock: PathBuf,
+    /// Opt-in marker enabling the experimental Claude Code output optimizer.
+    pub optimizer_enabled: PathBuf,
 }
 
 impl KedvioPaths {
@@ -64,6 +66,7 @@ impl KedvioPaths {
             state: root.join("state.json"),
             metrics: root.join("metrics.json"),
             metrics_lock: root.join("metrics.lock"),
+            optimizer_enabled: root.join("optimizer.enabled"),
         }
     }
 

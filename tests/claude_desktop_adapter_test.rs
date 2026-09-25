@@ -233,6 +233,8 @@ fn unsupported_features_report_error_or_none() {
         version: "1.0.0".into(),
         client: "claude_desktop".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     assert!(adapter.install_hook(&hook).is_err());

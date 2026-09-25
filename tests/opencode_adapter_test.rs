@@ -331,6 +331,8 @@ fn opencode_metadata_and_capabilities() {
         version: "1.0.0".into(),
         client: "opencode".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     assert!(adapter.install_hook(&hook).is_err());

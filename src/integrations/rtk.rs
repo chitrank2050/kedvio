@@ -122,6 +122,8 @@ impl RtkIntegration {
             version: self.version.clone(),
             client: "claude".to_string(),
             matcher: "Bash".to_string(),
+            event: "PreToolUse".into(),
+            timeout: None,
             command: format!(
                 "bash '{}'",
                 self.hook_script_path()

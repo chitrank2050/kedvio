@@ -17,6 +17,7 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 | Drift detection reading user data | Doctor reads only Kedvio-owned entries and client config metadata, not document contents |
 | Savings ledger retaining user content | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded |
 | Metrics failure blocking agent work | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand |
+| Experimental output optimizer changing client-visible output | Disabled by default; one Claude Code Bash `PostToolUse` hook, bounded input, two-second timeout, no originals retained, and a direct no-replacement fallback |
 
 ## Supply chain
 
@@ -62,6 +63,20 @@ replace the ledger atomically only after successful validation;
 unknown fields are preserved and unsupported future versions remain read-only.
 A corrupt or incompatible ledger is reported or rebuilt without affecting
 client execution.
+
+## Experimental output optimization
+
+The Claude Code Bash output optimizer is disabled until explicitly enabled with
+`kedvio optimize enable --client claude`. It folds consecutive identical stdout
+lines and replaces them with a repetition count, which is intentionally a
+lossy display transformation. Input is limited to 256 KiB and the Claude hook
+timeout is two seconds. Unsupported, malformed, oversized, timed-out, or
+non-reducing cases do not provide replacement output, leaving the client on its
+original tool result path. The adapter does not inspect MCP payloads, persist
+original output, or send data to a service. Aggregate byte counts are sent to a
+short-lived local recorder only when the separate metrics preference is
+enabled; the write is best effort and may finish just after the hook exits.
+Disable the optimizer with `kedvio optimize disable`.
 
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as

@@ -103,6 +103,15 @@ pub enum Command {
         #[command(subcommand)]
         command: MetricsCommand,
     },
+    /// Manage the experimental, opt-in Claude Code Bash output optimizer.
+    Optimize {
+        /// Optimizer action.
+        #[command(subcommand)]
+        command: OptimizeCommand,
+    },
+    /// Internal hook entry point; invoked by Claude Code.
+    #[command(hide = true)]
+    OptimizeHook,
     /// Record one aggregate hook event.
     #[command(hide = true)]
     MetricsRecord {
@@ -181,6 +190,21 @@ pub enum MetricsCommand {
     },
 }
 
+/// Explicit enable, disable, and status actions for output optimization.
+#[derive(Subcommand, Debug)]
+pub enum OptimizeCommand {
+    /// Show whether the experimental adapter is enabled.
+    Status,
+    /// Enable the Claude Code Bash-only adapter.
+    Enable {
+        /// Target client (currently only `claude`).
+        #[arg(long)]
+        client: String,
+    },
+    /// Disable the adapter and remove its managed hook.
+    Disable,
+}
+
 /// Executes a parsed command, resolving default Kedvio paths.
 pub fn run(cli: Cli) -> ExitCode {
     let paths = match crate::core::paths::KedvioPaths::new() {
@@ -195,6 +219,37 @@ pub fn run(cli: Cli) -> ExitCode {
 
 /// Executes a parsed command with explicit Kedvio paths.
 pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> ExitCode {
+    if matches!(&cli.command, Command::OptimizeHook) {
+        crate::commands::optimize::hook(paths);
+        return ExitCode::SUCCESS;
+    }
+    if let Command::MetricsRecord {
+        source,
+        tool,
+        client,
+        category,
+        input_bytes,
+        output_bytes,
+        failed_open,
+    } = &cli.command
+    {
+        return match crate::commands::metrics::record(
+            paths,
+            source,
+            tool,
+            client,
+            category,
+            *input_bytes,
+            *output_bytes,
+            *failed_open,
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Error recording metrics: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let rt = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
         Err(e) => {
@@ -312,29 +367,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::MetricsRecord {
-            source,
-            tool,
-            client,
-            category,
-            input_bytes,
-            output_bytes,
-            failed_open,
-        } => {
-            if let Err(error) = crate::commands::metrics::record(
-                paths,
-                &source,
-                &tool,
-                &client,
-                &category,
-                input_bytes,
-                output_bytes,
-                failed_open,
-            ) {
-                eprintln!("Error recording metrics: {error}");
-                return ExitCode::FAILURE;
-            }
-            ExitCode::SUCCESS
+        Command::MetricsRecord { .. } => {
+            unreachable!("metrics recorder handled before runtime setup")
         }
         Command::Metrics { command } => {
             if let Err(e) = crate::commands::metrics::manage(paths, command) {
@@ -343,6 +377,14 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
+        Command::Optimize { command } => {
+            if let Err(error) = crate::commands::optimize::run(paths, command) {
+                eprintln!("Error managing optimizer: {error}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::OptimizeHook => unreachable!("internal hook handled before runtime setup"),
         Command::Uninstall {
             keep_cache,
             dry_run,

@@ -157,6 +157,8 @@ fn hook_install_writes_pretooluse() {
         version: "1.0.0".into(),
         client: "claude".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     adapter.install_hook(&hook).expect("install hook");
@@ -175,6 +177,81 @@ fn hook_install_writes_pretooluse() {
     assert_eq!(last["hooks"][0]["command"], "test-hook");
 }
 
+/// Older persisted hook receipts without event metadata still uninstall safely.
+#[test]
+fn legacy_hook_receipt_defaults_to_pretooluse() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let adapter = make_adapter(dir.path());
+    let receipt_dir = dir.path().join("receipts");
+    std::fs::create_dir_all(&receipt_dir).expect("receipts directory");
+    let entry = serde_json::json!({
+        "matcher": "Bash",
+        "hooks": [{"type": "command", "command": "legacy-hook"}]
+    });
+    let settings_path = dir.path().join(".claude/settings.json");
+    std::fs::create_dir_all(settings_path.parent().expect("settings parent"))
+        .expect("settings directory");
+    std::fs::write(
+        &settings_path,
+        serde_json::to_vec(&serde_json::json!({"hooks": {"PreToolUse": [entry.clone()]}}))
+            .expect("settings JSON"),
+    )
+    .expect("settings");
+    std::fs::write(
+        receipt_dir.join("claude_code_hook_legacy.json"),
+        serde_json::to_vec(&entry).expect("receipt JSON"),
+    )
+    .expect("legacy receipt");
+    let hook = HookSpec {
+        id: "legacy".into(),
+        name: "Legacy hook".into(),
+        version: "1.0.0".into(),
+        client: "claude".into(),
+        matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
+        command: "legacy-hook".into(),
+    };
+
+    adapter.remove_hook(&hook).expect("remove legacy hook");
+    let settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(settings_path).expect("settings"))
+            .expect("settings JSON");
+    assert!(settings["hooks"].get("PreToolUse").is_none());
+}
+
+/// A post-tool hook is registered in its own Claude lifecycle event and removed by receipt.
+#[test]
+fn post_tool_hook_install_and_remove_are_scoped_to_event() {
+    let dir = tempfile::tempdir().expect("tmp");
+    let adapter = make_adapter(dir.path());
+    let hook = HookSpec {
+        id: "optimizer".into(),
+        name: "Optimizer".into(),
+        version: "0.1.0".into(),
+        client: "claude".into(),
+        matcher: "Bash".into(),
+        event: "PostToolUse".into(),
+        timeout: Some(2),
+        command: "kedvio optimize-hook".into(),
+    };
+    adapter.install_hook(&hook).expect("install post tool hook");
+    let path = dir.path().join(".claude/settings.json");
+    let settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("settings")).expect("json");
+    assert_eq!(settings["hooks"]["PostToolUse"][0]["matcher"], "Bash");
+    assert_eq!(
+        settings["hooks"]["PostToolUse"][0]["hooks"][0]["timeout"],
+        2
+    );
+    assert!(settings["hooks"].get("PreToolUse").is_none());
+
+    adapter.remove_hook(&hook).expect("remove post tool hook");
+    let settings: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("settings")).expect("json");
+    assert!(settings["hooks"].get("PostToolUse").is_none());
+}
+
 /// Hook removal strips the hook entry from settings.json.
 #[test]
 fn hook_removal_strips_entry() {
@@ -187,6 +264,8 @@ fn hook_removal_strips_entry() {
         version: "1.0.0".into(),
         client: "claude".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     adapter.install_hook(&hook).expect("install");
@@ -197,6 +276,8 @@ fn hook_removal_strips_entry() {
         version: "1.0.0".into(),
         client: "claude".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "other-hook".into(),
     };
     adapter.install_hook(&other).expect("install");

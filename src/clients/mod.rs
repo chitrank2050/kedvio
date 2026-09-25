@@ -139,9 +139,19 @@ pub struct HookSpec {
     /// Tool name matched by this hook.
     #[serde(default)]
     pub matcher: String,
+    /// Claude hook lifecycle event; omitted catalog values use `PreToolUse`.
+    #[serde(default = "default_hook_event")]
+    pub event: String,
     /// Shell command used to invoke the hook.
     #[serde(default)]
     pub command: String,
+    /// Optional client-enforced timeout in seconds for this hook.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u64>,
+}
+
+fn default_hook_event() -> String {
+    "PreToolUse".into()
 }
 
 /// Trait for client-specific behavior (config read/write, detection, capabilities).

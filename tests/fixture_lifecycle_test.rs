@@ -121,6 +121,8 @@ fn test_existing_claude_config_preserves_user_entries_and_hooks() {
         version: "0.49.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     adapter.install_hook(&hook_spec).unwrap();

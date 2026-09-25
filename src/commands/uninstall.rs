@@ -114,6 +114,10 @@ pub fn run_with_adapters(
 
     let uninstalls: Vec<(&str, Result<(), KedvioError>)> = vec![
         (
+            "optimizer",
+            crate::commands::optimize::uninstall(paths, adapters),
+        ),
+        (
             "context7",
             Context7Integration::new(paths.clone(), node).uninstall(adapters),
         ),
@@ -200,9 +204,13 @@ pub fn run_with_adapters(
         if let Ok(entries) = fs::read_dir(&paths.receipts) {
             for entry in entries.flatten() {
                 if let Some(name) = entry.file_name().to_str() {
-                    let is_failed = failed_tools
-                        .iter()
-                        .any(|tool| name.starts_with(&format!("{tool}-")));
+                    let is_failed = failed_tools.iter().any(|tool| {
+                        if tool == "optimizer" {
+                            name == "claude_code_hook_kedvio-output-optimizer.json"
+                        } else {
+                            name.starts_with(&format!("{tool}-"))
+                        }
+                    });
                     if !is_failed {
                         let _ = fs::remove_file(entry.path());
                     }

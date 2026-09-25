@@ -207,7 +207,7 @@ fn benchmark_hook() -> Result<HookSummary, String> {
 fn benchmark_shell_output_folding() {
     println!("synthetic shell-output folding candidate (bytes, not token estimates):");
     for (name, input) in synthetic_shell_outputs() {
-        let candidate = fold_repeated_lines(&input);
+        let candidate = crate::optimizer::fold_repeated_lines(&input);
         let input_bytes = input.len();
         let candidate_bytes = candidate.len();
         let reduced_bytes = input_bytes.saturating_sub(candidate_bytes);
@@ -218,7 +218,7 @@ fn benchmark_shell_output_folding() {
         };
         let result = measure(HOOK_SAMPLES, || {
             let started = Instant::now();
-            let _candidate = fold_repeated_lines(&input);
+            let _candidate = crate::optimizer::fold_repeated_lines(&input);
             Ok(started.elapsed())
         });
         match result {
@@ -256,45 +256,6 @@ fn synthetic_shell_outputs() -> Vec<(&'static str, String)> {
         ("mixed", mixed),
         ("unique", unique),
     ]
-}
-
-fn fold_repeated_lines(input: &str) -> String {
-    if input.is_empty() || input.contains('\r') {
-        return input.to_owned();
-    }
-
-    let lines: Vec<&str> = input.split_inclusive('\n').collect();
-    let mut output = String::with_capacity(input.len());
-    let mut index = 0;
-
-    while index < lines.len() {
-        let mut end = index + 1;
-        while end < lines.len() && lines[end] == lines[index] {
-            end += 1;
-        }
-
-        let repeated = end - index;
-        if repeated > 1 {
-            let line = lines[index];
-            let (content, newline) = line
-                .strip_suffix('\n')
-                .map_or((line, ""), |content| (content, "\n"));
-            let folded = format!("{content} [repeated {repeated} times]{newline}");
-            let original_bytes: usize = lines[index..end].iter().map(|line| line.len()).sum();
-            if folded.len() < original_bytes {
-                output.push_str(&folded);
-            } else {
-                for original in &lines[index..end] {
-                    output.push_str(original);
-                }
-            }
-        } else {
-            output.push_str(lines[index]);
-        }
-        index = end;
-    }
-
-    output
 }
 
 fn run_hook_script(script: &Path, payload: &[u8]) -> Result<Duration, String> {
@@ -490,7 +451,8 @@ impl Drop for TemporaryWorkspace {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{TemporaryWorkspace, fold_repeated_lines, summarize, wait_for_child};
+    use super::{TemporaryWorkspace, summarize, wait_for_child};
+    use crate::optimizer::fold_repeated_lines;
     use std::process::{Command, Stdio};
     use std::time::Duration;
 

@@ -1,0 +1,344 @@
+//! Explicit controls for the experimental native Claude Code output optimizer.
+
+use crate::clients::{ClaudeCodeAdapter, ClientAdapter, HookSpec};
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+
+const HOOK_ID: &str = "kedvio-output-optimizer";
+
+fn optimizer_receipt_path(paths: &KedvioPaths) -> std::path::PathBuf {
+    paths
+        .receipts
+        .join("claude_code_hook_kedvio-output-optimizer.json")
+}
+
+/// Applies a user-selected optimizer action.
+pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
+    match action {
+        crate::cli::OptimizeCommand::Status => {
+            println!(
+                "Claude Code Bash optimizer opt-in marker: {}",
+                if paths.optimizer_enabled.is_file() {
+                    "present (experimental; client hook state not verified)"
+                } else {
+                    "absent (disabled)"
+                }
+            );
+        }
+        crate::cli::OptimizeCommand::Enable { client } => {
+            if !client.eq_ignore_ascii_case("claude") && !client.eq_ignore_ascii_case("claude-code")
+            {
+                return Err(KedvioError::Other(
+                    "the current optimizer adapter supports only --client claude".into(),
+                ));
+            }
+            enable(paths)?;
+            println!("Experimental Claude Code Bash output optimization enabled.");
+            println!("Disable it at any time with `kedvio optimize disable`.");
+        }
+        crate::cli::OptimizeCommand::Disable => {
+            disable(paths)?;
+            println!("Claude Code Bash output optimizer disabled.");
+        }
+    }
+    Ok(())
+}
+
+/// Processes an internal client hook. Unsupported or invalid input is a no-op.
+pub fn hook(paths: &KedvioPaths) {
+    crate::optimizer::run_claude_hook(paths, std::io::stdin(), std::io::stdout());
+}
+
+fn enable(paths: &KedvioPaths) -> Result<(), KedvioError> {
+    let base_dirs = directories::BaseDirs::new()
+        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
+    let adapter =
+        ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    let hook = optimizer_hook_spec()?;
+    enable_with(paths, &adapter, &hook)
+}
+
+fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
+    if paths.optimizer_enabled.exists() {
+        std::fs::remove_file(&paths.optimizer_enabled)?;
+    }
+    let base_dirs = directories::BaseDirs::new()
+        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
+    let adapter =
+        ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    disable_with(paths, &adapter, &optimizer_hook_spec()?)
+}
+
+fn enable_with(
+    paths: &KedvioPaths,
+    adapter: &ClaudeCodeAdapter,
+    hook: &HookSpec,
+) -> Result<(), KedvioError> {
+    adapter.install_hook(hook)?;
+    if !hook_registration_matches(paths, adapter, hook) {
+        let _ = std::fs::remove_file(&paths.optimizer_enabled);
+        return Err(KedvioError::Other(
+            "Claude Code preserved a customized or missing optimizer hook; the optimizer remains disabled and its receipt was retained for inspection".into(),
+        ));
+    }
+    if let Err(error) = crate::config::atomic_write(&paths.optimizer_enabled, b"enabled\n") {
+        let _ = adapter.remove_hook(hook);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+fn hook_registration_matches(
+    paths: &KedvioPaths,
+    adapter: &ClaudeCodeAdapter,
+    hook: &HookSpec,
+) -> bool {
+    let desired_hook = {
+        let mut command = serde_json::json!({
+            "type": "command",
+            "command": hook.command,
+        });
+        if let Some(timeout) = hook.timeout {
+            command["timeout"] = serde_json::json!(timeout);
+        }
+        serde_json::json!({
+            "matcher": hook.matcher,
+            "hooks": [command],
+        })
+    };
+    let Ok(receipt_text) = std::fs::read_to_string(optimizer_receipt_path(paths)) else {
+        return false;
+    };
+    let Ok(receipt) = serde_json::from_str::<serde_json::Value>(&receipt_text) else {
+        return false;
+    };
+    if receipt.get("event").and_then(serde_json::Value::as_str) != Some(&hook.event)
+        || receipt.get("entry") != Some(&desired_hook)
+    {
+        return false;
+    }
+
+    let settings_path = adapter
+        .managed_files()
+        .into_iter()
+        .find(|path| path.file_name().is_some_and(|name| name == "settings.json"));
+    let Some(settings_path) = settings_path else {
+        return false;
+    };
+    let Ok(settings_text) = std::fs::read_to_string(settings_path) else {
+        return false;
+    };
+    let Ok(settings) = serde_json::from_str::<serde_json::Value>(&settings_text) else {
+        return false;
+    };
+    settings
+        .get("hooks")
+        .and_then(|hooks| hooks.get(&hook.event))
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|entries| entries.contains(&desired_hook))
+}
+
+fn disable_with(
+    paths: &KedvioPaths,
+    adapter: &dyn ClientAdapter,
+    hook: &HookSpec,
+) -> Result<(), KedvioError> {
+    let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(KedvioError::Io(error)),
+    };
+    let hook_result = adapter.remove_hook(hook);
+    let receipt_result = if optimizer_receipt_path(paths).exists() {
+        Err(KedvioError::Other(
+            "optimizer marker cleared, but its Claude Code hook could not be confirmed removed; its receipt was retained for manual inspection".into(),
+        ))
+    } else {
+        Ok(())
+    };
+    marker_result.and(hook_result).and(receipt_result)
+}
+
+/// Disables the optimizer and removes its managed Claude hook during full uninstall.
+pub(crate) fn uninstall(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+) -> Result<(), KedvioError> {
+    let hook = optimizer_hook_spec()?;
+    let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
+        let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(KedvioError::Io(error)),
+        };
+        let receipt = optimizer_receipt_path(paths);
+        let hook_result = if receipt.exists() {
+            Err(KedvioError::Other(
+                "Claude Code adapter is required to remove the optimizer hook".into(),
+            ))
+        } else {
+            Ok(())
+        };
+        return marker_result.and(hook_result);
+    };
+    disable_with(paths, *adapter, &hook)
+}
+
+fn optimizer_hook_spec() -> Result<HookSpec, KedvioError> {
+    let executable = std::env::current_exe().map_err(|error| {
+        KedvioError::Other(format!("could not resolve Kedvio executable: {error}"))
+    })?;
+    let executable = shell_quote(&executable.display().to_string());
+    Ok(HookSpec {
+        id: HOOK_ID.into(),
+        name: "Kedvio experimental output optimizer".into(),
+        version: env!("CARGO_PKG_VERSION").into(),
+        client: "claude".into(),
+        matcher: "Bash".into(),
+        event: "PostToolUse".into(),
+        command: format!("{executable} optimize-hook"),
+        timeout: Some(2),
+    })
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_quotes_executable_paths() {
+        assert_eq!(shell_quote("/tmp/kedvio"), "'/tmp/kedvio'");
+        assert_eq!(
+            shell_quote("/tmp/user's/kedvio"),
+            "'/tmp/user'\\''s/kedvio'"
+        );
+    }
+
+    #[test]
+    fn enable_then_disable_restores_the_direct_client_path() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let client_home = directory.path().join("home");
+        let paths = KedvioPaths::from_root(directory.path().join("kedvio"));
+        let adapter = ClaudeCodeAdapter::new(client_home.clone(), paths.receipts.clone());
+        let hook = HookSpec {
+            id: HOOK_ID.into(),
+            name: "Optimizer".into(),
+            version: "0.1.0".into(),
+            client: "claude".into(),
+            matcher: "Bash".into(),
+            event: "PostToolUse".into(),
+            command: "kedvio optimize-hook".into(),
+            timeout: Some(2),
+        };
+
+        enable_with(&paths, &adapter, &hook).expect("enable");
+        assert!(paths.optimizer_enabled.is_file());
+        let settings_path = client_home.join(".claude/settings.json");
+        let settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&settings_path).expect("settings after enable"))
+                .expect("settings JSON");
+        assert_eq!(settings["hooks"]["PostToolUse"][0]["matcher"], "Bash");
+
+        disable_with(&paths, &adapter, &hook).expect("disable");
+        assert!(!paths.optimizer_enabled.exists());
+        let settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(settings_path).expect("settings after disable"))
+                .expect("settings JSON");
+        assert!(settings["hooks"].get("PostToolUse").is_none());
+    }
+
+    #[test]
+    fn disable_reports_and_retains_receipt_for_a_modified_hook() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let client_home = directory.path().join("home");
+        let paths = KedvioPaths::from_root(directory.path().join("kedvio"));
+        let adapter = ClaudeCodeAdapter::new(client_home.clone(), paths.receipts.clone());
+        let hook = HookSpec {
+            id: HOOK_ID.into(),
+            name: "Optimizer".into(),
+            version: "0.1.0".into(),
+            client: "claude".into(),
+            matcher: "Bash".into(),
+            event: "PostToolUse".into(),
+            command: "kedvio optimize-hook".into(),
+            timeout: Some(2),
+        };
+        enable_with(&paths, &adapter, &hook).expect("enable");
+
+        let settings_path = client_home.join(".claude/settings.json");
+        let mut settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&settings_path).expect("settings"))
+                .expect("settings JSON");
+        settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
+            serde_json::Value::String("customized-kedvio-command".into());
+        std::fs::write(
+            &settings_path,
+            serde_json::to_vec(&settings).expect("serialize settings"),
+        )
+        .expect("customize hook");
+
+        let result = disable_with(&paths, &adapter, &hook);
+
+        assert!(result.is_err(), "customized hook must be reported");
+        assert!(!paths.optimizer_enabled.exists());
+        assert!(optimizer_receipt_path(&paths).exists());
+        let settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(settings_path).expect("settings after disable"))
+                .expect("settings JSON");
+        assert_eq!(
+            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "customized-kedvio-command",
+            "cleanup must preserve user edits"
+        );
+    }
+
+    #[test]
+    fn enable_keeps_optimizer_disabled_when_existing_hook_was_modified() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let client_home = directory.path().join("home");
+        let paths = KedvioPaths::from_root(directory.path().join("kedvio"));
+        let adapter = ClaudeCodeAdapter::new(client_home.clone(), paths.receipts.clone());
+        let hook = HookSpec {
+            id: HOOK_ID.into(),
+            name: "Optimizer".into(),
+            version: "0.1.0".into(),
+            client: "claude".into(),
+            matcher: "Bash".into(),
+            event: "PostToolUse".into(),
+            command: "kedvio optimize-hook".into(),
+            timeout: Some(2),
+        };
+        enable_with(&paths, &adapter, &hook).expect("initial enable");
+        let settings_path = client_home.join(".claude/settings.json");
+        let mut settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&settings_path).expect("settings"))
+                .expect("settings JSON");
+        settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
+            serde_json::Value::String("customized-kedvio-command".into());
+        std::fs::write(
+            &settings_path,
+            serde_json::to_vec(&settings).expect("serialize settings"),
+        )
+        .expect("customize hook");
+
+        let result = enable_with(&paths, &adapter, &hook);
+
+        assert!(
+            result.is_err(),
+            "customized hook must not enable the optimizer"
+        );
+        assert!(!paths.optimizer_enabled.exists());
+        assert!(optimizer_receipt_path(&paths).exists());
+        let settings: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(settings_path).expect("settings after enable"))
+                .expect("settings JSON");
+        assert_eq!(
+            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "customized-kedvio-command",
+            "enable must preserve user edits"
+        );
+    }
+}

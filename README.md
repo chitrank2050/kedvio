@@ -109,16 +109,19 @@ kedvio metrics enable
 kedvio metrics disable
 kedvio metrics reset
 kedvio metrics prune --before 2026-09-01T00:00:00Z
+kedvio optimize status
+kedvio optimize enable --client claude
+kedvio optimize disable
 ```
 
 `kedvio benchmark` is opt-in. It reports p50/p95 timings for `status`, `plan`,
 the synthetic MarkItDown non-document path, temporary ledger operations, and an
 offline repeated-line shell-output candidate using synthetic repetitive, mixed,
-and unique fixtures. The compression candidate reports byte reduction and
-transform latency, not token savings, and never processes client output. The
-benchmark does not install tools or edit client configuration; plan timing
-includes the local client version checks used by setup planning. A runtime
-optimizer remains deferred.
+and unique fixtures. The compression benchmark reports byte reduction and
+transform latency for synthetic fixtures, not token savings. It does not
+install tools or edit client configuration; plan timing includes local client
+version checks used by setup planning. The experimental runtime adapter is
+available only as an explicit Claude Code opt-in below.
 
 In an interactive terminal, setup starts with detected clients selected; use Space to toggle clients and Enter to confirm. `--client` selects one client directly and keeps scripted setup non-interactive. Canceling the picker makes no changes.
 
@@ -174,8 +177,27 @@ RTK hooks only rewrite commands and do not record savings because they never see
 command output. Existing installed hooks are not changed by rebuilding Kedvio;
 the report excludes their legacy RTK lengths as well.
 
-The V2 optimizer and terminal TUI are deferred. Kedvio does not run a daemon,
-proxy MCP traffic, upload metrics, or route requests through a cloud service.
+### Experimental output optimization
+
+The first optimizer adapter is Claude Code only and disabled by default. Enable
+it with `kedvio optimize enable --client claude`; it attaches a `PostToolUse`
+hook to Bash and folds consecutive identical stdout lines only when the result
+is smaller. Input is capped at 256 KiB, the hook has a two-second client
+timeout, and malformed, unsupported, oversized, or non-reducing output is left
+unchanged. It does not intercept MCP, retain original output, run a daemon, or
+send data over the network. Disable with `kedvio optimize disable`.
+
+This is an experimental lossy display transformation: repeated lines are
+replaced by one line with a repetition count, so review the changed output
+before relying on it for exact logs. Byte reductions are not token-savings
+claims. Aggregate byte events are sent to the short-lived local recorder only
+when `kedvio metrics enable` has separately opted in; recording is best effort,
+so a savings report may briefly lag behind a transformed result. The
+`kedvio optimize status` command reports the opt-in marker, not Claude's current
+hook configuration. Other client adapters remain future work pending
+client-specific verification and representative acceptance tests. The terminal
+TUI is deferred. Kedvio does not run a daemon, proxy MCP traffic, upload
+metrics, or route requests through a cloud service.
 
 ### Testing and releases
 

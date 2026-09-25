@@ -160,11 +160,11 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 ## Phase 8 — Optional Runtime Optimization Plane
 
-**Status:** Partial; the offline synthetic shell-output benchmark is implemented. Runtime optimization remains deferred, and its remaining requirements stay in Tech Debt.
+**Status:** Partial; the offline synthetic benchmark and a disabled-by-default Claude Code Bash output prototype are implemented. Production readiness, representative acceptance evidence, and remaining requirements stay in Tech Debt.
 
-Runtime optimization remains deferred. No representative real-output benchmark evidence
-currently justifies enabling it, and the direct V1 path remains the supported default. The
-complete Phase 8 scope is preserved under Tech Debt below.
+The experimental adapter requires explicit user opt-in; the direct V1 path remains the
+supported default. Synthetic fixtures do not prove representative savings or output quality.
+The complete Phase 8 scope is preserved under Tech Debt below.
 
 **Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
 
@@ -185,7 +185,7 @@ complete Phase 8 scope is preserved under Tech Debt below.
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
-- [x] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable. No optimizer ships in V2; the complete scope remains deferred below.
+- [ ] The experimental optimizer remains opt-in, bounded, fail-open, and independently measurable; real-client acceptance and representative quality/performance evidence are still required before production readiness.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Remaining V2 Execution Order
@@ -271,9 +271,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
      append/read/prune at 110/50/120 ms (p50 103/47/107 ms); the bounded JSON
      ledger remains below the provisional target on this host. The later
      `kedvio benchmark` command uses 20 samples for ledger timing and also
-     measures status, plan, hook latency, and the offline synthetic shell
-     compression candidate; runtime optimizer timing remains unavailable while
-     no client output is transformed.
+     measures status, plan, hook latency, ledger work, and the offline synthetic
+     shell compression candidate. The separate opt-in Claude prototype now
+     transforms client output; its full hook overhead and representative output
+     quality are not yet benchmarked.
 5. **Complete deterministic and live validation.** Add local HTTP fixtures for
    download failure boundaries, fake client CLI coverage, and process-timeout
    cases. Verify portable-only Linux test selection and private-repository CI
@@ -308,9 +309,10 @@ Debt checklists; this section sequences them without replacing or dropping them.
   summary parsed successfully and Kedvio reported it as available when explicitly
   requested. All RTK token fields are labeled estimates, and Kedvio's native
   report is unaffected when import is not requested or RTK is unavailable.
-- **Phase 8 runtime optimizer:** Remains deferred. Start only after benchmark
-  evidence identifies a narrow use case and the user explicitly opts in. The
-  direct V1 path remains the V2 release path without it.
+- **Phase 8 runtime optimizer:** A narrow Claude Code Bash prototype is
+  available behind explicit opt-in; broader rollout remains deferred until
+  representative benchmark evidence and live acceptance justify it. The direct
+  V1 path remains the default.
 - **Append storage redesign:** Conditional on packet 4's benchmark; a rewrite is
   not automatically part of V2 if the bounded current ledger meets its target.
 
@@ -416,7 +418,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **Phase 7 — Changelog:**
   - [x] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
 - **Phase 9 — Performance and documentation:**
-  - [x] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and an offline synthetic shell-output compression candidate. It runs only on request, uses synthetic data in a private temporary workspace, makes no client configuration changes, and does not measure token savings or transform real client output. Runtime optimizer timing remains unavailable while no client output is transformed. Verified with `cargo run -- benchmark`.
+  - [x] Add `kedvio benchmark` for status, plan, hook latency, ledger overhead, and an offline synthetic shell-output compression candidate. It runs only on request, uses synthetic data in a private temporary workspace, makes no client configuration changes, and does not measure token savings or transform real client output. The separate opt-in Claude adapter's full hook overhead and output quality remain unmeasured. Verified with `cargo run -- benchmark`.
   - [x] Keep non-document hook overhead under the existing p95 target.
     - The paired 1,000-sample local fixture benchmark measured incremental hook-over-control p95 at 4.58 ms and 4.56 ms across two runs, under the 5 ms target. Total invocation p95 was about 5.9 ms because it includes roughly 1.6 ms of no-op process startup; standalone end-to-end runs were noisier. This is local evidence, not a cross-machine guarantee.
     - The repeatable `kedvio benchmark` command measured incremental hook-over-control p95 at 3.950 ms on 2026-09-25. Its 20-sample ledger run measured 10,000-event append/read/prune p95 at 109/51/56 ms. These are local host measurements, not cross-machine guarantees.
@@ -424,20 +426,19 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - **V2 acceptance:**
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.
   - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-  - [x] Any runtime optimizer is opt-in, bounded, fail-open, and independently measurable; no optimizer ships in V2, and its preserved requirements remain deferred below.
+  - [ ] The runtime optimizer prototype is opt-in, bounded, fail-open, and locally measurable; live client acceptance and representative quality/performance evidence remain required, with all preserved requirements listed below.
 - Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
   are sufficient.
 - Decide whether the compact report is enough before adding a TUI dependency.
 - [x] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
 - Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
-- Add the optional optimizer only after Phase 4 accounting and Phase 9 benchmarks provide evidence
-  that it is needed. The preserved Phase 8 scope is:
-  - [x] Add an offline shell-output benchmark using synthetic repetitive, mixed, and unique fixtures; report byte reduction and transform p50/p95 without token claims or client-output access. On 2026-09-25 the synthetic repetitive/mixed/unique cases measured byte reductions of 98.0%/60.8%/0.0% and transform p95 of 0.005/0.002/0.005 ms. Synthetic fixtures only; this does not establish representative real-world savings.
-  - [ ] Keep the optimizer outside direct MCP stdio paths.
-  - [ ] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path.
-  - [ ] Bound buffering, memory, latency, and cache size.
-  - [ ] Store originals only when explicitly enabled and provide reset/delete controls.
-  - [ ] Report measured savings and added latency separately.
-  - [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer.
-  - [ ] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass.
+- Keep the experimental optimizer disabled by default; do not treat the prototype as production-ready until Phase 4 accounting and representative Phase 9 benchmarks establish a useful, safe case. The preserved Phase 8 scope is:
+  - [x] Add an offline shell-output benchmark using synthetic repetitive, mixed, and unique fixtures; report byte reduction and transform p50/p95 without token claims or client-output access. On 2026-09-25 the synthetic repetitive/mixed/unique cases measured byte reductions of 98.0%/60.8%/0.0% and transform p95 of 0.004/0.003/0.005 ms. Synthetic fixtures only; this does not establish representative real-world savings.
+  - [x] Keep the optimizer outside direct MCP stdio paths. The prototype is a native Claude Code Bash `PostToolUse` hook and never handles MCP events.
+  - [x] Use a loopback-only boundary if a proxy is required; validate host/origin and fail open to the original client path. The current native adapter uses no proxy/listener; if a proxy is introduced later, this boundary becomes an open gate.
+  - [x] Bound buffering, memory, latency, and cache size. Hook payloads are capped at 256 KiB, Claude's hook timeout is two seconds, and the prototype has no cache.
+  - [x] Store originals only when explicitly enabled and provide reset/delete controls. The prototype stores no original output, so there is no originals store to reset or delete.
+  - [ ] Report measured savings and added latency separately. Opt-in ledger events report byte reductions and the offline benchmark measures transform time; end-to-end hook overhead and representative savings remain unverified.
+  - [x] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input emits no replacement, and Claude enforces the two-second timeout.
+  - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.

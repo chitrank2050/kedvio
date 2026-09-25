@@ -131,6 +131,8 @@ impl MarkItDownIntegration {
             version: self.version.clone(),
             client: "claude".to_string(),
             matcher: "Read".to_string(),
+            event: "PreToolUse".into(),
+            timeout: None,
             command: format!(
                 "bash '{}'",
                 self.hook_script_path()

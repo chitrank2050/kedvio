@@ -12,6 +12,7 @@ pub mod download;
 pub mod health;
 pub mod integrations;
 pub mod metrics;
+pub mod optimizer;
 pub mod platform;
 pub mod runtime;
 pub mod state;
