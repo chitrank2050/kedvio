@@ -111,6 +111,9 @@ jobs:
           SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
         run: git checkout --detach "$SOURCE_COMMIT"
 
+      - name: Test recovery candidate identity guard
+        run: bash tests/release/recovery-candidate-identity.sh
+
       - name: Download original candidate artifact
         id: candidate
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recover'
@@ -119,21 +122,17 @@ jobs:
           CANDIDATE_RUN_ID: ${{ steps.release.outputs.candidate_run_id }}
           TAG_NAME: ${{ steps.release.outputs.tag_name }}
           SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
+          current_workflow_id="$(gh run view "$CURRENT_RUN_ID" \
+            --json workflowDatabaseId \
+            --jq '.workflowDatabaseId')"
           candidate_run="$(gh run view "$CANDIDATE_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
-            --json event,headSha,workflowName)"
-          if [ "$(jq -r '.workflowName' <<< "$candidate_run")" != "Release" ] || \
-            [ "$(jq -r '.headSha' <<< "$candidate_run")" != "$SOURCE_COMMIT" ]; then
-            echo "::error::Candidate run must be this Release workflow for the tag's source commit"
-            exit 1
-          fi
-          candidate_event="$(jq -r '.event' <<< "$candidate_run")"
-          if [ "$candidate_event" != "workflow_dispatch" ] && [ "$candidate_event" != "push" ]; then
-            echo "::error::Candidate run event must be workflow_dispatch or a tag push"
-            exit 1
-          fi
+            --json event,headSha,workflowDatabaseId,workflowName)"
+          printf '%s\n' "$candidate_run" | \
+            bash scripts/release/verify-candidate-run.sh "$SOURCE_COMMIT" "$current_workflow_id"
           gh run download "$CANDIDATE_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name kedvio-release-candidate \

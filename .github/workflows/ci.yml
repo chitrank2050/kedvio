@@ -109,6 +109,9 @@ jobs:
       - name: Run test suite
         run: cargo test --all-features
 
+      - name: Validate release recovery candidate guard
+        run: bash tests/release/recovery-candidate-identity.sh
+
       - name: Capture failure summary
         if: failure()
         run: |
