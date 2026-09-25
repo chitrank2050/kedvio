@@ -69,7 +69,8 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     disable_with(paths, &adapter, &optimizer_hook_spec()?)
 }
 
-fn enable_with(
+/// Enables the optimizer hook using the specified adapter and hook specification.
+pub fn enable_with(
     paths: &KedvioPaths,
     adapter: &ClaudeCodeAdapter,
     hook: &HookSpec,
@@ -138,7 +139,8 @@ fn hook_registration_matches(
         .is_some_and(|entries| entries.contains(&desired_hook))
 }
 
-fn disable_with(
+/// Disables the optimizer hook using the specified adapter and hook specification.
+pub fn disable_with(
     paths: &KedvioPaths,
     adapter: &dyn ClientAdapter,
     hook: &HookSpec,
@@ -160,10 +162,7 @@ fn disable_with(
 }
 
 /// Disables the optimizer and removes its managed Claude hook during full uninstall.
-pub(crate) fn uninstall(
-    paths: &KedvioPaths,
-    adapters: &[&dyn ClientAdapter],
-) -> Result<(), KedvioError> {
+pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
     let hook = optimizer_hook_spec()?;
     let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
         let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
