@@ -361,7 +361,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 - [x] Provide filters for date range, client, and source.
 - [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
 - [ ] Capture RTK before/after byte counts where the hook already has both values.
-- [ ] Record command category and fail-open outcomes without recording command arguments by default.
+- [x] Record coarse producer category and fail-open outcomes without recording command arguments by default for MarkItDown. The hook sends only aggregate byte counts and metadata; conversion and recorder failures are covered in integration tests, and the source path is explicitly excluded by the MarkItDown accounting test. RTK before/after output measurements remain pending separately.
 - [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in. Host validation on 2026-09-25 invoked RTK 0.49.0, but its tracking database could not be opened (SQLite error code 14); Kedvio correctly reported the aggregate as unavailable. A positive database-backed import remains unverified.
 - [x] Verify that accounting failures preserve the original command path.
 - [x] Verify that accounting failures preserve the original command path.

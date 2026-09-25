@@ -361,6 +361,10 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
     let arguments = fs::read_to_string(&log).unwrap();
     assert!(arguments.contains("metrics-record --source markitdown --tool markitdown"));
     assert!(arguments.contains("--client claude --category document"));
+    assert!(
+        !arguments.contains(&document.display().to_string()),
+        "aggregate recorder arguments must not include the source path"
+    );
 
     let markitdown_bin = integration.markitdown_bin();
     fs::write(&markitdown_bin, "#!/bin/sh\nexit 1\n").unwrap();
