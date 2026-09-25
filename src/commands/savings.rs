@@ -136,8 +136,9 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     #[cfg(unix)]
     command.process_group(0);
     let mut child = command.spawn().ok()?;
+    let process_group_id = child.id();
     let Some(stdout) = child.stdout.take() else {
-        stop_rtk_process(&mut child);
+        stop_rtk_process(&mut child, process_group_id);
         return None;
     };
     let (sender, receiver) = mpsc::sync_channel(1);
@@ -153,7 +154,7 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
             Ok(Some(status)) => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 let Ok(Ok(output)) = receiver.recv_timeout(remaining) else {
-                    stop_rtk_process(&mut child);
+                    stop_rtk_process(&mut child, process_group_id);
                     return None;
                 };
                 if !status.success() || output.len() as u64 > RTK_OUTPUT_LIMIT {
@@ -163,17 +164,17 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
             }
             Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
             Ok(None) | Err(_) => {
-                stop_rtk_process(&mut child);
+                stop_rtk_process(&mut child, process_group_id);
                 return None;
             }
         }
     }
 }
 
-fn stop_rtk_process(child: &mut Child) {
+fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
     #[cfg(unix)]
     {
-        let process_group = format!("-{}", child.id());
+        let process_group = format!("-{process_group_id}");
         let _ = Command::new("/bin/kill")
             .args(["-KILL", process_group.as_str()])
             .status();
@@ -230,6 +231,8 @@ fn normalize_filter_timestamp(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
+    use std::{thread, time::Duration};
+
     use super::{
         RtkSummaryStatus, SavingsLedgerStatus, load_report_ledger, load_rtk_summary,
         normalize_filter_timestamp,
@@ -346,13 +349,36 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
     #[test]
     fn rtk_import_times_out_without_blocking_the_report() {
         let directory = tempfile::tempdir().unwrap();
-        let binary = fake_rtk(directory.path(), "sleep 5 & exit 0");
+        let marker = directory.path().join("rtk-child-survived");
+        let binary = fake_rtk(
+            directory.path(),
+            &format!(
+                "sleep 5 & child=$!; printf '%s' \"$child\" > '{}'; exit 0",
+                marker.display()
+            ),
+        );
         let started = std::time::Instant::now();
 
         let summary = load_rtk_summary(&binary);
 
         assert_eq!(summary.status, RtkSummaryStatus::Unavailable);
         assert!(started.elapsed() < std::time::Duration::from_secs(4));
+        let child = std::fs::read_to_string(marker).unwrap();
+        let mut child_alive = true;
+        let reap_deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        while child_alive && std::time::Instant::now() < reap_deadline {
+            child_alive = std::process::Command::new("/bin/kill")
+                .args(["-0", child.as_str()])
+                .status()
+                .is_ok_and(|status| status.success());
+            if child_alive {
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+        assert!(
+            !child_alive,
+            "RTK child remained after the import timed out"
+        );
     }
 
     #[cfg(unix)]
