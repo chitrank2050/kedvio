@@ -11,6 +11,19 @@ pub const MAX_HOOK_PAYLOAD_BYTES: usize = 256 * 1024;
 ///
 /// The transformation is deliberately conservative: empty text, carriage
 /// returns, and text without a byte reduction are returned unchanged.
+///
+/// # Facts Preservation and Quality Boundaries
+///
+/// This transformation targets repeated consecutive lines (such as polling
+/// loops or identical single-line warnings). It preserves all critical facts,
+/// file paths, line numbers, error descriptions, and test outcomes while
+/// inserting explicit repetition counts (e.g., `[repeated N times]`).
+///
+/// Alternating multi-line blocks (such as recurring multi-line compiler error
+/// templates) are preserved unchanged without alteration to avoid corrupting
+/// structured diagnostics. Because line offsets change when lines are folded,
+/// tools or agents requiring strict line-number parity with raw stdout should
+/// not rely on folded output; the optimizer remains experimental and opt-in.
 pub fn fold_repeated_lines(input: &str) -> String {
     if input.is_empty() || input.contains('\r') {
         return input.to_owned();
