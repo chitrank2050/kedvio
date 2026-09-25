@@ -29,9 +29,11 @@ mode. Save the **Candidate workflow run** ID from its summary with the release
 record. If publication fails after the tag is created, rerun the workflow with
 the same version, select `recover`, and provide that original run ID. Recovery
 accepts only an artifact from this Release workflow for the tag's exact source
-commit, verifies its digest and checksum, then verifies or uploads each release
-asset without replacing mismatched assets. Candidate artifacts are retained for
-90 days.
+commit, verifies its digest and checksum, and cryptographically verifies the
+original provenance attestation when one was created. Private-repository
+candidates without an attestation are explicitly reported as unattested. The
+workflow then verifies or uploads each release asset without replacing
+mismatched assets. Candidate artifacts are retained for 90 days.
 
 If recovery rejects the run ID, tag, commit, digest, or an existing asset, stop
 and inspect the failed workflow and GitHub Release. Do not force-move or delete

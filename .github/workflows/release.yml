@@ -154,6 +154,22 @@ jobs:
           grep -Fx "sha256=$archive_sha" "$metadata"
           shasum -a 256 --check dist/kedvio-aarch64-apple-darwin.tar.gz.sha256
 
+      - name: Test recovery candidate attestation guard
+        run: bash tests/release/recovery-candidate-attestation.sh
+
+      - name: Verify recovered candidate attestation
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recover'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ATTESTATION_STATUS: ${{ steps.candidate.outputs.attestation }}
+          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
+        run: |
+          bash scripts/release/verify-candidate-attestation.sh \
+            "$ATTESTATION_STATUS" \
+            dist/kedvio-aarch64-apple-darwin.tar.gz \
+            "$GITHUB_REPOSITORY" \
+            "$SOURCE_COMMIT"
+
       - name: Set up Rust
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
         uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
@@ -316,7 +332,11 @@ jobs:
           PUBLICATION_RESULT: ${{ steps.publish.outcome || 'not-run' }}
         run: |
           if [ "$RECOVERY_MODE" = "true" ]; then
-            ATTESTATION_RESULT="original candidate: $ATTESTATION_RESULT (not re-attested)"
+            if [ "$ATTESTATION_RESULT" = "success" ]; then
+              ATTESTATION_RESULT="original candidate: verified (not re-attested)"
+            else
+              ATTESTATION_RESULT="original candidate: unattested (not re-attested)"
+            fi
           fi
           {
             echo "# Release summary"

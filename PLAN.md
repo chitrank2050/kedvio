@@ -351,6 +351,7 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
   - [x] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout; verify the artifact's tag, source commit, archive digest, and checksum before publication.
   - [x] Bind recovery candidates to the current Release workflow database ID as well as its name, source commit, and allowed event; fixture tests reject same-name workflow IDs.
+  - [x] Verify a recovered candidate's GitHub provenance attestation against the archive digest, repository, and exact Release workflow identity before publication; explicitly permit and report skipped attestation while the repository is private.
 - [x] **Documentation (Phases 1–9):** Correct README Homebrew availability, opt-in, runtime/hook overhead, savings accuracy, timestamp examples, and reset claims against verified behavior.
 
 ### Reopened requirements from the phase audit
