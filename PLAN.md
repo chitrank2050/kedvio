@@ -164,6 +164,13 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 The experimental adapter requires explicit user opt-in; the direct V1 path remains the
 supported default. Synthetic fixtures do not prove representative savings or output quality.
+Claude Code is the only client with a verified output-replacement contract so far
+([hook reference](https://code.claude.com/docs/en/hooks)). Codex PostToolUse hooks do not
+currently support general tool-output replacement ([hook reference](https://developers.openai.com/codex/hooks)),
+and OpenCode's plugin output path must be validated against the supported client version
+before adding an adapter ([plugin reference](https://opencode.ai/docs/plugins)). Claude
+Desktop has no verified native output-replacement hook. Keep unsupported clients on their
+normal direct path; do not add a proxy to make adapters uniform.
 The complete Phase 8 scope is preserved under Tech Debt below.
 
 **Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
