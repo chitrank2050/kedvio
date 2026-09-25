@@ -405,7 +405,7 @@ fn codex_metadata_and_capabilities() {
     let adapter = make_adapter(&dir);
 
     assert_eq!(adapter.id(), "codex");
-    assert_eq!(adapter.name(), "Codex");
+    assert_eq!(adapter.name(), "Codex CLI");
     assert_eq!(
         adapter.capabilities(),
         vec![

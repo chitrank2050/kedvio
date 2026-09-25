@@ -7,9 +7,7 @@ use std::path::PathBuf;
 use tracing::info;
 
 use crate::clients::shell::ShellManager;
-use crate::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
-};
+use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
@@ -34,12 +32,13 @@ pub fn run(
         .unwrap_or_else(|| PathBuf::from("."));
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
+    // Claude Desktop app adapter commented out; targeting CLI clients only
+    // let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
     let shell_manager = ShellManager::from_paths(paths)?;
 
-    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
     run_with_adapters(paths, &adapters, &shell_manager, keep_cache, dry_run, yes)
 }
 

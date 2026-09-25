@@ -140,7 +140,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn name(&self) -> &str {
-        "Claude Code"
+        "Claude Code CLI"
     }
 
     fn detect(&self) -> Option<DetectedClient> {

@@ -101,24 +101,22 @@ fn test_plan_targeting_specific_client() {
     assert!(codex_tools.contains(&"Ponytail"));
     assert!(codex_tools.contains(&"RTK"));
 
-    // Plan specifically for Claude Desktop (which does not support Serena, Ponytail, or RTK)
-    let desktop_plan =
-        plan::build_plan(&paths, None, Some("claude-desktop")).expect("claude-desktop plan");
-    let desktop_tools: Vec<&str> = desktop_plan
+    // Plan specifically for OpenCode CLI
+    let opencode_plan = plan::build_plan(&paths, None, Some("opencode")).expect("opencode plan");
+    let opencode_tools: Vec<&str> = opencode_plan
         .tool_steps
         .iter()
         .map(|s| s.name.as_str())
         .collect();
-    assert!(desktop_tools.contains(&"MarkItDown"));
-    assert!(desktop_tools.contains(&"Context7"));
-    assert!(desktop_tools.contains(&"Codebase Memory"));
-    assert!(!desktop_tools.contains(&"Serena"));
-    assert!(!desktop_tools.contains(&"Ponytail"));
-    assert!(!desktop_tools.contains(&"RTK"));
+    assert!(opencode_tools.contains(&"MarkItDown"));
+    assert!(opencode_tools.contains(&"Context7"));
+    assert!(opencode_tools.contains(&"Serena"));
+    assert!(opencode_tools.contains(&"Codebase Memory"));
+    assert!(opencode_tools.contains(&"RTK"));
 
-    // Invalid client returns error
-    let invalid = plan::build_plan(&paths, None, Some("unknown_client"));
-    assert!(invalid.is_err());
+    // Desktop and invalid clients return error in CLI-only mode
+    assert!(plan::build_plan(&paths, None, Some("claude-desktop")).is_err());
+    assert!(plan::build_plan(&paths, None, Some("unknown_client")).is_err());
 }
 
 #[tokio::test]

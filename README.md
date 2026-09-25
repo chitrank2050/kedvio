@@ -26,13 +26,11 @@
 | **Ponytail** | Plugin (native) | Prompt history and session management |
 | **RTK** | Hook / Instructions | Reduce verbose shell output before an agent reads it |
 
-## Supported agents
+## Supported agents (CLI)
 
-- Claude Code
-- Claude Desktop
+- Claude Code CLI
 - Codex CLI
-- Codex App
-- OpenCode
+- OpenCode CLI
 
 ## Quick start
 

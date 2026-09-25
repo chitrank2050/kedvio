@@ -76,11 +76,11 @@ src/
 ├── clients/
 │   ├── mod.rs
 │   ├── trait_def.rs     # ClientAdapter trait — the only interface that writes to client files
-│   ├── detection.rs     # detect installed clients and versions
-│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md
-│   ├── claude_desktop.rs # ~/Library/.../claude_desktop_config.json (JSON)
-│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins
-│   └── shell.rs         # fenced managed blocks in ~/.zprofile, ~/.zshrc
+│   ├── detection.rs     # detect installed CLI clients and versions
+│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md (Claude Code CLI)
+│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins (Codex CLI)
+│   ├── opencode.rs      # ~/.config/opencode/opencode.json (JSON) + AGENTS.md + plugins (OpenCode CLI)
+│   └── shell.rs         # fenced managed blocks in ~/.zshenv, ~/.zprofile, ~/.zshrc
 │
 ├── integrations/
 │   ├── mod.rs
@@ -235,15 +235,14 @@ Adapters are the only modules allowed to write to client-owned files. All writes
 
 | Client | Config Path | Format | MCP Key |
 |---|---|---|---|
-| Claude Code | `~/.claude.json` | JSON | `mcpServers` |
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | JSON | `mcpServers` |
-| Codex CLI/App | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
-| OpenCode | `~/.config/opencode/opencode.json` | JSON | `mcp` |
+| Claude Code CLI | `~/.claude.json` | JSON | `mcpServers` |
+| Codex CLI | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
+| OpenCode CLI | `~/.config/opencode/opencode.json` | JSON | `mcp` |
 
 Claude settings (hooks): `~/.claude/settings.json`
 Codex instructions: `~/.codex/AGENTS.md`
 OpenCode instructions: `~/.config/opencode/AGENTS.md`
-Shell profiles: `~/.zprofile`, `~/.zshrc`
+Shell profiles: `~/.zshenv`, `~/.zprofile`, `~/.zshrc`
 
 ### Plugin CLI differences
 

@@ -370,7 +370,7 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn name(&self) -> &str {
-        "OpenCode"
+        "OpenCode CLI"
     }
 
     fn detect(&self) -> Option<DetectedClient> {

@@ -162,7 +162,7 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn name(&self) -> &str {
-        "Codex"
+        "Codex CLI"
     }
 
     fn detect(&self) -> Option<DetectedClient> {

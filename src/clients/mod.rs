@@ -40,14 +40,11 @@ pub fn matches_client(a: &str, b: &str) -> bool {
 /// Returns [`KedvioError::Other`] if the client is not recognized.
 pub fn validate_client_id(client: &str) -> Result<(), KedvioError> {
     let norm = normalize_client_id(client);
-    if matches!(
-        norm.as_str(),
-        "claude" | "claude_desktop" | "codex" | "opencode"
-    ) {
+    if matches!(norm.as_str(), "claude" | "codex" | "opencode") {
         Ok(())
     } else {
         Err(KedvioError::Other(format!(
-            "Unknown client '{client}'. Supported clients: claude, claude-desktop, codex, opencode"
+            "Unknown client '{client}'. Supported CLI clients: claude, codex, opencode"
         )))
     }
 }

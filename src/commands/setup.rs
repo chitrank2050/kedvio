@@ -12,8 +12,7 @@ use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, DetectedClient,
-    OpenCodeAdapter,
+    ClaudeCodeAdapter, ClientAdapter, CodexAdapter, DetectedClient, OpenCodeAdapter,
 };
 use crate::commands::plan::{SetupPlan, build_plan, print_plan};
 use crate::core::error::KedvioError;
@@ -215,12 +214,13 @@ pub async fn run(
         .unwrap_or_else(|| PathBuf::from("."));
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
+    // Claude Desktop app adapter commented out; targeting CLI clients only
+    // let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
     let shell_manager = ShellManager::from_paths(paths)?;
 
-    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
     let selected_clients = if should_prompt_for_clients(
         client,
         dry_run,

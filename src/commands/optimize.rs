@@ -206,8 +206,13 @@ pub fn disable_with(
     marker_result.and(hook_result).and(receipt_result)
 }
 
-/// Disables the optimizer and removes its managed Claude hook during full uninstall.
+/// Disables the optimizer and removes its managed client hooks/plugins during full uninstall.
 pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
+    if let Some(opencode_adapter) = adapters.iter().find(|adapter| adapter.id() == "opencode") {
+        let addon = opencode_optimizer_plugin_addon();
+        let _ = opencode_adapter.remove_plugin(&addon);
+    }
+
     let hook = optimizer_hook_spec()?;
     let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
         let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {

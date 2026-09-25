@@ -308,7 +308,7 @@ fn opencode_metadata_and_capabilities() {
     let adapter = make_adapter(&dir);
 
     assert_eq!(adapter.id(), "opencode");
-    assert_eq!(adapter.name(), "OpenCode");
+    assert_eq!(adapter.name(), "OpenCode CLI");
     assert_eq!(
         adapter.capabilities(),
         vec![
