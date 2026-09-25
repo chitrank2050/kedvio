@@ -187,12 +187,13 @@ fn test_tolerates_readonly_profile() {
 }
 
 #[test]
-fn test_from_home_targets_zprofile_and_zshrc() {
+fn test_from_home_targets_zshenv_zprofile_and_zshrc() {
     let temp = TempDir::new().unwrap();
     let manager = ShellManager::from_home(temp.path());
     let targets = manager.targets();
 
-    assert_eq!(targets.len(), 2);
-    assert_eq!(targets[0], temp.path().join(".zprofile"));
-    assert_eq!(targets[1], temp.path().join(".zshrc"));
+    assert_eq!(targets.len(), 3);
+    assert_eq!(targets[0], temp.path().join(".zshenv"));
+    assert_eq!(targets[1], temp.path().join(".zprofile"));
+    assert_eq!(targets[2], temp.path().join(".zshrc"));
 }

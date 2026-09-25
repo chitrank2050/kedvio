@@ -1,6 +1,6 @@
 //! Shell profile manager for environment path exports.
 //!
-//! Manages fenced blocks in user shell profiles (e.g. `~/.zprofile` and `~/.zshrc`)
+//! Manages fenced blocks in user shell profiles (e.g. `~/.zshenv`, `~/.zprofile` and `~/.zshrc`)
 //! to add or remove tool binary directories from the `PATH` environment variable.
 //! Content outside the fenced block is preserved unconditionally.
 
@@ -28,7 +28,7 @@ pub struct ShellManager {
 impl ShellManager {
     /// Creates a shell profile manager using default user profile paths.
     ///
-    /// Targets `~/.zprofile` and `~/.zshrc`.
+    /// Targets `~/.zshenv`, `~/.zprofile`, and `~/.zshrc`.
     ///
     /// # Errors
     ///
@@ -51,11 +51,15 @@ impl ShellManager {
         Self::new()
     }
 
-    /// Creates a shell profile manager targeting `~/.zprofile` and `~/.zshrc`
+    /// Creates a shell profile manager targeting `~/.zshenv`, `~/.zprofile`, and `~/.zshrc`
     /// relative to the provided home directory.
     pub fn from_home(home: &Path) -> Self {
         Self {
-            targets: vec![home.join(".zprofile"), home.join(".zshrc")],
+            targets: vec![
+                home.join(".zshenv"),
+                home.join(".zprofile"),
+                home.join(".zshrc"),
+            ],
         }
     }
 
