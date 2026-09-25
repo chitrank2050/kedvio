@@ -1,6 +1,6 @@
 //! Explicit controls for the experimental native Claude Code output optimizer.
 
-use crate::clients::{ClaudeCodeAdapter, ClientAdapter, HookSpec};
+use crate::clients::{ClaudeCodeAdapter, ClientAdapter, HookSpec, OpenCodeAdapter, PluginAddon};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 
@@ -12,33 +12,49 @@ fn optimizer_receipt_path(paths: &KedvioPaths) -> std::path::PathBuf {
         .join("claude_code_hook_kedvio-output-optimizer.json")
 }
 
+/// Returns the plugin addon specification for the OpenCode output optimizer plugin.
+pub fn opencode_optimizer_plugin_addon() -> PluginAddon {
+    PluginAddon {
+        id: "kedvio-output-optimizer".to_string(),
+        name: "Kedvio Output Optimizer".to_string(),
+        version: "0.1.0".to_string(),
+        client: "opencode".to_string(),
+        marketplace: None,
+        plugin_ref: Some(crate::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS.to_string()),
+    }
+}
+
 /// Applies a user-selected optimizer action.
 pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
     match action {
         crate::cli::OptimizeCommand::Status => {
             println!(
-                "Claude Code Bash optimizer opt-in marker: {}",
+                "Output optimizer opt-in marker: {}",
                 if paths.optimizer_enabled.is_file() {
-                    "present (experimental; client hook state not verified)"
+                    "present (experimental; client hook/plugin state not verified)"
                 } else {
                     "absent (disabled)"
                 }
             );
         }
         crate::cli::OptimizeCommand::Enable { client } => {
-            if !client.eq_ignore_ascii_case("claude") && !client.eq_ignore_ascii_case("claude-code")
-            {
+            if client.eq_ignore_ascii_case("claude") || client.eq_ignore_ascii_case("claude-code") {
+                enable_claude(paths)?;
+                println!("Experimental Claude Code Bash output optimization enabled.");
+                println!("Disable it at any time with `kedvio optimize disable`.");
+            } else if client.eq_ignore_ascii_case("opencode") {
+                enable_opencode(paths)?;
+                println!("Experimental OpenCode tool output optimization plugin enabled.");
+                println!("Disable it at any time with `kedvio optimize disable`.");
+            } else {
                 return Err(KedvioError::Other(
-                    "the current optimizer adapter supports only --client claude".into(),
+                    "the optimizer supports --client claude or --client opencode".into(),
                 ));
             }
-            enable(paths)?;
-            println!("Experimental Claude Code Bash output optimization enabled.");
-            println!("Disable it at any time with `kedvio optimize disable`.");
         }
         crate::cli::OptimizeCommand::Disable => {
             disable(paths)?;
-            println!("Claude Code Bash output optimizer disabled.");
+            println!("Output optimizer disabled.");
         }
     }
     Ok(())
@@ -49,7 +65,7 @@ pub fn hook(paths: &KedvioPaths) {
     crate::optimizer::run_claude_hook(paths, std::io::stdin(), std::io::stdout());
 }
 
-fn enable(paths: &KedvioPaths) -> Result<(), KedvioError> {
+fn enable_claude(paths: &KedvioPaths) -> Result<(), KedvioError> {
     let base_dirs = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let adapter =
@@ -58,15 +74,44 @@ fn enable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     enable_with(paths, &adapter, &hook)
 }
 
+fn enable_opencode(paths: &KedvioPaths) -> Result<(), KedvioError> {
+    let base_dirs = directories::BaseDirs::new()
+        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
+    let adapter = OpenCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    let addon = opencode_optimizer_plugin_addon();
+    enable_opencode_with(paths, &adapter, &addon)
+}
+
+/// Enables the optimizer plugin for OpenCode using the specified adapter and plugin addon.
+pub fn enable_opencode_with(
+    paths: &KedvioPaths,
+    adapter: &OpenCodeAdapter,
+    addon: &PluginAddon,
+) -> Result<(), KedvioError> {
+    adapter.install_plugin(addon)?;
+    if let Err(error) = crate::config::atomic_write(&paths.optimizer_enabled, b"enabled\n") {
+        let _ = adapter.remove_plugin(addon);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     if paths.optimizer_enabled.exists() {
         std::fs::remove_file(&paths.optimizer_enabled)?;
     }
     let base_dirs = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let adapter =
+    let claude_adapter =
         ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    disable_with(paths, &adapter, &optimizer_hook_spec()?)
+    if let Ok(hook) = optimizer_hook_spec() {
+        let _ = disable_with(paths, &claude_adapter, &hook);
+    }
+    let opencode_adapter =
+        OpenCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    let opencode_addon = opencode_optimizer_plugin_addon();
+    let _ = opencode_adapter.remove_plugin(&opencode_addon);
+    Ok(())
 }
 
 /// Enables the optimizer hook using the specified adapter and hook specification.

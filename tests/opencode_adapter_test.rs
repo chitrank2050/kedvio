@@ -311,19 +311,35 @@ fn opencode_metadata_and_capabilities() {
     assert_eq!(adapter.name(), "OpenCode");
     assert_eq!(
         adapter.capabilities(),
-        vec![Capability::Mcp, Capability::Instructions]
+        vec![
+            Capability::Mcp,
+            Capability::Plugin,
+            Capability::Instructions
+        ]
     );
 
     let addon = PluginAddon {
-        id: "p".into(),
-        name: "P".into(),
-        version: "1.0.0".into(),
+        id: "kedvio-output-optimizer".into(),
+        name: "Kedvio Output Optimizer".into(),
+        version: "0.1.0".into(),
         client: "opencode".into(),
-        marketplace: Some("m/p".into()),
-        plugin_ref: Some("p@1".into()),
+        marketplace: None,
+        plugin_ref: None,
     };
-    assert!(adapter.install_plugin(&addon).is_err());
+    assert!(adapter.install_plugin(&addon).is_ok());
+
+    let plugin_file = dir.join(".config/opencode/plugins/kedvio-output-optimizer.js");
+    assert!(plugin_file.exists(), "plugin file must be created");
+    let content = std::fs::read_to_string(&plugin_file).expect("read plugin file");
+    assert!(content.contains("foldRepeatedLines"));
+    assert!(content.contains("kedvio-output-optimizer"));
+
+    let receipt_file = dir.join("receipts/opencode_plugin_kedvio-output-optimizer.json");
+    assert!(receipt_file.exists(), "plugin receipt must be created");
+
     assert!(adapter.remove_plugin(&addon).is_ok());
+    assert!(!plugin_file.exists(), "plugin file must be removed");
+    assert!(!receipt_file.exists(), "plugin receipt must be removed");
 
     let hook = HookSpec {
         id: "h".into(),

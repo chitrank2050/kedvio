@@ -16,6 +16,76 @@ const MANAGED_END_PREFIX: &str = "<!-- END KEDVIO MANAGED";
 const MANAGED_BEGIN: &str = "<!-- BEGIN KEDVIO MANAGED -->";
 const MANAGED_END: &str = "<!-- END KEDVIO MANAGED -->";
 
+/// Default JavaScript source code for the OpenCode output optimizer plugin.
+pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Optimizer Plugin
+// Automatically folds consecutive repetitive output lines from tool executions (e.g. bash).
+
+function foldRepeatedLines(text) {
+  if (!text || typeof text !== "string" || text.includes("\r")) {
+    return text;
+  }
+  const lines = text.split(/(?<=\n)/);
+  if (lines.length <= 1) return text;
+
+  let output = "";
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let repeated = 1;
+    while (i + 1 < lines.length && lines[i + 1] === line) {
+      repeated++;
+      i++;
+    }
+    const originalBytes = line.length * repeated;
+    if (repeated > 1) {
+      const hasNewline = line.endsWith("\n");
+      const content = hasNewline ? line.slice(0, -1) : line;
+      const folded = `${content} [repeated ${repeated} times]${hasNewline ? "\n" : ""}`;
+      if (folded.length < originalBytes) {
+        output += folded;
+      } else {
+        output += line.repeat(repeated);
+      }
+    } else {
+      output += line;
+    }
+    i++;
+  }
+  return output;
+}
+
+export const plugin = {
+  name: "kedvio-output-optimizer",
+  tool: {
+    execute: {
+      after: async (_context, result) => {
+        if (!result) return result;
+        if (typeof result === "string") {
+          return foldRepeatedLines(result);
+        }
+        if (typeof result === "object") {
+          if (typeof result.stdout === "string") {
+            const folded = foldRepeatedLines(result.stdout);
+            if (folded.length < result.stdout.length) {
+              return { ...result, stdout: folded };
+            }
+          }
+          if (typeof result.output === "string") {
+            const folded = foldRepeatedLines(result.output);
+            if (folded.length < result.output.length) {
+              return { ...result, output: folded };
+            }
+          }
+        }
+        return result;
+      },
+    },
+  },
+};
+
+export default plugin;
+"#;
+
 /// Return a mutable reference to the object inside `value`, replacing it with an
 /// empty object if the current value is not an object.
 fn ensure_object(value: &mut Value) -> &mut Map<String, Value> {
@@ -89,6 +159,37 @@ impl OpenCodeAdapter {
 
     fn delete_receipt(&self, name: &str) {
         let path = self.receipt_path(name);
+        if path.exists() {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    /// Returns the directory where OpenCode loads user plugins (`~/.config/opencode/plugins`).
+    pub fn plugins_dir(&self) -> PathBuf {
+        self.home.join(".config/opencode/plugins")
+    }
+
+    /// Returns the path to a plugin file (`~/.config/opencode/plugins/{id}.js`).
+    pub fn plugin_path(&self, id: &str) -> PathBuf {
+        self.plugins_dir().join(format!("{id}.js"))
+    }
+
+    fn plugin_receipt_path(&self, id: &str) -> PathBuf {
+        self.receipts_dir.join(format!("opencode_plugin_{id}.json"))
+    }
+
+    fn save_plugin_receipt(&self, id: &str, addon: &PluginAddon) -> Result<(), KedvioError> {
+        let path = self.plugin_receipt_path(id);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let text = serde_json::to_string(addon)?;
+        crate::config::atomic_write(&path, text.as_bytes())?;
+        Ok(())
+    }
+
+    fn delete_plugin_receipt(&self, id: &str) {
+        let path = self.plugin_receipt_path(id);
         if path.exists() {
             let _ = std::fs::remove_file(&path);
         }
@@ -271,7 +372,11 @@ impl OpenCodeAdapter {
 
 impl ClientAdapter for OpenCodeAdapter {
     fn managed_files(&self) -> Vec<PathBuf> {
-        vec![self.config_path(), self.instructions_path()]
+        vec![
+            self.config_path(),
+            self.instructions_path(),
+            self.plugins_dir(),
+        ]
     }
 
     fn id(&self) -> &str {
@@ -287,7 +392,11 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn capabilities(&self) -> Vec<Capability> {
-        vec![Capability::Mcp, Capability::Instructions]
+        vec![
+            Capability::Mcp,
+            Capability::Plugin,
+            Capability::Instructions,
+        ]
     }
 
     fn read_mcp_entry(&self, server_id: &str) -> Result<Option<McpEntry>, KedvioError> {
@@ -364,13 +473,25 @@ impl ClientAdapter for OpenCodeAdapter {
         }
     }
 
-    fn install_plugin(&self, _addon: &PluginAddon) -> Result<(), KedvioError> {
-        Err(KedvioError::Other(
-            "OpenCode does not support marketplace plugins".into(),
-        ))
+    fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
+        let dir = self.plugins_dir();
+        std::fs::create_dir_all(&dir)?;
+        let plugin_file = self.plugin_path(&addon.id);
+        let content = addon
+            .plugin_ref
+            .as_deref()
+            .unwrap_or(OPENCODE_OPTIMIZER_PLUGIN_JS);
+        crate::config::atomic_write(&plugin_file, content.as_bytes())?;
+        self.save_plugin_receipt(&addon.id, addon)?;
+        Ok(())
     }
 
-    fn remove_plugin(&self, _addon: &PluginAddon) -> Result<(), KedvioError> {
+    fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
+        let plugin_file = self.plugin_path(&addon.id);
+        if plugin_file.exists() {
+            let _ = std::fs::remove_file(&plugin_file);
+        }
+        self.delete_plugin_receipt(&addon.id);
         Ok(())
     }
 

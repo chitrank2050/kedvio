@@ -539,3 +539,41 @@ fn test_metrics_disabled_and_enabled_paths() {
     assert!(!raw_metrics.contains("secret_internal_command"));
     assert!(!raw_metrics.contains("warning: duplicate line"));
 }
+
+#[test]
+fn test_opencode_optimizer_plugin_lifecycle() {
+    let temp = TempDir::new().expect("tempdir");
+    let client_home = temp.path().join("home");
+    fs::create_dir_all(&client_home).expect("create client home");
+
+    let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
+    paths.ensure_dirs().expect("ensure dirs");
+
+    let adapter =
+        kedvio::clients::OpenCodeAdapter::new(client_home.clone(), paths.receipts.clone());
+    let addon = kedvio::commands::optimize::opencode_optimizer_plugin_addon();
+
+    // 1. Enable OpenCode optimizer plugin
+    let enable_result = kedvio::commands::optimize::enable_opencode_with(&paths, &adapter, &addon);
+    assert!(
+        enable_result.is_ok(),
+        "enabling OpenCode optimizer must succeed"
+    );
+    assert!(
+        paths.optimizer_enabled.is_file(),
+        "optimizer_enabled marker must exist"
+    );
+
+    let plugin_file = adapter.plugin_path(&addon.id);
+    assert!(
+        plugin_file.is_file(),
+        "optimizer plugin file must exist in ~/.config/opencode/plugins"
+    );
+    let content = fs::read_to_string(&plugin_file).expect("read plugin file");
+    assert!(content.contains("foldRepeatedLines"));
+    assert!(content.contains("tool"));
+
+    // 2. Disable OpenCode optimizer plugin
+    assert!(adapter.remove_plugin(&addon).is_ok());
+    assert!(!plugin_file.exists(), "plugin file must be removed");
+}
