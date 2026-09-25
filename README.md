@@ -101,7 +101,7 @@ kedvio plan         # Preview what setup would do
 kedvio savings      # Show local aggregate savings
 kedvio savings --json
 kedvio savings --include-rtk # Include RTK's global aggregate estimates on demand
-kedvio savings --source rtk --tool rtk --category cargo
+kedvio savings --source markitdown --tool markitdown --category document
 kedvio savings --client codex --since 2026-09-01T00:00:00Z
 kedvio metrics status
 kedvio metrics enable

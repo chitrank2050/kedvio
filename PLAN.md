@@ -1,6 +1,6 @@
 # Kedvio — V2 Implementation Plan
 
-> **Audit status (2026-09-24): V2 is incomplete.** Moving work to Tech Debt does not
+> **Audit status (2026-09-25): V2 is incomplete.** Moving work to Tech Debt does not
 > satisfy a phase's acceptance criteria. Checked items describe implemented scope,
 > not release readiness. The correction backlog below takes priority over new features.
 
@@ -68,6 +68,7 @@ Support for every client or operating system
 - [x] Make writes best-effort and fail-open; a locked or corrupt ledger must never block a client or hook.
 - [x] Add pruning and reset operations with explicit confirmation deferred to the CLI layer.
 - [x] Include schema migration, corrupt-ledger, and concurrent-write coverage.
+- [x] Smoke-test the CLI in an isolated home: enable, record/filter one aggregate event, disable while preserving it, and reset it (2026-09-25).
 
 **Acceptance:** Removing or corrupting the ledger does not break any tool, hook, MCP server, or client configuration.
 
@@ -81,6 +82,7 @@ Support for every client or operating system
 - [x] Show input/output bytes, byte savings, measured token totals, fail-open count, and event count.
 - [x] Add machine-readable JSON output for scripts and a compact table for terminals.
 - [x] Add report tests covering table aggregation, JSON shape, filters, and empty-state output.
+- [x] Smoke-test text/JSON reports and RTK-unavailable fail-open behavior in an isolated home (2026-09-25).
 
 **Acceptance:** `kedvio savings`, `kedvio savings --json`, and the selected filters complete offline without starting a daemon or reading raw content.
 
@@ -176,8 +178,8 @@ remains the supported default. The complete Phase 8 scope is preserved under Tec
 ## V2 Definition of Done
 
 - [x] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible (covered by lifecycle and command regression suites).
-- [x] `kedvio savings` provides offline aggregate reporting with filters and JSON output; unavailable savings stay explicitly unavailable until a producer supplies validated measurements.
-- [x] Metrics contain no raw user content by default and are resettable (covered by consent, serialization, reset, and hook integration tests).
+- [x] `kedvio savings` provides offline aggregate reporting with filters and JSON output; unavailable savings stay explicitly unavailable until a producer supplies validated measurements. Verified by tests and isolated CLI smoke.
+- [x] Metrics contain no raw user content by default and are resettable (covered by consent, serialization, reset, hook integration tests, and isolated CLI smoke).
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
 - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
