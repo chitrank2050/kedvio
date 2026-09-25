@@ -166,7 +166,11 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
     pub fn managed_instructions(&self) -> &'static str {
         "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
         `pytest`), prefix them with `rtk` (e.g. `rtk cargo test`) to compress and filter output \
-        tokens before processing."
+        tokens before processing.\n\n\
+        To preserve context window and reduce prefill latency on local models:\n\
+        - Before reading files, use `codebase-memory` or `serena` MCP tools to locate symbols and call sites.\n\
+        - Never read whole files over 150 lines without specifying line slices (`StartLine`/`EndLine`).\n\
+        - Filter command outputs and avoid broad repository-wide searches."
     }
 
     /// Installs RTK by downloading and verifying the release archive, extracting,

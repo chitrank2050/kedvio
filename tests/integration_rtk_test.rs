@@ -137,6 +137,8 @@ fn rtk_paths_and_hook_spec() {
 
     let instructions = integration.managed_instructions();
     assert!(instructions.contains("rtk"));
+    assert!(instructions.contains("codebase-memory"));
+    assert!(instructions.contains("StartLine"));
 }
 
 #[test]
