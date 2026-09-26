@@ -122,7 +122,8 @@ impl OpenCodeAdapter {
         }
     }
 
-    fn load_receipt(&self, name: &str) -> Option<McpEntry> {
+    /// Loads the stored MCP receipt for a given server ID if present.
+    pub fn load_receipt(&self, name: &str) -> Option<McpEntry> {
         let path = self.receipt_path(name);
         if !path.exists() {
             return None;
@@ -148,6 +149,41 @@ impl OpenCodeAdapter {
         if path.exists() {
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    /// Returns whether the MCP entry is active in `opencode.json`.
+    pub fn is_mcp_enabled(&self, server_id: &str) -> Result<Option<bool>, KedvioError> {
+        let (config, _) = self.read_config()?;
+        let Some(servers) = config.get("mcp").and_then(|v| v.as_object()) else {
+            return Ok(None);
+        };
+        let Some(raw) = servers.get(server_id) else {
+            return Ok(None);
+        };
+        let enabled = raw.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+        Ok(Some(enabled))
+    }
+
+    /// Sets the `enabled` boolean on an existing MCP entry in `opencode.json`.
+    pub fn set_mcp_enabled(&self, server_id: &str, enabled: bool) -> Result<bool, KedvioError> {
+        let (mut config, indent) = self.read_config()?;
+        let Some(obj) = config.as_object_mut() else {
+            return Ok(false);
+        };
+        let Some(servers) = obj.get_mut("mcp").and_then(|v| v.as_object_mut()) else {
+            return Ok(false);
+        };
+        let Some(entry_val) = servers.get_mut(server_id).and_then(|v| v.as_object_mut()) else {
+            return Ok(false);
+        };
+        entry_val.insert("enabled".into(), Value::Bool(enabled));
+        json::write_json(
+            &self.config_path(),
+            &config,
+            indent,
+            Some(&self.backup_path(server_id)),
+        )?;
+        Ok(true)
     }
 
     /// Returns the directory where OpenCode loads user plugins (`~/.config/opencode/plugins`).

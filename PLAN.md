@@ -474,7 +474,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
 - Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
 - **Dynamic MCP and Tool Toggle Commands:**
-  - [ ] Add CLI commands to enable/disable individual tools or MCP servers on the fly per client (e.g. `kedvio mcp enable <tool> --client <client>`, `kedvio mcp disable <tool> --client <client>`).
-  - [ ] Allow dynamic tuning of active tool schemas to preserve context for local models without requiring manual JSON/TOML configuration editing.
+  - [x] Add CLI commands to enable/disable individual tools or MCP servers on the fly per client (e.g. `kedvio mcp enable <tool> --client <client>`, `kedvio mcp disable <tool> --client <client>`).
+  - [x] Allow dynamic tuning of active tool schemas to preserve context for local models without requiring manual JSON/TOML configuration editing.
   - [x] Support streamlined context profiles for Serena across CLI agents: evaluate switching from generic `--context agent` to tailored profiles like `--context claude-code` (or a dedicated OpenCode profile). This automatically excludes redundant tool schemas (`read_file`, `create_text_file`, `execute_shell_command`, `find_file`, `list_dir`, `search_for_pattern`) already provided natively by OpenCode and CLI agents, reducing Serena's tool schema footprint by ~12 KB (~3k tokens) and preventing premature auto-compaction loops on local models.
 

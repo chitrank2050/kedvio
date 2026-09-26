@@ -109,6 +109,13 @@ pub enum Command {
         #[command(subcommand)]
         command: OptimizeCommand,
     },
+    /// Inspect, enable, or disable managed MCP servers and addons.
+    #[command(alias = "addon")]
+    Mcp {
+        /// MCP action.
+        #[command(subcommand)]
+        command: McpCommand,
+    },
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
@@ -203,6 +210,43 @@ pub enum OptimizeCommand {
     },
     /// Disable the adapter and remove its managed hook.
     Disable,
+}
+
+/// Actions available under `kedvio mcp`.
+#[derive(Subcommand, Debug)]
+pub enum McpCommand {
+    /// List configured MCP servers and their active status across clients.
+    List {
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Enable an installed MCP server for one or all clients.
+    Enable {
+        /// Tool or MCP identifier (e.g. `serena`, `context7`, `codebase-memory`).
+        tool: String,
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
+    },
+    /// Disable an installed MCP server for one or all clients to conserve context tokens.
+    Disable {
+        /// Tool or MCP identifier (e.g. `serena`, `context7`, `codebase-memory`).
+        tool: String,
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
+    },
+}
+
+impl From<McpCommand> for crate::commands::mcp::McpAction {
+    fn from(cmd: McpCommand) -> Self {
+        match cmd {
+            McpCommand::List { json } => Self::List { json },
+            McpCommand::Enable { tool, client } => Self::Enable { tool, client },
+            McpCommand::Disable { tool, client } => Self::Disable { tool, client },
+        }
+    }
 }
 
 /// Executes a parsed command, resolving default Kedvio paths.
@@ -380,6 +424,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Optimize { command } => {
             if let Err(error) = crate::commands::optimize::run(paths, command) {
                 eprintln!("Error managing optimizer: {error}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Mcp { command } => {
+            if let Err(e) = crate::commands::mcp::run(paths, command.into()) {
+                eprintln!("Error managing MCP servers: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

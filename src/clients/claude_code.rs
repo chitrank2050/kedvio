@@ -80,7 +80,8 @@ impl ClaudeCodeAdapter {
         }
     }
 
-    fn load_receipt(&self, name: &str) -> Option<McpEntry> {
+    /// Loads the stored MCP receipt for a given server ID if present.
+    pub fn load_receipt(&self, name: &str) -> Option<McpEntry> {
         let path = self.receipt_path(name);
         if !path.exists() {
             return None;
