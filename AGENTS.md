@@ -43,7 +43,7 @@ cargo doc --no-deps
 
 When running local models (e.g. Qwen 27B on Apple Silicon / oMLX / OpenCode), memory bandwidth and context length heavily dictate latency. Agents must adhere to the following token economy rules:
 
-- **Surgical File Reads**: Never read whole files over 150 lines. Always specify line slices (`StartLine`/`EndLine`) or use `grep` to locate the exact code before viewing.
+- **Surgical File Reads**: Never read whole files over 150 lines. For OpenCode's `read` tool, ALWAYS specify `offset` and `limit` (e.g. `limit: 100`). Always use `grep` or symbol search to locate the exact code before viewing. Never call `read` on a large file without `offset` and `limit`.
 - **Surgical Edits**: Make targeted replacements instead of rewriting entire files. Avoid dumping full file contents into tool arguments.
 - **Concise Reasoning (No Monologue)**: Keep pre-action reasoning to 1–2 bullet points. Do not generate lengthy stream-of-consciousness explanations before tool calls.
 - **Filter Command Outputs**: Never dump hundreds of lines of command or compiler outputs into the chat. Limit search scopes with specific globs and avoid broad root searches.
