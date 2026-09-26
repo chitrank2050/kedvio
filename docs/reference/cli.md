@@ -108,7 +108,12 @@ Rolls back a tool to its previously retained version.
 
 ### `kedvio uninstall`
 
-Reverts all Kedvio-managed client configurations and removes tool packages from disk. Does not remove agent binaries or workspace files.
+Reverts all Kedvio-managed client configurations and removes tool packages from disk.
+
+- `--purge`: Also deletes the `kedvio` executable binary itself from disk.
+- `--keep-cache`: Preserves the download cache directory under `~/.kedvio/cache`.
+- `--dry-run`: Previews the uninstallation steps without making changes.
+- `--yes`, `-y`: Skips confirmation prompts.
 
 ---
 

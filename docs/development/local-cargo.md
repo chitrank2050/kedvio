@@ -111,10 +111,16 @@ kedvio uninstall --dry-run
 
 `reset-managed` invokes this checkout's uninstaller interactively. It removes
 Kedvio-managed components and application-support state while preserving
-unrelated client configuration. This is separate from uninstalling the Cargo
-binary or cleaning Cargo's build cache.
+unrelated client configuration. 
 
-Remove only the Cargo-installed executable with:
+For a complete end-user removal including the executable binary, run:
+
+```bash
+kedvio uninstall --purge
+```
+
+During local Cargo development, if you installed the binary into `~/.cargo/bin`
+via `cargo install`, remove only that Cargo-installed executable with:
 
 ```bash
 ./scripts/dev-local.sh uninstall-binary

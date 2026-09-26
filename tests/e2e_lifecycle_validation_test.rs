@@ -203,6 +203,7 @@ async fn test_full_lifecycle_sequence() {
         &paths, &adapters, &shell, false, // keep_cache
         false, // dry_run
         true,  // yes (non-interactive)
+        false, // purge
     )
     .expect("uninstall should succeed");
 

@@ -163,8 +163,11 @@ kedvio update
 # Revert a tool if an update causes issues
 kedvio rollback --tool serena
 
-# Cleanly remove Kedvio-managed configs and tools
+# Revert client configs and remove managed tools
 kedvio uninstall
+
+# Completely wipe everything including the kedvio CLI binary
+kedvio uninstall --purge
 ```
 
 ---

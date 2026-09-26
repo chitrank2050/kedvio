@@ -155,6 +155,9 @@ pub enum Command {
         /// Skip confirmation prompts.
         #[arg(short, long)]
         yes: bool,
+        /// Also remove the kedvio executable binary itself.
+        #[arg(long)]
+        purge: bool,
     },
     /// List detected AI coding clients.
     Clients,
@@ -440,8 +443,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             keep_cache,
             dry_run,
             yes,
+            purge,
         } => {
-            if let Err(e) = crate::commands::uninstall::run(paths, keep_cache, dry_run, yes) {
+            if let Err(e) = crate::commands::uninstall::run(paths, keep_cache, dry_run, yes, purge)
+            {
                 eprintln!("Error during uninstall: {e}");
                 return ExitCode::FAILURE;
             }

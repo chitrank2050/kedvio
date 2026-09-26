@@ -208,10 +208,34 @@ fn uninstall_with_keep_cache_parses() {
             keep_cache,
             dry_run,
             yes,
+            purge,
         } => {
             assert!(keep_cache);
             assert!(dry_run);
             assert!(yes);
+            assert!(!purge);
+        }
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn uninstall_with_purge_parses() {
+    let command = expect_sub(
+        "uninstall",
+        parse_sub(&["kedvio", "uninstall", "--purge", "--yes"]),
+    );
+    match command {
+        Command::Uninstall {
+            keep_cache,
+            dry_run,
+            yes,
+            purge,
+        } => {
+            assert!(!keep_cache);
+            assert!(!dry_run);
+            assert!(yes);
+            assert!(purge);
         }
         _ => std::process::abort(),
     }

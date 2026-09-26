@@ -81,6 +81,7 @@ fn test_uninstall_dry_run_leaves_files_untouched() {
         &paths, &adapters, &shell, false, // keep_cache
         true,  // dry_run
         true,  // yes
+        false, // purge
     )
     .expect("dry run uninstall should succeed");
 
@@ -121,6 +122,7 @@ fn test_uninstall_cleans_up_tools_and_runtimes_and_shell() {
         &paths, &adapters, &shell, false, // keep_cache
         false, // dry_run
         true,  // yes
+        false, // purge
     )
     .expect("uninstall should succeed");
 
@@ -165,7 +167,7 @@ fn test_uninstall_removes_optimizer_hook_and_preserves_unrelated_user_hook() {
     claude.install_hook(&optimizer_hook).unwrap();
     fs::write(&paths.optimizer_enabled, b"enabled\n").unwrap();
 
-    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 
     assert!(!paths.optimizer_enabled.exists());
     let settings: serde_json::Value =
@@ -205,7 +207,7 @@ fn test_optimizer_cleanup_failure_disables_it_and_retains_its_receipt() {
         .receipts
         .join("claude_code_hook_kedvio-output-optimizer.json");
 
-    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true);
+    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false);
 
     assert!(result.is_err());
     assert!(!paths.optimizer_enabled.exists());
@@ -232,6 +234,7 @@ fn test_uninstall_preserves_cache_when_requested() {
         &paths, &adapters, &shell, true,  // keep_cache
         false, // dry_run
         true,  // yes
+        false, // purge
     )
     .expect("uninstall with keep_cache should succeed");
 
@@ -286,7 +289,7 @@ fn test_uninstall_preserves_user_customized_config() {
     codex.write_mcp_entry("context7", &user_entry).unwrap();
 
     // Run uninstall
-    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 
     // Verify user's customized entry was NOT deleted from codex config
     let remaining = codex.read_mcp_entry("context7").unwrap();
@@ -302,10 +305,10 @@ fn test_uninstall_is_idempotent() {
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
 
     // Running on fresh environment should succeed
-    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 
     // Running a second time should also succeed
-    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 }
 
 #[test]
@@ -345,7 +348,7 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
     fs::write(&claude_config, "corrupted {{{{ not json").unwrap();
 
     // Run uninstall - must return Err reporting the failure
-    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true);
+    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false);
     assert!(
         result.is_err(),
         "Uninstall must report error on integration cleanup failure"
@@ -357,4 +360,31 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
         loaded.is_ok(),
         "Receipt must be retained when cleanup fails"
     );
+}
+
+#[test]
+fn test_uninstall_purge_removes_executable() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    let fake_bin = temp.path().join("fake_bin/kedvio");
+    fs::create_dir_all(fake_bin.parent().unwrap()).unwrap();
+    fs::write(&fake_bin, b"binary contents").unwrap();
+    assert!(fake_bin.exists());
+
+    uninstall::run_with_adapters_and_target(
+        &paths,
+        &adapters,
+        &shell,
+        false, // keep_cache
+        false, // dry_run
+        true,  // yes
+        true,  // purge
+        Some(&fake_bin),
+    )
+    .expect("uninstall with purge should succeed");
+
+    assert!(!fake_bin.exists(), "purge must remove target binary");
 }
