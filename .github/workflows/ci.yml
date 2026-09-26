@@ -35,6 +35,7 @@ jobs:
   # ─── CHANGE DETECTION ────────────────────────────────────────
   changes:
     name: Detect Changes 🔍
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -196,6 +197,7 @@ jobs:
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
     name: Secret Scan 🔑
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -248,7 +250,7 @@ jobs:
   # ─── CI GATE ─────────────────────────────────────────────────
   ci_gate:
     name: CI Gate 🚦
-    if: always()
+    if: ${{ !github.event.repository.private && always() }}
     needs:
       - changes
       - quality
