@@ -1,0 +1,128 @@
+//! Internal metrics recording command used by managed hooks.
+
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+use crate::metrics::{MetricEvent, MetricsLedger};
+
+/// Runs a user-facing local metrics setting or ledger action.
+pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result<(), KedvioError> {
+    use std::io::IsTerminal;
+    let is_interactive = std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var_os("KEDVIO_NON_INTERACTIVE").is_none();
+    manage_with_interactive(paths, action, is_interactive)
+}
+
+/// Runs a local metrics setting or ledger action with explicit interactive confirmation control.
+///
+/// # Errors
+///
+/// Returns a [`KedvioError`] if the ledger cannot be loaded or updated, or if non-interactive confirmation is denied.
+pub fn manage_with_interactive(
+    paths: &KedvioPaths,
+    action: crate::cli::MetricsCommand,
+    is_interactive: bool,
+) -> Result<(), KedvioError> {
+    match action {
+        crate::cli::MetricsCommand::Status => {
+            let enabled = MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)?;
+            let ledger = MetricsLedger::load(&paths.metrics)?;
+            println!(
+                "Metrics recording: {}",
+                if enabled { "enabled" } else { "disabled" }
+            );
+            println!("Stored events: {}", ledger.events.len());
+        }
+        crate::cli::MetricsCommand::Enable => {
+            MetricsLedger::set_recording_enabled(&paths.metrics, &paths.metrics_lock, true)?;
+            println!("Local metrics recording enabled.");
+        }
+        crate::cli::MetricsCommand::Disable => {
+            MetricsLedger::set_recording_enabled(&paths.metrics, &paths.metrics_lock, false)?;
+            println!("Local metrics recording disabled; stored events were kept.");
+        }
+        crate::cli::MetricsCommand::Reset { yes } => {
+            if !confirm_action(yes, "Delete all stored metrics events?", is_interactive)? {
+                println!("Metrics reset cancelled.");
+                return Ok(());
+            }
+            MetricsLedger::reset(&paths.metrics)?;
+            println!("Stored metrics events were deleted.");
+        }
+        crate::cli::MetricsCommand::Prune { before, yes } => {
+            let parsed_before = time::OffsetDateTime::parse(
+                &before,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .map_err(|_| KedvioError::Other("--before must be an RFC 3339 timestamp".into()))?;
+            let before = parsed_before
+                .to_offset(time::UtcOffset::UTC)
+                .format(&time::format_description::well_known::Rfc3339)
+                .map_err(|error| {
+                    KedvioError::Other(format!("invalid --before timestamp: {error}"))
+                })?;
+            if !confirm_action(
+                yes,
+                "Delete stored metrics events before this time?",
+                is_interactive,
+            )? {
+                println!("Metrics prune cancelled.");
+                return Ok(());
+            }
+            let mut ledger = MetricsLedger::default();
+            let pruned = ledger.prune_before(&paths.metrics, &before)?;
+            println!("Deleted {pruned} metrics events.");
+        }
+    }
+    Ok(())
+}
+
+fn confirm_action(yes: bool, prompt: &str, is_interactive: bool) -> Result<bool, KedvioError> {
+    if yes {
+        return Ok(true);
+    }
+    if !is_interactive {
+        return Err(KedvioError::Other(
+            "metrics change requires confirmation; pass --yes in non-interactive use".into(),
+        ));
+    }
+    dialoguer::Confirm::new()
+        .with_prompt(prompt)
+        .default(false)
+        .interact()
+        .map_err(|error| KedvioError::Other(format!("metrics confirmation failed: {error}")))
+}
+
+/// Records one aggregate event for a managed hook.
+#[allow(clippy::too_many_arguments)]
+pub fn record(
+    paths: &KedvioPaths,
+    source: &str,
+    tool: &str,
+    client: &str,
+    category: &str,
+    input_bytes: u64,
+    output_bytes: u64,
+    failed_open: bool,
+) -> Result<(), KedvioError> {
+    let timestamp = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|error| KedvioError::Other(format!("clock error: {error}")))?;
+    MetricsLedger::record_if_enabled(
+        &paths.metrics,
+        &paths.metrics_lock,
+        MetricEvent {
+            timestamp,
+            client: client.to_string(),
+            source: source.to_string(),
+            tool: Some(tool.to_string()),
+            command_category: Some(category.to_string()),
+            input_bytes,
+            output_bytes,
+            measured_input_tokens: None,
+            measured_output_tokens: None,
+            failed_open,
+        },
+    )?;
+    Ok(())
+}

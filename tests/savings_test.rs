@@ -1,0 +1,254 @@
+//! Report aggregation and output-shape tests for local savings reporting.
+
+#![allow(clippy::unwrap_used)]
+
+use kedvio::commands::savings::{SavingsLedgerStatus, SavingsReport, matches_filters};
+use kedvio::metrics::MetricEvent;
+
+fn event(source: &str, client: &str, input: u64, output: u64, failed_open: bool) -> MetricEvent {
+    MetricEvent {
+        timestamp: "2026-09-22T00:00:00Z".into(),
+        client: client.into(),
+        source: source.into(),
+        tool: Some(source.into()),
+        command_category: Some("test".into()),
+        input_bytes: input,
+        output_bytes: output,
+        measured_input_tokens: Some(input / 2),
+        measured_output_tokens: Some(output / 2),
+        failed_open,
+    }
+}
+
+#[test]
+fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
+    let first = event("rtk", "codex", 100, 40, false);
+    let second = event("markitdown", "claude", 80, 20, true);
+    let report = SavingsReport::from_events(&[&first, &second]);
+    assert_eq!(report.event_count, 2);
+    assert_eq!(report.input_bytes, 80);
+    assert_eq!(report.output_bytes, 20);
+    assert_eq!(report.bytes_saved, None);
+    assert_eq!(report.measured_input_tokens, Some(90));
+    assert_eq!(report.measured_output_tokens, Some(30));
+    assert_eq!(report.failed_open_events, 1);
+    assert_eq!(report.ledger_status, SavingsLedgerStatus::Available);
+}
+
+#[test]
+fn text_report_snapshot_covers_table_and_unavailable_measurements() {
+    let mut measured = event("markitdown", "claude", 80, 20, true);
+    measured.measured_input_tokens = None;
+    measured.measured_output_tokens = None;
+    let report = SavingsReport::from_events(&[&measured]);
+    assert_eq!(
+        report.render_text(),
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+    );
+}
+
+#[test]
+fn json_report_has_stable_machine_readable_shape() {
+    let report = SavingsReport::from_events(&[]);
+    let value = serde_json::to_value(report).unwrap();
+    assert_eq!(value["event_count"], 0);
+    assert_eq!(value["bytes_saved"], serde_json::Value::Null);
+    assert_eq!(value["failed_open_events"], 0);
+    assert_eq!(value["ledger_status"], "empty");
+}
+
+#[test]
+fn json_report_snapshot_covers_filtered_and_empty_states() {
+    let matching = event("markitdown", "claude", 80, 20, true);
+    let other = event("rtk", "codex", 100, 30, false);
+    let filtered_events: Vec<_> = [&matching, &other]
+        .into_iter()
+        .filter(|observation| {
+            matches_filters(
+                observation,
+                Some("markitdown"),
+                Some("claude"),
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+    let filtered = SavingsReport::from_events(&filtered_events);
+    assert_eq!(
+        filtered.render_json().unwrap(),
+        r#"{
+  "ledger_status": "available",
+  "event_count": 1,
+  "input_bytes": 80,
+  "output_bytes": 20,
+  "bytes_saved": null,
+  "measured_input_tokens": 40,
+  "measured_output_tokens": 10,
+  "failed_open_events": 1,
+  "rtk_bytes_saved": null,
+  "rtk_summary": {
+    "status": "not_requested",
+    "total_commands": null,
+    "estimated_input_tokens": null,
+    "estimated_output_tokens": null,
+    "estimated_tokens_saved": null,
+    "average_savings_percent": null
+  }
+}"#
+    );
+
+    let empty = SavingsReport::from_events(&[]);
+    assert_eq!(
+        empty.render_json().unwrap(),
+        r#"{
+  "ledger_status": "empty",
+  "event_count": 0,
+  "input_bytes": 0,
+  "output_bytes": 0,
+  "bytes_saved": null,
+  "measured_input_tokens": null,
+  "measured_output_tokens": null,
+  "failed_open_events": 0,
+  "rtk_bytes_saved": null,
+  "rtk_summary": {
+    "status": "not_requested",
+    "total_commands": null,
+    "estimated_input_tokens": null,
+    "estimated_output_tokens": null,
+    "estimated_tokens_saved": null,
+    "average_savings_percent": null
+  }
+}"#
+    );
+
+    let error = SavingsReport::from_events(&[]).with_ledger_status(SavingsLedgerStatus::Corrupt);
+    assert!(
+        error
+            .render_json()
+            .unwrap()
+            .contains("\"ledger_status\": \"corrupt\"")
+    );
+}
+
+#[test]
+fn report_ledger_status_serializes_distinct_unavailable_states() {
+    for (status, expected) in [
+        (SavingsLedgerStatus::Missing, "missing"),
+        (SavingsLedgerStatus::Corrupt, "corrupt"),
+        (SavingsLedgerStatus::Incompatible, "incompatible"),
+        (SavingsLedgerStatus::Unavailable, "unavailable"),
+    ] {
+        let report = SavingsReport::from_events(&[]).with_ledger_status(status);
+        let value = serde_json::to_value(report).unwrap();
+        assert_eq!(value["ledger_status"], expected);
+    }
+}
+
+#[test]
+fn empty_report_is_useful_and_never_negative() {
+    let report = SavingsReport::from_events(&[]);
+    assert_eq!(report.input_bytes, 0);
+    assert_eq!(report.output_bytes, 0);
+    assert_eq!(report.bytes_saved, None);
+    assert_eq!(report.measured_input_tokens, None);
+    assert_eq!(report.measured_output_tokens, None);
+}
+
+#[test]
+fn report_preserves_measured_zero_separately_from_unavailable() {
+    let unavailable = event("markitdown", "codex", 10, 5, false);
+    let mut unavailable = unavailable;
+    unavailable.measured_input_tokens = None;
+    unavailable.measured_output_tokens = None;
+    let mut measured_zero = unavailable.clone();
+    measured_zero.measured_input_tokens = Some(0);
+    measured_zero.measured_output_tokens = Some(0);
+
+    let no_measurement = SavingsReport::from_events(&[&unavailable]);
+    let zero_measurement = SavingsReport::from_events(&[&measured_zero]);
+    assert_eq!(no_measurement.measured_input_tokens, None);
+    assert_eq!(zero_measurement.measured_input_tokens, Some(0));
+
+    let unavailable_json = serde_json::to_value(no_measurement).unwrap();
+    let zero_json = serde_json::to_value(zero_measurement).unwrap();
+    assert!(unavailable_json["measured_input_tokens"].is_null());
+    assert_eq!(zero_json["measured_input_tokens"], 0);
+}
+
+#[test]
+fn filters_match_source_client_and_date_range() {
+    let event = event("rtk", "codex", 10, 5, false);
+    assert!(matches_filters(
+        &event,
+        Some("rtk"),
+        Some("codex"),
+        Some("rtk"),
+        Some("test"),
+        Some("2026-01-01T00:00:00Z"),
+        Some("2026-12-31T23:59:59Z")
+    ));
+    assert!(!matches_filters(
+        &event,
+        Some("markitdown"),
+        None,
+        None,
+        None,
+        None,
+        None
+    ));
+}
+
+#[test]
+fn legacy_rewrite_lengths_and_document_sizes_do_not_claim_savings() {
+    let rtk = event("rtk", "claude", 1000, 2, false);
+    let document = event("markitdown", "claude", 10000, 10, false);
+    for events in [vec![&rtk], vec![&document], vec![&rtk, &document]] {
+        let report = SavingsReport::from_events(&events);
+        assert_eq!(report.bytes_saved, None);
+        assert_eq!(report.rtk_bytes_saved, None);
+        let json = serde_json::to_value(report).unwrap();
+        assert!(json["bytes_saved"].is_null());
+        assert!(json["rtk_bytes_saved"].is_null());
+    }
+    let report = SavingsReport::from_events(&[&rtk]);
+    assert_eq!(report.input_bytes, 0);
+    assert_eq!(report.output_bytes, 0);
+}
+
+#[test]
+fn date_filters_accept_recorder_produced_utc_timestamps() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("kedvio"));
+    kedvio::metrics::MetricsLedger::set_recording_enabled(
+        &paths.metrics,
+        &paths.metrics_lock,
+        true,
+    )
+    .unwrap();
+    kedvio::commands::metrics::record(
+        &paths,
+        "markitdown",
+        "markitdown",
+        "codex",
+        "document",
+        20,
+        10,
+        false,
+    )
+    .unwrap();
+
+    let ledger = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
+    let recorded = &ledger.events[0];
+    assert!(recorded.timestamp.contains('T'));
+    assert!(matches_filters(
+        recorded,
+        Some("markitdown"),
+        Some("codex"),
+        Some("markitdown"),
+        Some("document"),
+        Some(&recorded.timestamp),
+        Some(&recorded.timestamp)
+    ));
+}

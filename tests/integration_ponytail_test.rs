@@ -239,3 +239,30 @@ fn ponytail_health_check() {
     assert!(health.is_ok());
     assert!(health.unwrap().contains("Ponytail active in Claude Code"));
 }
+
+#[test]
+fn claude_enable_accepts_only_the_target_plugins_already_enabled_diagnostic() {
+    for (diagnostic, succeeds) in [
+        (
+            "✘ Failed to enable plugin \"ponytail@ponytail\": Plugin \"ponytail@ponytail\" is already enabled",
+            true,
+        ),
+        ("Plugin \"different@plugin\" is already enabled", false),
+        ("Permission denied", false),
+        ("Plugin \"ponytail@ponytail\" is already enabled", true),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let (paths, claude_bin, codex_bin, _, _) = setup_env(&temp);
+        fs::write(&claude_bin, format!("#!/bin/sh\nif [ \"$2\" = enable ]; then\n echo '{diagnostic}' >&2\n exit 1\nfi\nexit 0\n")).unwrap();
+        let integration = PonytailIntegration::with_binaries(
+            paths,
+            claude_bin.to_string_lossy(),
+            codex_bin.to_string_lossy(),
+        );
+        assert_eq!(
+            integration.install_claude().is_ok(),
+            succeeds,
+            "{diagnostic}"
+        );
+    }
+}

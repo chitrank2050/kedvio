@@ -3,7 +3,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::io::Write;
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 use kedvio::core::paths::KedvioPaths;
 use kedvio::download::{self, archive, checksum, staging};
@@ -501,13 +504,13 @@ fn paths_for(temp: &Path) -> KedvioPaths {
 }
 
 #[tokio::test]
-async fn download_rejects_http_scheme() {
+async fn download_rejects_non_loopback_http() {
     let (td, root) = tmpdir();
     let _ = td;
     let paths = paths_for(&root);
 
     let err = download::download_and_verify(
-        "http://127.0.0.1:9/file.bin",
+        "http://example.com/file.bin",
         &checksum::sha256_bytes(b"irrelevant"),
         &paths,
     )
@@ -515,6 +518,164 @@ async fn download_rejects_http_scheme() {
     .unwrap_err();
     assert!(matches!(err, kedvio::core::error::KedvioError::Other(_)));
     assert!(err.to_string().contains("https"));
+}
+
+struct LocalHttpFixture {
+    url: String,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl LocalHttpFixture {
+    fn new(responses: Vec<(Vec<u8>, Duration)>) -> Self {
+        use std::io::Read;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let worker = std::thread::spawn(move || {
+            for (response, delay) in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0_u8; 2048];
+                let _ = stream.read(&mut request).unwrap();
+                std::thread::sleep(delay);
+                stream.write_all(&response).unwrap();
+                stream.flush().unwrap();
+            }
+        });
+        Self {
+            url: format!("http://{address}"),
+            worker: Some(worker),
+        }
+    }
+
+    fn finish(mut self) {
+        if let Some(worker) = self.worker.take() {
+            worker.join().unwrap();
+        }
+    }
+}
+
+fn http_response(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
+    format!("HTTP/1.1 {status}\r\n{headers}Connection: close\r\n\r\n")
+        .into_bytes()
+        .into_iter()
+        .chain(body.iter().copied())
+        .collect()
+}
+
+fn assert_staging_is_empty(paths: &KedvioPaths) {
+    let staging = paths.staging_root();
+    assert!(
+        std::fs::read_dir(staging)
+            .map(|entries| entries.count() == 0)
+            .unwrap_or(true),
+        "failed downloads must remove their partial staging directory"
+    );
+}
+
+#[tokio::test]
+async fn download_follows_loopback_redirect_and_handles_slow_fixture() {
+    let (td, root) = tmpdir();
+    let _ = td;
+    let paths = paths_for(&root);
+    let payload = b"fixture archive bytes";
+    let fixture = LocalHttpFixture::new(vec![
+        (
+            http_response("302 Found", "Location: /payload\r\n", b""),
+            Duration::ZERO,
+        ),
+        (
+            http_response(
+                "200 OK",
+                &format!("Content-Length: {}\r\n", payload.len()),
+                payload,
+            ),
+            Duration::from_millis(25),
+        ),
+    ]);
+
+    let downloaded = download::download_and_verify(
+        &format!("{}/redirect", fixture.url),
+        &checksum::sha256_bytes(payload),
+        &paths,
+    )
+    .await
+    .unwrap();
+    assert_eq!(std::fs::read(downloaded).unwrap(), payload);
+    fixture.finish();
+}
+
+#[tokio::test]
+async fn download_failure_fixtures_clean_partial_staging() {
+    let (td, root) = tmpdir();
+    let _ = td;
+    let paths = paths_for(&root);
+    let not_found = LocalHttpFixture::new(vec![(
+        http_response("404 Not Found", "Content-Length: 0\r\n", b""),
+        Duration::ZERO,
+    )]);
+    let error = download::download_and_verify(
+        &format!("{}/missing", not_found.url),
+        &checksum::sha256_bytes(b"unused"),
+        &paths,
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("404"));
+    assert_staging_is_empty(&paths);
+    not_found.finish();
+
+    let truncated = LocalHttpFixture::new(vec![(
+        http_response("200 OK", "Content-Length: 32\r\n", b"partial"),
+        Duration::ZERO,
+    )]);
+    assert!(
+        download::download_and_verify(
+            &format!("{}/truncated", truncated.url),
+            &checksum::sha256_bytes(b"partial"),
+            &paths,
+        )
+        .await
+        .is_err()
+    );
+    assert_staging_is_empty(&paths);
+    truncated.finish();
+
+    let mismatch = LocalHttpFixture::new(vec![(
+        http_response("200 OK", "Content-Length: 7\r\n", b"payload"),
+        Duration::ZERO,
+    )]);
+    assert!(matches!(
+        download::download_and_verify(
+            &format!("{}/checksum", mismatch.url),
+            &checksum::sha256_bytes(b"different"),
+            &paths,
+        )
+        .await,
+        Err(kedvio::core::error::KedvioError::ChecksumMismatch { .. })
+    ));
+    assert_staging_is_empty(&paths);
+    mismatch.finish();
+}
+
+#[tokio::test]
+async fn local_http_fixture_cannot_redirect_to_external_plain_http() {
+    let (td, root) = tmpdir();
+    let _ = td;
+    let paths = paths_for(&root);
+    let fixture = LocalHttpFixture::new(vec![(
+        http_response("302 Found", "Location: http://example.com/archive\r\n", b""),
+        Duration::ZERO,
+    )]);
+    let error = download::download_and_verify(
+        &format!("{}/redirect", fixture.url),
+        &checksum::sha256_bytes(b"unused"),
+        &paths,
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("302"));
+    assert_staging_is_empty(&paths);
+    fixture.finish();
 }
 
 #[tokio::test]

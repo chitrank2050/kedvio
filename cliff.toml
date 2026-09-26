@@ -23,20 +23,22 @@ body = """
 
 ## [Unreleased]
 {% endif %}\
-{% for group, commits in commits | group_by(attribute="group") %}
-### {{ group | striptags | trim | upper_first }}
-{% for commit in commits %}
+{% if previous.version %}[Full Changelog](https://github.com/chitrank2050/kedvio/compare/{{ previous.version }}...{{ version }}){% else %}[Full Changelog](https://github.com/chitrank2050/kedvio/commits/{{ version }}){% endif %}
+{% for entry in commits | commit_groups(groups=commit_parsers_groups) %}
+### {{ entry.group | striptags | trim | upper_first }}
+{% for commit in entry.commits %}
 - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}\
   {% if commit.breaking %}[**breaking**] {% endif %}\
   {{ commit.message | trim | upper_first }} \
-  ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/chitrank2050/kedvio/commit/{{ commit.id }}))\
-  {% set user = commit.remote.username | default(value=commit.author.name) %}\
-  {% if user and user != "chitrank2050" %} by {% if user is ending_with("[bot]") %}[{{ user }}](https://github.com/apps/{{ user | split(pat="[") | first }}){% else %}[@{{ user }}](https://github.com/{{ user }}){% endif %}{% endif %}\
+  ([{{ commit.id | truncate(length=7, end="") }}](https://github.com/chitrank2050/kedvio/commit/{{ commit.id }})) by {{ commit.author.name }}\
 {% endfor %}
 {% endfor %}\
 """
 trim = true
 footer = ""
+
+[remote]
+offline = true
 
 [remote.github]
 owner = "chitrank2050"
@@ -50,9 +52,9 @@ skip_merge = true
 
 commit_preprocessors = [
   # Replace issue/PR references with GitHub links
-  { pattern = '(?i)\((?:fixes?|closes?|resolves?|#)\s?#([0-9]+)\)', replace = "([#${1}](https://github.com/chitrank2050/kedvio/issues/${1}))" },
-  # Clean up trailing squash-merge PR noise (e.g. "feat: something (#123)")
-  { pattern = '\s\(#([0-9]+)\)$', replace = "" },
+  { pattern = '(?i)\((?:fixes?|closes?|resolves?)\s+#([0-9]+)\)', replace = "([#${1}](https://github.com/chitrank2050/kedvio/issues/${1}))" },
+  # Link the PR number from a trailing squash-merge reference.
+  { pattern = '\s\(#([0-9]+)\)', replace = " ([#${1}](https://github.com/chitrank2050/kedvio/pull/${1}))" },
 ]
 
 commit_parsers = [
@@ -66,16 +68,16 @@ commit_parsers = [
   { message = "^Merge", skip = true },
 
   # Categories
-  { message = "^feat", group = "🚀 Features" },
-  { message = "^fix", group = "🐛 Bug Fixes" },
-  { message = "^perf", group = "⚡ Performance" },
-  { message = "^refactor", group = "🚜 Refactoring" },
-  { message = "^doc", group = "📚 Documentation" },
-  { message = "^test", group = "🧪 Testing" },
-  { message = "^ci|^build", group = "👷 CI/CD & Build" },
-  { message = "^chore|^style|^maintenance", group = "⚙️ Maintenance" },
-  { message = "^revert", group = "◀️ Revert" },
-  { message = ".*", group = "⚙️ Maintenance" },
+  { message = "^feat", group = "<!-- 0 -->🚀 Features" },
+  { message = "^fix", group = "<!-- 1 -->🐛 Bug Fixes" },
+  { message = "^perf", group = "<!-- 2 -->⚡ Performance" },
+  { message = "^refactor", group = "<!-- 3 -->🚜 Refactoring" },
+  { message = "^doc", group = "<!-- 4 -->📚 Documentation" },
+  { message = "^test", group = "<!-- 5 -->🧪 Testing" },
+  { message = "^ci|^build", group = "<!-- 6 -->👷 CI/CD & Build" },
+  { message = "^chore|^style|^maintenance", group = "<!-- 7 -->⚙️ Maintenance" },
+  { message = "^revert", group = "<!-- 8 -->◀️ Revert" },
+  { message = ".*", group = "<!-- 7 -->⚙️ Maintenance" },
 ]
 
 protect_breaking_commits = true

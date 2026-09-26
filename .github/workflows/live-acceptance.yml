@@ -1,0 +1,60 @@
+name: Live Acceptance
+
+# Manual-only for this private repository: scheduled macOS runs consume the
+# account's included Actions minutes and can incur charges beyond that quota.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: live-acceptance
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: macOS Acceptance
+    runs-on: macos-14
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          components: rustfmt, clippy
+          target: aarch64-apple-darwin
+      - name: Run macOS host validation
+        id: host_validation
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --all-features
+          version="$(cargo run --quiet -- --version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "$version"
+      - name: Write acceptance summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          HOST_VALIDATION_STATUS: ${{ steps.host_validation.outcome }}
+          KEDVIO_VERSION: ${{ steps.host_validation.outputs.version }}
+        run: |
+          {
+            echo "# macOS host validation"
+            echo
+            echo "- Workflow result: $JOB_STATUS"
+            echo "- Host validation: $HOST_VALIDATION_STATUS"
+            echo "- Runner: $RUNNER_OS/$RUNNER_ARCH ($ImageOS)"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Kedvio version: ${KEDVIO_VERSION:-unavailable}"
+            echo "- Real-client/download/MCP acceptance: not run by this workflow; follow docs/release/live-acceptance.md on a clean device"
+          } >> "$GITHUB_STEP_SUMMARY"

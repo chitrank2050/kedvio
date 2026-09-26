@@ -28,15 +28,27 @@ pub struct KedvioPaths {
     pub lock: PathBuf,
     /// State database (JSON).
     pub state: PathBuf,
+    /// Optional local savings metrics ledger.
+    pub metrics: PathBuf,
+    /// Lockfile for serialized metrics updates.
+    pub metrics_lock: PathBuf,
+    /// Opt-in marker enabling the experimental Claude Code output optimizer.
+    pub optimizer_enabled: PathBuf,
 }
 
 impl KedvioPaths {
     /// Resolves the platform-specific kedvio root and derives all subpaths.
     ///
+    /// Respects the `KEDVIO_ROOT` environment variable when present, enabling
+    /// isolated temporary state during testing and benchmarks.
+    ///
     /// # Errors
     ///
     /// Returns [`crate::core::error::KedvioError::Other`] if no home directory can be resolved.
     pub fn new() -> Result<Self, crate::core::error::KedvioError> {
+        if let Some(root) = std::env::var_os("KEDVIO_ROOT") {
+            return Ok(Self::from_root(PathBuf::from(root)));
+        }
         let Some(project) = directories::ProjectDirs::from("", "", APP_DIR) else {
             return Err(crate::core::error::KedvioError::Other(
                 "could not resolve kedvio home directory".into(),
@@ -58,6 +70,9 @@ impl KedvioPaths {
             logs: root.join("logs"),
             lock: root.join("lock"),
             state: root.join("state.json"),
+            metrics: root.join("metrics.json"),
+            metrics_lock: root.join("metrics.lock"),
+            optimizer_enabled: root.join("optimizer.enabled"),
         }
     }
 

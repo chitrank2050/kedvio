@@ -109,6 +109,29 @@ jobs:
       - name: Run test suite
         run: cargo test --all-features
 
+      - name: Validate release recovery candidate guard
+        run: bash tests/release/recovery-candidate-identity.sh
+
+      - name: Capture failure summary
+        if: failure()
+        run: |
+          {
+            echo "# CI failure summary"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Runner: $RUNNER_OS"
+            echo "- Rust: $(rustc --version)"
+            echo "- Cargo: $(cargo --version)"
+          } > ci-failure-summary.md
+
+      - name: Upload failure summary
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-failure-summary
+          path: ci-failure-summary.md
+          if-no-files-found: ignore
+
   # ─── DEPENDENCY & LICENSE AUDIT ──────────────────────────────
   audit:
     name: Cargo Deny Audit 🛡️
@@ -136,6 +159,39 @@ jobs:
 
       - name: License & Advisory Audit
         run: cargo-deny check
+
+  portable:
+    name: Portable Linux Tests 🐧
+    needs: changes
+    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner 🛡️
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout 📥
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run portable tests in Rust container
+        # Pin Debian/Rust 1.85 (the crate's MSRV) and bound resources so this
+        # Linux portability check is repeatable without starving the runner.
+        run: >-
+          docker run --rm
+          --platform linux/amd64
+          --cpus 3
+          --memory 8g
+          --pids-limit 512
+          --volume "$GITHUB_WORKSPACE:/workspace"
+          --workdir /workspace
+          rust:1.85-bookworm@sha256:e51d0265072d2d9d5d320f6a44dde6b9ef13653b035098febd68cce8fa7c0bc4
+          sh -c 'apt-get update && apt-get install --yes --no-install-recommends jq && RUSTUP_TOOLCHAIN=1.85.1 cargo test --all-features'
 
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
@@ -197,6 +253,7 @@ jobs:
       - changes
       - quality
       - audit
+      - portable
       - secret_scan
       - workflow_security
     runs-on: ubuntu-latest

@@ -164,6 +164,32 @@ fn rollback_with_tool_parses() {
 }
 
 #[test]
+fn savings_rtk_import_is_opt_in() {
+    let default = expect_sub("savings", parse_sub(&["kedvio", "savings"]));
+    match default {
+        Command::Savings { include_rtk, .. } => assert!(!include_rtk),
+        _ => std::process::abort(),
+    }
+
+    let enabled = expect_sub(
+        "savings",
+        parse_sub(&["kedvio", "savings", "--include-rtk"]),
+    );
+    match enabled {
+        Command::Savings { include_rtk, .. } => assert!(include_rtk),
+        _ => std::process::abort(),
+    }
+}
+
+#[test]
+fn benchmark_command_parses_without_options() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "benchmark"]),
+        Ok(Command::Benchmark)
+    ));
+}
+
+#[test]
 fn rollback_without_tool_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "rollback"]),
@@ -244,6 +270,47 @@ fn verbose_flag_is_global() {
 fn unknown_subcommand_rejected() {
     let result = Cli::try_parse_from(["kedvio", "frobnicate"]);
     assert!(result.is_err(), "unknown subcommand should be rejected");
+}
+
+#[test]
+fn metrics_management_commands_parse() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "status"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Status
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "enable"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Enable
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "disable"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Disable
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "metrics", "reset", "--yes"]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Reset { yes: true }
+        })
+    ));
+    assert!(matches!(
+        parse_sub(&[
+            "kedvio",
+            "metrics",
+            "prune",
+            "--before",
+            "2026-09-22T00:00:00Z",
+            "--yes"
+        ]),
+        Ok(Command::Metrics {
+            command: kedvio::cli::MetricsCommand::Prune { ref before, yes: true }
+        }) if before == "2026-09-22T00:00:00Z"
+    ));
 }
 
 #[test]

@@ -13,9 +13,10 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
         clients.push(c);
     }
 
-    if let Some(c) = detect_claude_desktop() {
-        clients.push(c);
-    }
+    // @TODO: Claude Desktop app adapter is excluded to target CLI clients only.
+    // if let Some(c) = detect_claude_desktop() {
+    //     clients.push(c);
+    // }
 
     if let Some(c) = detect_codex() {
         clients.push(c);
@@ -28,12 +29,12 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
     Ok(clients)
 }
 
-/// Detect Claude Code (`claude` CLI + `~/.claude.json`).
+/// Detect Claude Code CLI (`claude` CLI + `~/.claude.json`).
 pub fn detect_claude_code() -> Option<DetectedClient> {
     let version = which_claude_version();
     Some(DetectedClient {
         id: "claude",
-        name: "Claude Code",
+        name: "Claude Code CLI",
         version,
         capabilities: vec![Capability::Mcp, Capability::Plugin, Capability::Hook],
     })
@@ -69,12 +70,12 @@ pub fn detect_codex() -> Option<DetectedClient> {
     })
 }
 
-/// Detect OpenCode (`opencode` CLI + `~/.config/opencode/opencode.json`).
+/// Detect OpenCode CLI (`opencode` CLI + `~/.config/opencode/opencode.json`).
 pub fn detect_opencode() -> Option<DetectedClient> {
     let version = which_opencode_version();
     Some(DetectedClient {
         id: "opencode",
-        name: "OpenCode",
+        name: "OpenCode CLI",
         version,
         capabilities: vec![Capability::Mcp, Capability::Instructions],
     })

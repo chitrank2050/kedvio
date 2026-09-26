@@ -2,6 +2,16 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[cfg(unix)]
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::process::Command as ProcessCommand;
+
+#[cfg(unix)]
+use tempfile::TempDir;
+
 use kedvio::clients::{
     Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon, detect_all_clients,
 };
@@ -22,6 +32,43 @@ fn detect_all_clients_returns_well_formed_results() {
             "client must have >= 1 capability"
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn clients_command_detects_versions_from_isolated_fake_client_binaries() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("home");
+    let bin_dir = temp.path().join("bin");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    for (name, version) in [
+        ("claude", "Claude Code 2.1.267"),
+        ("codex", "codex-cli 0.155.1"),
+        ("opencode", "opencode 1.18.31"),
+    ] {
+        let binary = bin_dir.join(name);
+        fs::write(
+            &binary,
+            format!("#!/bin/sh\n[ \"$1\" = --version ] && printf '%s\\n' '{version}'\n"),
+        )
+        .unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("clients")
+        .env("HOME", &home)
+        .env("PATH", &bin_dir)
+        .output()
+        .unwrap();
+
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Claude Code CLI (v2.1.267)"), "{stdout}");
+    assert!(stdout.contains("Codex CLI (v0.155.1)"), "{stdout}");
+    assert!(stdout.contains("OpenCode CLI (v1.18.31)"), "{stdout}");
 }
 
 /// Each known client id, if detected, reports a non-empty version.
@@ -67,6 +114,8 @@ fn addon_and_hook_spec_are_constructible() {
         version: "0.1.0".to_string(),
         client: "codex".to_string(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     assert_eq!(hook.client, "codex");

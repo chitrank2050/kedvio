@@ -88,6 +88,21 @@ impl PonytailIntegration {
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
 
+        // Claude reports an already-enabled plugin as an error during repeat setup.
+        // Accept only the exact target diagnostic for this specific operation.
+        let already_enabled = format!("Plugin \"{}\" is already enabled", self.plugin_ref);
+        let enable_diagnostic = format!(
+            "✘ Failed to enable plugin \"{}\": {already_enabled}",
+            self.plugin_ref
+        );
+        let diagnostic = if stderr.is_empty() { &stdout } else { &stderr };
+        if bin == self.claude_bin
+            && args == ["plugin", "enable", self.plugin_ref.as_str()]
+            && (diagnostic == &already_enabled || diagnostic == &enable_diagnostic)
+        {
+            return Ok(stdout);
+        }
+
         if !output.status.success() {
             let detail = if !stderr.is_empty() {
                 stderr

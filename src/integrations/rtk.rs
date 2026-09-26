@@ -122,6 +122,8 @@ impl RtkIntegration {
             version: self.version.clone(),
             client: "claude".to_string(),
             matcher: "Bash".to_string(),
+            event: "PreToolUse".into(),
+            timeout: None,
             command: format!(
                 "bash '{}'",
                 self.hook_script_path()
@@ -146,6 +148,7 @@ RTK_BIN=${{KEDVIO_RTK_BIN:-{}}}
 [ -x "$RTK_BIN" ] || exit 0
 REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || exit 0
 [ -n "$REWRITTEN" ] && [ "$REWRITTEN" != "$CMD" ] || exit 0
+# PreToolUse has no command output; rewrite lengths cannot measure savings.
 printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{command: $cmd}})}}}}'
 # END KEDVIO MANAGED: rtk
 "#,
@@ -163,7 +166,11 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
     pub fn managed_instructions(&self) -> &'static str {
         "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
         `pytest`), prefix them with `rtk` (e.g. `rtk cargo test`) to compress and filter output \
-        tokens before processing."
+        tokens before processing.\n\n\
+        To preserve context window and reduce prefill latency on local models:\n\
+        - Before reading files, use `codebase-memory` or `serena` MCP tools to locate symbols and call sites.\n\
+        - Never read whole files over 150 lines without specifying line slices (`StartLine`/`EndLine`).\n\
+        - Filter command outputs and avoid broad repository-wide searches."
     }
 
     /// Installs RTK by downloading and verifying the release archive, extracting,

@@ -7,7 +7,7 @@ use std::fs;
 
 use kedvio::clients::shell::ShellManager;
 use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, HookSpec, OpenCodeAdapter,
 };
 use kedvio::commands::uninstall;
 use kedvio::core::paths::KedvioPaths;
@@ -128,6 +128,91 @@ fn test_uninstall_cleans_up_tools_and_runtimes_and_shell() {
     assert!(!tool_dir.exists());
     assert!(!runtime_dir.exists());
     assert!(!paths.receipts.exists());
+}
+
+#[test]
+fn test_uninstall_removes_optimizer_hook_and_preserves_unrelated_user_hook() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let settings_path = claude
+        .managed_files()
+        .into_iter()
+        .find(|path| path.ends_with("settings.json"))
+        .unwrap();
+    fs::create_dir_all(settings_path.parent().unwrap()).unwrap();
+    fs::write(
+        &settings_path,
+        serde_json::to_vec(&serde_json::json!({
+            "hooks": {
+                "PreToolUse": [{"matcher":"Bash", "hooks":[{"type":"command", "command":"user-hook"}]}]
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let optimizer_hook = HookSpec {
+        id: "kedvio-output-optimizer".into(),
+        name: "Kedvio optimizer".into(),
+        version: "0.1.0".into(),
+        client: "claude".into(),
+        matcher: "Bash".into(),
+        event: "PostToolUse".into(),
+        command: "kedvio optimize-hook".into(),
+        timeout: Some(2),
+    };
+    claude.install_hook(&optimizer_hook).unwrap();
+    fs::write(&paths.optimizer_enabled, b"enabled\n").unwrap();
+
+    uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true).unwrap();
+
+    assert!(!paths.optimizer_enabled.exists());
+    let settings: serde_json::Value =
+        serde_json::from_slice(&fs::read(settings_path).unwrap()).unwrap();
+    assert!(settings["hooks"].get("PostToolUse").is_none());
+    assert_eq!(
+        settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
+        "user-hook"
+    );
+}
+
+#[test]
+fn test_optimizer_cleanup_failure_disables_it_and_retains_its_receipt() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let hook = HookSpec {
+        id: "kedvio-output-optimizer".into(),
+        name: "Kedvio optimizer".into(),
+        version: "0.1.0".into(),
+        client: "claude".into(),
+        matcher: "Bash".into(),
+        event: "PostToolUse".into(),
+        command: "kedvio optimize-hook".into(),
+        timeout: Some(2),
+    };
+    claude.install_hook(&hook).unwrap();
+    fs::write(&paths.optimizer_enabled, b"enabled\n").unwrap();
+    let settings_path = claude
+        .managed_files()
+        .into_iter()
+        .find(|path| path.ends_with("settings.json"))
+        .unwrap();
+    fs::write(&settings_path, "invalid settings").unwrap();
+    let receipt = paths
+        .receipts
+        .join("claude_code_hook_kedvio-output-optimizer.json");
+
+    let result = uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true);
+
+    assert!(result.is_err());
+    assert!(!paths.optimizer_enabled.exists());
+    assert!(
+        receipt.exists(),
+        "failed hook cleanup must retain its receipt"
+    );
 }
 
 #[test]

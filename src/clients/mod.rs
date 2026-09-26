@@ -40,14 +40,11 @@ pub fn matches_client(a: &str, b: &str) -> bool {
 /// Returns [`KedvioError::Other`] if the client is not recognized.
 pub fn validate_client_id(client: &str) -> Result<(), KedvioError> {
     let norm = normalize_client_id(client);
-    if matches!(
-        norm.as_str(),
-        "claude" | "claude_desktop" | "codex" | "opencode"
-    ) {
+    if matches!(norm.as_str(), "claude" | "codex" | "opencode") {
         Ok(())
     } else {
         Err(KedvioError::Other(format!(
-            "Unknown client '{client}'. Supported clients: claude, claude-desktop, codex, opencode"
+            "Unknown client '{client}'. Supported CLI clients: claude, codex, opencode"
         )))
     }
 }
@@ -139,9 +136,19 @@ pub struct HookSpec {
     /// Tool name matched by this hook.
     #[serde(default)]
     pub matcher: String,
+    /// Claude hook lifecycle event; omitted catalog values use `PreToolUse`.
+    #[serde(default = "default_hook_event")]
+    pub event: String,
     /// Shell command used to invoke the hook.
     #[serde(default)]
     pub command: String,
+    /// Optional client-enforced timeout in seconds for this hook.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u64>,
+}
+
+fn default_hook_event() -> String {
+    "PreToolUse".into()
 }
 
 /// Trait for client-specific behavior (config read/write, detection, capabilities).

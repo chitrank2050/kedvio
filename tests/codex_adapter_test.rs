@@ -333,6 +333,34 @@ fn managed_instructions_handles_custom_marker_tag() {
     assert_eq!(adapter.read_managed_instructions(), None);
 }
 
+/// Managed instructions for Codex support token economy rules (surgical reads, MCP navigation, RTK).
+#[test]
+fn managed_instructions_preserves_token_economy_rules() {
+    let dir = tempfile::tempdir().expect("tmp").keep();
+    let adapter = make_adapter(&dir);
+
+    let instruction_body = r#"When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, `pytest`), prefix them with `rtk` (e.g. `rtk cargo test`) to compress and filter output tokens before processing.
+
+To preserve context window and reduce prefill latency on local models:
+- Before reading files, use `codebase-memory` or `serena` MCP tools to locate symbols and call sites.
+- Never read whole files over 150 lines without specifying line slices (`StartLine`/`EndLine`).
+- Filter command outputs and avoid broad repository-wide searches."#;
+
+    adapter
+        .write_managed_instructions(instruction_body)
+        .expect("write token economy instructions");
+
+    let read_back = adapter.read_managed_instructions();
+    assert_eq!(read_back.as_deref(), Some(instruction_body));
+
+    let agents_path = dir.join(".codex/AGENTS.md");
+    let content = std::fs::read_to_string(&agents_path).expect("read agents.md");
+    assert!(content.contains("rtk"));
+    assert!(content.contains("codebase-memory"));
+    assert!(content.contains("StartLine"));
+    assert!(content.contains("150 lines"));
+}
+
 /// Codex creates backups prior to modifying an existing config.
 #[test]
 fn backup_created_on_write() {
@@ -377,7 +405,7 @@ fn codex_metadata_and_capabilities() {
     let adapter = make_adapter(&dir);
 
     assert_eq!(adapter.id(), "codex");
-    assert_eq!(adapter.name(), "Codex");
+    assert_eq!(adapter.name(), "Codex CLI");
     assert_eq!(
         adapter.capabilities(),
         vec![
@@ -393,6 +421,8 @@ fn codex_metadata_and_capabilities() {
         version: "1.0.0".into(),
         client: "codex".into(),
         matcher: "Bash".into(),
+        event: "PreToolUse".into(),
+        timeout: None,
         command: "test-hook".into(),
     };
     assert!(adapter.install_hook(&hook).is_err());

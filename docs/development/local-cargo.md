@@ -1,0 +1,147 @@
+# Local Cargo Workflow
+
+This guide is for development from a Git checkout. It separates running the
+checkout, installing that build as a local command, and installing a published
+release. For the published Apple Silicon binary, follow the [README quick
+start](../../README.md#quick-start).
+
+## Run the checkout without installing it
+
+From the repository root, `cargo run -- ...` builds and runs this checkout. It
+does not replace or install the `kedvio` command in your Cargo or release-binary
+directory:
+
+```bash
+cargo run -- plan --client codex
+cargo run -- setup --client codex
+cargo run -- doctor
+cargo run -- status
+```
+
+Use `--client` to target one detected client (`claude`, `claude-desktop`,
+`codex`, or `opencode`). Omit it to plan or set up all detected supported
+clients. Add `--yes` to `setup` only when you want to skip its confirmation.
+
+## Install this checkout as the local `kedvio` command
+
+The helper replaces the Cargo-installed executable, usually at `~/.cargo/bin/kedvio`,
+with a build from this checkout:
+
+```bash
+./scripts/dev-local.sh install
+kedvio plan --client codex
+kedvio setup --client codex
+kedvio doctor
+```
+
+These `kedvio ...` commands now run the installed checkout build. They are not
+the source-run form (`cargo run -- ...`) and are not the downloaded GitHub
+release binary. Re-run `install` after source changes when you want the installed
+command to use the new build.
+
+## Optional features
+
+Each feature is independent. Metrics recording and the optimizer are off by
+default; enabling one does not enable the other.
+
+### Local metrics and savings report
+
+Enable aggregate-only local recording when you want future producers to write
+events. Existing events remain after disabling recording:
+
+```bash
+kedvio metrics status
+kedvio metrics enable
+kedvio savings
+kedvio metrics disable
+```
+
+Delete the stored events with `kedvio metrics reset` (interactive confirmation)
+or `kedvio metrics reset --yes`. Remove older events with
+`kedvio metrics prune --before 2026-09-01T00:00:00Z`; add `--yes` to skip its
+confirmation. Neither command enables recording. Metrics are local and aggregate
+only; byte counts do not claim token or billing savings.
+
+### RTK aggregate estimate
+
+This is a one-command, explicit request to read the managed RTK binary's global
+summary. RTK must be installed; otherwise the report says the summary is
+unavailable. This does not enable Kedvio metrics or import RTK command history:
+
+```bash
+kedvio savings --include-rtk
+```
+
+RTK token values are estimates. Omit the flag for the normal Kedvio report.
+
+### Experimental output optimizer
+
+This opt-in changes tool output by folding repeated lines. It is lossy and
+currently supports Claude Code (native Bash hook) and OpenCode (native output plugin).
+Enable and disable it separately from metrics:
+
+```bash
+kedvio optimize status
+kedvio optimize enable --client claude
+kedvio optimize enable --client opencode
+kedvio optimize disable
+```
+
+The transformation works even when metrics recording is off. If metrics are
+separately enabled, aggregate byte-reduction events may be recorded. Use
+`kedvio optimize disable` to stop changing output; `kedvio metrics disable` only
+stops recording. See [README: experimental output optimization](../../README.md#experimental-output-optimization)
+for limits and behavior.
+
+### Manual benchmark
+
+Run `kedvio benchmark` when you explicitly want local command, hook, ledger, and
+synthetic optimizer measurements. It does not install tools or edit client
+configuration. Synthetic measurements are not token-savings claims or real-client
+acceptance results.
+
+## Remove local development state
+
+Preview the managed-state removal before confirming it:
+
+```bash
+kedvio uninstall --dry-run
+./scripts/dev-local.sh reset-managed
+```
+
+`reset-managed` invokes this checkout's uninstaller interactively. It removes
+Kedvio-managed components and application-support state while preserving
+unrelated client configuration. This is separate from uninstalling the Cargo
+binary or cleaning Cargo's build cache.
+
+Remove only the Cargo-installed executable with:
+
+```bash
+./scripts/dev-local.sh uninstall-binary
+```
+
+## Cargo build cache
+
+Cargo build artifacts are separate from both the executable and Kedvio-managed
+state. Check their size and clear them only when you need the disk space:
+
+```bash
+du -sh target
+./scripts/dev-local.sh clean-build
+```
+
+`clean-build` (or `cargo clean`) deletes compiled dependencies, debug data, test
+binaries, and incremental artifacts under this checkout's `target/` directory.
+It does not delete source files, the installed `kedvio` executable, or Kedvio
+application data. The next build will take longer while Cargo rebuilds them.
+
+## Quality checks
+
+Run the repository checks before committing:
+
+```bash
+cargo fmt --check
+rtk cargo clippy --all-targets
+rtk cargo test
+rtk cargo doc --no-deps
+```

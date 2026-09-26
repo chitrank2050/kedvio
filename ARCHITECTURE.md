@@ -4,7 +4,7 @@ Kedvio is a control plane for AI coding agent tooling. This document explains th
 
 ## Design goals
 
-1. **Zero runtime footprint.** After setup, Kedvio runs nothing. No daemon, no proxy, no gateway. MCP traffic goes directly from Claude/Codex to the tools.
+1. **No always-on runtime footprint.** Kedvio starts no daemon, proxy, or gateway. MCP traffic goes directly from Claude/Codex to the tools. Managed hooks run only for configured events.
 2. **Zero user prerequisites.** Users should only need macOS and their agent client(s). All runtimes are managed by Kedvio.
 3. **Reversible, verifiable operations.** Every change is planned, backed up, and can be rolled back. Every install produces a receipt that records exactly what was changed.
 4. **Deterministic builds.** Tool versions are pinned. There is no `latest`.
@@ -34,7 +34,7 @@ Claude/Codex
 Kedvio is not running.
 ```
 
-Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches the tools directly via their native mechanisms. Normal Kedvio overhead in the runtime path is 0 ms.
+Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches MCP tools directly via native mechanisms. Kedvio itself is not resident in that path; configured hooks do run when their client events fire. The optional MarkItDown metrics recorder is asynchronous and bounded. The experimental output optimizer provides separate opt-in native adapters for Claude Code (Bash hook) and OpenCode (tool-output plugin), both disabled by default.
 
 ## Module structure
 
@@ -76,11 +76,11 @@ src/
 ├── clients/
 │   ├── mod.rs
 │   ├── trait_def.rs     # ClientAdapter trait — the only interface that writes to client files
-│   ├── detection.rs     # detect installed clients and versions
-│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md
-│   ├── claude_desktop.rs # ~/Library/.../claude_desktop_config.json (JSON)
-│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins
-│   └── shell.rs         # fenced managed blocks in ~/.zprofile, ~/.zshrc
+│   ├── detection.rs     # detect installed CLI clients and versions
+│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md (Claude Code CLI)
+│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins (Codex CLI)
+│   ├── opencode.rs      # ~/.config/opencode/opencode.json (JSON) + AGENTS.md + plugins (OpenCode CLI)
+│   └── shell.rs         # fenced managed blocks in ~/.zshenv, ~/.zprofile, ~/.zshrc
 │
 ├── integrations/
 │   ├── mod.rs
@@ -114,6 +114,42 @@ src/
 ```
 
 The split is by responsibility, not by Cargo crates. A second crate would only add friction for V1 scope.
+
+## V2 measurement boundary
+
+V2 savings reporting is an optional observation layer, not a runtime proxy. The
+versioned ledger envelope currently uses `schema_version: 2` and records
+aggregate events only: timestamp, client, source tool, input/output byte
+counts, optional measured token counts, and whether the event failed open. The
+current producers do not generate token estimates, so unavailable token counts
+remain absent rather than being inferred from bytes. The ledger never stores
+prompts, document text, command arguments, MCP payloads, or credentials.
+
+The experimental output optimizer runs only when explicitly enabled via native
+client mechanisms: a Claude Code Bash `PostToolUse` hook or an OpenCode tool-output
+plugin (`~/.config/opencode/plugins/`). It accepts at most 256 KiB, retains no
+original output, and does not touch MCP stdio. Adapters fail open by emitting no
+replacement or returning unmodified output when unable to safely transform. Aggregate
+byte reductions are recorded only when the independent metrics preference is enabled,
+through a short-lived best-effort recorder process that does not block output replacement.
+
+`kedvio savings --include-rtk` can request RTK's aggregate JSON report on demand.
+Its estimated token totals are displayed separately, remain global to RTK, and
+are not copied into the Kedvio ledger or filtered by Kedvio's date/client/source
+options. A missing, timed-out, or invalid RTK response leaves the Kedvio report
+available with RTK values marked unavailable.
+
+Future schema changes must migrate a copy into the newest version before it is
+used, preserve unknown fields, and leave the original ledger untouched until a
+successful atomic replacement. An unsupported future version is read-only and
+reported clearly; it must not be overwritten or block agent work.
+
+Provider-reported usage is labeled **measured**. If a future estimator is added,
+byte- or tokenizer-derived values must be labeled **estimated** and never
+presented as exact billing data. Ledger writes are best effort; a missing,
+locked, or corrupt ledger cannot block a hook, MCP server, client, or setup
+operation. The dashboard reads this
+ledger on demand and is never placed in the MCP request path.
 
 ## State and transactions
 
@@ -199,15 +235,14 @@ Adapters are the only modules allowed to write to client-owned files. All writes
 
 | Client | Config Path | Format | MCP Key |
 |---|---|---|---|
-| Claude Code | `~/.claude.json` | JSON | `mcpServers` |
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | JSON | `mcpServers` |
-| Codex CLI/App | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
-| OpenCode | `~/.config/opencode/opencode.json` | JSON | `mcp` |
+| Claude Code CLI | `~/.claude.json` | JSON | `mcpServers` |
+| Codex CLI | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
+| OpenCode CLI | `~/.config/opencode/opencode.json` | JSON | `mcp` |
 
 Claude settings (hooks): `~/.claude/settings.json`
 Codex instructions: `~/.codex/AGENTS.md`
 OpenCode instructions: `~/.config/opencode/AGENTS.md`
-Shell profiles: `~/.zprofile`, `~/.zshrc`
+Shell profiles: `~/.zshenv`, `~/.zprofile`, `~/.zshrc`
 
 ### Plugin CLI differences
 

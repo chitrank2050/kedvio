@@ -23,7 +23,7 @@ pub struct Cli {
 /// Available subcommands.
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Detect clients and install all tools.
+    /// Select clients and install supported tools.
     Setup {
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
@@ -40,6 +40,8 @@ pub enum Command {
     },
     /// Show status of installed tools and client configs.
     Status,
+    /// Run opt-in local performance benchmarks.
+    Benchmark,
     /// Diagnose environment issues.
     Doctor {
         /// Emit machine-readable output.
@@ -68,6 +70,73 @@ pub enum Command {
         /// Target a specific tool (default: most recent).
         tool: Option<String>,
     },
+    /// Show aggregate local token-savings metrics.
+    Savings {
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+        /// Filter by metrics source.
+        #[arg(long)]
+        source: Option<String>,
+        /// Filter by client.
+        #[arg(long)]
+        client: Option<String>,
+        /// Filter by tool identifier.
+        #[arg(long)]
+        tool: Option<String>,
+        /// Filter by command category.
+        #[arg(long)]
+        category: Option<String>,
+        /// Include events at or after this ISO-8601 timestamp.
+        #[arg(long)]
+        since: Option<String>,
+        /// Include events at or before this ISO-8601 timestamp.
+        #[arg(long)]
+        until: Option<String>,
+        /// Include RTK's global aggregate summary (estimated; independent of Kedvio filters).
+        #[arg(long)]
+        include_rtk: bool,
+    },
+    /// Manage opt-in local metrics recording and stored events.
+    Metrics {
+        /// Metrics action.
+        #[command(subcommand)]
+        command: MetricsCommand,
+    },
+    /// Manage the experimental, opt-in Claude Code Bash output optimizer.
+    Optimize {
+        /// Optimizer action.
+        #[command(subcommand)]
+        command: OptimizeCommand,
+    },
+    /// Internal hook entry point; invoked by Claude Code.
+    #[command(hide = true)]
+    OptimizeHook,
+    /// Record one aggregate hook event.
+    #[command(hide = true)]
+    MetricsRecord {
+        /// Metrics producer.
+        #[arg(long)]
+        source: String,
+        /// Tool identifier.
+        #[arg(long)]
+        tool: String,
+        /// Client identifier.
+        #[arg(long, default_value = "claude")]
+        client: String,
+        /// Coarse command category.
+        #[arg(long, default_value = "other")]
+        category: String,
+        /// Input byte count.
+        #[arg(long)]
+        input_bytes: u64,
+        /// Output byte count.
+        #[arg(long)]
+        output_bytes: u64,
+        /// Whether processing fell open.
+        #[arg(long, default_value_t = false)]
+        failed_open: bool,
+    },
     /// Remove all kedvio-managed tools and configs.
     Uninstall {
         /// Preserve the download cache.
@@ -95,6 +164,47 @@ pub enum Command {
     },
 }
 
+/// User-facing metrics recording and ledger actions.
+#[derive(Subcommand, Debug)]
+pub enum MetricsCommand {
+    /// Show whether recording is enabled and the stored event count.
+    Status,
+    /// Enable local aggregate metrics recording.
+    Enable,
+    /// Disable local aggregate metrics recording without deleting stored events.
+    Disable,
+    /// Delete stored events while preserving the recording preference.
+    Reset {
+        /// Skip the confirmation prompt.
+        #[arg(short, long)]
+        yes: bool,
+    },
+    /// Delete events older than the specified UTC timestamp.
+    Prune {
+        /// Delete events before an RFC 3339 timestamp.
+        #[arg(long)]
+        before: String,
+        /// Skip the confirmation prompt.
+        #[arg(short, long)]
+        yes: bool,
+    },
+}
+
+/// Explicit enable, disable, and status actions for output optimization.
+#[derive(Subcommand, Debug)]
+pub enum OptimizeCommand {
+    /// Show whether the experimental adapter is enabled.
+    Status,
+    /// Enable the Claude Code Bash-only adapter.
+    Enable {
+        /// Target client (currently only `claude`).
+        #[arg(long)]
+        client: String,
+    },
+    /// Disable the adapter and remove its managed hook.
+    Disable,
+}
+
 /// Executes a parsed command, resolving default Kedvio paths.
 pub fn run(cli: Cli) -> ExitCode {
     let paths = match crate::core::paths::KedvioPaths::new() {
@@ -109,6 +219,37 @@ pub fn run(cli: Cli) -> ExitCode {
 
 /// Executes a parsed command with explicit Kedvio paths.
 pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> ExitCode {
+    if matches!(&cli.command, Command::OptimizeHook) {
+        crate::commands::optimize::hook(paths);
+        return ExitCode::SUCCESS;
+    }
+    if let Command::MetricsRecord {
+        source,
+        tool,
+        client,
+        category,
+        input_bytes,
+        output_bytes,
+        failed_open,
+    } = &cli.command
+    {
+        return match crate::commands::metrics::record(
+            paths,
+            source,
+            tool,
+            client,
+            category,
+            *input_bytes,
+            *output_bytes,
+            *failed_open,
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Error recording metrics: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let rt = match tokio::runtime::Runtime::new() {
         Ok(r) => r,
         Err(e) => {
@@ -146,6 +287,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Status => {
             if let Err(e) = crate::commands::status::run(paths, false) {
                 eprintln!("Error checking status: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Benchmark => {
+            if let Err(error) = crate::commands::benchmark::run() {
+                eprintln!("Error running benchmarks: {error}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
@@ -193,6 +341,50 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
+        Command::Savings {
+            json,
+            source,
+            client,
+            tool,
+            category,
+            since,
+            until,
+            include_rtk,
+        } => {
+            if let Err(e) = crate::commands::savings::run(
+                paths,
+                json,
+                source.as_deref(),
+                client.as_deref(),
+                tool.as_deref(),
+                category.as_deref(),
+                since.as_deref(),
+                until.as_deref(),
+                include_rtk,
+            ) {
+                eprintln!("Error reading savings: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::MetricsRecord { .. } => {
+            unreachable!("metrics recorder handled before runtime setup")
+        }
+        Command::Metrics { command } => {
+            if let Err(e) = crate::commands::metrics::manage(paths, command) {
+                eprintln!("Error managing metrics: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Optimize { command } => {
+            if let Err(error) = crate::commands::optimize::run(paths, command) {
+                eprintln!("Error managing optimizer: {error}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::OptimizeHook => unreachable!("internal hook handled before runtime setup"),
         Command::Uninstall {
             keep_cache,
             dry_run,

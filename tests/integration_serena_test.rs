@@ -126,7 +126,7 @@ fn serena_paths_and_per_client_mcp_entry() {
     assert_eq!(integration.context_for_client("claude"), "claude-code");
     assert_eq!(integration.context_for_client("claude_code"), "claude-code");
     assert_eq!(integration.context_for_client("codex"), "codex");
-    assert_eq!(integration.context_for_client("opencode"), "opencode");
+    assert_eq!(integration.context_for_client("opencode"), "agent");
 
     // Claude MCP entry
     let claude_entry = integration.mcp_entry_for_client("claude");
@@ -151,7 +151,7 @@ fn serena_paths_and_per_client_mcp_entry() {
 
     // OpenCode MCP entry
     let opencode_entry = integration.mcp_entry_for_client("opencode");
-    assert!(opencode_entry.args.contains(&"opencode".to_string()));
+    assert!(opencode_entry.args.contains(&"agent".to_string()));
 }
 
 #[tokio::test]
@@ -193,7 +193,7 @@ async fn serena_install_creates_venv_and_receipt() {
         opencode_entry.command,
         integration.serena_bin().to_string_lossy()
     );
-    assert!(opencode_entry.args.contains(&"opencode".to_string()));
+    assert!(opencode_entry.args.contains(&"agent".to_string()));
 
     // Verify Receipt records differing client arguments
     assert_eq!(receipt.tool, "serena");

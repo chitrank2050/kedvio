@@ -1,17 +1,18 @@
 //! Setup orchestrator: coordinates client detection, plan generation, confirmation,
 //! runtime and tool installation with real-time progress bars, and final verification.
 
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
+use dialoguer::{MultiSelect, theme::ColorfulTheme};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
+    ClaudeCodeAdapter, ClientAdapter, CodexAdapter, DetectedClient, OpenCodeAdapter,
 };
 use crate::commands::plan::{SetupPlan, build_plan, print_plan};
 use crate::core::error::KedvioError;
@@ -22,6 +23,151 @@ use crate::integrations::{
 };
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
+
+fn select_clients(detected: &[DetectedClient]) -> Result<Option<Vec<String>>, KedvioError> {
+    if detected.is_empty() {
+        return Ok(None);
+    }
+    let labels: Vec<String> = detected
+        .iter()
+        .map(|client| format!("{} ({})", client.name, client.version))
+        .collect();
+    let selected = MultiSelect::with_theme(&ColorfulTheme::default())
+        .with_prompt("Select clients to configure (Space toggles, Enter confirms)")
+        .items(&labels)
+        .defaults(&vec![true; labels.len()])
+        .interact_opt()
+        .map_err(|error| KedvioError::Other(format!("Client selection failed: {error}")))?;
+
+    Ok(selected.map(|indices| selected_client_ids(detected, &indices)))
+}
+
+fn should_prompt_for_clients(
+    client: Option<&str>,
+    dry_run: bool,
+    yes: bool,
+    json: bool,
+    interactive_terminal: bool,
+) -> bool {
+    client.is_none() && !dry_run && !yes && !json && interactive_terminal
+}
+
+fn selected_client_ids(detected: &[DetectedClient], indices: &[usize]) -> Vec<String> {
+    indices
+        .iter()
+        .filter_map(|index| detected.get(*index).map(|client| client.id.to_string()))
+        .collect()
+}
+
+fn build_setup_plan(
+    paths: &KedvioPaths,
+    selected_clients: Option<&[String]>,
+    target_client: Option<&str>,
+) -> Result<SetupPlan, KedvioError> {
+    let Some(selected_clients) = selected_clients else {
+        return build_plan(paths, None, target_client);
+    };
+
+    let mut combined = SetupPlan {
+        clients: Vec::new(),
+        runtime_steps: Vec::new(),
+        tool_steps: Vec::new(),
+    };
+    for client in selected_clients {
+        let plan = build_plan(paths, None, Some(client))?;
+        for info in plan.clients {
+            if !combined
+                .clients
+                .iter()
+                .any(|existing| existing.id == info.id)
+            {
+                combined.clients.push(info);
+            }
+        }
+        append_unique_steps(&mut combined.runtime_steps, plan.runtime_steps);
+        append_unique_steps(&mut combined.tool_steps, plan.tool_steps);
+    }
+    Ok(combined)
+}
+
+fn append_unique_steps(
+    target: &mut Vec<crate::commands::plan::PlanStep>,
+    additions: Vec<crate::commands::plan::PlanStep>,
+) {
+    for step in additions {
+        if !target.iter().any(|existing| existing.name == step.name) {
+            target.push(step);
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn client(id: &'static str, name: &'static str) -> DetectedClient {
+        DetectedClient {
+            id,
+            name,
+            version: "1.0".to_string(),
+            capabilities: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn client_picker_is_limited_to_interactive_default_setup() {
+        assert!(should_prompt_for_clients(None, false, false, false, true));
+        assert!(!should_prompt_for_clients(
+            Some("codex"),
+            false,
+            false,
+            false,
+            true
+        ));
+        assert!(!should_prompt_for_clients(None, true, false, false, true));
+        assert!(!should_prompt_for_clients(None, false, true, false, true));
+        assert!(!should_prompt_for_clients(None, false, false, true, true));
+        assert!(!should_prompt_for_clients(None, false, false, false, false));
+    }
+
+    #[test]
+    fn selection_maps_only_confirmed_clients() {
+        let detected = [
+            client("claude", "Claude Code"),
+            client("claude_desktop", "Claude Desktop"),
+            client("codex", "Codex CLI"),
+        ];
+        assert_eq!(selected_client_ids(&detected, &[0, 2]), ["claude", "codex"]);
+        assert!(selected_client_ids(&detected, &[]).is_empty());
+    }
+
+    #[test]
+    fn selected_client_plans_are_merged_without_duplicate_install_steps() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
+        let selected = vec!["claude".to_string(), "codex".to_string()];
+        let plan = build_setup_plan(&paths, Some(&selected), None).unwrap();
+
+        let mut tool_names: Vec<_> = plan
+            .tool_steps
+            .iter()
+            .map(|step| step.name.as_str())
+            .collect();
+        tool_names.sort_unstable();
+        tool_names.dedup();
+        assert_eq!(tool_names.len(), plan.tool_steps.len());
+
+        let mut runtime_names: Vec<_> = plan
+            .runtime_steps
+            .iter()
+            .map(|step| step.name.as_str())
+            .collect();
+        runtime_names.sort_unstable();
+        runtime_names.dedup();
+        assert_eq!(runtime_names.len(), plan.runtime_steps.len());
+    }
+}
 
 /// Verification summary item for a completed tool installation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -68,13 +214,46 @@ pub async fn run(
         .unwrap_or_else(|| PathBuf::from("."));
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
+    // @TODO: Claude Desktop app adapter commented out; targeting CLI clients only
+    // let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
     let shell_manager = ShellManager::from_paths(paths)?;
 
-    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
-    run_with_adapters(paths, &adapters, shell_manager, client, dry_run, yes, json).await
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
+    let selected_clients = if should_prompt_for_clients(
+        client,
+        dry_run,
+        yes,
+        json,
+        io::stdin().is_terminal() && io::stdout().is_terminal(),
+    ) && !build_plan(paths, None, None)?.is_empty()
+    {
+        let detected: Vec<DetectedClient> = adapters
+            .iter()
+            .filter_map(|adapter| adapter.detect())
+            .collect();
+        match select_clients(&detected)? {
+            Some(clients) if !clients.is_empty() => Some(clients),
+            _ => {
+                println!("Setup cancelled; no changes were made.");
+                return Ok(());
+            }
+        }
+    } else {
+        None
+    };
+    run_with_adapters_selected(
+        paths,
+        &adapters,
+        shell_manager,
+        client,
+        selected_clients.as_deref(),
+        dry_run,
+        yes,
+        json,
+    )
+    .await
 }
 
 /// Executes the setup orchestrator with explicit client adapters and shell manager.
@@ -93,19 +272,52 @@ pub async fn run_with_adapters(
     yes: bool,
     json: bool,
 ) -> Result<(), KedvioError> {
+    run_with_adapters_selected(
+        paths,
+        adapters,
+        shell_manager,
+        target_client,
+        None,
+        dry_run,
+        yes,
+        json,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_with_adapters_selected(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: ShellManager,
+    target_client: Option<&str>,
+    selected_clients: Option<&[String]>,
+    dry_run: bool,
+    yes: bool,
+    json: bool,
+) -> Result<(), KedvioError> {
     if let Some(target) = target_client {
         crate::clients::validate_client_id(target)?;
     }
 
-    let plan = build_plan(paths, None, target_client)?;
+    let plan = build_setup_plan(paths, selected_clients, target_client)?;
 
-    let target_adapters: Vec<&dyn ClientAdapter> = match target_client {
-        Some(target) => adapters
+    let target_adapters: Vec<&dyn ClientAdapter> = match (target_client, selected_clients) {
+        (_, Some(selected)) => adapters
+            .iter()
+            .copied()
+            .filter(|adapter| {
+                selected
+                    .iter()
+                    .any(|client| crate::clients::matches_client(adapter.id(), client))
+            })
+            .collect(),
+        (Some(target), None) => adapters
             .iter()
             .copied()
             .filter(|a| crate::clients::matches_client(a.id(), target))
             .collect(),
-        None => adapters.to_vec(),
+        (None, None) => adapters.to_vec(),
     };
 
     if dry_run {

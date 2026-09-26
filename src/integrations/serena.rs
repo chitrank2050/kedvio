@@ -99,7 +99,7 @@ impl SerenaIntegration {
         match client_id {
             "claude" | "claude_code" => "claude-code",
             "codex" => "codex",
-            "opencode" => "opencode",
+            "opencode" => "agent",
             _ => "default",
         }
     }

@@ -4,6 +4,11 @@ This procedure is intentionally separate from fixture and integration tests. It
 must be run on a clean macOS 14+ Apple Silicon machine with Claude Code and/or
 Codex installed, network access, and no existing Kedvio state.
 
+The manually triggered GitHub workflow runs the macOS host validation suite and
+reports its runner, commit, Kedvio version, and result. It does not install
+third-party clients or execute this procedure; that acceptance evidence must be
+collected separately on the clean device.
+
 1. Build or install the exact candidate binary and record its version and SHA-256.
 2. Run `kedvio clients` and record detected clients.
 3. Run `kedvio setup --yes --json`, retaining the JSON output and the command log.
@@ -21,3 +26,22 @@ Codex installed, network access, and no existing Kedvio state.
 Record the machine OS/build, binary digest, client versions, tool versions,
 network date, command outputs, and any deviation. Do not mark the clean-machine
 criteria in `PLAN.md` complete until this evidence exists.
+
+## Release recovery and rollback
+
+Run the repository's **Release** workflow with the semantic version and `create`
+mode. Save the **Candidate workflow run** ID from its summary with the release
+record. If publication fails after the tag is created, rerun the workflow with
+the same version, select `recover`, and provide that original run ID. Recovery
+accepts only an artifact from this Release workflow for the tag's exact source
+commit, verifies its digest and checksum, and cryptographically verifies the
+original provenance attestation when one was created. Private-repository
+candidates without an attestation are explicitly reported as unattested. The
+workflow then verifies or uploads each release asset without replacing
+mismatched assets. Candidate artifacts are retained for 90 days.
+
+If recovery rejects the run ID, tag, commit, digest, or an existing asset, stop
+and inspect the failed workflow and GitHub Release. Do not force-move or delete
+the tag, and do not replace a mismatched asset. If a published release is
+incorrect, mark it as superseded in its release notes and publish the correction
+under a new patch version so the original tag and assets remain auditable.

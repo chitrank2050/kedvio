@@ -26,9 +26,14 @@ fn main() -> ExitCode {
         }
     };
 
-    if let Err(e) = paths.ensure_dirs() {
-        tracing::error!("Failed to create kedvio directories: {e}");
-        return ExitCode::FAILURE;
+    if !matches!(
+        &cli.command,
+        cli::Command::OptimizeHook | cli::Command::MetricsRecord { .. }
+    ) {
+        if let Err(e) = paths.ensure_dirs() {
+            tracing::error!("Failed to create kedvio directories: {e}");
+            return ExitCode::FAILURE;
+        }
     }
 
     cli::run_with_paths(cli, &paths)

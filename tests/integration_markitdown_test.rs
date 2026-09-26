@@ -2,7 +2,7 @@
 //!
 //! Validates virtual environment setup, atomic symlinks, PreToolUse hook
 //! installation on Claude Code, managed instructions on Codex, shell profile PATH
-//! updates, fast path execution (<5ms), disk caching, fail-open behavior, health checks,
+//! updates, fast path execution, disk caching, fail-open behavior, health checks,
 //! updates, and clean uninstallation.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -209,13 +209,24 @@ fn execute_hook_with_json(
     script: &std::path::Path,
     file_path: &std::path::Path,
 ) -> std::process::Output {
+    execute_hook_with_metrics_bin(script, file_path, None)
+}
+
+fn execute_hook_with_metrics_bin(
+    script: &std::path::Path,
+    file_path: &std::path::Path,
+    metrics_bin: Option<&std::path::Path>,
+) -> std::process::Output {
     use std::io::Write;
-    let mut child = Command::new(script)
+    let mut command = Command::new(script);
+    command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
+        .stderr(std::process::Stdio::piped());
+    if let Some(metrics_bin) = metrics_bin {
+        command.env("KEDVIO_METRICS_BIN", metrics_bin);
+    }
+    let mut child = command.spawn().unwrap();
     let payload = serde_json::json!({
         "tool_name": "Read",
         "tool_input": {
@@ -305,6 +316,167 @@ async fn markitdown_hook_fast_path_and_cache() {
     assert!(cached_output.status.success());
     let cached_stdout = String::from_utf8_lossy(&cached_output.stdout);
     assert!(cached_stdout.contains("hookSpecificOutput"));
+}
+
+#[tokio::test]
+async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
+    integration.install(&adapters).await.unwrap();
+
+    let document = temp.path().join("accounting.pdf");
+    fs::write(&document, "%PDF test input").unwrap();
+    let recorder = temp.path().join("metrics-recorder");
+    let log = temp.path().join("metrics-args");
+    fs::write(
+        &recorder,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let disabled =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(disabled.status.success());
+    assert!(
+        !log.exists(),
+        "default-off metrics must not invoke the recorder"
+    );
+
+    fs::write(paths.metrics.with_extension("enabled"), b"enabled").unwrap();
+    let enabled =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(enabled.status.success());
+    let stdout = String::from_utf8_lossy(&enabled.stdout);
+    assert!(stdout.contains("hookSpecificOutput"));
+    for _ in 0..100 {
+        if log.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let arguments = fs::read_to_string(&log).unwrap();
+    assert!(arguments.contains("metrics-record --source markitdown --tool markitdown"));
+    assert!(arguments.contains("--client claude --category document"));
+    assert!(
+        !arguments.contains(&document.display().to_string()),
+        "aggregate recorder arguments must not include the source path"
+    );
+
+    let markitdown_bin = integration.markitdown_bin();
+    fs::write(&markitdown_bin, "#!/bin/sh\nexit 1\n").unwrap();
+    fs::write(&log, "").unwrap();
+    let failed_document = temp.path().join("failed-conversion.pdf");
+    fs::write(&failed_document, "%PDF failed conversion").unwrap();
+    let failed = execute_hook_with_metrics_bin(
+        &integration.hook_script_path(),
+        &failed_document,
+        Some(&recorder),
+    );
+    assert!(failed.status.success());
+    assert!(
+        failed.stdout.is_empty(),
+        "failed conversion must preserve client input"
+    );
+    for _ in 0..100 {
+        if log.exists() && fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        fs::read_to_string(&log).unwrap().contains("--failed-open"),
+        "opted-in accounting should record conversion fail-open"
+    );
+
+    fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *--category\\ recorder_failure*) printf '%s\\n' \"$*\" >> '{}'; exit 0 ;; *) exit 7 ;; esac\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    fs::write(&log, "").unwrap();
+    let failed_recording =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(failed_recording.status.success());
+    assert!(
+        String::from_utf8_lossy(&failed_recording.stdout).contains("hookSpecificOutput"),
+        "recorder failure must preserve the successful conversion path"
+    );
+    for _ in 0..200 {
+        if fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("--category recorder_failure"),
+        "a failed recorder should trigger an aggregate failure outcome"
+    );
+
+    let pid_file = temp.path().join("recorder-pid");
+    fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\ncase \"$*\" in *--category\\ recorder_timeout*) printf '%s\\n' \"$*\" >> '{}'; exit 0 ;; esac\nprintf '%s' \"$$\" > '{}'; exec sleep 5\n",
+            log.display(),
+            pid_file.display(),
+        ),
+    )
+    .unwrap();
+    fs::write(&log, "").unwrap();
+    let start = Instant::now();
+    let bounded =
+        execute_hook_with_metrics_bin(&integration.hook_script_path(), &document, Some(&recorder));
+    assert!(bounded.status.success());
+    assert!(
+        String::from_utf8_lossy(&bounded.stdout).contains("hookSpecificOutput"),
+        "recorder timeout must preserve the successful conversion path"
+    );
+    assert!(
+        start.elapsed().as_millis() < 750,
+        "metrics delayed the hook response"
+    );
+
+    for _ in 0..150 {
+        if pid_file.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let pid: String = fs::read_to_string(pid_file).unwrap();
+    let mut still_running = true;
+    for _ in 0..200 {
+        still_running = Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .status()
+            .unwrap()
+            .success();
+        if !still_running
+            && fs::read_to_string(&log)
+                .is_ok_and(|contents| contents.contains("--category recorder_timeout"))
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        !still_running,
+        "hung metrics recorder should be killed by watchdog"
+    );
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("--category recorder_timeout"),
+        "a timed-out recorder should trigger an aggregate timeout outcome"
+    );
 }
 
 #[tokio::test]
@@ -425,4 +597,68 @@ async fn markitdown_uninstall_cleans_up() {
 
     // Verify receipt removed
     assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+}
+
+/// Measures the local non-document hook fast path without imposing a timing
+/// threshold on ordinary CI runs.
+#[tokio::test]
+#[ignore = "manual local latency benchmark; run with cargo test --test integration_markitdown_test benchmark_non_document_hook_latency -- --ignored --nocapture"]
+async fn benchmark_non_document_hook_latency() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime, shell) = setup_env(&temp);
+    let (claude, codex) = setup_client_adapters(&temp, &paths);
+    let integration = MarkItDownIntegration::new(paths, runtime, shell);
+    integration.install(&[&claude, &codex]).await.unwrap();
+
+    let hook_script = integration.hook_script_path();
+    let non_doc = temp.path().join("source.rs");
+    fs::write(&non_doc, "fn main() {}\n").unwrap();
+
+    let baseline_script = temp.path().join("no-op-hook.sh");
+    fs::write(&baseline_script, "#!/bin/bash\nexit 0\n").unwrap();
+    fs::set_permissions(&baseline_script, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let measure_one = |script: &std::path::Path| {
+        let started = Instant::now();
+        let output = execute_hook_with_json(script, &non_doc);
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        started.elapsed()
+    };
+
+    for _ in 0..5 {
+        let _ = measure_one(&baseline_script);
+        let _ = measure_one(&hook_script);
+    }
+
+    let mut baseline_samples = Vec::with_capacity(1_000);
+    let mut hook_samples = Vec::with_capacity(1_000);
+    let mut hook_overhead_samples = Vec::with_capacity(1_000);
+    for sample in 0..1_000 {
+        let (baseline, hook) = if sample % 2 == 0 {
+            let baseline = measure_one(&baseline_script);
+            let hook = measure_one(&hook_script);
+            (baseline, hook)
+        } else {
+            let hook = measure_one(&hook_script);
+            let baseline = measure_one(&baseline_script);
+            (baseline, hook)
+        };
+        baseline_samples.push(baseline);
+        hook_samples.push(hook);
+        hook_overhead_samples.push(hook.saturating_sub(baseline));
+    }
+    let summarize = |samples: &mut [std::time::Duration]| {
+        samples.sort_unstable();
+        (
+            samples[samples.len() / 2].as_micros(),
+            samples[(samples.len() * 95).div_ceil(100) - 1].as_micros(),
+        )
+    };
+    let (baseline_p50, baseline_p95) = summarize(&mut baseline_samples);
+    let (hook_p50, hook_p95) = summarize(&mut hook_samples);
+    let (overhead_p50, overhead_p95) = summarize(&mut hook_overhead_samples);
+    println!(
+        "non_document_hook samples=1000 baseline_p50={baseline_p50}us baseline_p95={baseline_p95}us hook_p50={hook_p50}us hook_p95={hook_p95}us overhead_p50={overhead_p50}us overhead_p95={overhead_p95}us"
+    );
 }
