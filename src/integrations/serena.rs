@@ -97,9 +97,8 @@ impl SerenaIntegration {
     /// Returns the client-specific `--context` parameter value.
     pub fn context_for_client(&self, client_id: &str) -> &'static str {
         match client_id {
-            "claude" | "claude_code" => "claude-code",
+            "claude" | "claude_code" | "opencode" => "claude-code",
             "codex" => "codex",
-            "opencode" => "agent",
             _ => "default",
         }
     }
