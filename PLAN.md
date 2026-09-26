@@ -478,3 +478,47 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Allow dynamic tuning of active tool schemas to preserve context for local models without requiring manual JSON/TOML configuration editing.
   - [x] Support streamlined context profiles for Serena across CLI agents: evaluate switching from generic `--context agent` to tailored profiles like `--context claude-code` (or a dedicated OpenCode profile). This automatically excludes redundant tool schemas (`read_file`, `create_text_file`, `execute_shell_command`, `find_file`, `list_dir`, `search_for_pattern`) already provided natively by OpenCode and CLI agents, reducing Serena's tool schema footprint by ~12 KB (~3k tokens) and preventing premature auto-compaction loops on local models.
 
+## Phase 10 — Developer Experience, Documentation & README Modernization (ZeroClaw / uv / Headroom Standard)
+
+**Goal:** Transform Kedvio's public presence from an internal engineering scratchpad into a world-class, high-converting open-source developer tool on par with ZeroClaw, uv, and Headroom.
+
+- [ ] **Task 10.1: Root `README.md` Overhaul**
+  - [ ] **Hero & Value Proposition**: Add standard badge bar (License, CI, Apple Silicon, 0-Daemon, Zero Background RAM), a punchy one-sentence value proposition ("Zero-overhead tool manager & context optimizer for AI coding agents"), and a copy-pasteable 1-line installer:
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+    ```
+  - [ ] **"The Kedvio Mental Model: Lean Core vs Dynamic Addons"**:
+    Visual ASCII / Mermaid diagram highlighting:
+    - *Lean Core* (<1k tokens): Smart prompt instructions (`AGENTS.md` surgical reads), RTK CLI output compressor, local privacy ledger, 0 MB resident background RAM.
+    - *Dynamic Addons* (On-Demand): Serena LSP assistant, Context7 docs, Codebase Memory, MarkItDown.
+  - [ ] **"Why Kedvio?" Comparison Matrix**:
+    Head-to-head comparison table:
+    - *Kedvio vs Proxies/Gateways (Headroom, LiteLLM)*: 0 ms network delay, 0 background daemons, fail-open native hooks vs heavy proxies.
+    - *Kedvio vs Manual Config Sprawl*: Transactional backup/restore, drift detection (`kedvio doctor`), JSON/TOML format-preserving updates vs error-prone manual JSON editing.
+    - *Kedvio vs Monolithic Agent Runtimes*: Pure control plane CLI that installs, configures, and exits immediately.
+  - [ ] **Categorized Workflow Command Cheatsheet**:
+    Organize commands by intent instead of an alphabetized dump:
+    - *Agent Setup & Health*: `setup`, `doctor`, `repair`, `status`, `clients`
+    - *Addon & Context Tuning*: `mcp list`, `mcp enable <addon>`, `mcp disable <addon>` (alias: `kedvio addon`)
+    - *Token & Output Savings*: `savings [--include-rtk]`, `benchmark`, `metrics enable/disable`
+    - *Maintenance*: `update`, `rollback`, `uninstall`
+  - [ ] **Privacy & Zero-Overhead Guarantee Callout**:
+    Crisp summary of zero telemetry, local aggregate-only accounting, fail-open hooks (<5ms), and zero background processes.
+  - [ ] **Move Release Maintainer Internals Out of User README**:
+    Relocate candidate run IDs, recovery procedures, and private CI runner cost notes into `docs/release/maintainer-runbook.md`.
+
+- [ ] **Task 10.2: Comprehensive Information Architecture in `docs/`**
+  - [ ] `docs/getting-started/quickstart.md`: 2-minute setup guide with interactive vs scripted workflows.
+  - [ ] `docs/clients/`:
+    - `claude-code.md`: Hook configuration, native PostToolUse output optimizer, MCP setup.
+    - `opencode.md`: Apple Silicon local model setup (oMLX, Qwen 27B), token economy rules, Serena `claude-code` profile pruning.
+    - `codex.md`: Hardened AGENTS.md rules, RTK prefixing.
+  - [ ] `docs/addons/`:
+    - `overview.md`: Dynamic addon management (`kedvio mcp enable/disable`).
+    - Tool guides: Serena (LSP code navigation), Context7 (library docs), RTK (CLI output compression), MarkItDown (document conversion).
+  - [ ] `docs/reference/cli.md`: Comprehensive reference of all CLI commands, arguments, and environment variables (`KEDVIO_INSTALL_DIR`, `KEDVIO_METRICS_BIN`, `KEDVIO_HOME`).
+  - [ ] `docs/architecture/zero-overhead.md`: Architectural deep-dive on why Kedvio uses native hooks instead of network proxies.
+
+- [ ] **Task 10.3: AI Agent-Ready Index (`llms.txt`)**
+  - [ ] Add `/llms.txt` and `/docs/llms.txt` following standard AI agent specifications (modeled after Headroom and modern tools) so AI coding agents can ingest Kedvio documentation efficiently with minimal token usage.
+
