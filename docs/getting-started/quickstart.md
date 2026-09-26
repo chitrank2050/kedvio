@@ -1,26 +1,26 @@
-# Quickstart Guide
+# Quickstart
 
-This guide walks you through setting up Kedvio to manage tools and context optimization for your AI coding agents.
+This walkthrough takes you from zero to running Kedvio with your coding agents.
 
 ## Installation
 
-### Method 1: Standalone Script (Recommended)
+### Script installation
 
-Kedvio is distributed as a single native binary for macOS on Apple Silicon. Install it with:
+The easiest way on macOS Apple Silicon is the standalone installer:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-This verifies the release SHA-256 checksum and installs the binary to `~/.local/bin/kedvio`. Ensure `~/.local/bin` is in your shell `PATH`:
+The script verifies the archive checksum and places `kedvio` into `~/.local/bin`. Add it to your `PATH` if it isn't already there:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Method 2: From Source
+### Building from source
 
-If you have a Rust toolchain installed:
+If you prefer compiling locally:
 
 ```bash
 git clone https://github.com/chitrank2050/kedvio.git
@@ -30,43 +30,42 @@ cargo install --path .
 
 ---
 
-## Initial Setup
+## Initial setup
 
-Run the interactive setup wizard:
+Run setup in your terminal:
 
 ```bash
 kedvio setup
 ```
 
-Kedvio will:
-1. Detect installed AI coding clients (`Claude Code`, `Codex`, `OpenCode`).
-2. Download and verify tool packages (RTK, MarkItDown, Context7, Serena, Ponytail, Codebase Memory).
-3. Write format-preserving client configuration files with automatic backups.
-4. Install prompt hardening instructions (`AGENTS.md`) enforcing surgical reads and token discipline.
+The interactive prompt detects installed agents (Claude Code, Codex, OpenCode) and lets you pick which ones to configure. It will:
+1. Download catalog-pinned tools and runtimes.
+2. Update your client config files while preserving comments and custom settings.
+3. Add surgical read guidelines to your workspace `AGENTS.md`.
 
-### Non-Interactive (Scripted) Setup
+### Scripted setup
 
-For CI pipelines or automated container environments:
+To run setup non-interactively in scripts or CI:
 
 ```bash
-# Preview actions without touching any files
+# Preview changes first
 kedvio plan --client opencode
 
-# Execute setup with affirmative answers
+# Apply without interactive prompts
 kedvio setup --client opencode --yes
 ```
 
 ---
 
-## Verifying Your Installation
+## Checking your setup
 
-Check the health of your environment, configurations, and installed tools:
+Run doctor to verify that tools are intact and configurations match the catalog:
 
 ```bash
 kedvio doctor
 ```
 
-If any configuration has drifted or file permissions were modified, repair them automatically:
+If a symlink broke or a configuration drifted, run repair to re-apply the pinned state:
 
 ```bash
 kedvio repair
@@ -74,8 +73,8 @@ kedvio repair
 
 ---
 
-## Next Steps
+## Next steps
 
-- [Managing Addons](file:///Users/chitrank/dev/github-chitrank2050/kedvio/docs/addons/overview.md) — Learn how to enable and disable heavy MCP servers to protect your agent's context window.
-- [OpenCode & Local Models](file:///Users/chitrank/dev/github-chitrank2050/kedvio/docs/clients/opencode.md) — Optimize OpenCode when running local Apple Silicon models like Qwen 27B on oMLX.
-- [Claude Code Integration](file:///Users/chitrank/dev/github-chitrank2050/kedvio/docs/clients/claude-code.md) — Configure Claude Code hooks and output folding.
+- [Managing addons](../addons/overview.md): Turn heavy MCP tools on or off to preserve context.
+- [OpenCode and local models](../clients/opencode.md): Run smoothly with local models like Qwen 27B on Apple Silicon.
+- [Claude Code](../clients/claude-code.md): Configure hooks and bash output folding.

@@ -1,15 +1,12 @@
-# RTK (RunTime Kit Output Compressor)
+# RTK (command output compression)
 
-[RTK](https://github.com/rtk-ai/rtk) is a standalone CLI tool that rewrites and compresses verbose command output (e.g. `cargo test`, `git status`, `pytest`, `npm test`) before an AI agent reads it into context.
+[RTK](https://github.com/rtk-ai/rtk) is a CLI utility that reduces noisy command line output (like `cargo test`, `git status`, or `pytest`) before your agent reads it into context.
 
-## How Kedvio Integrates RTK
+## Integration details
 
-1. **Standalone Binary**: Kedvio downloads and pins the verified native Apple Silicon RTK binary under `~/.kedvio/bin/rtk`.
-2. **Hook Rewriting**:
-   - For Claude Code: A `PreToolUse` hook intercepts bash commands matching verbose patterns and prefixes them with `rtk` (e.g. `cargo test` -> `rtk cargo test`).
-   - For Codex & OpenCode: Hardened instructions in `AGENTS.md` direct the agent to use `rtk` when running verbose terminal commands.
-3. **Fail-Open Design**:
-   - If RTK is missing, disabled, or fails to execute, the original command executes untouched.
-4. **Byte & Token Accounting**:
-   - When opt-in metrics are enabled (`kedvio metrics enable`), Kedvio tracks the original command byte size vs. rewritten size.
-   - Query global reduction with `kedvio savings --include-rtk`.
+1. Standalone binary: Kedvio downloads and pins a native Apple Silicon RTK binary into `~/.kedvio/bin/rtk`.
+2. Automatic command rewriting:
+   - For Claude Code: A native `PreToolUse` hook intercepts matching verbose shell commands and prefixes them with `rtk` (e.g., `cargo test` becomes `rtk cargo test`).
+   - For Codex and OpenCode: Rules in `AGENTS.md` tell the model to use `rtk` for commands known to produce long output.
+3. Fail-open behavior: If RTK is missing, disabled, or exits with an error, the original command runs without modification.
+4. Local accounting: If you enable metrics with `kedvio metrics enable`, Kedvio tracks input and output byte sizes. You can check the global reduction anytime with `kedvio savings --include-rtk`.

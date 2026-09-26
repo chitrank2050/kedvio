@@ -1,99 +1,119 @@
-# Kedvio CLI Reference
+# CLI reference
 
-Complete reference of all Kedvio commands, options, and flags.
+Reference guide for all Kedvio subcommands, flags, and environment variables.
 
-## Global Options
+## Global options
 
-- `--verbose`: Enable debug-level logging.
-- `-h, --help`: Print command help.
-- `-V, --version`: Print Kedvio version.
+- `--verbose`: Print debug log messages to stderr.
+- `-h, --help`: Print usage instructions.
+- `-V, --version`: Print the current Kedvio version.
 
 ---
 
 ## Commands
 
 ### `kedvio setup`
-Detect AI coding clients, download pinned tools, and configure integrations.
-- `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, `codex`).
-- `--yes`, `-y`: Non-interactive mode (automatically answer yes to confirmation prompts).
+
+Detects AI coding clients, downloads catalog-pinned tools, and configures integrations.
+
+- `--client <CLIENT>`: Configure a specific client (`claude`, `opencode`, or `codex`).
+- `--yes`, `-y`: Non-interactive mode (answers yes to confirmation prompts).
 - `--dry-run`: Preview planned actions without writing changes to disk.
 
 ### `kedvio doctor`
-Inspect local environment, check tool installations, verify configuration integrity, and report drift.
+
+Checks tool binaries, verifies file integrity, tests hook commands, and detects configuration drift.
 
 ### `kedvio repair`
-Re-apply pinned configurations and restore corrupted or drifted tool files.
+
+Restores missing symlinks, fixes drifted configurations, and repairs damaged tool installations back to catalog state.
 
 ### `kedvio status`
-Display the current status of installed tools, client configurations, and active hooks.
+
+Displays the current status of installed tools, client configurations, and active hooks.
 
 ### `kedvio clients`
-List detected AI coding clients on the host system.
+
+Lists detected AI coding clients installed on the system.
 
 ### `kedvio tools`
-List all tools available in the embedded catalog.
+
+Lists all tools available in the catalog along with their pinned versions.
 
 ### `kedvio plan`
-Preview configuration and tool installation actions that would be executed by `setup`.
+
+Displays the actions `kedvio setup` would execute without making changes to disk.
 
 ---
 
-### `kedvio mcp` (Alias: `kedvio addon`)
-Manage dynamic MCP servers and tool integrations across clients.
+### `kedvio mcp` (alias: `kedvio addon`)
 
-- `kedvio mcp list [--json]`: List all registered MCP tools and their active/disabled status across detected clients.
-- `kedvio mcp enable <TOOL> [--client <CLIENT>]`: Enable a managed MCP tool for one or all clients.
-- `kedvio mcp disable <TOOL> [--client <CLIENT>]`: Disable a managed MCP tool to prune tool schemas and conserve context tokens.
+Inspects and toggles managed MCP servers across clients.
+
+- `kedvio mcp list [--json]`: Lists all registered MCP tools and their active/disabled status per client.
+- `kedvio mcp enable <TOOL> [--client <CLIENT>]`: Turns on a managed MCP tool for one or all clients.
+- `kedvio mcp disable <TOOL> [--client <CLIENT>]`: Turns off an MCP tool to save prompt tokens.
 
 ---
 
 ### `kedvio savings`
-Display local aggregate token-savings and byte-reduction metrics.
-- `--json`: Output machine-readable JSON.
-- `--include-rtk`: Include RTK's global aggregate command reduction summary.
-- `--client <CLIENT>`: Filter by client name.
-- `--tool <TOOL>`: Filter by tool identifier.
-- `--since <ISO8601>` / `--until <ISO8601>`: Filter by timestamp range.
+
+Displays aggregate local token and byte savings.
+
+- `--json`: Formats output as machine-readable JSON.
+- `--include-rtk`: Queries RTK's global command reduction summary.
+- `--client <CLIENT>`: Filters events by client name.
+- `--tool <TOOL>`: Filters events by tool identifier.
+- `--since <ISO8601>` / `--until <ISO8601>`: Restricts output to a date range.
 
 ---
 
 ### `kedvio metrics`
-Manage the opt-in local metrics recording ledger.
-- `kedvio metrics enable`: Turn on local aggregate event recording.
-- `kedvio metrics disable`: Stop future event writes while preserving existing data.
-- `kedvio metrics status`: Show ledger event counts and recording state.
-- `kedvio metrics reset [--yes]`: Clear all stored aggregate events.
-- `kedvio metrics prune --before <ISO8601>`: Remove events older than a given date.
+
+Manages the local aggregate savings ledger.
+
+- `kedvio metrics enable`: Turns on local event recording.
+- `kedvio metrics disable`: Stops future writes while preserving existing events.
+- `kedvio metrics status`: Displays current recording state and event count.
+- `kedvio metrics reset [--yes]`: Deletes all stored aggregate events.
+- `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
 
 ---
 
 ### `kedvio optimize`
-Manage experimental native tool-output repetition folding.
-- `kedvio optimize enable --client <claude|opencode>`: Enable native output folding.
-- `kedvio optimize disable --client <claude|opencode>`: Disable native output folding.
-- `kedvio optimize status`: Check optimizer activation status.
+
+Controls native shell output repetition folding.
+
+- `kedvio optimize enable --client <claude|opencode>`: Installs native output folding for the specified client.
+- `kedvio optimize disable --client <claude|opencode>`: Removes output folding.
+- `kedvio optimize status`: Shows whether output folding is active.
 
 ---
 
 ### `kedvio benchmark`
-Run opt-in offline micro-benchmarks measuring status latency, plan latency, synthetic hook overhead, and ledger write performance.
+
+Runs opt-in offline micro-benchmarks for status, plan, synthetic hook latency, and ledger write throughput.
 
 ---
 
 ### `kedvio update`
-Update installed tools to newly pinned catalog versions.
+
+Updates installed tools and runtimes to newly pinned catalog versions.
 
 ### `kedvio rollback`
-Revert a tool to its previous installed version.
-- `--tool <TOOL>`: Specify tool to roll back.
+
+Rolls back a tool to its previously retained version.
+
+- `--tool <TOOL>`: The identifier of the tool to roll back.
 
 ### `kedvio uninstall`
-Revert all Kedvio-managed configurations and remove installed tool packages. Does not delete client application binaries or user-created files.
+
+Reverts all Kedvio-managed client configurations and removes tool packages from disk. Does not remove agent binaries or workspace files.
 
 ---
 
-## Environment Variables
+## Environment variables
 
-- `KEDVIO_HOME`: Custom base directory for Kedvio state and tools (defaults to `~/.kedvio`).
-- `KEDVIO_INSTALL_DIR`: Custom installation target directory for binaries (defaults to `~/.local/bin`).
-- `KEDVIO_METRICS_BIN`: Explicit path to `kedvio` binary for asynchronous hook recording.
+- `KEDVIO_HOME`: Base directory for Kedvio state and tools (defaults to `~/.kedvio`).
+- `KEDVIO_INSTALL_DIR`: Target directory for CLI binaries (defaults to `~/.local/bin`).
+- `KEDVIO_METRICS_BIN`: Path to the `kedvio` executable used by asynchronous hook accounting.

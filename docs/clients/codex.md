@@ -1,31 +1,19 @@
-# Codex CLI Client Guide
+# Codex CLI
 
-Kedvio configures OpenAI Codex CLI with format-preserving configuration files and hardened prompt instructions.
+Kedvio configures OpenAI Codex CLI with format-preserving configuration files and workspace instructions.
 
-## Managed Configurations
+## Configuration files
 
-When running `kedvio setup --client codex`:
-- **`~/.codex/config.toml`**:
-  - Registers MCP servers (`serena`, `context7`, `codebase-memory`).
-  - Formats stdio arguments with absolute paths.
-- **`AGENTS.md` Instructions**:
-  - Injects Kedvio token-economy directives and surgical tool execution guidelines.
+When you run `kedvio setup --client codex`, Kedvio updates:
 
-## Dynamic Addon Control
+- `~/.codex/config.toml`: Registers stdio MCP servers (like Serena, Context7, and Codebase Memory) using absolute paths. Formatting and existing TOML comments are preserved.
+- `AGENTS.md`: Adds guidelines for surgical file reads and RTK command prefixing.
 
-To toggle Codex MCP servers:
+---
 
-```bash
-# Disable Codebase Memory for Codex
-kedvio mcp disable codebase-memory --client codex
+## Workspace instructions
 
-# Re-enable when needed
-kedvio mcp enable codebase-memory --client codex
-```
-
-## Prompt Hardening
-
-Codex reads project instructions from `AGENTS.md` in the current workspace. Kedvio manages a dedicated block inside `AGENTS.md`:
+Codex reads project instructions from `AGENTS.md` in the current workspace. Kedvio manages a marked section inside this file:
 
 ```markdown
 <!-- BEGIN KEDVIO MANAGED -->
@@ -35,4 +23,18 @@ supports it (for example, rtk cargo test).
 <!-- END KEDVIO MANAGED -->
 ```
 
-Kedvio guarantees that your custom rules outside this block are never overwritten.
+Any personal instructions or rules outside this block are left completely untouched during updates or uninstalls.
+
+---
+
+## Managing addons
+
+You can turn individual MCP servers on or off for Codex using the CLI:
+
+```bash
+# Disable Codebase Memory for Codex
+kedvio mcp disable codebase-memory --client codex
+
+# Turn it back on
+kedvio mcp enable codebase-memory --client codex
+```

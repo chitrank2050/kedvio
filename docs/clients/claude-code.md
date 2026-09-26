@@ -1,48 +1,43 @@
-# Claude Code Client Guide
+# Claude Code
 
-Kedvio integrates with Claude Code CLI by configuring native tools, prompt hardening rules, and optional output folding hooks.
+Kedvio configures Claude Code CLI to use managed MCP tools, workspace guidelines, and optional shell output folding.
 
-## Managed Configurations
+## Configuration files
 
-When running `kedvio setup --client claude`, Kedvio manages:
-- **`~/.claude/settings.json`**:
-  - Registers MCP tools (`serena`, `context7`, `codebase-memory`).
-  - Attaches `PreToolUse` hook for MarkItDown document conversion.
-  - Registers RTK output optimization rewriting.
-- **`AGENTS.md` (or instructions block)**:
-  - Injects token economy rules: surgical file reads, targeted diff replacements, and concise reasoning.
+When you run `kedvio setup --client claude`, Kedvio updates:
 
-## Output Optimization (PostToolUse Hook)
+- `~/.claude/settings.json`: Adds stdio MCP entries for tools like Serena and Context7, sets up the MarkItDown document conversion hook, and registers RTK command rewriting. Existing comments and custom keys are preserved.
+- `AGENTS.md`: Adds guidelines for surgical file reads and concise reasoning to keep conversations focused.
 
-Claude Code supports native `PostToolUse` Bash hooks to fold consecutive repetitive output lines (e.g. lengthy test suites, compiler warnings, or build logs).
+---
 
-### Enabling Optimizer
+## Output folding
+
+Claude Code supports `PostToolUse` Bash hooks. Kedvio can attach a hook that folds repeating stdout lines (like compiler warnings, long test suites, or progress spinners):
+
 ```bash
+# Enable output folding for Claude Code
 kedvio optimize enable --client claude
-```
 
-### How it Works
-1. When a Bash tool emits stdout, Kedvio's native hook checks if repeated lines can be compressed.
-2. Consecutive identical lines are replaced with `[repeated N times]`.
-3. If output does not compress or exceeds the 256 KiB safety threshold, it fails open without alteration.
-4. Latency impact is sub-millisecond (< 0.1 ms in-process).
-
-### Disabling Optimizer
-```bash
+# Turn it off anytime
 kedvio optimize disable --client claude
 ```
 
-## Managing Claude Addons
+When a command outputs identical consecutive lines, the hook replaces them with `[repeated N times]`. If the output is unique, malformed, or exceeds 256 KiB, the hook leaves it untouched.
 
-To keep Claude's prompt lean, disable heavy MCPs when not actively performing semantic code navigation:
+---
+
+## Managing addons
+
+You can toggle individual MCP servers for Claude Code without editing `settings.json`:
 
 ```bash
-# Check Claude MCP status
+# View active tools
 kedvio mcp list
 
-# Disable Serena to free ~3k tokens of LSP tool schemas
+# Disable Serena to save roughly 3,000 tokens of tool schemas
 kedvio mcp disable serena --client claude
 
-# Re-enable Serena when performing cross-file symbol refactoring
+# Turn Serena back on when needed
 kedvio mcp enable serena --client claude
 ```

@@ -1,30 +1,33 @@
-# Managing Addons & Context Economy
+# Managing addons
 
-Kedvio treats heavy tool integrations as **Addons** that can be toggled on demand to keep your agent's context window lean.
+Kedvio treats heavier tool integrations as optional addons that you can enable or disable anytime to keep your context window lean.
 
-## Why Dynamic Addons?
+## Why manage addons dynamically
 
-Every MCP server registered with an AI coding agent injects its JSON Schema into the system prompt. With 4 or 5 full MCP servers active:
-- **Serena (generic)**: ~30 tools (~8,000 tokens)
-- **Context7**: ~5 tools (~1,500 tokens)
-- **Codebase Memory**: ~8 tools (~2,500 tokens)
-- **Base agent tools**: ~15 tools (~4,000 tokens)
+Every MCP server you connect to an agent injects JSON schema definitions into the system prompt. If you register four or five full servers:
 
-**Total initial overhead: ~16,000 tokens** before the model reads a single line of your code!
+- Serena (unpruned): roughly 30 tools (~8,000 tokens)
+- Context7: 5 tools (~1,500 tokens)
+- Codebase Memory: 8 tools (~2,500 tokens)
+- Base client tools: 15 tools (~4,000 tokens)
 
-For cloud models (Claude 3.5 Sonnet), this increases per-turn API costs. For local models (Qwen 27B on Apple Silicon), it triggers premature auto-compaction and slowdowns.
+That puts total baseline overhead at around 16,000 tokens before you have typed a single prompt.
+
+On cloud models like Claude 3.5 Sonnet, that increases per-turn API costs. On local models like Qwen 27B running on Apple Silicon, it leaves very little room for your actual code and triggers early context compaction.
 
 ---
 
-## The `kedvio mcp` / `kedvio addon` Commands
+## Addon commands
 
-Kedvio provides first-class CLI commands to inspect and toggle MCP servers across all clients without manual JSON or TOML editing:
+You can inspect and toggle MCP servers without editing JSON or TOML files manually:
 
-### 1. Listing Configured Addons
+### Listing addons
+
 ```bash
 kedvio mcp list
 ```
-Outputs a matrix showing each tool, its status (`enabled` / `disabled`), and which clients have it registered:
+
+This prints a quick overview of which tools are active for each client:
 
 ```text
 Configured MCP Tools:
@@ -39,21 +42,26 @@ Configured MCP Tools:
       - opencode: disabled
 ```
 
-### 2. Disabling an Addon
-To disable an addon across all clients:
+### Disabling an addon
+
+To disable an addon for all clients:
+
 ```bash
 kedvio mcp disable serena
 ```
 
-To disable for a specific client only:
+To disable it only for a specific client:
+
 ```bash
 kedvio mcp disable serena --client opencode
 ```
 
-### 3. Enabling an Addon
-To re-enable an addon when you need semantic navigation or library search:
+### Enabling an addon
+
+When you need semantic code navigation or documentation search again:
+
 ```bash
 kedvio mcp enable serena --client opencode
 ```
 
-All changes preserve other client settings and are tracked in Kedvio's transactional state ledger.
+All changes preserve your other client settings and are tracked in Kedvio's state ledger for clean rollbacks.
