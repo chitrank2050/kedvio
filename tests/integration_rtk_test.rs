@@ -448,3 +448,80 @@ fn rtk_hook_fails_open_when_binary_is_unavailable_or_fails() {
     assert!(output.status.success());
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn rtk_hook_records_metrics_when_enabled() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+
+    let mock_bin = mock_binary_script("0.2.2");
+    let archive = temp.path().join("rtk-archive.tar");
+    create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
+
+    let integration = RtkIntegration::new(paths.clone(), shell_manager);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    integration
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+
+    let hook_path = integration.hook_script_path();
+    let recorder = temp.path().join("metrics-recorder");
+    let log = temp.path().join("metrics-args");
+    fs::write(
+        &recorder,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let payload = serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": "cargo test"
+        }
+    });
+
+    // When disabled, no recording
+    let mut child = Command::new("bash")
+        .env("KEDVIO_RTK_BIN", integration.binary_path())
+        .env("KEDVIO_METRICS_BIN", &recorder)
+        .arg(&hook_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    serde_json::to_writer(child.stdin.as_mut().unwrap(), &payload).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert!(!log.exists(), "disabled metrics must not record");
+
+    // Enable metrics
+    fs::write(paths.metrics.with_extension("enabled"), b"enabled").unwrap();
+    let mut child = Command::new("bash")
+        .env("KEDVIO_RTK_BIN", integration.binary_path())
+        .env("KEDVIO_METRICS_BIN", &recorder)
+        .arg(&hook_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    serde_json::to_writer(child.stdin.as_mut().unwrap(), &payload).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+
+    for _ in 0..100 {
+        if log.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let arguments = fs::read_to_string(&log).unwrap();
+    assert!(arguments.contains("metrics-record --source rtk --tool rtk"));
+    assert!(arguments.contains("--category cargo"));
+    assert!(arguments.contains("--input-bytes 10"));
+    assert!(arguments.contains("--output-bytes 26"));
+}

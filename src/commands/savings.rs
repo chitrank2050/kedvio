@@ -463,6 +463,8 @@ pub struct SavingsReport {
     pub input_bytes: u64,
     /// Total output bytes.
     pub output_bytes: u64,
+    /// Compression or savings ratio percentage when input and output bytes are available.
+    pub savings_ratio_percent: Option<f64>,
     /// Validated output savings; unavailable until a comparable output producer exists.
     pub bytes_saved: Option<u64>,
     /// Measured input tokens, when available.
@@ -511,16 +513,22 @@ impl SavingsLedgerStatus {
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
-        let input_bytes = events
+        let input_bytes: u64 = events
             .iter()
             .filter(|event| event.source != "rtk")
             .map(|event| event.input_bytes)
             .sum();
-        let output_bytes = events
+        let output_bytes: u64 = events
             .iter()
             .filter(|event| event.source != "rtk")
             .map(|event| event.output_bytes)
             .sum();
+        let savings_ratio_percent = if input_bytes > 0 {
+            let reduced = input_bytes.saturating_sub(output_bytes);
+            Some((reduced as f64 * 100.0) / input_bytes as f64)
+        } else {
+            None
+        };
         Self {
             ledger_status: if events.is_empty() {
                 SavingsLedgerStatus::Empty
@@ -530,6 +538,7 @@ impl SavingsReport {
             event_count: events.len(),
             input_bytes,
             output_bytes,
+            savings_ratio_percent,
             bytes_saved: None,
             measured_input_tokens: aggregate_optional_counts(
                 events.iter().map(|event| event.measured_input_tokens),
@@ -557,11 +566,13 @@ impl SavingsReport {
     /// Renders the human-readable offline report.
     pub fn render_text(&self) -> String {
         format!(
-            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
+            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Savings ratio: {}\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
             self.ledger_status.as_str(),
             self.event_count,
             self.input_bytes,
             self.output_bytes,
+            self.savings_ratio_percent
+                .map_or_else(|| "unavailable".into(), |value| format!("{value:.1}%")),
             match self.rtk_summary.status {
                 RtkSummaryStatus::NotRequested => "not requested",
                 RtkSummaryStatus::Available => "available",

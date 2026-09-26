@@ -386,7 +386,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 
 - [x] Provide filters for date range, client, and source.
 - [x] Ensure empty, corrupt, and partially written ledgers render a useful result.
-- [ ] Capture RTK before/after byte counts where the hook already has both values.
+- [x] Capture RTK before/after byte counts where the hook already has both values.
 - [x] Record coarse producer category and fail-open outcomes without recording command arguments by default for MarkItDown. The hook sends only aggregate byte counts and metadata; conversion and recorder failures are covered in integration tests, and the source path is explicitly excluded by the MarkItDown accounting test. RTK before/after output measurements remain pending separately.
 - [x] Expose RTK aggregate values in the Kedvio savings report through an explicit per-command opt-in. On 2026-09-25, RTK 0.49.0 returned a valid aggregate summary and Kedvio reported `available`; verification checked the schema without displaying aggregate values or command history.
 - [x] Verify that accounting failures preserve the original command path.
@@ -406,7 +406,7 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 
 These were narrowed or omitted in earlier checklist edits and remain pending.
 
-- [ ] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
+- [x] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
 - [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
   - RTK aggregate estimates are host-validated and queried on demand for the report, but are not copied into Kedvio's ledger. Persistent RTK producer events remain pending an explicit retention/scope decision.
 - [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.

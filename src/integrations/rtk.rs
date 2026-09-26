@@ -136,25 +136,103 @@ impl RtkIntegration {
 
     /// Generates the content of the PreToolUse hook script.
     pub fn generate_hook_script(&self) -> String {
+        let metrics_enabled_file = self.paths.metrics.with_extension("enabled");
         format!(
             r#"#!/bin/bash
 # BEGIN KEDVIO MANAGED: rtk
 # Claude Code sends tool input as JSON on stdin. Only rewrite; never execute it.
 command -v jq >/dev/null 2>&1 || exit 0
+METRICS_ENABLED_FILE=${{KEDVIO_METRICS_ENABLED_FILE:-{metrics_enabled_file}}}
+
+# Metrics run asynchronously and each recorder attempt is killed after one
+# second; accounting can never delay the client hook response.
+record_metrics() {{
+  [ -f "$METRICS_ENABLED_FILE" ] || return 0
+  METRICS_BIN=${{KEDVIO_METRICS_BIN:-$(command -v kedvio 2>/dev/null || true)}}
+  [ -x "$METRICS_BIN" ] || return 0
+  FAILED_OPEN_FLAG=()
+  [ "$3" = "true" ] && FAILED_OPEN_FLAG=(--failed-open)
+  (
+    run_recorder() {{
+      TIMEOUT_FILE="${{TMPDIR:-/tmp}}/kedvio-metrics-timeout-${{BASHPID:-$$}}-${{RANDOM}}"
+      "$METRICS_BIN" metrics-record "$@" >/dev/null 2>&1 &
+      METRICS_PID=$!
+      (
+        sleep 1
+        : > "$TIMEOUT_FILE"
+        kill "$METRICS_PID" 2>/dev/null || true
+      ) >/dev/null 2>&1 &
+      WATCHDOG_PID=$!
+      if wait "$METRICS_PID" 2>/dev/null; then
+        METRICS_STATUS=0
+      else
+        METRICS_STATUS=$?
+      fi
+      kill "$WATCHDOG_PID" 2>/dev/null || true
+      if [ -f "$TIMEOUT_FILE" ]; then
+        METRICS_STATUS=124
+      fi
+      rm -f "$TIMEOUT_FILE"
+      return "$METRICS_STATUS"
+    }}
+
+    CATEGORY="${{4:-other}}"
+    if ! run_recorder --source rtk --tool rtk --client "${{KEDVIO_CLIENT:-claude}}" --category "$CATEGORY" --input-bytes "$1" --output-bytes "$2" "${{FAILED_OPEN_FLAG[@]}}"; then
+      if [ "$METRICS_STATUS" -eq 124 ]; then
+        OUTCOME_CATEGORY=recorder_timeout
+      else
+        OUTCOME_CATEGORY=recorder_failure
+      fi
+      # Make one bounded, aggregate-only attempt to save why recording failed.
+      run_recorder --source rtk --tool metrics-recorder --client "${{KEDVIO_CLIENT:-claude}}" --category "$OUTCOME_CATEGORY" --input-bytes 0 --output-bytes 0 --failed-open || true
+    fi
+  ) </dev/null >/dev/null 2>&1 &
+}}
+
 INPUT=$(cat)
 CMD=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Bash") | .tool_input.command | select(type == "string")' 2>/dev/null) || exit 0
 [ -n "$CMD" ] || exit 0
-RTK_BIN=${{KEDVIO_RTK_BIN:-{}}}
+RTK_BIN=${{KEDVIO_RTK_BIN:-{bin_path}}}
 [ -x "$RTK_BIN" ] || exit 0
 REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || exit 0
 [ -n "$REWRITTEN" ] && [ "$REWRITTEN" != "$CMD" ] || exit 0
-# PreToolUse has no command output; rewrite lengths cannot measure savings.
+
+ORIG_BYTES=$(printf '%s' "$CMD" | wc -c 2>/dev/null | tr -d ' ' || echo 0)
+REWRITTEN_BYTES=$(printf '%s' "$REWRITTEN" | wc -c 2>/dev/null | tr -d ' ' || echo 0)
+
+case "$CMD" in
+  cargo\ *|cargo)
+    CMD_CATEGORY="cargo"
+    ;;
+  git\ *|git)
+    CMD_CATEGORY="git"
+    ;;
+  npm\ *|npm|pnpm\ *|pnpm)
+    CMD_CATEGORY="package-manager"
+    ;;
+  python\ *|python|python3\ *|python3)
+    CMD_CATEGORY="python"
+    ;;
+  *)
+    CMD_CATEGORY="other"
+    ;;
+esac
+
+record_metrics "$ORIG_BYTES" "$REWRITTEN_BYTES" false "$CMD_CATEGORY"
+
 printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hookEventName: "PreToolUse", updatedInput: (.tool_input + {{command: $cmd}})}}}}'
 # END KEDVIO MANAGED: rtk
 "#,
-            format_args!(
+            bin_path = format_args!(
                 "'{}'",
                 self.binary_path()
+                    .display()
+                    .to_string()
+                    .replace('\'', "'\\''")
+            ),
+            metrics_enabled_file = format_args!(
+                "'{}'",
+                metrics_enabled_file
                     .display()
                     .to_string()
                     .replace('\'', "'\\''")

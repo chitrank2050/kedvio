@@ -28,6 +28,7 @@ fn table_report_aggregates_bytes_tokens_and_fail_open_events() {
     assert_eq!(report.event_count, 2);
     assert_eq!(report.input_bytes, 80);
     assert_eq!(report.output_bytes, 20);
+    assert_eq!(report.savings_ratio_percent, Some(75.0));
     assert_eq!(report.bytes_saved, None);
     assert_eq!(report.measured_input_tokens, Some(90));
     assert_eq!(report.measured_output_tokens, Some(30));
@@ -43,7 +44,7 @@ fn text_report_snapshot_covers_table_and_unavailable_measurements() {
     let report = SavingsReport::from_events(&[&measured]);
     assert_eq!(
         report.render_text(),
-        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
     );
 }
 
@@ -52,6 +53,7 @@ fn json_report_has_stable_machine_readable_shape() {
     let report = SavingsReport::from_events(&[]);
     let value = serde_json::to_value(report).unwrap();
     assert_eq!(value["event_count"], 0);
+    assert_eq!(value["savings_ratio_percent"], serde_json::Value::Null);
     assert_eq!(value["bytes_saved"], serde_json::Value::Null);
     assert_eq!(value["failed_open_events"], 0);
     assert_eq!(value["ledger_status"], "empty");
@@ -83,6 +85,7 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "event_count": 1,
   "input_bytes": 80,
   "output_bytes": 20,
+  "savings_ratio_percent": 75.0,
   "bytes_saved": null,
   "measured_input_tokens": 40,
   "measured_output_tokens": 10,
@@ -107,6 +110,7 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "event_count": 0,
   "input_bytes": 0,
   "output_bytes": 0,
+  "savings_ratio_percent": null,
   "bytes_saved": null,
   "measured_input_tokens": null,
   "measured_output_tokens": null,
@@ -151,6 +155,7 @@ fn empty_report_is_useful_and_never_negative() {
     let report = SavingsReport::from_events(&[]);
     assert_eq!(report.input_bytes, 0);
     assert_eq!(report.output_bytes, 0);
+    assert_eq!(report.savings_ratio_percent, None);
     assert_eq!(report.bytes_saved, None);
     assert_eq!(report.measured_input_tokens, None);
     assert_eq!(report.measured_output_tokens, None);
