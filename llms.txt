@@ -1,0 +1,36 @@
+# Kedvio
+
+> Zero-overhead tool manager & context optimizer for AI coding agents.
+
+Kedvio is a native control-plane CLI (written in Rust) for managing MCP servers, plugins, skills, and hooks across Claude Code, OpenAI Codex, and OpenCode CLI on macOS (Apple Silicon). It runs with 0 background daemons, 0 proxies, and 0 MB resident RAM.
+
+## Core Architecture & Rules
+
+- **Lean Core vs Addons**:
+  - Lean Core: Hardened prompt guidelines (`AGENTS.md`), RTK shell optimizer, local aggregate ledger. Keeps baseline prompt footprint < 1,000 tokens.
+  - Dynamic Addons: Heavy MCP tools (`serena`, `context7`, `codebase-memory`) toggleable on the fly via `kedvio mcp enable/disable` to prevent context window overflow on local models (e.g. Qwen 27B on Apple Silicon / oMLX).
+- **Control Plane**: Kedvio executes commands, edits format-preserving JSON/TOML configuration files, and exits. Tools run directly via native stdio.
+- **Fail-Open & Privacy**: Zero telemetry. Metrics are local, aggregate-only byte counts. Hooks fail open in <5 ms.
+
+## Essential CLI Commands
+
+- `kedvio setup`: Auto-detects clients and configures tools.
+- `kedvio doctor`: Checks environment and detects configuration drift.
+- `kedvio mcp list`: Lists registered MCP tools and their status across clients.
+- `kedvio mcp disable <tool> [--client <client>]`: Prunes tool schemas from agent prompts.
+- `kedvio mcp enable <tool> [--client <client>]`: Re-enables a tool for symbol navigation or docs.
+- `kedvio savings [--include-rtk]`: Displays local token and byte savings.
+- `kedvio optimize enable --client <claude|opencode>`: Enables native tool-output repetition folding.
+
+## Documentation Index
+
+- [Quickstart Guide](docs/getting-started/quickstart.md): Installation and initial setup.
+- [Claude Code Integration](docs/clients/claude-code.md): Native hooks and PostToolUse optimizer.
+- [OpenCode & Local Models](docs/clients/opencode.md): Apple Silicon (oMLX, Qwen 27B) optimizations, Serena profile pruning.
+- [Codex CLI Integration](docs/clients/codex.md): Hardened prompt instructions and RTK prefixing.
+- [Addon & Context Economy](docs/addons/overview.md): Managing MCP schemas to prevent context starvation.
+- [Serena LSP Addon](docs/addons/serena.md): AST symbol navigation and profile pruning.
+- [RTK Output Compressor](docs/addons/rtk.md): Shell output compression and byte savings.
+- [CLI Reference](docs/reference/cli.md): Full command and flag reference.
+- [Architecture](ARCHITECTURE.md): Internal design principles and module boundaries.
+- [Security Model](SECURITY.md): Threat modeling and privacy guarantees.
