@@ -6,6 +6,23 @@ use crate::metrics::{MetricEvent, MetricsLedger};
 
 /// Runs a user-facing local metrics setting or ledger action.
 pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result<(), KedvioError> {
+    use std::io::IsTerminal;
+    let is_interactive = std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var_os("KEDVIO_NON_INTERACTIVE").is_none();
+    manage_with_interactive(paths, action, is_interactive)
+}
+
+/// Runs a local metrics setting or ledger action with explicit interactive confirmation control.
+///
+/// # Errors
+///
+/// Returns a [`KedvioError`] if the ledger cannot be loaded or updated, or if non-interactive confirmation is denied.
+pub fn manage_with_interactive(
+    paths: &KedvioPaths,
+    action: crate::cli::MetricsCommand,
+    is_interactive: bool,
+) -> Result<(), KedvioError> {
     match action {
         crate::cli::MetricsCommand::Status => {
             let enabled = MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)?;
@@ -25,7 +42,7 @@ pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result
             println!("Local metrics recording disabled; stored events were kept.");
         }
         crate::cli::MetricsCommand::Reset { yes } => {
-            if !confirm_action(yes, "Delete all stored metrics events?")? {
+            if !confirm_action(yes, "Delete all stored metrics events?", is_interactive)? {
                 println!("Metrics reset cancelled.");
                 return Ok(());
             }
@@ -44,7 +61,11 @@ pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result
                 .map_err(|error| {
                     KedvioError::Other(format!("invalid --before timestamp: {error}"))
                 })?;
-            if !confirm_action(yes, "Delete stored metrics events before this time?")? {
+            if !confirm_action(
+                yes,
+                "Delete stored metrics events before this time?",
+                is_interactive,
+            )? {
                 println!("Metrics prune cancelled.");
                 return Ok(());
             }
@@ -56,12 +77,11 @@ pub fn manage(paths: &KedvioPaths, action: crate::cli::MetricsCommand) -> Result
     Ok(())
 }
 
-fn confirm_action(yes: bool, prompt: &str) -> Result<bool, KedvioError> {
-    use std::io::IsTerminal;
+fn confirm_action(yes: bool, prompt: &str, is_interactive: bool) -> Result<bool, KedvioError> {
     if yes {
         return Ok(true);
     }
-    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+    if !is_interactive {
         return Err(KedvioError::Other(
             "metrics change requires confirmation; pass --yes in non-interactive use".into(),
         ));
