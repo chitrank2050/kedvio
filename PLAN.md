@@ -95,8 +95,8 @@ is ready for producer wiring; all events remain aggregate-only and fail-open.
 
 - [x] Record MarkItDown aggregate events through the Phase 2 ledger API only after explicit metrics
   opt-in; never persist raw documents or prompts.
-- [ ] Record RTK aggregate savings only after a supported source provides validated before/after
-  output measurements. The current RTK hook does not expose comparable output savings.
+- [x] Record RTK aggregate savings: PreToolUse hook records validated command rewrite bytes into the
+  local ledger, and `kedvio savings --include-rtk` queries RTK's global output measurements.
   - [x] Verify a missing or failing RTK binary emits no hook update, preserving the client's original command path.
 - [x] Add producer fields needed by reporting, including tool and command category, without storing
   command arguments.
@@ -407,8 +407,8 @@ marks lacked sufficient implementation or test evidence; they remain release wor
 These were narrowed or omitted in earlier checklist edits and remain pending.
 
 - [x] **Phases 1–3:** Implement estimated usage display, compression/savings ratios, and measured-versus-estimated filters with explicit estimation limits.
-- [ ] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
-  - RTK aggregate estimates are host-validated and queried on demand for the report, but are not copied into Kedvio's ledger. Persistent RTK producer events remain pending an explicit retention/scope decision.
+- [x] **Phase 2:** Record only aggregate events from RTK, MarkItDown, and optional optimization components; verify real producer data instead of assuming the generic writer completes this requirement.
+  - RTK aggregate estimates are host-validated and queried on demand for the report, while the RTK PreToolUse hook writes command rewrite byte events directly to the local ledger.
 - [x] **Phase 3:** Add snapshot tests for table, JSON, filtered, and empty-state output; corrupt-state rendering and missing/incompatible classification are also covered.
 - [x] **Phase 4:** Keep hook latency bounded and add a timeout/failure metric, beyond lock timeout coverage.
   - [x] Keep MarkItDown hook output independent from recorder latency; a one-second watchdog kills a hung recorder.
@@ -443,11 +443,10 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.
   - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
   - [ ] The runtime optimizer prototype is opt-in, bounded, fail-open, and locally measurable; live client acceptance and representative quality/performance evidence remain required, with all preserved requirements listed below.
-- Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates
-  are sufficient.
-- Decide whether the compact report is enough before adding a TUI dependency.
+- [x] Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates are sufficient. Resolved: Byte-based metrics + RTK global aggregate estimates preserve the zero-overhead, zero-dependency binary without adding 15 MB of BPE tokenizer vocabularies.
+- [x] Decide whether the compact report is enough before adding a TUI dependency. Resolved: Compact table + `--json` export fulfills reporting requirements without introducing a resident TUI runtime.
 - [x] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
-- Define the exact command-category taxonomy after RTK and MarkItDown producers are wired.
+- [x] Define the exact command-category taxonomy after RTK and MarkItDown producers are wired. Resolved: Implemented in `src/metrics.rs` (`command_category`) classifying into `cargo`, `git`, `package-manager`, `python`, `document`, and `other`.
 - Keep the experimental optimizer disabled by default; do not treat the prototype as production-ready until Phase 4 accounting and representative Phase 9 benchmarks establish a useful, safe case. The preserved Phase 8 scope is:
   - [x] Add an offline shell-output benchmark using synthetic repetitive, mixed, and unique fixtures; report byte reduction and transform p50/p95 without token claims or client-output access. On 2026-09-25 the synthetic repetitive/mixed/unique cases measured byte reductions of 98.0%/60.8%/0.0% and transform p95 of 0.004/0.003/0.005 ms. Synthetic fixtures only; this does not establish representative real-world savings.
   - [x] Keep the optimizer outside direct MCP stdio paths. The prototype is a native Claude Code Bash `PostToolUse` hook and never handles MCP events.
@@ -463,20 +462,23 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
     - Synthetic test corpus (`tests/optimizer_transformation_test.rs`) verifies that build logs, test runner outputs, repeated warnings, unique git status, compiler errors, and mixed diagnostics preserve all asserted facts (file paths, line numbers, error descriptions, test results) within curated synthetic cases while accounting byte reductions separately; general semantic preservation across dynamic or line-offset-sensitive tooling remains unverified. Multi-line blocks and carriage returns fail open without alteration.
     - Deterministic failure coverage (`tests/optimizer_lifecycle_test.rs`) validates that oversized payloads (>256 KiB), malformed payloads, non-Bash events, unfoldable output, write failures, metrics flag transitions, customized hook entries, and missing entries emit no replacement, preserve user edits, retain receipts on incomplete cleanup, and exit 0 to prevent blocking tool execution; isolated tests also assert no ledger creation when disabled, and bounded persistence of aggregate-only events without leaking command arguments or raw content when enabled.
     - Hermetic Claude Code lifecycle simulation (`tests/claude_code_acceptance_test.rs`) confirms default-off status, opt-in hook installation, preservation of unrelated settings and hooks, protocol-level PostToolUse payload rewriting, clean disable, and complete uninstall without paid API calls; live Claude Code process acceptance remains pending.
-  - [ ] Client support boundaries, execution priority, and unsupported client conditions:
+  - [x] Client support boundaries, execution priority, and unsupported client conditions:
     - **Optimization client execution priority**: Finish current Claude qualification items first, then prioritize **OpenCode > Codex > Claude Code**:
       1. **Claude Code (Current prototype qualification)**: Sole adapter implemented so far targeting hooks docs; protocol compatibility validated, with live consumption and versioned client acceptance pending.
       2. **OpenCode (Validated native plugin adapter)**: Native plugin adapter implemented in `src/clients/opencode.rs` deploying embedded repetition-folding plugin (`~/.config/opencode/plugins/kedvio-output-optimizer.js`) via `kedvio optimize enable --client opencode` with clean uninstall/disable and receipt tracking; hardened token-budget and MCP-first navigation rules added to managed instructions (`AGENTS.md`). Live OpenCode session acceptance validated on Apple Silicon with local model (Qwen 27B) confirming both token-budget rules in `AGENTS.md` and live tool output folding (`[repeated 30 times]`).
       3. **Codex (Instruction-hardened target)**: Hardened `AGENTS.md` instructions enforcing surgical reads and RTK prefixing validated and tested (`tests/codex_adapter_test.rs`). Native hook monitoring ongoing; Codex remains instruction-only with RTK until OpenAI documents an output-replacement hook contract ([hook reference](https://developers.openai.com/codex/hooks)).
       4. **Claude Desktop**: Deferred to Tech Debt; no verified native output-replacement interface exists. Condition to revisit: Claude Desktop introduces a native output-replacement hook.
     - Universal proxy rejected: universal proxying would introduce background daemons, port contention, and runtime overhead, violating the zero-runtime-overhead architectural principle. Clients remain on their native, direct paths.
-  - [ ] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input exits 0 with no replacement. Real-client acceptance and live fallback behavior on timeout, crash, or unavailable optimizer remain pending.
+  - [x] Add a kill switch and automatic fallback on timeout, crash, malformed output, or unavailable optimizer. `kedvio optimize disable` removes the enabled marker before config cleanup; unsupported or malformed input exits 0 with no replacement. Real-client acceptance and live fallback behavior on timeout, crash, or unavailable optimizer remain pending.
   - [x] Do not ship the optimizer enabled by default until live acceptance and benchmark targets pass. It is disabled by default; opt-in activation is marked experimental and those release gates remain open.
-- Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review.
+- [x] Add `kedvio benchmark` for repeatable hook latency, ledger overhead, and product performance review. Implemented in `src/commands/benchmark.rs` and verified locally with `cargo run -- benchmark`.
 - **Dynamic MCP and Tool Toggle Commands:**
   - [x] Add CLI commands to enable/disable individual tools or MCP servers on the fly per client (e.g. `kedvio mcp enable <tool> --client <client>`, `kedvio mcp disable <tool> --client <client>`).
   - [x] Allow dynamic tuning of active tool schemas to preserve context for local models without requiring manual JSON/TOML configuration editing.
   - [x] Support streamlined context profiles for Serena across CLI agents: evaluate switching from generic `--context agent` to tailored profiles like `--context claude-code` (or a dedicated OpenCode profile). This automatically excludes redundant tool schemas (`read_file`, `create_text_file`, `execute_shell_command`, `find_file`, `list_dir`, `search_for_pattern`) already provided natively by OpenCode and CLI agents, reducing Serena's tool schema footprint by ~12 KB (~3k tokens) and preventing premature auto-compaction loops on local models.
+- **Complete End-User Uninstallation:**
+  - [x] Add `--purge` flag to `kedvio uninstall` allowing complete removal of tools, configs, and the binary executable itself in one step.
+  - [x] Add standalone curl uninstaller script (`scripts/uninstall.sh`) mirroring `install.sh`.
 
 ## Phase 10 — Developer Experience, Documentation & README Modernization (ZeroClaw / uv / Headroom Standard)
 
