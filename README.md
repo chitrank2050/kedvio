@@ -19,7 +19,8 @@
     <br/>
     <a href="./CONTRIBUTING.md"><b>Contributing</b></a> •
     <a href="./SECURITY.md"><b>Security</b></a> •
-    <a href="./ARCHITECTURE.md"><b>Architecture</b></a>
+    <a href="./ARCHITECTURE.md"><b>Architecture</b></a> •
+    <a href="./CHANGELOG.md"><b>Changelog</b></a>
   </p>
 </div>
 
