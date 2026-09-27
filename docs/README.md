@@ -49,3 +49,9 @@ These documents explain how Kedvio works under the hood and how to contribute.
 - [Maintainer runbook](release/maintainer-runbook.md) — Creating, verifying, and recovering releases.
 - [Live acceptance](release/live-acceptance.md) — Manual acceptance testing procedure on clean hardware.
 - [Changelog](../CHANGELOG.md) — Release history and list of notable changes.
+
+## Archive
+
+- [V1 Implementation Plan](archive/PLAN-v1-completed.md) — Completed V1 architecture and acceptance history.
+- [V2 Implementation Plan](archive/PLAN-v2-completed.md) — Completed V2 metrics, ledger, and optimization milestones.
+
