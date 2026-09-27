@@ -65,7 +65,7 @@
 - [x] **Task 2.2: Deterministic Instruction Sequencing**
   - Enforce canonical block ordering in managed instruction files (`AGENTS.md`, `CLAUDE.md`).
   - Guarantee that workspace rules are placed in an exact, deterministic position relative to user instructions.
-- [ ] **Task 2.3: Cache Alignment Verification in `kedvio doctor`**
+- [x] **Task 2.3: Cache Alignment Verification in `kedvio doctor`**
   - Add diagnosis check in `kedvio doctor` that verifies if client configurations deviate from canonical cache-aligned ordering.
   - Add auto-repair action in `kedvio repair` to re-align drifted configuration keys.
 - [ ] **Task 2.4: Test Suite**

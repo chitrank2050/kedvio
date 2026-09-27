@@ -362,3 +362,100 @@ fn test_doctor_and_repair_stale_artifacts() {
     // Verify stale artifact was pruned
     assert!(!log_path.exists());
 }
+
+#[test]
+fn test_doctor_and_repair_cache_alignment() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Seed Claude Code config with out-of-order mcpServers keys
+    let claude_cfg = claude.managed_files().into_iter().next().unwrap();
+    if let Some(parent) = claude_cfg.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(
+        &claude_cfg,
+        r#"{
+  "mcpServers": {
+    "zebra": {
+      "command": "z"
+    },
+    "alpha": {
+      "command": "a"
+    }
+  }
+}
+"#,
+    )
+    .unwrap();
+
+    // Seed OpenCode config with out-of-order mcp keys
+    let opencode_cfg = opencode.managed_files().into_iter().next().unwrap();
+    if let Some(parent) = opencode_cfg.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(
+        &opencode_cfg,
+        r#"{
+  "mcp": {
+    "zebra": {
+      "type": "local"
+    },
+    "alpha": {
+      "type": "local"
+    }
+  }
+}
+"#,
+    )
+    .unwrap();
+
+    // Seed Codex config with out-of-order [mcp_servers]
+    let codex_cfg = codex.managed_files().into_iter().next().unwrap();
+    if let Some(parent) = codex_cfg.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(
+        &codex_cfg,
+        r#"[mcp_servers.zebra]
+command = "z"
+
+[mcp_servers.alpha]
+command = "a"
+"#,
+    )
+    .unwrap();
+
+    // Diagnose should flag cache alignment issues on all 3 clients
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let cache_issues: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|i| i.component == "cache_alignment")
+        .collect();
+    assert_eq!(
+        cache_issues.len(),
+        3,
+        "Doctor should detect cache alignment drift across Claude, OpenCode, and Codex"
+    );
+
+    // Apply repairs
+    let planned = plan_repairs(&report);
+    let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert_eq!(count, 3, "All 3 cache alignment issues should be repaired");
+
+    // Subsequent diagnosis should have zero cache alignment issues
+    let clean_report = diagnose(&paths, &adapters, &shell).unwrap();
+    let remaining_cache_issues: Vec<_> = clean_report
+        .issues
+        .iter()
+        .filter(|i| i.component == "cache_alignment")
+        .collect();
+    assert!(
+        remaining_cache_issues.is_empty(),
+        "All cache alignment issues must be resolved after repair: {:?}",
+        remaining_cache_issues
+    );
+}

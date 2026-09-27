@@ -314,8 +314,27 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
 
 /// Canonicalizes the ordering of MCP tool registrations in a TOML document.
 pub fn canonicalize_toml_mcp_servers(doc: &mut DocumentMut) {
-    if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
-        servers.sort_values();
+    if let Some(servers) = doc.get("mcp_servers").and_then(|i| i.as_table()) {
+        let mut keys: Vec<String> = servers.iter().map(|(k, _)| k.to_string()).collect();
+        keys.sort();
+        let mut new_table = toml_edit::Table::new();
+        new_table.set_implicit(servers.is_implicit());
+        let min_pos = servers
+            .iter()
+            .filter_map(|(_, item)| item.as_table().and_then(|t| t.position()))
+            .min()
+            .unwrap_or(0);
+        for (i, key) in keys.into_iter().enumerate() {
+            if let Some(item) = servers.get(&key) {
+                let mut cloned = item.clone();
+                if let Some(t) = cloned.as_table_mut() {
+                    t.set_position(Some(min_pos + i as isize));
+                }
+                new_table.insert(&key, cloned);
+            }
+        }
+        new_table.sort_values();
+        doc.insert("mcp_servers", toml_edit::Item::Table(new_table));
     } else if let Some(servers) = doc
         .get_mut("mcp_servers")
         .and_then(|i| i.as_value_mut())
@@ -323,6 +342,30 @@ pub fn canonicalize_toml_mcp_servers(doc: &mut DocumentMut) {
     {
         servers.sort_values();
     }
+}
+
+/// Checks if the mcp_servers table keys in a TOML document are sorted alphabetically.
+pub fn is_toml_mcp_servers_cache_aligned(doc: &DocumentMut) -> bool {
+    if let Some(servers) = doc.get("mcp_servers").and_then(|i| i.as_table()) {
+        let keys: Vec<&str> = servers.iter().map(|(k, _)| k).collect();
+        for window in keys.windows(2) {
+            if window[0] > window[1] {
+                return false;
+            }
+        }
+    } else if let Some(servers) = doc
+        .get("mcp_servers")
+        .and_then(|i| i.as_value())
+        .and_then(|v| v.as_inline_table())
+    {
+        let keys: Vec<&str> = servers.iter().map(|(k, _)| k).collect();
+        for window in keys.windows(2) {
+            if window[0] > window[1] {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// Remove an MCP entry for `server_id` from the `mcp_servers` section of a TOML document.
@@ -387,5 +430,52 @@ mod tests {
             alpha_pos < zebra_pos,
             "mcp_servers keys must be canonically sorted alphabetically"
         );
+    }
+
+    #[test]
+    fn test_is_toml_mcp_servers_cache_aligned() {
+        let sorted: DocumentMut = r#"
+[mcp_servers.alpha]
+command = "alpha"
+args = []
+
+[mcp_servers.zebra]
+command = "zebra"
+args = []
+"#
+        .parse()
+        .expect("parse sorted");
+        assert!(is_toml_mcp_servers_cache_aligned(&sorted));
+
+        let unsorted: DocumentMut = r#"
+[mcp_servers.zebra]
+command = "zebra"
+args = []
+
+[mcp_servers.alpha]
+command = "alpha"
+args = []
+"#
+        .parse()
+        .expect("parse unsorted");
+        assert!(!is_toml_mcp_servers_cache_aligned(&unsorted));
+    }
+
+    #[test]
+    fn test_canonicalize_toml_mcp_servers_subtables() {
+        let mut unsorted: DocumentMut = r#"
+[mcp_servers.zebra]
+command = "zebra"
+args = []
+
+[mcp_servers.alpha]
+command = "alpha"
+args = []
+"#
+        .parse()
+        .expect("parse unsorted");
+        canonicalize_toml_mcp_servers(&mut unsorted);
+        let re_parsed: DocumentMut = unsorted.to_string().parse().expect("re-parse");
+        assert!(is_toml_mcp_servers_cache_aligned(&re_parsed));
     }
 }
