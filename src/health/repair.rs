@@ -67,6 +67,71 @@ pub fn apply_repairs(
             "Applying repair"
         );
 
+        if action.tool_id == "metrics" {
+            if action.component == "ledger" {
+                match crate::metrics::MetricsLedger::load(&paths.metrics) {
+                    Ok(ledger) => {
+                        ledger.save(&paths.metrics)?;
+                        fixed_count += 1;
+                    }
+                    Err(_) => {
+                        let corrupt_backup = paths.metrics.with_extension(format!(
+                            "corrupt.{}",
+                            std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_secs()
+                        ));
+                        let _ = fs::rename(&paths.metrics, &corrupt_backup);
+                        let fresh = crate::metrics::MetricsLedger::default();
+                        fresh.save(&paths.metrics)?;
+                        fixed_count += 1;
+                    }
+                }
+            }
+            continue;
+        }
+
+        if action.tool_id == "optimizer" {
+            match action.component.as_str() {
+                "claude_receipt" => {
+                    let receipt = paths
+                        .receipts
+                        .join("claude_code_hook_kedvio-output-optimizer.json");
+                    if receipt.exists() {
+                        let _ = fs::remove_file(receipt);
+                        fixed_count += 1;
+                    }
+                }
+                "opencode_receipt" => {
+                    let receipt = paths
+                        .receipts
+                        .join("opencode_plugin_kedvio-output-optimizer.json");
+                    if receipt.exists() {
+                        let _ = fs::remove_file(receipt);
+                        fixed_count += 1;
+                    }
+                }
+                "claude_hook" => {
+                    if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
+                        if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec() {
+                            adapter.install_hook(&hook)?;
+                            fixed_count += 1;
+                        }
+                    }
+                }
+                "opencode_plugin" => {
+                    if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
+                        let addon = crate::commands::optimize::opencode_optimizer_plugin_addon();
+                        adapter.install_plugin(&addon)?;
+                        fixed_count += 1;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+
         match action.component.as_str() {
             "current_symlink" => {
                 let tool_dir = paths.tools.join(&action.tool_id);

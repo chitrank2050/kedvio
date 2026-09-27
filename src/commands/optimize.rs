@@ -233,7 +233,12 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
     disable_with(paths, *adapter, &hook)
 }
 
-fn optimizer_hook_spec() -> Result<HookSpec, KedvioError> {
+/// Returns the hook specification for the Claude Code output optimizer.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if resolving the current executable fails.
+pub fn optimizer_hook_spec() -> Result<HookSpec, KedvioError> {
     let executable = std::env::current_exe().map_err(|error| {
         KedvioError::Other(format!("could not resolve Kedvio executable: {error}"))
     })?;

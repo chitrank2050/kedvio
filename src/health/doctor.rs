@@ -339,6 +339,122 @@ pub fn diagnose(
         });
     }
 
+    // 4. Diagnose Metrics Ledger Health
+    if paths.metrics.exists() {
+        match crate::metrics::MetricsLedger::load(&paths.metrics) {
+            Ok(ledger) => {
+                if let Ok(metadata) = fs::metadata(&paths.metrics) {
+                    if metadata.len() > 50 * 1024 * 1024
+                        || ledger.events.len() > crate::metrics::MAX_METRIC_EVENTS * 2
+                    {
+                        issues.push(DriftIssue::new(
+                            "metrics",
+                            "ledger",
+                            DriftKind::ConfigDrift,
+                            "Metrics ledger file exceeds recommended size and requires compaction",
+                            true,
+                        ));
+                    }
+                }
+            }
+            Err(e) => {
+                issues.push(DriftIssue::new(
+                    "metrics",
+                    "ledger",
+                    DriftKind::ConfigDrift,
+                    format!("Metrics ledger has integrity issues: {e}"),
+                    true,
+                ));
+            }
+        }
+    }
+
+    // 5. Diagnose Optimizer Health
+    let optimizer_enabled = paths.optimizer_enabled.is_file();
+    let claude_receipt = paths
+        .receipts
+        .join("claude_code_hook_kedvio-output-optimizer.json");
+    let opencode_receipt = paths
+        .receipts
+        .join("opencode_plugin_kedvio-output-optimizer.json");
+
+    if optimizer_enabled {
+        if claude_receipt.exists() {
+            if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
+                if let Ok(receipt_content) = fs::read_to_string(&claude_receipt) {
+                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&receipt_content)
+                    {
+                        let desired = parsed.get("entry");
+                        let settings_path = adapter.managed_files().into_iter().next();
+                        if let Some(path) = settings_path {
+                            if let Ok(Some((settings, _))) = crate::config::json::read_json(&path) {
+                                let has_hook = settings
+                                    .get("hooks")
+                                    .and_then(|h| h.get("PostToolUse"))
+                                    .and_then(|arr| arr.as_array())
+                                    .map(|entries| {
+                                        entries.iter().any(|entry| {
+                                            desired.is_some_and(|d| entry == d)
+                                                || entry
+                                                    .to_string()
+                                                    .contains("kedvio-output-optimizer")
+                                                || entry.to_string().contains("optimize-hook")
+                                        })
+                                    })
+                                    .unwrap_or(false);
+                                if !has_hook {
+                                    issues.push(DriftIssue::new(
+                                        "optimizer",
+                                        "claude_hook",
+                                        DriftKind::Missing,
+                                        "Optimizer is enabled but Claude Code hook is missing from settings",
+                                        true,
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if opencode_receipt.exists() {
+            if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
+                let plugins_dir = adapter.managed_files().into_iter().nth(2);
+                if let Some(dir) = plugins_dir {
+                    let plugin_file = dir.join("kedvio-output-optimizer.js");
+                    if !plugin_file.exists() {
+                        issues.push(DriftIssue::new(
+                            "optimizer",
+                            "opencode_plugin",
+                            DriftKind::Missing,
+                            "Optimizer is enabled but OpenCode optimizer plugin file is missing",
+                            true,
+                        ));
+                    }
+                }
+            }
+        }
+    } else {
+        if claude_receipt.exists() {
+            issues.push(DriftIssue::new(
+                "optimizer",
+                "claude_receipt",
+                DriftKind::ConfigDrift,
+                "Claude Code optimizer hook receipt exists while optimizer is disabled",
+                true,
+            ));
+        }
+        if opencode_receipt.exists() {
+            issues.push(DriftIssue::new(
+                "optimizer",
+                "opencode_receipt",
+                DriftKind::ConfigDrift,
+                "OpenCode optimizer plugin receipt exists while optimizer is disabled",
+                true,
+            ));
+        }
+    }
+
     Ok(DoctorReport {
         clients: client_healths,
         runtimes,

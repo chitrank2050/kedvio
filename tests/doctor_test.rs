@@ -262,3 +262,62 @@ fn test_doctor_and_repair_commands() {
     repair::run_with_adapters(&paths, &adapters, &shell, true, true).unwrap();
     repair::run_with_adapters(&paths, &adapters, &shell, true, false).unwrap();
 }
+
+#[test]
+fn test_doctor_and_repair_corrupt_metrics_ledger() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    // Create a corrupt metrics file
+    fs::write(&paths.metrics, b"NOT VALID JSON LINES\n").unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let metrics_issue = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "metrics" && i.component == "ledger")
+        .expect("should detect corrupt metrics ledger");
+    assert!(metrics_issue.repairable);
+
+    let planned = plan_repairs(&report);
+    assert!(
+        planned
+            .iter()
+            .any(|a| a.tool_id == "metrics" && a.component == "ledger")
+    );
+
+    let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert!(count >= 1);
+
+    // Verify metrics ledger is now valid and readable
+    let healed = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
+    assert_eq!(healed.events.len(), 0);
+}
+
+#[test]
+fn test_doctor_and_repair_orphaned_optimizer_receipt() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    let receipt = paths
+        .receipts
+        .join("claude_code_hook_kedvio-output-optimizer.json");
+    fs::write(&receipt, b"{}").unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "optimizer" && i.component == "claude_receipt")
+        .expect("should detect orphaned optimizer receipt");
+    assert!(issue.repairable);
+
+    let planned = plan_repairs(&report);
+    let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert_eq!(count, 1);
+    assert!(!receipt.exists());
+}
