@@ -16,6 +16,9 @@ use crate::core::paths::KedvioPaths;
 use crate::metrics::{MetricEvent, MetricsLedger};
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
+/// Default estimated cost in USD per million tokens ($3.00 for Claude Sonnet input).
+pub const DEFAULT_COST_PER_MILLION: f64 = 3.0;
+
 /// Runs the local savings report with optional filters.
 #[allow(clippy::too_many_arguments)]
 pub fn run(
@@ -28,6 +31,7 @@ pub fn run(
     since: Option<&str>,
     until: Option<&str>,
     include_rtk: bool,
+    cost_per_million: f64,
 ) -> Result<(), KedvioError> {
     let since = normalize_filter_timestamp(since, "--since")?;
     let until = normalize_filter_timestamp(until, "--until")?;
@@ -59,7 +63,8 @@ pub fn run(
     };
     let report = SavingsReport::from_events(&events)
         .with_ledger_status(ledger_status)
-        .with_rtk_summary(rtk_summary);
+        .with_rtk_summary(rtk_summary)
+        .with_cost_per_million(cost_per_million);
     if json {
         println!("{}", report.render_json()?);
     } else {
@@ -88,6 +93,7 @@ struct RtkSummary {
     estimated_output_tokens: Option<u64>,
     estimated_tokens_saved: Option<u64>,
     average_savings_percent: Option<f64>,
+    estimated_usd_saved: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,6 +123,8 @@ fn load_rtk_summary(binary: &Path) -> RtkSummary {
             ..RtkSummary::default()
         };
     };
+    let estimated_usd_saved =
+        Some((gain.summary.total_saved as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
     RtkSummary {
         status: RtkSummaryStatus::Available,
         total_commands: Some(gain.summary.total_commands),
@@ -124,6 +132,7 @@ fn load_rtk_summary(binary: &Path) -> RtkSummary {
         estimated_output_tokens: Some(gain.summary.total_output),
         estimated_tokens_saved: Some(gain.summary.total_saved),
         average_savings_percent: Some(gain.summary.avg_savings_pct),
+        estimated_usd_saved,
     }
 }
 
@@ -394,7 +403,19 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
             &format!("printf called > '{}'", marker.display()),
         );
 
-        super::run(&paths, false, None, None, None, None, None, None, false).unwrap();
+        super::run(
+            &paths,
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+            super::DEFAULT_COST_PER_MILLION,
+        )
+        .unwrap();
 
         assert!(!marker.exists());
     }
@@ -415,7 +436,19 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
             ),
         );
 
-        super::run(&paths, false, None, None, None, None, None, None, true).unwrap();
+        super::run(
+            &paths,
+            false,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            true,
+            super::DEFAULT_COST_PER_MILLION,
+        )
+        .unwrap();
 
         assert_eq!(
             std::fs::read_to_string(marker).unwrap(),
@@ -467,6 +500,12 @@ pub struct SavingsReport {
     pub savings_ratio_percent: Option<f64>,
     /// Validated output savings; unavailable until a comparable output producer exists.
     pub bytes_saved: Option<u64>,
+    /// Estimated tokens saved based on measured token deltas or byte compression.
+    pub estimated_tokens_saved: Option<u64>,
+    /// Estimated dollar savings based on token savings and cost per million tokens.
+    pub estimated_usd_saved: Option<f64>,
+    /// Estimated cost in USD per million tokens used for savings calculation.
+    pub cost_per_million: f64,
     /// Measured input tokens, when available.
     pub measured_input_tokens: Option<u64>,
     /// Measured output tokens, when available.
@@ -529,6 +568,19 @@ impl SavingsReport {
         } else {
             None
         };
+        let measured_input_tokens =
+            aggregate_optional_counts(events.iter().map(|event| event.measured_input_tokens));
+        let measured_output_tokens =
+            aggregate_optional_counts(events.iter().map(|event| event.measured_output_tokens));
+        let estimated_tokens_saved = match (measured_input_tokens, measured_output_tokens) {
+            (Some(in_tok), Some(out_tok)) if in_tok >= out_tok => Some(in_tok - out_tok),
+            _ if input_bytes > output_bytes => Some((input_bytes - output_bytes) / 4),
+            _ if !events.is_empty() && (input_bytes > 0 || output_bytes > 0) => Some(0),
+            _ => None,
+        };
+        let estimated_usd_saved = estimated_tokens_saved
+            .map(|tokens| (tokens as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
+
         Self {
             ledger_status: if events.is_empty() {
                 SavingsLedgerStatus::Empty
@@ -540,12 +592,11 @@ impl SavingsReport {
             output_bytes,
             savings_ratio_percent,
             bytes_saved: None,
-            measured_input_tokens: aggregate_optional_counts(
-                events.iter().map(|event| event.measured_input_tokens),
-            ),
-            measured_output_tokens: aggregate_optional_counts(
-                events.iter().map(|event| event.measured_output_tokens),
-            ),
+            estimated_tokens_saved,
+            estimated_usd_saved,
+            cost_per_million: DEFAULT_COST_PER_MILLION,
+            measured_input_tokens,
+            measured_output_tokens,
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
             rtk_bytes_saved: None,
             rtk_summary: RtkSummary::default(),
@@ -558,7 +609,24 @@ impl SavingsReport {
         self
     }
 
-    fn with_rtk_summary(mut self, summary: RtkSummary) -> Self {
+    /// Overrides the cost per million tokens used for dollar savings calculations.
+    pub fn with_cost_per_million(mut self, cost_per_million: f64) -> Self {
+        self.cost_per_million = cost_per_million;
+        self.estimated_usd_saved = self
+            .estimated_tokens_saved
+            .map(|tokens| (tokens as f64 / 1_000_000.0) * cost_per_million);
+        if let Some(rtk_tokens) = self.rtk_summary.estimated_tokens_saved {
+            self.rtk_summary.estimated_usd_saved =
+                Some((rtk_tokens as f64 / 1_000_000.0) * cost_per_million);
+        }
+        self
+    }
+
+    fn with_rtk_summary(mut self, mut summary: RtkSummary) -> Self {
+        if let Some(tokens) = summary.estimated_tokens_saved {
+            summary.estimated_usd_saved =
+                Some((tokens as f64 / 1_000_000.0) * self.cost_per_million);
+        }
         self.rtk_summary = summary;
         self
     }
@@ -566,13 +634,17 @@ impl SavingsReport {
     /// Renders the human-readable offline report.
     pub fn render_text(&self) -> String {
         format!(
-            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Savings ratio: {}\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
+            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Savings ratio: {}\n  Bytes saved: unavailable (no validated output comparison)\n  Estimated tokens saved: {}\n  Estimated USD saved: {} (@ ${:.2}/1M tokens)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated USD saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
             self.ledger_status.as_str(),
             self.event_count,
             self.input_bytes,
             self.output_bytes,
             self.savings_ratio_percent
                 .map_or_else(|| "unavailable".into(), |value| format!("{value:.1}%")),
+            format_optional_count(self.estimated_tokens_saved),
+            self.estimated_usd_saved
+                .map_or_else(|| "unavailable".into(), |val| format!("${val:.4}")),
+            self.cost_per_million,
             match self.rtk_summary.status {
                 RtkSummaryStatus::NotRequested => "not requested",
                 RtkSummaryStatus::Available => "available",
@@ -581,6 +653,9 @@ impl SavingsReport {
             format_optional_count(self.rtk_summary.estimated_input_tokens),
             format_optional_count(self.rtk_summary.estimated_output_tokens),
             format_optional_count(self.rtk_summary.estimated_tokens_saved),
+            self.rtk_summary
+                .estimated_usd_saved
+                .map_or_else(|| "unavailable".into(), |val| format!("${val:.4}")),
             self.rtk_summary
                 .average_savings_percent
                 .map_or_else(|| "unavailable".into(), |value| format!("{value:.1}%")),

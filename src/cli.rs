@@ -96,6 +96,9 @@ pub enum Command {
         /// Include RTK's global aggregate summary (estimated; independent of Kedvio filters).
         #[arg(long)]
         include_rtk: bool,
+        /// Estimated cost in USD per million input tokens for API savings calculation (default: $3.00 for Claude Sonnet).
+        #[arg(long, default_value = "3.0")]
+        cost_per_million: f64,
     },
     /// Manage opt-in local metrics recording and stored events.
     Metrics {
@@ -397,6 +400,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             since,
             until,
             include_rtk,
+            cost_per_million,
         } => {
             if let Err(e) = crate::commands::savings::run(
                 paths,
@@ -408,6 +412,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 since.as_deref(),
                 until.as_deref(),
                 include_rtk,
+                cost_per_million,
             ) {
                 eprintln!("Error reading savings: {e}");
                 return ExitCode::FAILURE;

@@ -44,7 +44,7 @@ fn text_report_snapshot_covers_table_and_unavailable_measurements() {
     let report = SavingsReport::from_events(&[&measured]);
     assert_eq!(
         report.render_text(),
-        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Bytes saved: unavailable (no validated output comparison)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Bytes saved: unavailable (no validated output comparison)\n  Estimated tokens saved: 15\n  Estimated USD saved: $0.0000 (@ $3.00/1M tokens)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated USD saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
     );
 }
 
@@ -55,6 +55,9 @@ fn json_report_has_stable_machine_readable_shape() {
     assert_eq!(value["event_count"], 0);
     assert_eq!(value["savings_ratio_percent"], serde_json::Value::Null);
     assert_eq!(value["bytes_saved"], serde_json::Value::Null);
+    assert_eq!(value["estimated_tokens_saved"], serde_json::Value::Null);
+    assert_eq!(value["estimated_usd_saved"], serde_json::Value::Null);
+    assert_eq!(value["cost_per_million"], 3.0);
     assert_eq!(value["failed_open_events"], 0);
     assert_eq!(value["ledger_status"], "empty");
 }
@@ -87,6 +90,9 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "output_bytes": 20,
   "savings_ratio_percent": 75.0,
   "bytes_saved": null,
+  "estimated_tokens_saved": 30,
+  "estimated_usd_saved": 0.00009,
+  "cost_per_million": 3.0,
   "measured_input_tokens": 40,
   "measured_output_tokens": 10,
   "failed_open_events": 1,
@@ -97,7 +103,8 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
     "estimated_input_tokens": null,
     "estimated_output_tokens": null,
     "estimated_tokens_saved": null,
-    "average_savings_percent": null
+    "average_savings_percent": null,
+    "estimated_usd_saved": null
   }
 }"#
     );
@@ -112,6 +119,9 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
   "output_bytes": 0,
   "savings_ratio_percent": null,
   "bytes_saved": null,
+  "estimated_tokens_saved": null,
+  "estimated_usd_saved": null,
+  "cost_per_million": 3.0,
   "measured_input_tokens": null,
   "measured_output_tokens": null,
   "failed_open_events": 0,
@@ -122,7 +132,8 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
     "estimated_input_tokens": null,
     "estimated_output_tokens": null,
     "estimated_tokens_saved": null,
-    "average_savings_percent": null
+    "average_savings_percent": null,
+    "estimated_usd_saved": null
   }
 }"#
     );
@@ -134,6 +145,20 @@ fn json_report_snapshot_covers_filtered_and_empty_states() {
             .unwrap()
             .contains("\"ledger_status\": \"corrupt\"")
     );
+}
+
+#[test]
+fn dollar_savings_calculation_and_custom_pricing_rate() {
+    let mut evt = event("markitdown", "claude", 4_000_000, 0, false);
+    evt.measured_input_tokens = Some(1_000_000);
+    evt.measured_output_tokens = Some(0);
+    let report = SavingsReport::from_events(&[&evt]);
+    assert_eq!(report.estimated_tokens_saved, Some(1_000_000));
+    assert!((report.estimated_usd_saved.unwrap() - 3.0).abs() < 1e-6);
+
+    let opus_report = report.with_cost_per_million(15.0);
+    assert_eq!(opus_report.estimated_tokens_saved, Some(1_000_000));
+    assert!((opus_report.estimated_usd_saved.unwrap() - 15.0).abs() < 1e-6);
 }
 
 #[test]
