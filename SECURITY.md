@@ -93,13 +93,12 @@ per-command history. RTK failures leave the local Kedvio report available.
 
 Please do **not** open a public issue for security vulnerabilities.
 
-Report privately:
+Report privately via GitHub Security Advisories:
 
-1. GitHub Security Advisory: https://github.com/chitrank2050/kedvio/security/advisories/new
-2. Email: security@kedvio.dev
-3. Include: affected Kedvio version, minimal reproduction, and impact assessment.
+1. Submit a confidential report at [GitHub Security Advisories](https://github.com/chitrank2050/kedvio/security/advisories/new).
+2. Include: affected Kedvio version, minimal reproduction steps, and impact assessment.
 
-We aim to acknowledge reports within 48 hours and to release fixes in a point release as soon as they are ready.
+We aim to acknowledge reports within 48 hours and coordinate fixes privately before publishing a security advisory and patched release.
 
 ## Security requirements checklist (V1)
 
