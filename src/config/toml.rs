@@ -277,7 +277,6 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
 
     if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
         servers.insert(server_id, Item::Table(server_table));
-        servers.sort_values();
     } else if let Some(servers) = doc
         .get_mut("mcp_servers")
         .and_then(|i| i.as_value_mut())
@@ -308,8 +307,8 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
             it.insert("env_var", Value::from(env_var.clone()));
         }
         servers.insert(server_id, Value::InlineTable(it));
-        servers.sort_values();
     }
+    canonicalize_toml_mcp_servers(doc);
 }
 
 /// Canonicalizes the ordering of MCP tool registrations in a TOML document.
@@ -329,6 +328,9 @@ pub fn canonicalize_toml_mcp_servers(doc: &mut DocumentMut) {
                 let mut cloned = item.clone();
                 if let Some(t) = cloned.as_table_mut() {
                     t.set_position(Some(min_pos + i as isize));
+                    if i > 0 {
+                        t.decor_mut().set_prefix("\n");
+                    }
                 }
                 new_table.insert(&key, cloned);
             }

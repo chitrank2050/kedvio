@@ -68,7 +68,7 @@
 - [x] **Task 2.3: Cache Alignment Verification in `kedvio doctor`**
   - Add diagnosis check in `kedvio doctor` that verifies if client configurations deviate from canonical cache-aligned ordering.
   - Add auto-repair action in `kedvio repair` to re-align drifted configuration keys.
-- [ ] **Task 2.4: Test Suite**
+- [x] **Task 2.4: Test Suite**
   - Integration tests verifying idempotency and byte-for-byte identical output across repeated setup runs.
 
 ---
