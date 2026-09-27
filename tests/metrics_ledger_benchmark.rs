@@ -25,7 +25,7 @@ fn benchmark_ledger_operations_at_representative_sizes() {
                 events: (0..size).map(|_| event()).collect(),
                 extra: serde_json::Map::new(),
             };
-            std::fs::write(&path, serde_json::to_vec(&ledger).unwrap()).unwrap();
+            ledger.save(&path).unwrap();
             bytes = std::fs::metadata(&path).unwrap().len();
 
             let mut writer = MetricsLedger::default();

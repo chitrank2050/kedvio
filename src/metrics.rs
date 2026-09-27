@@ -1,6 +1,6 @@
 //! Optional local savings metrics ledger.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,18 @@ pub fn command_category(command: &str) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LedgerHeader {
+    schema_version: u32,
+    #[serde(default, flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct HeaderLine {
+    header: LedgerHeader,
+}
+
 /// Versioned metrics ledger stored under the Kedvio state directory.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MetricsLedger {
@@ -91,21 +103,124 @@ impl MetricsLedger {
     pub fn load(path: &Path) -> Result<Self, io::Error> {
         let file = match std::fs::File::open(path) {
             Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                    let legacy_path = path.with_extension("json");
+                    if legacy_path.is_file() {
+                        let legacy = Self::load(&legacy_path)?;
+                        legacy.save(path)?;
+                        let _ = std::fs::remove_file(&legacy_path);
+                        return Ok(legacy);
+                    }
+                }
+                return Ok(Self::default());
+            }
             Err(error) => return Err(error),
         };
+
         let mut content = Vec::new();
         file.take(MAX_METRICS_BYTES as u64 + 1)
             .read_to_end(&mut content)?;
         if content.len() > MAX_METRICS_BYTES {
             return Err(invalid_data("metrics ledger exceeds size limit"));
         }
-        let ledger: Self = serde_json::from_slice(&content).map_err(invalid_data)?;
-        migrate(ledger)
+        if content.is_empty() {
+            return Ok(Self::default());
+        }
+
+        let content_str = std::str::from_utf8(&content)
+            .map_err(|_| invalid_data("invalid utf-8 in metrics ledger"))?;
+        let trimmed = content_str.trim();
+
+        if trimmed.starts_with('{') && trimmed.contains("\"events\"") {
+            #[derive(Deserialize)]
+            struct LegacyLedger {
+                schema_version: u32,
+                #[serde(default)]
+                events: Vec<MetricEvent>,
+                #[serde(flatten)]
+                extra: serde_json::Map<String, serde_json::Value>,
+            }
+            let legacy: LegacyLedger = serde_json::from_str(trimmed).map_err(invalid_data)?;
+            if legacy.schema_version > METRICS_SCHEMA_VERSION {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!(
+                        "unsupported metrics schema version {}",
+                        legacy.schema_version
+                    ),
+                ));
+            }
+            let mut events = legacy.events;
+            for event in &mut events {
+                event.timestamp = normalize_timestamp(&event.timestamp)?;
+            }
+            return Ok(Self {
+                schema_version: METRICS_SCHEMA_VERSION,
+                events,
+                extra: legacy.extra,
+            });
+        }
+
+        let mut schema_version = METRICS_SCHEMA_VERSION;
+        let mut extra = serde_json::Map::new();
+        let mut events = Vec::new();
+
+        let lines: Vec<&str> = content_str.lines().collect();
+        for (idx, line) in lines.iter().enumerate() {
+            let line = line.trim();
+            if line.is_empty() {
+                continue;
+            }
+            if let Ok(hdr) = serde_json::from_str::<HeaderLine>(line) {
+                if hdr.header.schema_version > METRICS_SCHEMA_VERSION {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Unsupported,
+                        format!(
+                            "unsupported metrics schema version {}",
+                            hdr.header.schema_version
+                        ),
+                    ));
+                }
+                schema_version = hdr.header.schema_version;
+                extra = hdr.header.extra;
+                continue;
+            }
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(line) {
+                if let Some(ver) = val.get("schema_version").and_then(|v| v.as_u64()) {
+                    if ver as u32 > METRICS_SCHEMA_VERSION {
+                        return Err(io::Error::new(
+                            io::ErrorKind::Unsupported,
+                            format!("unsupported metrics schema version {ver}"),
+                        ));
+                    }
+                }
+            }
+            match serde_json::from_str::<MetricEvent>(line) {
+                Ok(mut event) => {
+                    event.timestamp = normalize_timestamp(&event.timestamp)?;
+                    events.push(event);
+                }
+                Err(err) => {
+                    // Only ignore an invalid line if it is the very last line of the file
+                    // and at least one valid event or header was already parsed (interrupted write).
+                    if idx == lines.len() - 1 && !events.is_empty() {
+                        tracing::debug!(error = %err, "ignoring truncated trailing line in metrics ledger");
+                    } else {
+                        return Err(invalid_data(err));
+                    }
+                }
+            }
+        }
+
+        Ok(Self {
+            schema_version,
+            events,
+            extra,
+        })
     }
 
-    /// Appends an event and atomically replaces the ledger.
-    /// Reloads persisted events under the adjacent `.lock` file before mutation.
+    /// Appends an event and atomically records it into the ledger.
     pub fn append(&mut self, path: &Path, event: MetricEvent) -> Result<(), io::Error> {
         let mut event = event;
         event.timestamp = normalize_timestamp(&event.timestamp)?;
@@ -119,12 +234,32 @@ impl MetricsLedger {
                 ..Self::default()
             }
         };
-        current.events.push(event);
+        current.events.push(event.clone());
         if current.events.len() > MAX_METRIC_EVENTS {
             let excess = current.events.len() - MAX_METRIC_EVENTS;
             current.events.drain(..excess);
+            current.save(path)?;
+        } else if !path.exists() {
+            current.save(path)?;
+        } else {
+            let is_legacy = std::fs::read_to_string(path)
+                .map(|content| {
+                    content.trim_start().starts_with('{') && content.contains("\"events\"")
+                })
+                .unwrap_or(false);
+            if is_legacy {
+                current.save(path)?;
+            } else {
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)?;
+                let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
+                line.push(b'\n');
+                file.write_all(&line)?;
+                file.flush()?;
+            }
         }
-        current.save(path)?;
         *self = current;
         Ok(())
     }
@@ -185,12 +320,32 @@ impl MetricsLedger {
         } else {
             Self::default()
         };
-        current.events.push(event);
+        current.events.push(event.clone());
         if current.events.len() > MAX_METRIC_EVENTS {
             let excess = current.events.len() - MAX_METRIC_EVENTS;
             current.events.drain(..excess);
+            current.save(path)?;
+        } else if !path.exists() {
+            current.save(path)?;
+        } else {
+            let is_legacy = std::fs::read_to_string(path)
+                .map(|content| {
+                    content.trim_start().starts_with('{') && content.contains("\"events\"")
+                })
+                .unwrap_or(false);
+            if is_legacy {
+                current.save(path)?;
+            } else {
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(path)?;
+                let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
+                line.push(b'\n');
+                file.write_all(&line)?;
+                file.flush()?;
+            }
         }
-        current.save(path)?;
         Ok(true)
     }
 
@@ -228,6 +383,7 @@ impl MetricsLedger {
     /// Deletes the ledger if present.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
+        let _ = std::fs::remove_file(path.with_extension("json"));
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -235,8 +391,21 @@ impl MetricsLedger {
         }
     }
 
-    fn save(&self, path: &Path) -> Result<(), io::Error> {
-        let rendered = serde_json::to_vec_pretty(self).map_err(invalid_data)?;
+    /// Serializes and atomically replaces the ledger at `path`.
+    pub fn save(&self, path: &Path) -> Result<(), io::Error> {
+        let mut rendered = Vec::new();
+        let header = HeaderLine {
+            header: LedgerHeader {
+                schema_version: self.schema_version,
+                extra: self.extra.clone(),
+            },
+        };
+        serde_json::to_writer(&mut rendered, &header).map_err(invalid_data)?;
+        rendered.push(b'\n');
+        for event in &self.events {
+            serde_json::to_writer(&mut rendered, event).map_err(invalid_data)?;
+            rendered.push(b'\n');
+        }
         if rendered.len() > MAX_METRICS_BYTES {
             return Err(invalid_data("metrics ledger exceeds size limit"));
         }
@@ -256,23 +425,6 @@ fn validate_lock_path(path: &Path, lock_path: &Path) -> Result<(), io::Error> {
 
 fn recording_setting_path(path: &Path) -> std::path::PathBuf {
     path.with_extension("enabled")
-}
-
-fn migrate(mut ledger: MetricsLedger) -> Result<MetricsLedger, io::Error> {
-    if ledger.schema_version > METRICS_SCHEMA_VERSION {
-        return Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            format!(
-                "unsupported metrics schema version {}",
-                ledger.schema_version
-            ),
-        ));
-    }
-    for event in &mut ledger.events {
-        event.timestamp = normalize_timestamp(&event.timestamp)?;
-    }
-    ledger.schema_version = METRICS_SCHEMA_VERSION;
-    Ok(ledger)
 }
 
 /// Converts a Unix-second or RFC 3339 timestamp to canonical UTC RFC 3339.

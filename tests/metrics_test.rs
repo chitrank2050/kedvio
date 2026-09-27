@@ -475,3 +475,40 @@ fn concurrent_reset_and_append_have_a_serializable_result() {
         );
     }
 }
+
+#[test]
+fn jsonl_stream_loading_and_trailing_partial_line_tolerance() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.jsonl");
+
+    // Line 1: valid header, Line 2: valid event, Line 3: truncated broken JSON line
+    let content = format!(
+        "{{\"header\":{{\"schema_version\":2}}}}\n{}\n{{\"timestamp\":\"2026-09-22T00:00:02Z\",\"cli",
+        serde_json::to_string(&event("2026-09-22T00:00:01Z")).unwrap()
+    );
+    std::fs::write(&path, content).unwrap();
+
+    let ledger = MetricsLedger::load(&path).unwrap();
+    assert_eq!(ledger.events.len(), 1);
+    assert_eq!(ledger.events[0].timestamp, "2026-09-22T00:00:01Z");
+}
+
+#[test]
+fn legacy_metrics_json_migrates_to_jsonl_on_load() {
+    let temp = TempDir::new().unwrap();
+    let legacy = temp.path().join("metrics.json");
+    let jsonl = temp.path().join("metrics.jsonl");
+
+    std::fs::write(
+        &legacy,
+        r#"{"schema_version":2,"events":[{"timestamp":"2026-09-22T00:00:00Z","client":"codex","source":"rtk","input_bytes":100,"output_bytes":40,"failed_open":false}]}"#,
+    )
+    .unwrap();
+
+    // Loading the .jsonl path when it doesn't exist yet will load and migrate .json
+    let ledger = MetricsLedger::load(&jsonl).unwrap();
+    assert_eq!(ledger.events.len(), 1);
+    assert_eq!(ledger.events[0].client, "codex");
+    assert!(jsonl.exists());
+    assert!(!legacy.exists());
+}

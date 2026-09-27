@@ -70,7 +70,7 @@ impl KedvioPaths {
             logs: root.join("logs"),
             lock: root.join("lock"),
             state: root.join("state.json"),
-            metrics: root.join("metrics.json"),
+            metrics: root.join("metrics.jsonl"),
             metrics_lock: root.join("metrics.lock"),
             optimizer_enabled: root.join("optimizer.enabled"),
         }
