@@ -18,9 +18,9 @@ const MANAGED_END: &str = "<!-- END KEDVIO MANAGED -->";
 
 /// Default JavaScript source code for the OpenCode output optimizer plugin.
 pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Optimizer Plugin
-// Automatically folds consecutive repetitive output lines from tool executions (e.g. bash).
+// Automatically folds consecutive repetitive output lines and stores artifacts for reversible retrieval.
 
-function foldRepeatedLines(text) {
+function foldRepeatedLines(text, toolName) {
   if (!text || typeof text !== "string" || text.includes("\r")) {
     return text;
   }
@@ -28,6 +28,8 @@ function foldRepeatedLines(text) {
   if (lines.length <= 1) return text;
 
   let output = "";
+  let totalFoldedLines = 0;
+  const originalBytes = text.length;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -36,13 +38,14 @@ function foldRepeatedLines(text) {
       repeated++;
       i++;
     }
-    const originalBytes = line.length * repeated;
+    const chunkBytes = line.length * repeated;
     if (repeated > 1) {
       const hasNewline = line.endsWith("\n");
       const content = hasNewline ? line.slice(0, -1) : line;
       const folded = `${content} [repeated ${repeated} times]${hasNewline ? "\n" : ""}`;
-      if (folded.length < originalBytes) {
+      if (folded.length < chunkBytes) {
         output += folded;
+        totalFoldedLines += (repeated - 1);
       } else {
         output += line.repeat(repeated);
       }
@@ -51,19 +54,55 @@ function foldRepeatedLines(text) {
     }
     i++;
   }
+
+  if (output.length < originalBytes && totalFoldedLines > 0) {
+    const savedBytes = originalBytes - output.length;
+    const savedKb = (savedBytes / 1024).toFixed(1);
+    try {
+      const fs = require("fs");
+      const path = require("path");
+      const os = require("os");
+      const crypto = require("crypto");
+      const id = crypto.createHash("sha256").update(text).digest("hex");
+      const baseDir = process.env.KEDVIO_ROOT || path.join(os.homedir(), "Library", "Application Support", "Kedvio");
+      const artifactsDir = path.join(baseDir, "artifacts");
+      fs.mkdirSync(artifactsDir, { recursive: true });
+      const logPath = path.join(artifactsDir, `${id}.log`);
+      const metaPath = path.join(artifactsDir, `${id}.meta.json`);
+      fs.writeFileSync(logPath, text, { mode: 0o600 });
+      const meta = {
+        id: id,
+        byte_count: originalBytes,
+        line_count: lines.length,
+        created_at: new Date().toISOString(),
+        client: "opencode",
+        command: toolName || undefined
+      };
+      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
+      const shortId = id.slice(0, 12);
+      const breadcrumb = `\n\n[Kedvio: Folded ${totalFoldedLines} lines (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}' or inspect ${logPath}]`;
+      if (output.length + breadcrumb.length < originalBytes) {
+        output += breadcrumb;
+      }
+    } catch (_) {
+      // Fail-open: if artifact storage is unavailable, return folded text
+    }
+  }
+
   return output;
 }
 
 export const KedvioOutputOptimizer = async () => {
   return {
     name: "kedvio-output-optimizer",
-    "tool.execute.after": async (_input, output) => {
+    "tool.execute.after": async (input, output) => {
       if (!output) return;
+      const toolName = input?.tool || input?.name;
       if (typeof output.output === "string") {
-        output.output = foldRepeatedLines(output.output);
+        output.output = foldRepeatedLines(output.output, toolName);
       }
       if (typeof output.stdout === "string") {
-        output.stdout = foldRepeatedLines(output.stdout);
+        output.stdout = foldRepeatedLines(output.stdout, toolName);
       }
     },
   };

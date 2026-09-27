@@ -83,6 +83,11 @@ pub fn run_claude_hook<R: Read, W: Write>(
     if event.get("tool_name").and_then(Value::as_str) != Some("Bash") {
         return;
     }
+    let command = event
+        .get("tool_input")
+        .and_then(|i| i.get("command"))
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
     let Some(response) = event
         .get_mut("tool_response")
         .and_then(Value::as_object_mut)
@@ -97,8 +102,29 @@ pub fn run_claude_hook<R: Read, W: Write>(
     if folded.len() >= stdout.len() {
         return;
     }
-    let output_bytes = folded.len() as u64;
-    response.insert("stdout".into(), Value::String(folded));
+
+    let mut final_stdout = folded;
+    let original_lines = stdout.lines().count();
+    let folded_lines = original_lines.saturating_sub(final_stdout.lines().count());
+
+    let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+    if let Ok(meta) = store.store(stdout, Some("claude"), command.as_deref()) {
+        let saved_bytes = input_bytes.saturating_sub(final_stdout.len() as u64);
+        let saved_kb = (saved_bytes as f64) / 1024.0;
+        let breadcrumb = format!(
+            "\n\n[Kedvio: Folded {} lines (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
+            folded_lines,
+            saved_kb,
+            meta.short_id(),
+            store.log_path(&meta.id).display()
+        );
+        if final_stdout.len() + breadcrumb.len() < stdout.len() {
+            final_stdout.push_str(&breadcrumb);
+        }
+    }
+
+    let output_bytes = final_stdout.len() as u64;
+    response.insert("stdout".into(), Value::String(final_stdout));
     let result = json!({
         "hookSpecificOutput": {
             "hookEventName": "PostToolUse",
@@ -251,5 +277,45 @@ mod tests {
             crate::metrics::MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)
                 .expect("metrics setting")
         );
+    }
+
+    #[test]
+    fn test_hook_persists_artifact_and_appends_breadcrumb() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        std::fs::write(&paths.optimizer_enabled, b"enabled\n").expect("marker");
+        let line = "warning: long warning message with plenty of tokens\n";
+        let stdout = line.repeat(20);
+        let payload = json!({
+            "tool_name": "Bash",
+            "tool_input": { "command": "cargo build" },
+            "tool_response": {
+                "stdout": stdout,
+                "stderr": "",
+                "interrupted": false
+            }
+        });
+        let mut output = Vec::new();
+        run_claude_hook(
+            &paths,
+            Cursor::new(serde_json::to_vec(&payload).unwrap()),
+            &mut output,
+        );
+        assert!(!output.is_empty());
+        let result: Value = serde_json::from_slice(&output).expect("valid replacement");
+        let replaced_stdout = result["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+            .as_str()
+            .unwrap();
+        assert!(replaced_stdout.contains("[repeated 20 times]"));
+        assert!(replaced_stdout.contains("[Kedvio: Folded"));
+        assert!(replaced_stdout.contains("Retrieve full output with 'kedvio expand"));
+
+        let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+        let list = store.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].command.as_deref(), Some("cargo build"));
+        assert_eq!(list[0].client.as_deref(), Some("claude"));
+        let content = store.load_content(&list[0].id).unwrap();
+        assert_eq!(content, stdout);
     }
 }

@@ -39,7 +39,7 @@
   - Implement content-addressed local artifact store at `~/.local/state/kedvio/artifacts/<sha256>.log`.
   - Include metadata envelope: original byte count, timestamp, generating client, and source command.
   - Implement atomic writes and strict permissions (`0o600`).
-- [ ] **Task 1.2: Hook Integration (Claude Code & OpenCode)**
+- [x] **Task 1.2: Hook Integration (Claude Code & OpenCode)**
   - Expand Claude Code `PostToolUse` Bash optimizer and OpenCode plugin: when output is folded, save full raw text to the artifact store.
   - Replace output with compact, factual breadcrumb:
     `[Kedvio: Folded X lines (saved Y KB). Retrieve full output with 'kedvio expand <id>' or inspect <path>]`
