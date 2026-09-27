@@ -90,7 +90,7 @@
   - Wire into transient `PostToolUse` optimizer hook: converts verbose JSON outputs to TOON, saves raw JSON to the artifact store (`kedvio expand <id>`), cutting 40–60% of output tokens before LLM context ingestion.
 - [x] **Task 3.4: Metrics & Token Accounting**
   - Measure and record schema byte/token reductions and TOON compaction savings into `metrics.jsonl`.
-- [ ] **Task 3.5: Test Suite**
+- [x] **Task 3.5: Test Suite**
   - Verify schema validity against standard JSON Schema validators; ensure agent tool invocation remains 100% compatible.
   - Verify TOON tabular transformer roundtrip, fact preservation, and artifact store breadcrumbs.
 
