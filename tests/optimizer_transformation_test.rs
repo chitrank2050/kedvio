@@ -249,3 +249,53 @@ fn does_not_fold_when_replacement_is_not_smaller() {
     let output = fold_repeated_lines(input);
     assert_eq!(output, input);
 }
+
+#[test]
+fn test_representative_fixtures_fact_preservation_and_reduction() {
+    let cargo_warnings = include_str!("fixtures/optimizer/cargo_build_warnings.txt");
+    let git_status = include_str!("fixtures/optimizer/git_status_large.txt");
+    let pytest_output = include_str!("fixtures/optimizer/pytest_output.txt");
+    let npm_warnings = include_str!("fixtures/optimizer/npm_tree_warnings.txt");
+
+    // 1. Cargo build warnings: fact preservation
+    let transformed_cargo = fold_repeated_lines(cargo_warnings);
+    assert!(transformed_cargo.contains("src/parser/context.rs:24:9"));
+    assert!(transformed_cargo.contains("src/state/metrics.rs:18:5"));
+    assert!(transformed_cargo.contains("unused variable: `ctx`"));
+    assert!(transformed_cargo.contains("field `unused_counter` is never read"));
+    assert!(transformed_cargo.contains("`kedvio` (lib) generated 5 warnings"));
+    assert!(transformed_cargo.contains("Finished `dev` profile"));
+
+    // 2. Git status with 50+ unique files: must remain byte-for-byte identical (no false folding)
+    let transformed_git = fold_repeated_lines(git_status);
+    assert_eq!(
+        transformed_git, git_status,
+        "Git status with unique lines must be preserved byte-for-byte"
+    );
+    assert!(transformed_git.contains("src/health/doctor.rs"));
+    assert!(transformed_git.contains("src/commands/benchmark.rs"));
+    assert!(transformed_git.contains("no changes added to commit"));
+
+    // 3. Pytest output: must preserve stack trace, exact line numbers, and failure summary
+    let transformed_pytest = fold_repeated_lines(pytest_output);
+    assert_eq!(
+        transformed_pytest, pytest_output,
+        "Pytest output without repeated lines must not be modified"
+    );
+    assert!(transformed_pytest.contains("tests/test_stream.py:42: AssertionError"));
+    assert!(transformed_pytest.contains("FAILED tests/test_stream.py::test_stream"));
+    assert!(transformed_pytest.contains("1 failed, 11 passed in 0.38s"));
+
+    // 4. npm tree repeated warnings: must fold repeating deprecation notices and measure byte reduction
+    let transformed_npm = fold_repeated_lines(npm_warnings);
+    assert!(
+        transformed_npm.len() < npm_warnings.len(),
+        "npm deprecation warnings must be reduced in bytes"
+    );
+    assert!(transformed_npm.contains("npm WARN deprecated inflight@1.0.6"));
+    assert!(transformed_npm.contains("npm WARN deprecated glob@7.2.3"));
+    assert!(transformed_npm.contains("[repeated 4 times]"));
+    assert!(transformed_npm.contains("[repeated 3 times]"));
+    assert!(transformed_npm.contains("added 248 packages"));
+    assert!(transformed_npm.contains("found 0 vulnerabilities"));
+}

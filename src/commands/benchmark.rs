@@ -440,10 +440,17 @@ fn synthetic_shell_outputs() -> Vec<(&'static str, String)> {
         ));
     }
 
+    let npm_warnings =
+        include_str!("../../tests/fixtures/optimizer/npm_tree_warnings.txt").to_string();
+    let git_status =
+        include_str!("../../tests/fixtures/optimizer/git_status_large.txt").to_string();
+
     vec![
         ("repetitive", repetitive),
         ("mixed", mixed),
         ("unique", unique),
+        ("npm-tree", npm_warnings),
+        ("git-status", git_status),
     ]
 }
 
