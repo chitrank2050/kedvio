@@ -73,9 +73,9 @@
 
 ---
 
-## Phase 3 — MCP Tool Schema Minification (Compact Tool Definitions)
+## Phase 3 — MCP Tool Schema Minification & TOON Compacting
 
-**Goal:** Cut 5,000–10,000 base tokens off every prompt by stripping redundant descriptions and whitespace from MCP tool definitions at install/config time.
+**Goal:** Cut 5,000–10,000 base tokens off every prompt by stripping redundant descriptions and whitespace from MCP tool definitions at install/config time, and compact uniform tool output arrays using TOON (Token-Oriented Object Notation) tabular layouts.
 
 - [ ] **Task 3.1: Schema Minification Engine in `src/integrations/schema.rs`**
   - Implement JSON schema pruner that strips verbose descriptions while preserving:
@@ -85,10 +85,14 @@
   - Add `kedvio mcp compact [--client <client>]` command.
   - Add `--compact` flag to `kedvio mcp install` and `kedvio setup`.
   - Support restoring full schema definitions via `kedvio mcp uncompact`.
-- [ ] **Task 3.3: Metrics & Token Accounting**
-  - Measure and record schema byte/token reductions into `metrics.jsonl` when schema minification is enabled.
-- [ ] **Task 3.4: Test Suite**
+- [ ] **Task 3.3: TOON-Style Tabular Tool Output Compacting in Optimizer Hook**
+  - Implement TOON encoder (`src/optimizer/toon.rs`): converts uniform JSON arrays (e.g. CLI or MCP tool query returns) into single-header tabular format (`items[N]{field1,field2}: ...`).
+  - Wire into transient `PostToolUse` optimizer hook: converts verbose JSON outputs to TOON, saves raw JSON to the artifact store (`kedvio expand <id>`), cutting 40–60% of output tokens before LLM context ingestion.
+- [ ] **Task 3.4: Metrics & Token Accounting**
+  - Measure and record schema byte/token reductions and TOON compaction savings into `metrics.jsonl`.
+- [ ] **Task 3.5: Test Suite**
   - Verify schema validity against standard JSON Schema validators; ensure agent tool invocation remains 100% compatible.
+  - Verify TOON tabular transformer roundtrip, fact preservation, and artifact store breadcrumbs.
 
 ---
 

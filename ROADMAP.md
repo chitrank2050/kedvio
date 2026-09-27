@@ -21,9 +21,10 @@ Before making the repository public, Kedvio is shipping **V3** to establish an u
    - Alphabetically sorts MCP tool definitions and canonicalizes instruction block ordering in `AGENTS.md` and `CLAUDE.md`.
    - Guarantees byte-identical prompt prefixes to achieve 90%+ Anthropic and OpenAI KV prompt cache hit rates.
 
-3. **MCP Tool Schema Minification**:
+3. **MCP Tool Schema Minification & TOON Compacting**:
    - Prunes redundant docstrings and compacts JSON schemas for registered MCP tools at install/config time.
    - Trims 5,000–10,000 base tokens off every prompt without altering tool execution.
+   - Converts uniform JSON query outputs to TOON (Token-Oriented Object Notation) single-header tables in transient hooks, slashing output tokens by 40–60%.
 
 4. **Adaptive Failure Learning (`kedvio learn`)**:
    - On-demand CLI command that scans recent local git commit history and compiler error logs.
