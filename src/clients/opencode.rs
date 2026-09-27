@@ -155,6 +155,34 @@ function optimizeOutput(text, toolName) {
     if (candidate.length + breadcrumb.length < text.length) {
       candidate += breadcrumb;
     }
+
+    const metricsSetting = path.join(baseDir, "metrics.enabled");
+    if (fs.existsSync(metricsSetting)) {
+      try {
+        const { spawn } = require("child_process");
+        const category = isToon ? "toon" : "shell";
+        const kedvioBin = process.env.KEDVIO_METRICS_BIN || "kedvio";
+        const child = spawn(
+          kedvioBin,
+          [
+            "metrics-record",
+            "--source", "optimizer",
+            "--tool", toolName || "opencode",
+            "--client", "opencode",
+            "--category", category,
+            "--input-bytes", String(text.length),
+            "--output-bytes", String(candidate.length),
+          ],
+          {
+            detached: true,
+            stdio: "ignore",
+            env: { ...process.env, KEDVIO_ROOT: baseDir },
+          }
+        );
+        child.unref();
+      } catch (_) {}
+    }
+
     return candidate;
   } catch (_) {
     return candidate;

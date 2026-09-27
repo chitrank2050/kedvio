@@ -282,3 +282,70 @@ fn date_filters_accept_recorder_produced_utc_timestamps() {
         Some(&recorded.timestamp)
     ));
 }
+
+#[test]
+fn schema_compaction_and_toon_events_produce_valid_savings_and_filters() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("kedvio"));
+    kedvio::metrics::MetricsLedger::set_recording_enabled(
+        &paths.metrics,
+        &paths.metrics_lock,
+        true,
+    )
+    .unwrap();
+
+    // 1. Record schema compaction event
+    kedvio::commands::metrics::record(
+        &paths,
+        "schema_compact",
+        "mcp",
+        "claude",
+        "schema",
+        5000,
+        2000,
+        false,
+    )
+    .unwrap();
+
+    // 2. Record TOON compaction event
+    kedvio::commands::metrics::record(
+        &paths,
+        "optimizer",
+        "bash",
+        "claude",
+        "toon",
+        8000,
+        3200,
+        false,
+    )
+    .unwrap();
+
+    let ledger = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
+    assert_eq!(ledger.events.len(), 2);
+
+    let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
+    let report = SavingsReport::from_events(&event_refs);
+    assert_eq!(report.event_count, 2);
+    assert_eq!(report.input_bytes, 13000);
+    assert_eq!(report.output_bytes, 5200);
+    assert_eq!(report.bytes_saved, None);
+    assert_eq!(report.estimated_tokens_saved, Some(7800 / 4));
+    assert_eq!(report.savings_ratio_percent, Some(60.0));
+
+    // Verify filter matching
+    let schema_only: Vec<&MetricEvent> = ledger
+        .events
+        .iter()
+        .filter(|e| matches_filters(e, Some("schema_compact"), None, None, None, None, None))
+        .collect();
+    assert_eq!(schema_only.len(), 1);
+    assert_eq!(schema_only[0].input_bytes, 5000);
+
+    let toon_only: Vec<&MetricEvent> = ledger
+        .events
+        .iter()
+        .filter(|e| matches_filters(e, None, None, None, Some("toon"), None, None))
+        .collect();
+    assert_eq!(toon_only.len(), 1);
+    assert_eq!(toon_only[0].output_bytes, 3200);
+}

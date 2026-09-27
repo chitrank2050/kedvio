@@ -479,9 +479,26 @@ pub fn compact_mcp_servers(
 
         if client_id == "codex" {
             if let Ok(Some(mut doc)) = crate::config::toml::read_toml(&path) {
+                let original_bytes = raw.len();
                 crate::config::toml::canonicalize_toml_mcp_servers(&mut doc);
+                let toml_str = doc.to_string();
+                let minified_bytes = toml_str.len();
                 if crate::config::toml::write_toml(&path, &doc, None).is_ok() {
                     println!("  ✓ Compacted and canonicalized {name} configuration");
+                    if original_bytes > minified_bytes {
+                        let saved = original_bytes - minified_bytes;
+                        total_saved_bytes += saved;
+                        total_saved_tokens += saved / 4;
+                        let stats = crate::integrations::schema::MinificationStats {
+                            original_bytes,
+                            minified_bytes,
+                            bytes_saved: saved,
+                            reduction_percentage: ((saved as f64) / (original_bytes as f64) * 100.0)
+                                .round() as u32,
+                            estimated_tokens_saved: saved / 4,
+                        };
+                        record_schema_compaction_metric(paths, client_id, &stats);
+                    }
                 }
             }
         } else {
@@ -496,6 +513,9 @@ pub fn compact_mcp_servers(
                             stats.estimated_tokens_saved,
                             stats.reduction_percentage
                         );
+                        if stats.bytes_saved > 0 {
+                            record_schema_compaction_metric(paths, client_id, &stats);
+                        }
                     }
                 }
                 Err(e) => {
@@ -585,4 +605,31 @@ pub fn uncompact_mcp_servers(
     }
 
     Ok(())
+}
+
+fn record_schema_compaction_metric(
+    paths: &KedvioPaths,
+    client: &str,
+    stats: &crate::integrations::schema::MinificationStats,
+) {
+    if let Ok(timestamp) =
+        time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
+    {
+        let _ = crate::metrics::MetricsLedger::record_if_enabled(
+            &paths.metrics,
+            &paths.metrics_lock,
+            crate::metrics::MetricEvent {
+                timestamp,
+                client: client.to_string(),
+                source: "schema_compact".to_string(),
+                tool: Some("mcp".to_string()),
+                command_category: Some("schema".to_string()),
+                input_bytes: stats.original_bytes as u64,
+                output_bytes: stats.minified_bytes as u64,
+                measured_input_tokens: None,
+                measured_output_tokens: None,
+                failed_open: false,
+            },
+        );
+    }
 }

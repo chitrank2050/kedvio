@@ -156,7 +156,8 @@ pub fn run_claude_hook<R: Read, W: Write>(
     });
     if let Ok(encoded) = serde_json::to_vec(&result) {
         if output.write_all(&encoded).is_ok() {
-            record_aggregate_async(paths, input_bytes, output_bytes);
+            let category = if is_toon { "toon" } else { "shell" };
+            record_aggregate_async(paths, input_bytes, output_bytes, category);
         }
     }
 }
@@ -165,6 +166,7 @@ fn record_aggregate_async(
     paths: &crate::core::paths::KedvioPaths,
     input_bytes: u64,
     output_bytes: u64,
+    category: &str,
 ) {
     if !paths.metrics.with_extension("enabled").is_file() {
         return;
@@ -187,7 +189,7 @@ fn record_aggregate_async(
             "--client",
             "claude",
             "--category",
-            "shell",
+            category,
             "--input-bytes",
         ])
         .arg(input_bytes.to_string())
