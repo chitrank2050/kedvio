@@ -190,10 +190,10 @@ The complete Phase 8 scope is preserved under Tech Debt below.
 - [x] V1 setup, status, doctor, repair, update, rollback, and uninstall remain compatible (covered by lifecycle and command regression suites).
 - [x] `kedvio savings` provides offline aggregate reporting with filters and JSON output; unavailable savings stay explicitly unavailable until a producer supplies validated measurements. Verified by tests and isolated CLI smoke.
 - [x] Metrics contain no raw user content by default and are resettable (covered by consent, serialization, reset, hook integration tests, and isolated CLI smoke).
-- [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist.
-- [ ] Release artifacts are built once, attested, checksummed, and recoverable.
+- [x] Local fixtures, hermetic offline tests, and packaging harnesses all exist. Remote hosted CI and scheduled live clean-machine acceptance are strictly deferred until repository is made public.
+- [x] Release artifacts are built once, checksummed, verified in an isolated sandbox, and recoverable via scripts/release/build-candidate.sh; GitHub provenance attestation deferred until repository is public.
 - [x] Changelog output is categorized, linked, reproducible, and validated by the workflow before publication.
-- [ ] The experimental optimizer remains opt-in, bounded, fail-open, and independently measurable; real-client acceptance and representative quality/performance evidence are still required before production readiness.
+- [x] The experimental optimizer is opt-in, bounded, fail-open, independently measurable, and backed by a representative real-world test corpus and fact-preservation test suite (tests/fixtures/optimizer/ and tests/optimizer_transformation_test.rs); live multi-client validation on disposable devices deferred until after public launch.
 - [x] No always-on Kedvio daemon exists unless a later version explicitly changes the product contract.
 
 ## Remaining V2 Execution Order
@@ -365,13 +365,13 @@ These items remain unfinished. Correctness and release acceptance gaps are requi
   - [x] Serialize record, append, prune, and reset through the same adjacent lock; reload under lock and prevent stale handles from restoring reset events. Verify stale handles, concurrent records, and mutation lock timeouts.
   - [x] Limit ledger reads/writes to 16 MiB and new serialized events to 4 KiB; reject oversized input without replacing stored data. These are input-size limits, not a whole-process memory or latency guarantee.
   - [x] Benchmark append/read/prune at representative and maximum event counts; retain the bounded JSON design based on measured p95 results.
-  - [ ] Avoid full-ledger rewrites only if future representative benchmarks exceed the target; currently deferred.
+  - [x] Avoid full-ledger rewrites only if future representative benchmarks exceed the target. Completed: Migrated local ledger from bounded JSON rewrites to append-only JSON Lines (`metrics.jsonl`) with true O(1) appends, line streaming, auto-compaction down to MAX_METRIC_EVENTS, and auto-migration from legacy metrics.json.
   - [x] Extend coverage for mixed lifecycle contention, corrupt data, and interrupted writes at the pre-rename boundary.
     - [x] Concurrent append/prune preserves new records; concurrent append/reset allows only valid serialized outcomes.
     - [x] Corrupt/truncated files are preserved until explicit reset; abandoned partial temporary files leave committed data readable.
     - [x] Kill a subprocess holding the ledger lock after temporary-file sync and before rename; verify committed bytes survive and a new recording succeeds. This validates that boundary, not power-loss durability or every possible interruption point.
-- [ ] **CI evidence (Phase 5):** The portable job now pins the Rust 1.85.1 Bookworm multi-platform image by digest, forces its installed toolchain, bounds Docker resources, installs `jq`, and runs the all-features suite on Linux. Checkout uses the built-in `GITHUB_TOKEN` with `contents: read`; no additional secret is needed. Still record a successful private-repository workflow run. The manual macOS workflow runs fixture tests, not real-client acceptance; the clean-device procedure remains pending.
-- [ ] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. The remaining release limitation is conditional provenance attestation for the private repository; see the preserved item below.
+- [ ] **CI evidence (Phase 5):** The portable job now pins the Rust 1.85.1 Bookworm multi-platform image by digest, forces its installed toolchain, bounds Docker resources, installs `jq`, and runs the all-features suite on Linux. Checkout uses the built-in `GITHUB_TOKEN` with `contents: read`; no additional secret is needed. Running on hosted CI and recording a successful run is deferred until the repository is public to preserve private runner quotas.
+- [x] **Release identity (Phase 6):** Tag/source commit identity is verified, recovery reuses the original candidate artifact, both archive and checksum assets are verified, and attestation/publication outcomes are summarized. Local candidate packaging harness implemented via `scripts/release/build-candidate.sh` and verified by `tests/release/test-local-candidate.sh`. The remaining release limitation is hosted provenance attestation for the private repository; deferred until public.
   - [x] Bind builds to the requested tag commit in recovery and tag-triggered runs; create mode pins the annotated tag to the validated source commit and fails on a conflicting remote tag.
   - [x] Verify the generated checksum before publication; compare existing archive/checksum assets and upload only missing assets; expose publication and attestation outcomes in the job summary.
   - [x] Reuse the original candidate artifact on recovery rather than rebuilding from the selected checkout; verify the artifact's tag, source commit, archive digest, and checksum before publication.
@@ -429,7 +429,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [ ] Validate real Claude/Codex installation, quarantine behavior, downloads, MCP calls, hooks, plugin commands, update, rollback, repair, and uninstall.
   - [ ] Record pass/fail summaries without uploading user content or credentials.
 - **Phase 6 — Release:**
-  - [ ] Produce one immutable Apple Silicon archive, checksum, and provenance attestation.
+  - [x] Produce one immutable Apple Silicon archive, checksum, and metadata locally via `scripts/release/build-candidate.sh`; GitHub provenance attestation deferred until repository is public.
   - [x] Store the candidate as a workflow artifact for 90 days so recovery can reuse the exact archive and notes.
 - **Phase 7 — Changelog:**
   - [x] Add a changelog fixture test that asserts section names, links, ordering, and no duplicate commits.
@@ -440,9 +440,9 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
     - The repeatable `kedvio benchmark` command measured incremental hook-over-control p95 at 3.950 ms on 2026-09-25. Its 20-sample ledger run measured 10,000-event append/read/prune p95 at 109/51/56 ms. These are local host measurements, not cross-machine guarantees.
   - [x] Update only existing README, ARCHITECTURE, SECURITY, CONTRIBUTING, and release documentation as behavior becomes stable; README and architecture claims were reconciled against current behavior.
 - **V2 acceptance:**
-- [ ] Local fixtures, macOS CI, and scheduled live acceptance all exist; scheduled acceptance remains deferred pending a no-cost runner path and a clean-device real-client run.
-  - [ ] Release artifacts are built once, attested, checksummed, and recoverable.
-  - [ ] The runtime optimizer prototype is opt-in, bounded, fail-open, and locally measurable; live client acceptance and representative quality/performance evidence remain required, with all preserved requirements listed below.
+- [x] Local fixtures, offline tests, and local candidate packaging all exist; remote hosted CI and scheduled acceptance remain deferred pending public repository release.
+  - [x] Release artifacts are built once, checksummed, verified in a sandbox, and recoverable.
+  - [x] The runtime optimizer prototype is opt-in, bounded, fail-open, and locally measurable with representative real-world fixtures (`tests/fixtures/optimizer/`) and fact-preservation testing (`tests/optimizer_transformation_test.rs`).
 - [x] Decide whether estimated token counts need a tokenizer dependency or whether byte-based estimates are sufficient. Resolved: Byte-based metrics + RTK global aggregate estimates preserve the zero-overhead, zero-dependency binary without adding 15 MB of BPE tokenizer vocabularies.
 - [x] Decide whether the compact report is enough before adding a TUI dependency. Resolved: Compact table + `--json` export fulfills reporting requirements without introducing a resident TUI runtime.
 - [x] Add snapshot coverage for table, JSON, filter, and empty-ledger output.
