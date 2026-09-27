@@ -104,11 +104,6 @@ pub fn read_json(path: &Path) -> Result<Option<(serde_json::Value, usize)>, Kedv
         return Ok(None);
     }
     let bytes = std::fs::read(path)?;
-    if !std::str::from_utf8(&bytes).is_ok() {
-        return Err(KedvioError::NonUtf8 {
-            path: path.to_path_buf(),
-        });
-    }
     let text = std::str::from_utf8(&bytes).map_err(|_| KedvioError::NonUtf8 {
         path: path.to_path_buf(),
     })?;
