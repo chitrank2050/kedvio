@@ -1,0 +1,53 @@
+name: Feature Request
+description: Suggest an idea, new client adapter, addon, or workflow enhancement
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Kedvio! Please describe your proposal below.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Applicable Scope
+      description: Which components or agent clients does this feature touch?
+      options:
+        - label: Claude Code CLI
+        - label: OpenCode CLI
+        - label: OpenAI Codex CLI
+        - label: Addons (RTK, Serena, MarkItDown, etc.)
+        - label: Core CLI / Setup Orchestrator
+        - label: Metrics & Savings Reporting
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: Is your feature request related to a specific problem or friction in your workflow?
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: A clear and concise description of what you want to happen and how you envision the CLI/UX working.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Any alternative solutions or workarounds you've considered.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Add any other context, diagrams, or mockups here.

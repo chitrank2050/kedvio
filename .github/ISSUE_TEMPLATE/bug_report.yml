@@ -1,0 +1,86 @@
+name: Bug Report
+description: Report an unexpected error, crash, or misconfiguration in Kedvio
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue!
+        > [!NOTE]
+        > If you have discovered a security vulnerability, please do NOT use this form. Submit a confidential report via [GitHub Security Advisories](https://github.com/chitrank2050/kedvio/security/advisories/new).
+
+  - type: dropdown
+    id: client
+    attributes:
+      label: Affected Agent Client
+      description: Which agent client were you using or configuring?
+      options:
+        - Claude Code CLI
+        - OpenCode CLI
+        - OpenAI Codex CLI
+        - Multiple clients
+        - None / Standalone Kedvio CLI
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Kedvio Version
+      description: Output of `kedvio --version`
+      placeholder: "kedvio 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: macOS version and hardware (e.g. macOS 15.0 Sequoia, M3 Max)
+      placeholder: "macOS 15.2 (Apple Silicon M2 Pro)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: How can we reproduce this behavior?
+      placeholder: |
+        1. Run `kedvio setup --client claude`
+        2. ...
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor-output
+    attributes:
+      label: Kedvio Doctor Output
+      description: Please paste the output of `kedvio doctor` (sanitize any private paths if necessary).
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional Context
+      description: Add any other context, logs, or screenshots about the problem here.
