@@ -77,7 +77,7 @@
 
 **Goal:** Cut 5,000–10,000 base tokens off every prompt by stripping redundant descriptions and whitespace from MCP tool definitions at install/config time, and compact uniform tool output arrays using TOON (Token-Oriented Object Notation) tabular layouts.
 
-- [ ] **Task 3.1: Schema Minification Engine in `src/integrations/schema.rs`**
+- [x] **Task 3.1: Schema Minification Engine in `src/integrations/schema.rs`**
   - Implement JSON schema pruner that strips verbose descriptions while preserving:
     - Tool names, parameter names, primitive types (`string`, `integer`, etc.), `required` arrays, and `enum` values.
   - Minify JSON whitespace and formatting in client tool declarations.
