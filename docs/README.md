@@ -29,6 +29,7 @@ Addons are optional MCP servers and tools that Kedvio can install and manage. To
 ## Reference
 
 - [CLI reference](reference/cli.md) — All subcommands, flags, and environment variables.
+- [Troubleshooting](troubleshooting.md) — Diagnosing health issues, recovering configs, and repairing drift.
 
 ## Design and internals
 
