@@ -1,19 +1,31 @@
 # Contributing to Kedvio
 
-Thanks for contributing. Kedvio is a control plane for AI agent tooling — see [ARCHITECTURE.md](ARCHITECTURE.md) before making structural changes, and keep [PLAN.md](PLAN.md) updated when work changes scope.
+Thanks for contributing to Kedvio! Kedvio is a zero-runtime-overhead control plane for AI coding agent tooling (Claude Code, OpenCode CLI, and OpenAI Codex CLI) on macOS Apple Silicon.
+
+Please read this guide and [ARCHITECTURE.md](ARCHITECTURE.md) before submitting code changes.
+
+---
 
 ## Prerequisites
 
-- Rust (stable, recent)
-- macOS on Apple Silicon (V1 target platform)
-- `clap`, `serde`, `reqwest/rustls` and friends are already in the dependency set — don't add new dependencies without a reason
+- **Rust**: Stable toolchain (1.80+ recommended).
+- **Target Platform**: macOS on Apple Silicon (`aarch64-apple-darwin`).
+- **Git Hooks**: [Lefthook](https://github.com/evilmartians/lefthook) (optional but recommended for automated local linting).
+- **Dependencies**: The dependency set is intentionally lean (`clap`, `serde`, `reqwest`/`rustls`, etc.). Do not add new external dependencies without prior discussion.
 
-## Getting started
+---
+
+## Quickstart & Local Setup
 
 ```bash
-git clone <repo-url> kedvio
+# Clone the repository
+git clone https://github.com/chitrank2050/kedvio.git
 cd kedvio
 
+# Install git hooks (enforces linting, security scans, and commit format)
+lefthook install
+
+# Run the full quality verification suite
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
@@ -21,50 +33,80 @@ cargo doc --no-deps
 cargo build --release
 ```
 
-All five must pass before you open a PR.
+When running verbose CLI commands, you can optionally prefix them with `rtk` if installed (e.g. `rtk cargo test`).
 
-## Development workflow
+---
 
-1. Create a branch off `main`: `feat/<topic>` or `fix/<topic>`.
-2. Keep changes surgical — one concern per PR where possible.
-3. Every mutating code path must go through the transaction engine in `core/` and produce or update a receipt.
-4. Client adapters are the only modules that write to client-owned files.
-5. No new top-level commands without a PLAN.md entry.
+## Quality Gates Checklist
 
-## Code style
+Every pull request must pass the following checks in CI with zero errors and zero warnings:
 
-- `rustfmt` defaults, enforced in CI.
-- `clippy` with `-D warnings`.
-- Use `thiserror` for error types; no `unwrap()` in non-test code.
-- No comments unless the *why* is non-obvious.
+- [ ] `cargo fmt --check`
+- [ ] `cargo clippy --all-targets -- -D warnings`
+- [ ] `cargo test` (all unit, integration, and fixture tests)
+- [ ] `cargo doc --no-deps` (must build without broken intra-doc links or missing docs)
+- [ ] `#![forbid(unsafe_code)]` is strictly honored across all crates
+- [ ] `#![warn(missing_docs)]`: Every public struct, enum, function, module, and trait must have doc comments (`///` or `//!`)
+- [ ] No `unwrap()` or `expect()` in production `src/` code (use structured error handling via `KedvioError`)
+- [ ] No temporary plan phase or milestone numbers in code, comments, or docstrings
 
-## Testing
+---
 
-- Unit tests live next to the code they test.
-- Integration tests go in `tests/`.
-- Config-mutation behavior must be covered by tests using fixtures: clean config, existing Claude config, existing Codex config, existing MCP tools, partial install, corrupt state, modified config, missing client, offline mode, bad checksum, upgrade, rollback, uninstall (see [PLAN.md](PLAN.md)).
-- Snapshot tests are expected for CLI output (`setup`, `status`, `doctor`, `plan`).
+## Architectural Principles
 
-## Adding a managed tool
+1. **Zero Runtime Overhead**: Kedvio is a CLI tool manager. It installs tools, configures clients, and exits immediately. It never runs background daemons, servers, or resident memory proxies.
+2. **Format-Preserving Client Adapters**: Client configuration edits must preserve comments, formatting, and unrelated user fields using `src/config/json.rs` and `src/config/toml.rs`.
+3. **Idempotency & Safety**: Always write timestamped backups to `state/backups/` before modifying client configuration files. Operations must be safe to re-run and verifiable via `kedvio doctor`.
+4. **Fail-Open Hooks**: Any hook or wrapper (e.g. MarkItDown converter, Claude Code Bash output folding) must fail open under timeouts or unexpected input to avoid blocking the agent's work.
+5. **Local & Private Metrics**: All metrics are aggregate-only, opt-in, versioned, and fail-open. Never store or transmit raw prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
 
-1. Add an entry to `assets/catalog.toml` with a pinned version and SHA-256 checksum.
-2. Add `src/integrations/<tool>.rs` implementing install, uninstall, health check, and rollback steps.
-3. Register the integration in the catalog loader and in `commands/`.
-4. Add doctor/repair coverage for the new tool.
-5. Add tests including the bad-checksum and rollback fixtures.
+---
 
-## Adding a client adapter
+## Adding Client Adapters or Tools
 
-1. Add `src/clients/<client>.rs` implementing the adapter trait: detect, version, capabilities, config read, MCP/plugin/hook install+remove, verify.
-2. Never write outside the client's own config surface.
-3. Preserve user-authored config entries; test against the existing-config fixtures.
+### Adding a Client Adapter
+1. Implement the `ClientAdapter` trait in `src/clients/<client>.rs`.
+2. Implement detection, capability discovery, config backup, tool/hook registration, and verification.
+3. Use format-preserving config helpers. Never clobber existing user customizations.
+4. Add comprehensive test fixtures in `tests/fixtures/` and integration tests in `tests/`.
 
-## Commit and PR conventions
+### Adding a Managed Tool
+1. Add an entry to `assets/catalog.toml` with a pinned version, download URL, and SHA-256 checksum (never use `latest`).
+2. Implement installation, removal, health verification, and rollback in `src/integrations/<tool>.rs`.
+3. Register the integration in the catalog loader and doctor/repair diagnostics.
+4. Add integration test coverage including bad-checksum and rollback scenarios.
 
-- Conventional-style commits: `feat: ...`, `fix: ...`, `docs: ...`, `test: ...`, `chore: ...`.
-- PRs must pass CI (fmt, clippy, test, release build).
-- Link the PLAN.md phase or issue the work belongs to.
+---
+
+## Commit & Pull Request Workflow
+
+### Branch Naming
+- Features: `feat/<description>`
+- Bug fixes: `fix/<description>`
+- Documentation: `docs/<description>`
+- Maintenance: `chore/<description>`
+
+### Commit Messages
+Kedvio strictly follows [Conventional Commits](https://www.conventionalcommits.org/):
+
+```text
+feat(clients): add support for new agent client
+fix(state): handle concurrent lock release safely
+docs(readme): add installation guide
+chore(deps): update rust dependencies
+```
+
+Lefthook validates commit messages locally via `git-hygiene`.
+
+### Submitting a PR
+1. Open a PR against the `main` branch.
+2. Fill out the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
+3. Ensure all CI status checks are passing.
+
+---
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the project's dual license (MIT or Apache-2.0), see [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
+By contributing, you agree that your contributions are licensed under Kedvio's dual license:
+- [MIT License](LICENSE-MIT)
+- [Apache License 2.0](LICENSE-APACHE)
