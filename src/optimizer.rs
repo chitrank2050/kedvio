@@ -4,6 +4,8 @@ use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
+pub mod toon;
+
 /// Maximum hook payload size accepted by the experimental optimizer.
 pub const MAX_HOOK_PAYLOAD_BYTES: usize = 256 * 1024;
 
@@ -98,26 +100,47 @@ pub fn run_claude_hook<R: Read, W: Write>(
         return;
     };
     let input_bytes = stdout.len() as u64;
-    let folded = fold_repeated_lines(stdout);
-    if folded.len() >= stdout.len() {
+
+    let (final_candidate, is_toon, record_count) = if let Some(toon) = toon::try_encode_toon(stdout)
+    {
+        let count = toon.record_count;
+        (toon.formatted, true, count)
+    } else {
+        let folded = fold_repeated_lines(stdout);
+        if folded.len() >= stdout.len() {
+            return;
+        }
+        (folded, false, 0)
+    };
+
+    if final_candidate.len() >= stdout.len() {
         return;
     }
 
-    let mut final_stdout = folded;
-    let original_lines = stdout.lines().count();
-    let folded_lines = original_lines.saturating_sub(final_stdout.lines().count());
-
+    let mut final_stdout = final_candidate;
     let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
     if let Ok(meta) = store.store(stdout, Some("claude"), command.as_deref()) {
         let saved_bytes = input_bytes.saturating_sub(final_stdout.len() as u64);
         let saved_kb = (saved_bytes as f64) / 1024.0;
-        let breadcrumb = format!(
-            "\n\n[Kedvio: Folded {} lines (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
-            folded_lines,
-            saved_kb,
-            meta.short_id(),
-            store.log_path(&meta.id).display()
-        );
+        let breadcrumb = if is_toon {
+            format!(
+                "\n\n[Kedvio: TOON-compacted {} records (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
+                record_count,
+                saved_kb,
+                meta.short_id(),
+                store.log_path(&meta.id).display()
+            )
+        } else {
+            let original_lines = stdout.lines().count();
+            let folded_lines = original_lines.saturating_sub(final_stdout.lines().count());
+            format!(
+                "\n\n[Kedvio: Folded {} lines (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
+                folded_lines,
+                saved_kb,
+                meta.short_id(),
+                store.log_path(&meta.id).display()
+            )
+        };
         if final_stdout.len() + breadcrumb.len() < stdout.len() {
             final_stdout.push_str(&breadcrumb);
         }
@@ -317,5 +340,56 @@ mod tests {
         assert_eq!(list[0].client.as_deref(), Some("claude"));
         let content = store.load_content(&list[0].id).unwrap();
         assert_eq!(content, stdout);
+    }
+
+    #[test]
+    fn test_hook_toon_compacts_json_and_persists_artifact() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        std::fs::write(&paths.optimizer_enabled, b"enabled\n").expect("marker");
+        let json_stdout = r#"[
+  { "id": 101, "service": "auth", "state": "healthy", "uptime": 3600 },
+  { "id": 102, "service": "billing", "state": "healthy", "uptime": 7200 },
+  { "id": 103, "service": "gateway", "state": "degraded", "uptime": 1800 },
+  { "id": 104, "service": "worker", "state": "healthy", "uptime": 9000 },
+  { "id": 105, "service": "search", "state": "healthy", "uptime": 4500 },
+  { "id": 106, "service": "mailer", "state": "healthy", "uptime": 1200 },
+  { "id": 107, "service": "logger", "state": "healthy", "uptime": 86400 },
+  { "id": 108, "service": "cache", "state": "healthy", "uptime": 54000 }
+]"#;
+        let payload = json!({
+            "tool_name": "Bash",
+            "tool_input": { "command": "curl http://localhost:8080/services" },
+            "tool_response": {
+                "stdout": json_stdout,
+                "stderr": "",
+                "interrupted": false
+            }
+        });
+        let mut output = Vec::new();
+        run_claude_hook(
+            &paths,
+            Cursor::new(serde_json::to_vec(&payload).unwrap()),
+            &mut output,
+        );
+        assert!(!output.is_empty());
+        let result: Value = serde_json::from_slice(&output).expect("valid replacement");
+        let replaced_stdout = result["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+            .as_str()
+            .unwrap();
+        assert!(replaced_stdout.contains("items[8]{id,service,state,uptime}:"));
+        assert!(replaced_stdout.contains("101,auth,healthy,3600"));
+        assert!(replaced_stdout.contains("[Kedvio: TOON-compacted 8 records"));
+        assert!(replaced_stdout.contains("Retrieve full output with 'kedvio expand"));
+
+        let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+        let list = store.list().unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(
+            list[0].command.as_deref(),
+            Some("curl http://localhost:8080/services")
+        );
+        let content = store.load_content(&list[0].id).unwrap();
+        assert_eq!(content, json_stdout);
     }
 }

@@ -13,18 +13,67 @@ use crate::core::error::KedvioError;
 
 /// Default JavaScript source code for the OpenCode output optimizer plugin.
 pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Optimizer Plugin
-// Automatically folds consecutive repetitive output lines and stores artifacts for reversible retrieval.
+// Automatically compacts uniform JSON arrays into TOON tabular format and folds repeated lines.
 
-function foldRepeatedLines(text, toolName) {
+function tryToonEncode(text) {
+  if (!text || typeof text !== "string" || text.length < 30) return null;
+  try {
+    const trimmed = text.trim();
+    if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) return null;
+    const parsed = JSON.parse(trimmed);
+    let label = "items";
+    let array = null;
+    if (Array.isArray(parsed)) {
+      array = parsed;
+    } else if (parsed && typeof parsed === "object") {
+      for (const cand of ["items", "data", "records", "results", "tools", "users", "rows"]) {
+        if (Array.isArray(parsed[cand])) {
+          label = cand;
+          array = parsed[cand];
+          break;
+        }
+      }
+    }
+    if (!array || array.length < 2) return null;
+    const first = array[0];
+    if (!first || typeof first !== "object" || Array.isArray(first)) return null;
+    const cols = Object.keys(first);
+    if (cols.length === 0) return null;
+
+    let out = `${label}[${array.length}]{${cols.join(",")}}:\n`;
+    for (const item of array) {
+      if (!item || typeof item !== "object") continue;
+      const row = cols.map(c => {
+        const v = item[c];
+        if (v === null || v === undefined) return "";
+        if (typeof v === "string") {
+          return (v.includes(",") || v.includes("\n") || v.includes('"'))
+            ? `"${v.replace(/"/g, '\\"').replace(/\n/g, ' ')}"`
+            : v;
+        }
+        if (typeof v === "object") return Array.isArray(v) ? `[${v.length} items]` : "{object}";
+        return String(v);
+      });
+      out += row.join(",") + "\n";
+    }
+    if (out.length < trimmed.length) {
+      return { formatted: out, count: array.length };
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function foldRepeatedLines(text) {
   if (!text || typeof text !== "string" || text.includes("\r")) {
-    return text;
+    return { text, count: 0 };
   }
   const lines = text.split(/(?<=\n)/);
-  if (lines.length <= 1) return text;
+  if (lines.length <= 1) return { text, count: 0 };
 
   let output = "";
   let totalFoldedLines = 0;
-  const originalBytes = text.length;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -49,42 +98,67 @@ function foldRepeatedLines(text, toolName) {
     }
     i++;
   }
+  return { text: output, count: totalFoldedLines };
+}
 
-  if (output.length < originalBytes && totalFoldedLines > 0) {
-    const savedBytes = originalBytes - output.length;
-    const savedKb = (savedBytes / 1024).toFixed(1);
-    try {
-      const fs = require("fs");
-      const path = require("path");
-      const os = require("os");
-      const crypto = require("crypto");
-      const id = crypto.createHash("sha256").update(text).digest("hex");
-      const baseDir = process.env.KEDVIO_ROOT || path.join(os.homedir(), "Library", "Application Support", "Kedvio");
-      const artifactsDir = path.join(baseDir, "artifacts");
-      fs.mkdirSync(artifactsDir, { recursive: true });
-      const logPath = path.join(artifactsDir, `${id}.log`);
-      const metaPath = path.join(artifactsDir, `${id}.meta.json`);
-      fs.writeFileSync(logPath, text, { mode: 0o600 });
-      const meta = {
-        id: id,
-        byte_count: originalBytes,
-        line_count: lines.length,
-        created_at: new Date().toISOString(),
-        client: "opencode",
-        command: toolName || undefined
-      };
-      fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
-      const shortId = id.slice(0, 12);
-      const breadcrumb = `\n\n[Kedvio: Folded ${totalFoldedLines} lines (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}' or inspect ${logPath}]`;
-      if (output.length + breadcrumb.length < originalBytes) {
-        output += breadcrumb;
-      }
-    } catch (_) {
-      // Fail-open: if artifact storage is unavailable, return folded text
+function optimizeOutput(text, toolName) {
+  if (!text || typeof text !== "string") return text;
+  const toon = tryToonEncode(text);
+  let candidate = null;
+  let isToon = false;
+  let recordCount = 0;
+  let foldedLines = 0;
+
+  if (toon && toon.formatted.length < text.length) {
+    candidate = toon.formatted;
+    isToon = true;
+    recordCount = toon.count;
+  } else {
+    const folded = foldRepeatedLines(text);
+    if (folded.text.length < text.length && folded.count > 0) {
+      candidate = folded.text;
+      foldedLines = folded.count;
     }
   }
 
-  return output;
+  if (!candidate || candidate.length >= text.length) {
+    return text;
+  }
+
+  try {
+    const fs = require("fs");
+    const path = require("path");
+    const os = require("os");
+    const crypto = require("crypto");
+    const id = crypto.createHash("sha256").update(text).digest("hex");
+    const baseDir = process.env.KEDVIO_ROOT || path.join(os.homedir(), "Library", "Application Support", "Kedvio");
+    const artifactsDir = path.join(baseDir, "artifacts");
+    fs.mkdirSync(artifactsDir, { recursive: true });
+    const logPath = path.join(artifactsDir, `${id}.log`);
+    const metaPath = path.join(artifactsDir, `${id}.meta.json`);
+    fs.writeFileSync(logPath, text, { mode: 0o600 });
+    const meta = {
+      id: id,
+      byte_count: text.length,
+      line_count: text.split("\n").length,
+      created_at: new Date().toISOString(),
+      client: "opencode",
+      command: toolName || undefined
+    };
+    fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
+    const shortId = id.slice(0, 12);
+    const savedBytes = text.length - candidate.length;
+    const savedKb = (savedBytes / 1024).toFixed(1);
+    const breadcrumb = isToon
+      ? `\n\n[Kedvio: TOON-compacted ${recordCount} records (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}' or inspect ${logPath}]`
+      : `\n\n[Kedvio: Folded ${foldedLines} lines (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}' or inspect ${logPath}]`;
+    if (candidate.length + breadcrumb.length < text.length) {
+      candidate += breadcrumb;
+    }
+    return candidate;
+  } catch (_) {
+    return candidate;
+  }
 }
 
 export const KedvioOutputOptimizer = async () => {
@@ -94,10 +168,10 @@ export const KedvioOutputOptimizer = async () => {
       if (!output) return;
       const toolName = input?.tool || input?.name;
       if (typeof output.output === "string") {
-        output.output = foldRepeatedLines(output.output, toolName);
+        output.output = optimizeOutput(output.output, toolName);
       }
       if (typeof output.stdout === "string") {
-        output.stdout = foldRepeatedLines(output.stdout, toolName);
+        output.stdout = optimizeOutput(output.stdout, toolName);
       }
     },
   };

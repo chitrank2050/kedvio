@@ -85,7 +85,7 @@
   - Add `kedvio mcp compact [--client <client>]` command.
   - Add `--compact` flag to `kedvio mcp install` and `kedvio setup`.
   - Support restoring full schema definitions via `kedvio mcp uncompact`.
-- [ ] **Task 3.3: TOON-Style Tabular Tool Output Compacting in Optimizer Hook**
+- [x] **Task 3.3: TOON-Style Tabular Tool Output Compacting in Optimizer Hook**
   - Implement TOON encoder (`src/optimizer/toon.rs`): converts uniform JSON arrays (e.g. CLI or MCP tool query returns) into single-header tabular format (`items[N]{field1,field2}: ...`).
   - Wire into transient `PostToolUse` optimizer hook: converts verbose JSON outputs to TOON, saves raw JSON to the artifact store (`kedvio expand <id>`), cutting 40–60% of output tokens before LLM context ingestion.
 - [ ] **Task 3.4: Metrics & Token Accounting**
