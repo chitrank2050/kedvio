@@ -38,6 +38,7 @@ These documents explain how Kedvio works under the hood and how to contribute.
 - [Architecture](../ARCHITECTURE.md) — Module structure, design goals, and control plane vs. runtime plane.
 - [Security model](../SECURITY.md) — Threat model, supply chain policy, and privacy guarantees.
 - [Contributing](../CONTRIBUTING.md) — Development workflow, code style, and testing requirements.
+- [Roadmap](../ROADMAP.md) — Planned post-public features, visual branding, and ecosystem distribution.
 
 ## Development
 
