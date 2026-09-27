@@ -50,7 +50,7 @@
 - [x] **Task 1.4: Bounded Retention & Cleanup**
   - Add automatic age-based (default 7 days) and size-based (max 50 MB total) pruning for `~/.local/state/kedvio/artifacts/`.
   - Wire pruning into `kedvio doctor` and `kedvio repair`.
-- [ ] **Task 1.5: Test Suite**
+- [x] **Task 1.5: Test Suite**
   - Unit and integration tests covering artifact creation, retrieval, breadcrumb formatting, corrupt files, and fail-open paths.
 
 ---

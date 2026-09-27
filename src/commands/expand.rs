@@ -21,31 +21,51 @@ pub fn run(
     tail: Option<usize>,
     meta: bool,
 ) -> Result<(), KedvioError> {
+    run_with_writer(paths, id, head, tail, meta, &mut io::stdout())
+}
+
+/// Executes the `kedvio expand <id>` command, writing output to the specified writer.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if the artifact is not found, ambiguous, or if writing fails.
+pub fn run_with_writer<W: Write>(
+    paths: &KedvioPaths,
+    id: &str,
+    head: Option<usize>,
+    tail: Option<usize>,
+    meta: bool,
+    writer: &mut W,
+) -> Result<(), KedvioError> {
     let store = ArtifactStore::new(&paths.artifacts);
 
     if meta {
         let metadata = store.load_metadata(id)?;
-        println!("Artifact Metadata");
-        println!("  ID:          {}", metadata.id);
-        println!("  Short ID:    {}", metadata.short_id());
-        println!("  Bytes:       {}", metadata.byte_count);
-        println!("  Lines:       {}", metadata.line_count);
-        println!("  Created:     {}", metadata.created_at);
+        writeln!(writer, "Artifact Metadata")?;
+        writeln!(writer, "  ID:          {}", metadata.id)?;
+        writeln!(writer, "  Short ID:    {}", metadata.short_id())?;
+        writeln!(writer, "  Bytes:       {}", metadata.byte_count)?;
+        writeln!(writer, "  Lines:       {}", metadata.line_count)?;
+        writeln!(writer, "  Created:     {}", metadata.created_at)?;
         if let Some(client) = &metadata.client {
-            println!("  Client:      {client}");
+            writeln!(writer, "  Client:      {client}")?;
         }
         if let Some(cmd) = &metadata.command {
-            println!("  Command:     {cmd}");
+            writeln!(writer, "  Command:     {cmd}")?;
         }
-        println!("  Log Path:    {}", store.log_path(&metadata.id).display());
+        writeln!(
+            writer,
+            "  Log Path:    {}",
+            store.log_path(&metadata.id).display()
+        )?;
         return Ok(());
     }
 
     let content = store.load_content(id)?;
 
     if head.is_none() && tail.is_none() {
-        print!("{content}");
-        io::stdout().flush().map_err(KedvioError::Io)?;
+        write!(writer, "{content}")?;
+        writer.flush().map_err(KedvioError::Io)?;
         return Ok(());
     }
 
@@ -55,13 +75,14 @@ pub fn run(
     if let Some(n) = head {
         let count = n.min(total_lines);
         for line in lines.iter().take(count) {
-            println!("{line}");
+            writeln!(writer, "{line}")?;
         }
         if count < total_lines && tail.is_none() {
-            println!(
+            writeln!(
+                writer,
                 "... [{} lines remaining]",
                 total_lines.saturating_sub(count)
-            );
+            )?;
         }
     }
 
@@ -69,10 +90,10 @@ pub fn run(
         let count = n.min(total_lines);
         let start = total_lines.saturating_sub(count);
         if head.is_some() {
-            println!("---");
+            writeln!(writer, "---")?;
         }
         for line in lines.iter().skip(start) {
-            println!("{line}");
+            writeln!(writer, "{line}")?;
         }
     }
 
@@ -85,31 +106,46 @@ pub fn run(
 ///
 /// Returns [`KedvioError`] if directory traversal or serialization fails.
 pub fn list_artifacts(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
+    list_artifacts_with_writer(paths, json, &mut io::stdout())
+}
+
+/// Lists stored artifacts, writing output to the specified writer.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if directory traversal, serialization, or writing fails.
+pub fn list_artifacts_with_writer<W: Write>(
+    paths: &KedvioPaths,
+    json: bool,
+    writer: &mut W,
+) -> Result<(), KedvioError> {
     let store = ArtifactStore::new(&paths.artifacts);
     let artifacts = store.list()?;
 
     if json {
         let encoded = serde_json::to_string_pretty(&artifacts)
             .map_err(|e| KedvioError::Other(format!("failed to serialize artifacts: {e}")))?;
-        println!("{encoded}");
+        writeln!(writer, "{encoded}")?;
         return Ok(());
     }
 
-    println!("Stored Artifacts ({})", artifacts.len());
-    println!();
+    writeln!(writer, "Stored Artifacts ({})", artifacts.len())?;
+    writeln!(writer)?;
     if artifacts.is_empty() {
-        println!(
+        writeln!(
+            writer,
             "  No stored artifacts found in {}",
             paths.artifacts.display()
-        );
+        )?;
         return Ok(());
     }
 
-    println!(
+    writeln!(
+        writer,
         "  {:<12}  {:<8}  {:<6}  {:<10}  {:<20}  COMMAND",
         "SHORT ID", "LINES", "BYTES", "CLIENT", "DATE"
-    );
-    println!("  {}", "-".repeat(70));
+    )?;
+    writeln!(writer, "  {}", "-".repeat(70))?;
 
     for item in artifacts {
         let client = item.client.as_deref().unwrap_or("-");
@@ -119,7 +155,8 @@ pub fn list_artifacts(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError
             .split('T')
             .next()
             .unwrap_or(&item.created_at);
-        println!(
+        writeln!(
+            writer,
             "  {:<12}  {:<8}  {:<6}  {:<10}  {:<20}  {}",
             item.short_id(),
             item.line_count,
@@ -127,7 +164,7 @@ pub fn list_artifacts(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError
             client,
             date,
             command
-        );
+        )?;
     }
 
     Ok(())
@@ -139,6 +176,20 @@ pub fn list_artifacts(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError
 ///
 /// Returns [`KedvioError`] if pruning operations fail.
 pub fn prune_artifacts(paths: &KedvioPaths, days: u64, max_mb: u64) -> Result<(), KedvioError> {
+    prune_artifacts_with_writer(paths, days, max_mb, &mut io::stdout())
+}
+
+/// Prunes stored artifacts, writing completion summary to the specified writer.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if pruning operations fail.
+pub fn prune_artifacts_with_writer<W: Write>(
+    paths: &KedvioPaths,
+    days: u64,
+    max_mb: u64,
+    writer: &mut W,
+) -> Result<(), KedvioError> {
     let store = ArtifactStore::new(&paths.artifacts);
     let max_age = Duration::from_secs(days.saturating_mul(86400));
     let max_bytes = max_mb.saturating_mul(1024 * 1024);
@@ -146,9 +197,9 @@ pub fn prune_artifacts(paths: &KedvioPaths, days: u64, max_mb: u64) -> Result<()
     let result = store.prune(Some(max_age), Some(max_bytes))?;
     let mb_reclaimed = (result.bytes_reclaimed as f64) / (1024.0 * 1024.0);
 
-    println!("Artifact Pruning Complete");
-    println!("  Removed:   {} artifacts", result.removed_count);
-    println!("  Reclaimed: {:.2} MB", mb_reclaimed);
+    writeln!(writer, "Artifact Pruning Complete")?;
+    writeln!(writer, "  Removed:   {} artifacts", result.removed_count)?;
+    writeln!(writer, "  Reclaimed: {:.2} MB", mb_reclaimed)?;
 
     Ok(())
 }
