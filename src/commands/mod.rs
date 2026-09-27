@@ -3,6 +3,7 @@
 pub mod benchmark;
 pub mod clients;
 pub mod doctor;
+pub mod expand;
 pub mod mcp;
 pub mod metrics;
 pub mod optimize;

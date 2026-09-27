@@ -44,7 +44,7 @@
   - Replace output with compact, factual breadcrumb:
     `[Kedvio: Folded X lines (saved Y KB). Retrieve full output with 'kedvio expand <id>' or inspect <path>]`
   - Ensure failure to write artifact fails open cleanly (preserves folding or leaves original output untouched).
-- [ ] **Task 1.3: `kedvio expand <id>` CLI Command**
+- [x] **Task 1.3: `kedvio expand <id>` CLI Command**
   - Implement `kedvio expand <id>` to dump or pipe original artifact content to stdout.
   - Support `--head <n>` and `--tail <n>` flags for surgical inspection.
 - [ ] **Task 1.4: Bounded Retention & Cleanup**

@@ -119,6 +119,26 @@ pub enum Command {
         #[command(subcommand)]
         command: McpCommand,
     },
+    /// Retrieve and expand original tool output from a folded breadcrumb.
+    Expand {
+        /// Artifact ID or prefix (from the breadcrumb).
+        id: String,
+        /// Only print the first N lines.
+        #[arg(long)]
+        head: Option<usize>,
+        /// Only print the last N lines.
+        #[arg(long)]
+        tail: Option<usize>,
+        /// Show artifact metadata instead of raw content.
+        #[arg(long)]
+        meta: bool,
+    },
+    /// Inspect or clean up stored output artifacts.
+    Artifacts {
+        /// Artifact action.
+        #[command(subcommand)]
+        command: ArtifactsCommand,
+    },
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
@@ -242,6 +262,26 @@ pub enum McpCommand {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
+    },
+}
+
+/// User-facing actions for inspecting and pruning stored artifacts.
+#[derive(Subcommand, Debug)]
+pub enum ArtifactsCommand {
+    /// List stored tool output artifacts.
+    List {
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Prune stored artifacts older than the specified age or exceeding directory quota.
+    Prune {
+        /// Maximum artifact age in days before pruning (default 7 days).
+        #[arg(long, default_value = "7")]
+        days: u64,
+        /// Maximum total artifact storage in megabytes (default 50 MB).
+        #[arg(long, default_value = "50")]
+        max_mb: u64,
     },
 }
 
@@ -439,6 +479,33 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Mcp { command } => {
             if let Err(e) = crate::commands::mcp::run(paths, command.into()) {
                 eprintln!("Error managing MCP servers: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Expand {
+            id,
+            head,
+            tail,
+            meta,
+        } => {
+            if let Err(e) = crate::commands::expand::run(paths, &id, head, tail, meta) {
+                eprintln!("Error expanding artifact: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Artifacts { command } => {
+            let res = match command {
+                ArtifactsCommand::List { json } => {
+                    crate::commands::expand::list_artifacts(paths, json)
+                }
+                ArtifactsCommand::Prune { days, max_mb } => {
+                    crate::commands::expand::prune_artifacts(paths, days, max_mb)
+                }
+            };
+            if let Err(e) = res {
+                eprintln!("Error managing artifacts: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
