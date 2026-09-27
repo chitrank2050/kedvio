@@ -10,9 +10,6 @@ use crate::catalog::schema::McpEntry;
 use crate::config::json;
 use crate::core::error::KedvioError;
 
-const MANAGED_BEGIN: &str = "<!-- BEGIN KEDVIO MANAGED BLOCK -->";
-const MANAGED_END: &str = "<!-- END KEDVIO MANAGED BLOCK -->";
-
 /// Normalize a raw mcpServers value, handling the legacy string-encoded form.
 fn normalize_mcp_entry(raw: &Value, server_id: &str) -> Result<Value, KedvioError> {
     if let Some(s) = raw.as_str() {
@@ -107,23 +104,6 @@ impl ClaudeCodeAdapter {
         if path.exists() {
             let _ = std::fs::remove_file(&path);
         }
-    }
-
-    fn strip_managed_block(content: &str) -> String {
-        if let (Some(start), Some(end)) = (content.find(MANAGED_BEGIN), content.find(MANAGED_END)) {
-            let before = &content[..start];
-            let after = &content[end + MANAGED_END.len()..];
-            let mut result = before.trim_end().to_string();
-            if !after.trim().is_empty() {
-                result.push('\n');
-                result.push_str(after.trim_start());
-            }
-            if !result.is_empty() {
-                result.push('\n');
-            }
-            return result;
-        }
-        content.to_string()
     }
 }
 
@@ -275,23 +255,8 @@ impl ClientAdapter for ClaudeCodeAdapter {
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
         let path = self.instructions_path();
-        let mut content = match std::fs::read_to_string(&path) {
-            Ok(c) => Self::strip_managed_block(&c),
-            Err(_) => String::new(),
-        };
-
-        if !content.is_empty() && !content.ends_with('\n') {
-            content.push('\n');
-        }
-        content.push_str(MANAGED_BEGIN);
-        content.push('\n');
-        if !body.ends_with('\n') {
-            content.push_str(body);
-            content.push('\n');
-        } else {
-            content.push_str(body);
-        }
-        content.push_str(MANAGED_END);
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let content = super::instructions::insert_or_update_managed_instructions(&existing, body);
 
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -302,10 +267,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
 
     fn read_managed_instructions(&self) -> Option<String> {
         let content = std::fs::read_to_string(self.instructions_path()).ok()?;
-        let start = content.find(MANAGED_BEGIN)?;
-        let end = content.find(MANAGED_END)?;
-        let inner = &content[start + MANAGED_BEGIN.len()..end];
-        Some(inner.trim().to_string())
+        super::instructions::read_managed_instructions(&content)
     }
 
     fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
@@ -314,7 +276,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
             return Ok(());
         }
         let content = std::fs::read_to_string(&path)?;
-        let stripped = Self::strip_managed_block(&content);
+        let stripped = super::instructions::strip_managed_block(&content);
         if stripped.trim().is_empty() {
             std::fs::remove_file(&path)?;
         } else {

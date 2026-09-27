@@ -4,6 +4,7 @@ pub mod claude_code;
 pub mod claude_desktop;
 pub mod codex;
 pub mod detection;
+pub mod instructions;
 pub mod opencode;
 pub mod shell;
 pub mod trait_def;

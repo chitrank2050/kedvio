@@ -11,11 +11,6 @@ use crate::catalog::schema::McpEntry;
 use crate::config::json;
 use crate::core::error::KedvioError;
 
-const MANAGED_BEGIN_PREFIX: &str = "<!-- BEGIN KEDVIO MANAGED";
-const MANAGED_END_PREFIX: &str = "<!-- END KEDVIO MANAGED";
-const MANAGED_BEGIN: &str = "<!-- BEGIN KEDVIO MANAGED -->";
-const MANAGED_END: &str = "<!-- END KEDVIO MANAGED -->";
-
 /// Default JavaScript source code for the OpenCode output optimizer plugin.
 pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Optimizer Plugin
 // Automatically folds consecutive repetitive output lines and stores artifacts for reversible retrieval.
@@ -254,33 +249,6 @@ impl OpenCodeAdapter {
         if path.exists() {
             let _ = std::fs::remove_file(&path);
         }
-    }
-
-    fn strip_managed_block(content: &str) -> String {
-        let Some(start) = content.find(MANAGED_BEGIN_PREFIX) else {
-            return content.to_string();
-        };
-        let Some(end_marker) = content.find(MANAGED_END_PREFIX) else {
-            return content.to_string();
-        };
-        let Some(end_closing) = content[end_marker..].find("-->") else {
-            return content.to_string();
-        };
-        let end = end_marker + end_closing + 3;
-
-        let before = &content[..start];
-        let after = &content[end..];
-        let mut result = before.trim_end().to_string();
-        if !after.trim().is_empty() {
-            if !result.is_empty() {
-                result.push('\n');
-            }
-            result.push_str(after.trim_start());
-        }
-        if !result.is_empty() {
-            result.push('\n');
-        }
-        result
     }
 
     fn serialize_opencode_entry(entry: &McpEntry) -> Value {
@@ -568,24 +536,8 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
         let path = self.instructions_path();
-        let mut content = match std::fs::read_to_string(&path) {
-            Ok(c) => Self::strip_managed_block(&c),
-            Err(_) => String::new(),
-        };
-
-        if !content.is_empty() && !content.ends_with('\n') {
-            content.push('\n');
-        }
-        content.push_str(MANAGED_BEGIN);
-        content.push('\n');
-        if !body.ends_with('\n') {
-            content.push_str(body);
-            content.push('\n');
-        } else {
-            content.push_str(body);
-        }
-        content.push_str(MANAGED_END);
-        content.push('\n');
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let content = super::instructions::insert_or_update_managed_instructions(&existing, body);
 
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -596,12 +548,7 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn read_managed_instructions(&self) -> Option<String> {
         let content = std::fs::read_to_string(self.instructions_path()).ok()?;
-        let start_marker = content.find(MANAGED_BEGIN_PREFIX)?;
-        let start_closing = content[start_marker..].find("-->")?;
-        let body_start = start_marker + start_closing + 3;
-        let end_marker = content[body_start..].find(MANAGED_END_PREFIX)?;
-        let inner = &content[body_start..body_start + end_marker];
-        Some(inner.trim().to_string())
+        super::instructions::read_managed_instructions(&content)
     }
 
     fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
@@ -610,7 +557,7 @@ impl ClientAdapter for OpenCodeAdapter {
             return Ok(());
         }
         let content = std::fs::read_to_string(&path)?;
-        let stripped = Self::strip_managed_block(&content);
+        let stripped = super::instructions::strip_managed_block(&content);
         if stripped.trim().is_empty() {
             std::fs::remove_file(&path)?;
         } else {
