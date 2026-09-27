@@ -34,6 +34,8 @@ pub struct KedvioPaths {
     pub metrics_lock: PathBuf,
     /// Opt-in marker enabling the experimental Claude Code output optimizer.
     pub optimizer_enabled: PathBuf,
+    /// Reversible breadcrumb artifact store.
+    pub artifacts: PathBuf,
 }
 
 impl KedvioPaths {
@@ -73,6 +75,7 @@ impl KedvioPaths {
             metrics: root.join("metrics.jsonl"),
             metrics_lock: root.join("metrics.lock"),
             optimizer_enabled: root.join("optimizer.enabled"),
+            artifacts: root.join("artifacts"),
         }
     }
 
@@ -87,6 +90,7 @@ impl KedvioPaths {
             &self.receipts,
             &self.backups,
             &self.logs,
+            &self.artifacts,
         ] {
             std::fs::create_dir_all(dir)?;
         }

@@ -35,7 +35,7 @@
 
 **Goal:** Provide Content-Compressed Retrieval (CCR) like Headroom, but without running an HTTP proxy. Replace noisy, folded tool outputs with a factual breadcrumb and allow models or users to retrieve the exact original output on demand.
 
-- [ ] **Task 1.1: Local Artifact Store in `src/state/artifacts.rs`**
+- [x] **Task 1.1: Local Artifact Store in `src/state/artifacts.rs`**
   - Implement content-addressed local artifact store at `~/.local/state/kedvio/artifacts/<sha256>.log`.
   - Include metadata envelope: original byte count, timestamp, generating client, and source command.
   - Implement atomic writes and strict permissions (`0o600`).
