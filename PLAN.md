@@ -138,52 +138,24 @@
 
 ---
 
-## Phase 7 — Skills-Driven Pre-Public Codebase & Security Audit
+## Phase 7 — Pre-Public Codebase Audit & Hardening (Skills Gate)
 
-**Goal:** Perform an exhaustive, multi-dimensional code audit across `src/`, `tests/`, and client configuration adapters using the full suite of specialized skills in `~/.agents/skills/`, addressing all findings before the repository is published.
+**Goal:** Execute a full audit across the entire codebase using each skill below, resolving all discovered issues before the repository is made public.
 
-### Applied Skills Roster:
-1. **`rust-best-practices`** (Apollo Handbook: Chapters 1–9)
-2. **`rust-async-patterns`** (Tokio, async cancellation, non-blocking execution)
-3. **`posture-security`** & **`posture-core`** (Zero-trust invariants, defensive boundaries, PII/secret hygiene)
-4. **`improve-codebase-architecture`** & **`api-design-principles`** (Deep modules, clean seams, locality)
-5. **`posture-testing`** & **`tdd`** (Hermetic testing, edge-case determinism, regression defense)
-6. **`systematic-debugging`** & **`requesting-code-review`** (Pre-release audit checklist, root-cause verification)
+- [ ] **Task 7.1: Audit with `rust-best-practices`**
+  - Audit all `src/` modules against Apollo Rust Best Practices (Chapters 1–9).
+  - Fix ownership/borrowing, eliminate redundant `.clone()`, enforce `thiserror` error handling, eliminate `unwrap()`/`expect()`, and enforce `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]`.
+- [ ] **Task 7.2: Audit with `rust-async-patterns`**
+  - Audit async execution paths, cancellation safety, non-blocking hook execution, and timeout fallbacks.
+- [ ] **Task 7.3: Audit with `posture-security` & `posture-core`**
+  - Audit zero-trust boundaries, input size limits (256 KiB fail-open), secret/token scrubbing from logs/ledgers, `0o600` permissions, and path traversal defense.
+- [ ] **Task 7.4: Audit with `improve-codebase-architecture` & `api-design-principles`**
+  - Audit module depth, interface minimalism, client adapter seams, and verify zero-daemon invariant across all modules.
+- [ ] **Task 7.5: Audit with `posture-testing` & `tdd`**
+  - Audit hermetic offline test execution, edge-case coverage (corrupt state, missing binaries, lock contention), and deterministic failure recovery.
+- [ ] **Task 7.6: Pre-Release Review with `requesting-code-review` & `systematic-debugging`**
+  - Run full quality verification gates (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`, `cargo doc --no-deps`).
+  - Resolve all findings and verify 100% pass before public launch.
 
----
-
-### Audit Tasks & Verification Gates:
-
-- [ ] **Task 7.1: Idiomatic Rust Architecture & Memory Efficiency (`rust-best-practices`)**
-  - **Ownership & Borrowing (Ch 1)**: Audit all function signatures for `&str` vs `String` and `&[T]` vs `Vec<T>`. Eliminate redundant `.clone()` calls across hot paths (output hooks, metrics ledger writes, JSON/TOML parsers).
-  - **Performance Mindset (Ch 3)**: Verify stack vs heap allocations; avoid intermediate `.collect()` calls; benchmark release builds with zero-cost abstractions.
-  - **Type-State Pattern (Ch 7)**: Ensure installer, repair engine, and ledger lifecycles enforce state transitions at compile time.
-  - **Pointers & Concurrency (Ch 9)**: Verify `Send`/`Sync` safety and lock file exclusive acquisition semantics (`src/state/lock.rs`).
-
-- [ ] **Task 7.2: Error Boundaries & Async Correctness (`rust-best-practices` Ch 4, `rust-async-patterns`)**
-  - **Zero Panics Invariant**: Enforce strict `thiserror`-based `KedvioError` propagation. Zero `unwrap()` or `expect()` across all `src/` production code.
-  - **Async Discipline**: Audit any async blocks/hooks to ensure no blocking operations inside async contexts, proper cancellation handling, and bounded timeouts.
-  - **Defensive Error Codes**: Verify that errors returned to CLI users disclose zero internal paths or stack traces.
-
-- [ ] **Task 7.3: Zero-Trust Security, Secret Hygiene & Filesystem Safety (`posture-security`, `posture-core`)**
-  - **Zero Secret/PII Leakage**: Ensure logs, traces, and metrics ledger events scrub all tokens, API keys, and environment variables.
-  - **Input Bound Enforcement**: Enforce strict payload size limits across all hooks, client inputs, and ledger writes (256 KiB limit, fail-open).
-  - **Filesystem & Staging Safety**: Verify strict `0o600` permissions on state and lock files; verify archive traversal (`../`) and escaping symlink rejections; ensure atomic swaps and clean staging directory purge on exit.
-  - **Supply Chain & Workflows**: Run `zizmor` on all GitHub Actions workflows; enforce pinned actions, SHA-256 download verifications, and repository visibility guards on release attestations.
-
-- [ ] **Task 7.4: Architectural Deepening & Interface Seams (`improve-codebase-architecture`, `api-design-principles`)**
-  - **Deep Modules**: Verify that client adapters (`ClaudeCodeAdapter`, `OpenCodeAdapter`, `CodexAdapter`) expose clean, minimal interfaces while hiding complex format-preserving JSON/TOML AST manipulations.
-  - **Locality & Seams**: Ensure no client-specific structures leak into shared transaction or health diagnostics code.
-  - **Zero-Daemon Invariant**: Audit all new V3 modules to guarantee 0 background servers, 0 background daemons, and 0 resident memory footprint.
-
-- [ ] **Task 7.5: Hermetic Testing & Pre-Release Code Review (`posture-testing`, `tdd`, `requesting-code-review`)**
-  - **Hermetic Isolation**: Ensure all 36+ test suites run 100% offline without network requests or external client binary dependencies.
-  - **Edge-Case Matrix**: Verify test coverage for corrupted ledgers, missing binaries, timeout fallbacks, partial installs, and concurrent lock contention.
-  - **Linting & Documentation Gates**:
-    - `cargo fmt --check` (zero formatting issues)
-    - `cargo clippy --all-targets --all-features -- -D warnings` (zero warnings)
-    - `cargo test` (100% pass)
-    - `cargo doc --no-deps` (zero broken links, complete rustdoc coverage with `#![warn(missing_docs)]`)
-    - `#![forbid(unsafe_code)]` compliance across all crates.
 
 
