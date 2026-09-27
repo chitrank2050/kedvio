@@ -506,3 +506,47 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 - [x] **Task 10.3: AI Agent-Ready Index (`llms.txt`)**
   - [x] Add `/llms.txt` following standard AI agent specifications so AI coding agents can ingest Kedvio documentation efficiently with minimal token usage.
 
+## Phase 11 — V3: Zero-Daemon Local Context Optimization Powerhouse
+
+**Goal:** Provide the context optimization and token reduction power of Headroom and ExtraHeadroom, but engineered for macOS Apple Silicon with **0 background daemons, 0 MB resident RAM, sub-5ms native hook latency, and 100% offline privacy**. All capabilities are modular, decoupled, and strictly opt-in.
+
+- [ ] **Milestone 11.1: Reversible Breadcrumb Compression (CCR Without Proxy)**
+  - Expand Claude Code `PostToolUse` and OpenCode output hooks to optionally persist full output to local disk (`~/.local/state/kedvio/artifacts/<sha256>.log`).
+  - Replace output with compact, factual breadcrumb: `[Kedvio: Folded X lines (saved Y KB). Retrieve full output with 'kedvio expand <id>' or inspect <path>]`.
+  - Add `kedvio expand <id>` command to print or export the exact original output.
+  - Implement bounded disk retention: automatically prune artifacts older than 7 days or when directory exceeds 50 MB.
+  - Zero-daemon guarantee: executed solely within the transient hook lifecycle (<5ms).
+
+- [ ] **Milestone 11.2: Deterministic Prompt Cache Alignment (Prefix Stabilization)**
+  - Enforce byte-identical canonical ordering of client configurations to maximize Anthropic and OpenAI KV prompt cache hit rates (90%+ hit rate target).
+  - Implement deterministic alphabetical sorting for MCP tool registrations across `claude.json`, `opencode.json`, and `config.toml`.
+  - Enforce deterministic sequence of managed instruction blocks within `AGENTS.md` and `CLAUDE.md`.
+  - Add cache-alignment drift check to `kedvio doctor`.
+
+- [ ] **Milestone 11.3: MCP Tool Schema Minification (Compact Tool Definitions)**
+  - MCP schemas routinely inject 15,000–20,000 tokens of redundant descriptions and verbose formatting into model context before any user query.
+  - Add schema pruning engine in `src/integrations/`:
+    - Strip verbose description strings while strictly preserving parameter names, types, required arrays, and enum constraints.
+    - Minify whitespace and indentation when writing tool schemas to client configs.
+  - Support `kedvio mcp install --compact` or `kedvio mcp compact` to trim 5,000–10,000 base tokens off every prompt.
+
+- [ ] **Milestone 11.4: Adaptive Failure Learning (`kedvio learn`)**
+  - Add `kedvio learn` on-demand CLI command:
+    - Scans recent local git commit history and terminal error logs for repeated patterns (e.g. build failure loops, excessive file reads, context overflow compactions).
+    - Synthesizes actionable, minimal behavioral guidelines for local models.
+    - Interactively prompts user before appending validated rules to `AGENTS.md` / `CLAUDE.md`.
+    - Zero background servers: runs on-demand only.
+
+- [ ] **Milestone 11.5: AST-Aware File Outline Mode (`kedvio outline`)**
+  - Implement `kedvio outline <file>` (and client instruction guidance):
+    - Generates compact symbol skeletons (classes, methods, signatures, types) without function bodies.
+    - Injects guidance into `AGENTS.md`: "Inspect file outlines before executing large file reads."
+    - Reduces context consumption by 70–90% when exploring large codebases.
+
+- [ ] **Milestone 11.6: Interactive Terminal Dashboard (TUI Monitor via `ratatui`)**
+  - Provide a live, visual savings monitor matching the desktop experience of ExtraHeadroom without requiring Electron, web servers, or resident daemons.
+  - Implement `kedvio dashboard` (or `kedvio savings --watch`) using `ratatui` and `crossterm`.
+  - Displays real-time token savings, estimated cost savings, hook latency percentiles (p50/p95), and per-tool breakdown by reading `metrics.jsonl`.
+  - Zero background overhead: active only when open in a terminal window, exits immediately on `q`.
+
+
