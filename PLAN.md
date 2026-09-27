@@ -140,27 +140,50 @@
 
 ## Phase 7 — Skills-Driven Pre-Public Codebase & Security Audit
 
-**Goal:** Perform an end-to-end code audit across `src/`, `tests/`, and client configuration adapters using specialized skills in `~/.agents/skills/` (`rust-best-practices`, `posture-security`, `improve-codebase-architecture`, and `posture-testing`), fixing all findings before the repository goes public.
+**Goal:** Perform an exhaustive, multi-dimensional code audit across `src/`, `tests/`, and client configuration adapters using the full suite of specialized skills in `~/.agents/skills/`, addressing all findings before the repository is published.
 
-- [ ] **Task 7.1: Idiomatic Rust & Performance Audit (`rust-best-practices`)**
-  - Verify zero unnecessary heap allocations or redundant `.clone()` calls across hot paths (hooks, serialization, ledger writes).
-  - Verify proper usage of `&str` vs `String`, borrowing, and iterator efficiency.
-  - Audit error boundaries: enforce structured `KedvioError` handling across all modules, verifying zero `unwrap()` or `expect()` in `src/`.
-  - Validate `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]` compliance.
+### Applied Skills Roster:
+1. **`rust-best-practices`** (Apollo Handbook: Chapters 1–9)
+2. **`rust-async-patterns`** (Tokio, async cancellation, non-blocking execution)
+3. **`posture-security`** & **`posture-core`** (Zero-trust invariants, defensive boundaries, PII/secret hygiene)
+4. **`improve-codebase-architecture`** & **`api-design-principles`** (Deep modules, clean seams, locality)
+5. **`posture-testing`** & **`tdd`** (Hermetic testing, edge-case determinism, regression defense)
+6. **`systematic-debugging`** & **`requesting-code-review`** (Pre-release audit checklist, root-cause verification)
 
-- [ ] **Task 7.2: Zero-Trust Security & Hygiene Audit (`posture-security`)**
-  - Verify zero credential, token, or private data leakage in debug/trace logs.
-  - Audit input size limits across all hooks, client payloads, and ledger writers (fail-open boundaries).
-  - Verify filesystem safety: strict file permissions (`0o600`), path traversal prevention, symlink containment, and transactional staging cleanup.
-  - Audit GitHub Actions workflows with `zizmor` and ensure all release attestation guards are verified.
+---
 
-- [ ] **Task 7.3: Architectural Deepening & Seams (`improve-codebase-architecture`)**
-  - Verify clean separation between the client adapters (`src/clients/`) and the core transaction engine (`src/core/`).
-  - Verify that client adapters do not leak client-specific structures into shared command handlers.
-  - Ensure all new V3 features remain modular, decoupled, and strictly opt-in with zero runtime daemon impact.
+### Audit Tasks & Verification Gates:
 
-- [ ] **Task 7.4: Hermetic Testing & Coverage Verification (`posture-testing`)**
-  - Verify that all unit, integration, and fixture tests run offline without network access.
-  - Assert deterministic test coverage for all edge cases: corrupted ledgers, missing binaries, timeout fallbacks, concurrent file lock contention.
-  - Run full quality verification gates (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo doc --no-deps`).
+- [ ] **Task 7.1: Idiomatic Rust Architecture & Memory Efficiency (`rust-best-practices`)**
+  - **Ownership & Borrowing (Ch 1)**: Audit all function signatures for `&str` vs `String` and `&[T]` vs `Vec<T>`. Eliminate redundant `.clone()` calls across hot paths (output hooks, metrics ledger writes, JSON/TOML parsers).
+  - **Performance Mindset (Ch 3)**: Verify stack vs heap allocations; avoid intermediate `.collect()` calls; benchmark release builds with zero-cost abstractions.
+  - **Type-State Pattern (Ch 7)**: Ensure installer, repair engine, and ledger lifecycles enforce state transitions at compile time.
+  - **Pointers & Concurrency (Ch 9)**: Verify `Send`/`Sync` safety and lock file exclusive acquisition semantics (`src/state/lock.rs`).
+
+- [ ] **Task 7.2: Error Boundaries & Async Correctness (`rust-best-practices` Ch 4, `rust-async-patterns`)**
+  - **Zero Panics Invariant**: Enforce strict `thiserror`-based `KedvioError` propagation. Zero `unwrap()` or `expect()` across all `src/` production code.
+  - **Async Discipline**: Audit any async blocks/hooks to ensure no blocking operations inside async contexts, proper cancellation handling, and bounded timeouts.
+  - **Defensive Error Codes**: Verify that errors returned to CLI users disclose zero internal paths or stack traces.
+
+- [ ] **Task 7.3: Zero-Trust Security, Secret Hygiene & Filesystem Safety (`posture-security`, `posture-core`)**
+  - **Zero Secret/PII Leakage**: Ensure logs, traces, and metrics ledger events scrub all tokens, API keys, and environment variables.
+  - **Input Bound Enforcement**: Enforce strict payload size limits across all hooks, client inputs, and ledger writes (256 KiB limit, fail-open).
+  - **Filesystem & Staging Safety**: Verify strict `0o600` permissions on state and lock files; verify archive traversal (`../`) and escaping symlink rejections; ensure atomic swaps and clean staging directory purge on exit.
+  - **Supply Chain & Workflows**: Run `zizmor` on all GitHub Actions workflows; enforce pinned actions, SHA-256 download verifications, and repository visibility guards on release attestations.
+
+- [ ] **Task 7.4: Architectural Deepening & Interface Seams (`improve-codebase-architecture`, `api-design-principles`)**
+  - **Deep Modules**: Verify that client adapters (`ClaudeCodeAdapter`, `OpenCodeAdapter`, `CodexAdapter`) expose clean, minimal interfaces while hiding complex format-preserving JSON/TOML AST manipulations.
+  - **Locality & Seams**: Ensure no client-specific structures leak into shared transaction or health diagnostics code.
+  - **Zero-Daemon Invariant**: Audit all new V3 modules to guarantee 0 background servers, 0 background daemons, and 0 resident memory footprint.
+
+- [ ] **Task 7.5: Hermetic Testing & Pre-Release Code Review (`posture-testing`, `tdd`, `requesting-code-review`)**
+  - **Hermetic Isolation**: Ensure all 36+ test suites run 100% offline without network requests or external client binary dependencies.
+  - **Edge-Case Matrix**: Verify test coverage for corrupted ledgers, missing binaries, timeout fallbacks, partial installs, and concurrent lock contention.
+  - **Linting & Documentation Gates**:
+    - `cargo fmt --check` (zero formatting issues)
+    - `cargo clippy --all-targets --all-features -- -D warnings` (zero warnings)
+    - `cargo test` (100% pass)
+    - `cargo doc --no-deps` (zero broken links, complete rustdoc coverage with `#![warn(missing_docs)]`)
+    - `#![forbid(unsafe_code)]` compliance across all crates.
+
 
