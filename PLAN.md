@@ -135,3 +135,32 @@
   - Active only while the terminal window is open; cleanly terminates on `q` or `Esc`. Zero resident memory after exit.
 - [ ] **Task 6.4: Test Suite**
   - Headless terminal rendering tests validating data binding and layout stability.
+
+---
+
+## Phase 7 — Skills-Driven Pre-Public Codebase & Security Audit
+
+**Goal:** Perform an end-to-end code audit across `src/`, `tests/`, and client configuration adapters using specialized skills in `~/.agents/skills/` (`rust-best-practices`, `posture-security`, `improve-codebase-architecture`, and `posture-testing`), fixing all findings before the repository goes public.
+
+- [ ] **Task 7.1: Idiomatic Rust & Performance Audit (`rust-best-practices`)**
+  - Verify zero unnecessary heap allocations or redundant `.clone()` calls across hot paths (hooks, serialization, ledger writes).
+  - Verify proper usage of `&str` vs `String`, borrowing, and iterator efficiency.
+  - Audit error boundaries: enforce structured `KedvioError` handling across all modules, verifying zero `unwrap()` or `expect()` in `src/`.
+  - Validate `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]` compliance.
+
+- [ ] **Task 7.2: Zero-Trust Security & Hygiene Audit (`posture-security`)**
+  - Verify zero credential, token, or private data leakage in debug/trace logs.
+  - Audit input size limits across all hooks, client payloads, and ledger writers (fail-open boundaries).
+  - Verify filesystem safety: strict file permissions (`0o600`), path traversal prevention, symlink containment, and transactional staging cleanup.
+  - Audit GitHub Actions workflows with `zizmor` and ensure all release attestation guards are verified.
+
+- [ ] **Task 7.3: Architectural Deepening & Seams (`improve-codebase-architecture`)**
+  - Verify clean separation between the client adapters (`src/clients/`) and the core transaction engine (`src/core/`).
+  - Verify that client adapters do not leak client-specific structures into shared command handlers.
+  - Ensure all new V3 features remain modular, decoupled, and strictly opt-in with zero runtime daemon impact.
+
+- [ ] **Task 7.4: Hermetic Testing & Coverage Verification (`posture-testing`)**
+  - Verify that all unit, integration, and fixture tests run offline without network access.
+  - Assert deterministic test coverage for all edge cases: corrupted ledgers, missing binaries, timeout fallbacks, concurrent file lock contention.
+  - Run full quality verification gates (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo doc --no-deps`).
+
