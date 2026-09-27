@@ -59,7 +59,7 @@
 
 **Goal:** Maximize Anthropic and OpenAI KV prompt cache hits (targeting 90%+) by enforcing byte-identical, deterministic prefix ordering across client configurations, schemas, and workspace guidelines.
 
-- [ ] **Task 2.1: Deterministic Client Configuration Sorting**
+- [x] **Task 2.1: Deterministic Client Configuration Sorting**
   - Enforce canonical alphabetical sorting for MCP tool registrations in `claude.json`, `opencode.json`, and `config.toml`.
   - Canonicalize JSON and TOML key ordering during format-preserving writes.
 - [ ] **Task 2.2: Deterministic Instruction Sequencing**

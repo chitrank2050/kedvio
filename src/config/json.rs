@@ -60,7 +60,8 @@ fn write_value(out: &mut String, value: &serde_json::Value, indent: usize, depth
                 return;
             }
             out.push_str("{\n");
-            let entries: Vec<(&String, &serde_json::Value)> = map.iter().collect();
+            let mut entries: Vec<(&String, &serde_json::Value)> = map.iter().collect();
+            entries.sort_by_key(|(k, _)| *k);
             for (i, (k, v)) in entries.iter().enumerate() {
                 out.push_str(&pad);
                 out.push('"');
@@ -98,6 +99,28 @@ fn write_value(out: &mut String, value: &serde_json::Value, indent: usize, depth
     }
 }
 
+/// Recursively sorts all JSON object keys in lexicographical (canonical alphabetical) order.
+pub fn canonicalize_json_keys(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<(String, serde_json::Value)> =
+                map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            map.clear();
+            for (k, mut v) in entries {
+                canonicalize_json_keys(&mut v);
+                map.insert(k, v);
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for v in arr {
+                canonicalize_json_keys(v);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Read a JSON file, returning the parsed value and detected indent width.
 pub fn read_json(path: &Path) -> Result<Option<(serde_json::Value, usize)>, KedvioError> {
     if !path.exists() {
@@ -114,7 +137,8 @@ pub fn read_json(path: &Path) -> Result<Option<(serde_json::Value, usize)>, Kedv
 
 /// Write a JSON value to `path` using the detected (or given) indent.
 ///
-/// Creates a backup at `backup_path` before overwriting.
+/// Ensures deterministic canonical key ordering and creates a backup at `backup_path`
+/// before overwriting if the destination exists.
 pub fn write_json(
     path: &Path,
     value: &serde_json::Value,
@@ -132,7 +156,61 @@ pub fn write_json(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let content = to_pretty(value, indent);
+    let mut canonical_value = value.clone();
+    canonicalize_json_keys(&mut canonical_value);
+    let content = to_pretty(&canonical_value, indent);
     super::atomic_write(path, content.as_bytes())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn test_detect_indent() {
+        let text_2 = "{\n  \"a\": 1\n}";
+        assert_eq!(detect_indent(text_2), 2);
+
+        let text_4 = "{\n    \"a\": 1\n}";
+        assert_eq!(detect_indent(text_4), 4);
+
+        let text_flat = "{\"a\": 1}";
+        assert_eq!(detect_indent(text_flat), 2);
+    }
+
+    #[test]
+    fn test_canonicalize_and_pretty_sorting() {
+        let val = json!({
+            "zebra": 1,
+            "alpha": {
+                "omega": 2,
+                "beta": 3
+            },
+            "middle": [
+                {
+                    "z": 10,
+                    "a": 20
+                }
+            ]
+        });
+
+        let pretty = to_pretty(&val, 2);
+        let alpha_pos = pretty.find("\"alpha\"").expect("alpha");
+        let middle_pos = pretty.find("\"middle\"").expect("middle");
+        let zebra_pos = pretty.find("\"zebra\"").expect("zebra");
+
+        assert!(alpha_pos < middle_pos);
+        assert!(middle_pos < zebra_pos);
+
+        let beta_pos = pretty.find("\"beta\"").expect("beta");
+        let omega_pos = pretty.find("\"omega\"").expect("omega");
+        assert!(beta_pos < omega_pos);
+
+        let a_pos = pretty.find("\"a\": 20").expect("a: 20");
+        let z_pos = pretty.find("\"z\": 10").expect("z: 10");
+        assert!(a_pos < z_pos);
+    }
 }

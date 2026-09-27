@@ -277,6 +277,7 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
 
     if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
         servers.insert(server_id, Item::Table(server_table));
+        servers.sort_values();
     } else if let Some(servers) = doc
         .get_mut("mcp_servers")
         .and_then(|i| i.as_value_mut())
@@ -307,6 +308,20 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
             it.insert("env_var", Value::from(env_var.clone()));
         }
         servers.insert(server_id, Value::InlineTable(it));
+        servers.sort_values();
+    }
+}
+
+/// Canonicalizes the ordering of MCP tool registrations in a TOML document.
+pub fn canonicalize_toml_mcp_servers(doc: &mut DocumentMut) {
+    if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
+        servers.sort_values();
+    } else if let Some(servers) = doc
+        .get_mut("mcp_servers")
+        .and_then(|i| i.as_value_mut())
+        .and_then(|v| v.as_inline_table_mut())
+    {
+        servers.sort_values();
     }
 }
 
@@ -333,5 +348,44 @@ pub fn remove_mcp_entry(doc: &mut DocumentMut, server_id: &str) {
 
     if remove_parent {
         doc.remove("mcp_servers");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn test_set_mcp_entry_canonical_sorting() {
+        let mut doc = DocumentMut::new();
+
+        let zebra_entry = McpEntry {
+            command: "zebra-cmd".into(),
+            args: vec![],
+            base_args: vec![],
+            env: BTreeMap::new(),
+            env_var: None,
+        };
+        let alpha_entry = McpEntry {
+            command: "alpha-cmd".into(),
+            args: vec![],
+            base_args: vec![],
+            env: BTreeMap::new(),
+            env_var: None,
+        };
+
+        // Insert zebra first, then alpha
+        set_mcp_entry(&mut doc, "zebra", &zebra_entry);
+        set_mcp_entry(&mut doc, "alpha", &alpha_entry);
+
+        let toml_str = doc.to_string();
+        let alpha_pos = toml_str.find("alpha").expect("alpha found");
+        let zebra_pos = toml_str.find("zebra").expect("zebra found");
+
+        assert!(
+            alpha_pos < zebra_pos,
+            "mcp_servers keys must be canonically sorted alphabetically"
+        );
     }
 }

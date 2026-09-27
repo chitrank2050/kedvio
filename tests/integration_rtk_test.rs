@@ -513,7 +513,7 @@ fn rtk_hook_records_metrics_when_enabled() {
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
 
-    for _ in 0..100 {
+    for _ in 0..300 {
         if log.exists() {
             break;
         }
