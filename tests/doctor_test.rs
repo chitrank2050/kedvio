@@ -321,3 +321,44 @@ fn test_doctor_and_repair_orphaned_optimizer_receipt() {
     assert_eq!(count, 1);
     assert!(!receipt.exists());
 }
+
+#[test]
+fn test_doctor_and_repair_stale_artifacts() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+
+    let store = kedvio::state::artifacts::ArtifactStore::new(&paths.artifacts);
+    let meta = store
+        .store("stale tool output content", Some("test-client"), None)
+        .unwrap();
+
+    let log_path = store.log_path(&meta.id);
+    assert!(log_path.exists());
+
+    // Age the artifact file by 8 days using std::fs::FileTimes
+    let file = std::fs::File::options()
+        .write(true)
+        .open(&log_path)
+        .unwrap();
+    let eight_days_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 86400);
+    file.set_times(std::fs::FileTimes::new().set_modified(eight_days_ago))
+        .unwrap();
+    drop(file);
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "artifacts" && i.component == "store")
+        .expect("should detect stale artifacts");
+    assert!(issue.repairable);
+
+    let planned = plan_repairs(&report);
+    let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
+    assert_eq!(count, 1);
+
+    // Verify stale artifact was pruned
+    assert!(!log_path.exists());
+}

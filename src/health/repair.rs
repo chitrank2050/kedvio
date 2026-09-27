@@ -132,6 +132,16 @@ pub fn apply_repairs(
             continue;
         }
 
+        if action.tool_id == "artifacts" {
+            if action.component == "store" {
+                let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+                if store.prune_default().is_ok() {
+                    fixed_count += 1;
+                }
+            }
+            continue;
+        }
+
         match action.component.as_str() {
             "current_symlink" => {
                 let tool_dir = paths.tools.join(&action.tool_id);

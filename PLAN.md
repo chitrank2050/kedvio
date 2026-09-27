@@ -47,7 +47,7 @@
 - [x] **Task 1.3: `kedvio expand <id>` CLI Command**
   - Implement `kedvio expand <id>` to dump or pipe original artifact content to stdout.
   - Support `--head <n>` and `--tail <n>` flags for surgical inspection.
-- [ ] **Task 1.4: Bounded Retention & Cleanup**
+- [x] **Task 1.4: Bounded Retention & Cleanup**
   - Add automatic age-based (default 7 days) and size-based (max 50 MB total) pruning for `~/.local/state/kedvio/artifacts/`.
   - Wire pruning into `kedvio doctor` and `kedvio repair`.
 - [ ] **Task 1.5: Test Suite**

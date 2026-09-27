@@ -455,6 +455,28 @@ pub fn diagnose(
         }
     }
 
+    // 6. Diagnose Artifact Store Health
+    if paths.artifacts.exists() {
+        let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+        if let Ok(stats) = store.stats(crate::state::artifacts::DEFAULT_MAX_RETENTION_AGE) {
+            if stats.total_bytes > crate::state::artifacts::DEFAULT_MAX_STORAGE_BYTES
+                || stats.old_count > 0
+            {
+                let mb = (stats.total_bytes as f64) / (1024.0 * 1024.0);
+                issues.push(DriftIssue::new(
+                    "artifacts",
+                    "store",
+                    DriftKind::ConfigDrift,
+                    format!(
+                        "Artifact store has {} stale artifact(s) or occupies {:.1} MB (exceeds recommended 50 MB / 7-day retention)",
+                        stats.old_count, mb
+                    ),
+                    true,
+                ));
+            }
+        }
+    }
+
     Ok(DoctorReport {
         clients: client_healths,
         runtimes,

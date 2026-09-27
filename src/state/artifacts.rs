@@ -42,6 +42,12 @@ impl ArtifactMetadata {
     }
 }
 
+/// Default artifact retention duration (7 days).
+pub const DEFAULT_MAX_RETENTION_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+
+/// Default artifact storage quota (50 MB).
+pub const DEFAULT_MAX_STORAGE_BYTES: u64 = 50 * 1024 * 1024;
+
 /// Result of an artifact cleanup and pruning operation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PruneResult {
@@ -49,6 +55,17 @@ pub struct PruneResult {
     pub removed_count: usize,
     /// Total bytes reclaimed by removing artifact files.
     pub bytes_reclaimed: u64,
+}
+
+/// Summary statistics for the artifact store.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtifactStats {
+    /// Number of stored artifacts.
+    pub count: usize,
+    /// Total bytes occupied by log and metadata files.
+    pub total_bytes: u64,
+    /// Number of artifacts older than the specified retention age.
+    pub old_count: usize,
 }
 
 /// Content-addressed local artifact store.
@@ -308,6 +325,65 @@ impl ArtifactStore {
         Ok(result)
     }
 
+    /// Computes summary statistics for stored artifacts.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if reading the directory fails.
+    pub fn stats(&self, stale_age: Duration) -> Result<ArtifactStats, KedvioError> {
+        if !self.dir.exists() {
+            return Ok(ArtifactStats::default());
+        }
+
+        let now = SystemTime::now();
+        let mut count = 0;
+        let mut total_bytes = 0;
+        let mut old_count = 0;
+
+        let entries = fs::read_dir(&self.dir)?;
+        for entry in entries {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) == Some("log") {
+                count += 1;
+                if let Ok(meta) = entry.metadata() {
+                    let log_size = meta.len();
+                    total_bytes += log_size;
+                    if let Ok(modified) = meta.modified() {
+                        if let Ok(age) = now.duration_since(modified) {
+                            if age > stale_age {
+                                old_count += 1;
+                            }
+                        }
+                    }
+                }
+                if let Some(id) = path.file_stem().and_then(|s| s.to_str()) {
+                    if let Ok(meta) = fs::metadata(self.meta_path(id)) {
+                        total_bytes += meta.len();
+                    }
+                }
+            }
+        }
+
+        Ok(ArtifactStats {
+            count,
+            total_bytes,
+            old_count,
+        })
+    }
+
+    /// Prunes artifacts using default retention limits (7 days and 50 MB).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if pruning operations fail.
+    pub fn prune_default(&self) -> Result<PruneResult, KedvioError> {
+        self.prune(
+            Some(DEFAULT_MAX_RETENTION_AGE),
+            Some(DEFAULT_MAX_STORAGE_BYTES),
+        )
+    }
+
     /// Returns the filesystem path to an artifact's `.log` file.
     pub fn log_path(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.log"))
@@ -402,6 +478,27 @@ mod tests {
             Err(e) => e,
         };
         assert!(err.to_string().contains("not found"));
+        Ok(())
+    }
+
+    #[test]
+    fn test_artifact_stats_and_default_pruning() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+
+        let stats_empty = store.stats(Duration::from_secs(3600))?;
+        assert_eq!(stats_empty.count, 0);
+        assert_eq!(stats_empty.total_bytes, 0);
+        assert_eq!(stats_empty.old_count, 0);
+
+        store.store("sample log content", Some("test-client"), None)?;
+        let stats_one = store.stats(Duration::from_secs(3600))?;
+        assert_eq!(stats_one.count, 1);
+        assert!(stats_one.total_bytes > 0);
+        assert_eq!(stats_one.old_count, 0);
+
+        let prune_res = store.prune_default()?;
+        assert_eq!(prune_res.removed_count, 0);
         Ok(())
     }
 }
