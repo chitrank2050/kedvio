@@ -35,6 +35,18 @@ pub enum McpAction {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         client: Option<String>,
     },
+    /// Minify and compact registered MCP tool schemas to save context tokens.
+    Compact {
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        client: Option<String>,
+        /// Aggressive minification (strips tool descriptions as well as parameter descriptions).
+        aggressive: bool,
+    },
+    /// Restore original uncompacted MCP tool schemas from backup.
+    Uncompact {
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        client: Option<String>,
+    },
 }
 
 /// Status of an MCP server for a specific client.
@@ -110,6 +122,12 @@ pub fn run_with_adapters(
         }
         McpAction::Disable { tool, client } => {
             disable_mcp_server(adapters, &catalog, &tool, client.as_deref())
+        }
+        McpAction::Compact { client, aggressive } => {
+            compact_mcp_servers(paths, adapters, client.as_deref(), aggressive)
+        }
+        McpAction::Uncompact { client } => {
+            uncompact_mcp_servers(paths, adapters, client.as_deref())
         }
     }
 }
@@ -381,6 +399,189 @@ fn disable_mcp_server(
             }
             _ => {}
         }
+    }
+
+    Ok(())
+}
+
+/// Compacts registered MCP tool schemas across client configurations to save prompt tokens.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if client identification or file access fails.
+pub fn compact_mcp_servers(
+    paths: &KedvioPaths,
+    adapters: &McpClientAdapters,
+    target_client: Option<&str>,
+    aggressive: bool,
+) -> Result<(), KedvioError> {
+    if let Some(client) = target_client {
+        validate_client_id(client)?;
+    }
+
+    let clients_to_update = match target_client {
+        Some(c) => vec![normalize_client_id(c)],
+        None => vec![
+            "opencode".to_string(),
+            "claude".to_string(),
+            "codex".to_string(),
+        ],
+    };
+
+    let options = if aggressive {
+        crate::integrations::schema::SchemaMinifyOptions::aggressive()
+    } else {
+        crate::integrations::schema::SchemaMinifyOptions::default()
+    };
+
+    let mut total_saved_bytes = 0;
+    let mut total_saved_tokens = 0;
+
+    for client_id in &clients_to_update {
+        let (name, config_path) = match client_id.as_str() {
+            "claude" => (
+                "Claude Code CLI",
+                adapters.claude.managed_files().into_iter().next(),
+            ),
+            "opencode" => (
+                "OpenCode CLI",
+                adapters.opencode.managed_files().into_iter().next(),
+            ),
+            "codex" => (
+                "Codex CLI",
+                adapters.codex.managed_files().into_iter().next(),
+            ),
+            _ => continue,
+        };
+
+        let Some(path) = config_path else {
+            continue;
+        };
+
+        if !path.exists() {
+            continue;
+        }
+
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
+
+        let backup_path = paths
+            .receipts
+            .join(format!("{client_id}_compact_backup.bak"));
+        if !backup_path.exists() {
+            if let Some(parent) = backup_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&backup_path, &raw);
+        }
+
+        if client_id == "codex" {
+            if let Ok(Some(mut doc)) = crate::config::toml::read_toml(&path) {
+                crate::config::toml::canonicalize_toml_mcp_servers(&mut doc);
+                if crate::config::toml::write_toml(&path, &doc, None).is_ok() {
+                    println!("  ✓ Compacted and canonicalized {name} configuration");
+                }
+            }
+        } else {
+            match crate::integrations::schema::minify_json_string(&raw, &options) {
+                Ok((minified, stats)) => {
+                    if crate::config::atomic_write(&path, minified.as_bytes()).is_ok() {
+                        total_saved_bytes += stats.bytes_saved;
+                        total_saved_tokens += stats.estimated_tokens_saved;
+                        println!(
+                            "  ✓ Compacted {name}: saved {} bytes (~{} tokens, {}% reduction)",
+                            stats.bytes_saved,
+                            stats.estimated_tokens_saved,
+                            stats.reduction_percentage
+                        );
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("Failed to minify JSON for {name}: {e}");
+                }
+            }
+        }
+    }
+
+    if total_saved_bytes > 0 {
+        println!(
+            "\nSuccessfully compacted schemas! Total savings: {} bytes (~{} base tokens per prompt).",
+            total_saved_bytes, total_saved_tokens
+        );
+        println!("Run 'kedvio mcp uncompact' at any time to restore full schema definitions.");
+    } else {
+        println!("\nConfigurations aligned; no further schema bytes to compact.");
+    }
+
+    Ok(())
+}
+
+/// Restores original uncompacted MCP tool schemas from backup.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if client identification or file access fails.
+pub fn uncompact_mcp_servers(
+    paths: &KedvioPaths,
+    adapters: &McpClientAdapters,
+    target_client: Option<&str>,
+) -> Result<(), KedvioError> {
+    if let Some(client) = target_client {
+        validate_client_id(client)?;
+    }
+
+    let clients_to_update = match target_client {
+        Some(c) => vec![normalize_client_id(c)],
+        None => vec![
+            "opencode".to_string(),
+            "claude".to_string(),
+            "codex".to_string(),
+        ],
+    };
+
+    let mut restored_count = 0;
+
+    for client_id in &clients_to_update {
+        let (name, config_path) = match client_id.as_str() {
+            "claude" => (
+                "Claude Code CLI",
+                adapters.claude.managed_files().into_iter().next(),
+            ),
+            "opencode" => (
+                "OpenCode CLI",
+                adapters.opencode.managed_files().into_iter().next(),
+            ),
+            "codex" => (
+                "Codex CLI",
+                adapters.codex.managed_files().into_iter().next(),
+            ),
+            _ => continue,
+        };
+
+        let Some(path) = config_path else {
+            continue;
+        };
+
+        let backup_path = paths
+            .receipts
+            .join(format!("{client_id}_compact_backup.bak"));
+        if backup_path.exists() {
+            if let Ok(raw) = std::fs::read_to_string(&backup_path) {
+                if crate::config::atomic_write(&path, raw.as_bytes()).is_ok() {
+                    let _ = std::fs::remove_file(&backup_path);
+                    restored_count += 1;
+                    println!("  ✓ Restored full uncompacted configuration for {name}");
+                }
+            }
+        } else {
+            println!("  • No compacted backup found for {name} (already uncompacted)");
+        }
+    }
+
+    if restored_count > 0 {
+        println!("\nRestored {restored_count} client configuration(s) from backup.");
     }
 
     Ok(())

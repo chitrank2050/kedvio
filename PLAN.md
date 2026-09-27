@@ -81,7 +81,7 @@
   - Implement JSON schema pruner that strips verbose descriptions while preserving:
     - Tool names, parameter names, primitive types (`string`, `integer`, etc.), `required` arrays, and `enum` values.
   - Minify JSON whitespace and formatting in client tool declarations.
-- [ ] **Task 3.2: CLI & Adapter Integration**
+- [x] **Task 3.2: CLI & Adapter Integration**
   - Add `kedvio mcp compact [--client <client>]` command.
   - Add `--compact` flag to `kedvio mcp install` and `kedvio setup`.
   - Support restoring full schema definitions via `kedvio mcp uncompact`.

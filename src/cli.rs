@@ -28,6 +28,9 @@ pub enum Command {
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
+        /// Automatically compact MCP tool schemas to minimize base token usage.
+        #[arg(long)]
+        compact: bool,
         /// Show what would be done without making changes.
         #[arg(long)]
         dry_run: bool,
@@ -263,6 +266,21 @@ pub enum McpCommand {
         #[arg(short, long)]
         client: Option<String>,
     },
+    /// Minify and compact registered MCP tool schemas to save context tokens.
+    Compact {
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
+        /// Aggressive minification (strips tool descriptions as well as parameter descriptions).
+        #[arg(long)]
+        aggressive: bool,
+    },
+    /// Restore original uncompacted MCP tool schemas from backup.
+    Uncompact {
+        /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
+        #[arg(short, long)]
+        client: Option<String>,
+    },
 }
 
 /// User-facing actions for inspecting and pruning stored artifacts.
@@ -291,6 +309,8 @@ impl From<McpCommand> for crate::commands::mcp::McpAction {
             McpCommand::List { json } => Self::List { json },
             McpCommand::Enable { tool, client } => Self::Enable { tool, client },
             McpCommand::Disable { tool, client } => Self::Disable { tool, client },
+            McpCommand::Compact { client, aggressive } => Self::Compact { client, aggressive },
+            McpCommand::Uncompact { client } => Self::Uncompact { client },
         }
     }
 }
@@ -351,6 +371,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
     match cli.command {
         Command::Setup {
             client,
+            compact,
             dry_run,
             yes,
             json,
@@ -361,6 +382,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 dry_run,
                 yes,
                 json,
+                compact,
             )) {
                 eprintln!("Error during setup: {e}");
                 return ExitCode::FAILURE;

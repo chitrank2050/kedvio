@@ -204,6 +204,7 @@ pub async fn run(
     dry_run: bool,
     yes: bool,
     json: bool,
+    compact: bool,
 ) -> Result<(), KedvioError> {
     if let Some(target) = client {
         crate::clients::validate_client_id(target)?;
@@ -252,6 +253,7 @@ pub async fn run(
         dry_run,
         yes,
         json,
+        compact,
     )
     .await
 }
@@ -263,6 +265,7 @@ pub async fn run(
 /// # Errors
 ///
 /// Returns [`KedvioError`] if plan building, confirmation, or any installation step fails.
+#[allow(clippy::too_many_arguments)]
 pub async fn run_with_adapters(
     paths: &KedvioPaths,
     adapters: &[&dyn ClientAdapter],
@@ -271,6 +274,7 @@ pub async fn run_with_adapters(
     dry_run: bool,
     yes: bool,
     json: bool,
+    compact: bool,
 ) -> Result<(), KedvioError> {
     run_with_adapters_selected(
         paths,
@@ -281,6 +285,7 @@ pub async fn run_with_adapters(
         dry_run,
         yes,
         json,
+        compact,
     )
     .await
 }
@@ -295,6 +300,7 @@ async fn run_with_adapters_selected(
     dry_run: bool,
     yes: bool,
     json: bool,
+    compact: bool,
 ) -> Result<(), KedvioError> {
     if let Some(target) = target_client {
         crate::clients::validate_client_id(target)?;
@@ -475,6 +481,13 @@ async fn run_with_adapters_selected(
         }
         println!();
         println!("Total time: {:.1}s", elapsed);
+    }
+
+    if compact {
+        println!();
+        println!("Compacting MCP tool schemas to minimize base prompt token consumption...");
+        let mcp_adapters = crate::commands::mcp::McpClientAdapters::new(paths);
+        crate::commands::mcp::compact_mcp_servers(paths, &mcp_adapters, target_client, false)?;
     }
 
     Ok(())

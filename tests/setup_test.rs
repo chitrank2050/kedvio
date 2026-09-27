@@ -134,6 +134,7 @@ async fn test_setup_dry_run_leaves_disk_untouched() {
         true,  // dry_run
         true,  // yes
         false, // json
+        false, // compact
     )
     .await
     .expect("dry run should succeed");
@@ -236,7 +237,7 @@ async fn test_setup_empty_when_all_installed() {
     assert!(plan.tool_steps.is_empty());
 
     // Run setup on already complete setup
-    setup::run_with_adapters(&paths, &adapters, shell, None, false, true, false)
+    setup::run_with_adapters(&paths, &adapters, shell, None, false, true, false, false)
         .await
         .expect("setup should succeed when already installed");
 }

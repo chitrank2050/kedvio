@@ -74,11 +74,13 @@ fn setup_with_all_flags_parses() {
     match command {
         Command::Setup {
             client,
+            compact,
             dry_run,
             yes,
             json,
         } => {
             assert_eq!(client.as_deref(), Some("codex"));
+            assert!(!compact);
             assert!(dry_run);
             assert!(yes);
             assert!(json);
@@ -93,11 +95,13 @@ fn setup_defaults_to_no_flags() {
     match command {
         Command::Setup {
             client,
+            compact,
             dry_run,
             yes,
             json,
         } => {
             assert!(client.is_none());
+            assert!(!compact);
             assert!(!dry_run);
             assert!(!yes);
             assert!(!json);

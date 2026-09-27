@@ -188,6 +188,30 @@ pub fn minify_tools_collection(
     })
 }
 
+/// Minifies client configuration values (e.g. `mcpServers`, `mcp`, or embedded tool definitions).
+pub fn minify_client_config(config: &mut Value, options: &SchemaMinifyOptions) {
+    minify_tool_definition(config, options);
+
+    let Some(obj) = config.as_object_mut() else {
+        return;
+    };
+
+    for section in ["mcpServers", "mcp"] {
+        if let Some(Value::Object(servers)) = obj.get_mut(section) {
+            for server in servers.values_mut() {
+                if let Some(Value::Array(tools)) = server.get_mut("tools") {
+                    for tool in tools.iter_mut() {
+                        minify_tool_definition(tool, options);
+                    }
+                }
+                if server.get("inputSchema").is_some() {
+                    minify_tool_definition(server, options);
+                }
+            }
+        }
+    }
+}
+
 /// Minifies a JSON string containing MCP tool definitions or schemas into a compact string.
 pub fn minify_json_string(
     raw_json: &str,
@@ -198,10 +222,10 @@ pub fn minify_json_string(
 
     let original_bytes = raw_json.len();
 
-    if parsed.is_array() || (parsed.is_object() && parsed.get("tools").is_some()) {
+    if parsed.is_array() {
         minify_tools_collection(&mut parsed, options)?;
     } else {
-        minify_tool_definition(&mut parsed, options);
+        minify_client_config(&mut parsed, options);
     }
 
     let minified_string = serde_json::to_string(&parsed)?;
