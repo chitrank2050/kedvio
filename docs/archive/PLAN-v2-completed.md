@@ -174,7 +174,7 @@ and Claude Desktop has no verified native output-replacement hook. Keep unsuppor
 normal direct path; do not add a proxy to make adapters uniform.
 The complete Phase 8 scope is preserved under Tech Debt below.
 
-**Goal:** Add Headroom-like compression only as an explicit opt-in feature after measurement proves it is needed.
+**Goal:** Add output compression only as an explicit opt-in feature after measurement proves it is needed.
 
 **Acceptance:** Turning the optimizer off restores the direct V1 path with no configuration loss and no client outage.
 
@@ -480,9 +480,9 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
   - [x] Add `--purge` flag to `kedvio uninstall` allowing complete removal of tools, configs, and the binary executable itself in one step.
   - [x] Add standalone curl uninstaller script (`scripts/uninstall.sh`) mirroring `install.sh`.
 
-## Phase 10 — Developer Experience, Documentation & README Modernization (ZeroClaw / uv / Headroom Standard)
+## Phase 10 — Developer Experience, Documentation & README Modernization
 
-**Goal:** Transform Kedvio's public presence from an internal engineering scratchpad into a world-class, high-converting open-source developer tool on par with ZeroClaw, uv, and Headroom.
+**Goal:** Transform Kedvio's public presence from an internal engineering scratchpad into a world-class, high-converting open-source developer tool.
 
 - [x] **Task 10.1: Root `README.md` Overhaul**
   - [x] **Hero & Value Proposition**: Add standard badge bar (License, CI, Apple Silicon, 0-Daemon, Zero Background RAM), a punchy one-sentence value proposition ("Zero-overhead tool manager & context optimizer for AI coding agents"), and a copy-pasteable 1-line installer.
@@ -508,7 +508,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
 
 ## Phase 11 — V3: Zero-Daemon Local Context Optimization Powerhouse
 
-**Goal:** Provide the context optimization and token reduction power of Headroom and ExtraHeadroom, but engineered for macOS Apple Silicon with **0 background daemons, 0 MB resident RAM, sub-5ms native hook latency, and 100% offline privacy**. All capabilities are modular, decoupled, and strictly opt-in.
+**Goal:** Provide high-efficiency context optimization and token reduction engineered for macOS Apple Silicon with **0 background daemons, 0 MB resident RAM, sub-5ms native hook latency, and 100% offline privacy**. All capabilities are modular, decoupled, and strictly opt-in.
 
 - [ ] **Milestone 11.1: Reversible Breadcrumb Compression (CCR Without Proxy)**
   - Expand Claude Code `PostToolUse` and OpenCode output hooks to optionally persist full output to local disk (`~/.local/state/kedvio/artifacts/<sha256>.log`).
@@ -544,7 +544,7 @@ These were narrowed or omitted in earlier checklist edits and remain pending.
     - Reduces context consumption by 70–90% when exploring large codebases.
 
 - [ ] **Milestone 11.6: Interactive Terminal Dashboard (TUI Monitor via `ratatui`)**
-  - Provide a live, visual savings monitor matching the desktop experience of ExtraHeadroom without requiring Electron, web servers, or resident daemons.
+  - Provide a live, visual savings monitor in the terminal without requiring Electron, web servers, or resident daemons.
   - Implement `kedvio dashboard` (or `kedvio savings --watch`) using `ratatui` and `crossterm`.
   - Displays real-time token savings, estimated cost savings, hook latency percentiles (p50/p95), and per-tool breakdown by reading `metrics.jsonl`.
   - Zero background overhead: active only when open in a terminal window, exits immediately on `q`.

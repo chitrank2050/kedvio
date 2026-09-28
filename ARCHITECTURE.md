@@ -248,7 +248,7 @@ Receipts record the exact content Kedvio wrote to each client config:
 
 On update/repair/uninstall, Kedvio compares the live config entry against the receipt. If they differ, the user modified the entry — Kedvio leaves it alone. This prevents the manager from overwriting intentional user customizations.
 
-On config write, Kedvio reads the entry back (verify-after-write) and retries once if the entry is missing. This handles races where the client itself rewrites its config concurrently (observed in Codex, documented as RUST-3W in Headroom Desktop).
+On config write, Kedvio reads the entry back (verify-after-write) and retries once if the entry is missing. This handles races where the client itself rewrites its config concurrently (observed in Codex config lifecycles).
 
 ## Tool catalog
 

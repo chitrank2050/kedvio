@@ -6,7 +6,7 @@ This document outlines the evolutionary roadmap for Kedvio, balancing zero-daemo
 
 ## 🚀 Pre-Public: V3 Context Optimization Powerhouse (Active Plan)
 
-Before making the repository public, Kedvio is shipping **V3** to establish an unbeatable technological advantage over proxy-based solutions (Headroom / ExtraHeadroom) on macOS Apple Silicon.
+Before making the repository public, Kedvio is shipping **V3** to establish a technological advantage over proxy-based solutions on macOS Apple Silicon.
 
 ### The 6 Core Capabilities (Zero Daemons, Zero Proxy Latency, 100% Private):
 

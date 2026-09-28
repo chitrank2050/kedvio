@@ -5,7 +5,7 @@
 > - [V1 Completed Plan](docs/archive/PLAN-v1-completed.md)
 > - [V2 Completed Plan](docs/archive/PLAN-v2-completed.md)
 
-**Goal:** Transform Kedvio from a setup and tool manager into the definitive zero-daemon, privacy-first local context optimization control plane for macOS Apple Silicon — delivering the context reduction power of Headroom and ExtraHeadroom without in-path proxies, background daemons, or cloud telemetry.
+**Goal:** Transform Kedvio from a setup and tool manager into the definitive zero-daemon, privacy-first local context optimization control plane for macOS Apple Silicon — delivering high-efficiency context reduction without in-path proxies, background daemons, or cloud telemetry.
 
 **Architecture:**
 - **Zero Runtime Overhead**: Single-binary Rust CLI. It configures clients, installs tools, and exits. Zero background daemons, zero resident memory proxies, zero network listeners.
@@ -33,7 +33,7 @@
 
 ## Phase 1 — Reversible Breadcrumb Compression (CCR Without Proxy)
 
-**Goal:** Provide Content-Compressed Retrieval (CCR) like Headroom, but without running an HTTP proxy. Replace noisy, folded tool outputs with a factual breadcrumb and allow models or users to retrieve the exact original output on demand.
+**Goal:** Provide Content-Compressed Retrieval (CCR) natively without running an HTTP proxy. Replace noisy, folded tool outputs with a factual breadcrumb and allow models or users to retrieve the exact original output on demand.
 
 - [x] **Task 1.1: Local Artifact Store in `src/state/artifacts.rs`**
   - Implement content-addressed local artifact store at `~/.local/state/kedvio/artifacts/<sha256>.log`.
@@ -127,7 +127,7 @@
 
 ## Phase 6 — Interactive Terminal Dashboard (`kedvio dashboard` / TUI)
 
-**Goal:** Provide the visual polish of ExtraHeadroom's live dashboard in a zero-daemon terminal UI powered by `ratatui`.
+**Goal:** Provide a live savings and activity monitor in a zero-daemon terminal UI powered by `ratatui`.
 
 - [x] **Task 6.1: TUI Architecture in `src/dashboard/`**
   - Add optional `ratatui` + `crossterm` dependency.

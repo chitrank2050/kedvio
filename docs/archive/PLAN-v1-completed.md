@@ -4,7 +4,7 @@
 
 **Goal:** Build a local-first CLI tool manager that installs, configures, updates, repairs, and removes MCP servers, plugins, skills, and hooks for Claude and Codex — with zero runtime overhead.
 
-**Architecture:** Rust single-binary control plane. Kedvio writes client configurations and manages tool binaries on disk. At runtime, clients launch tools directly — Kedvio is not running. Inspired by Headroom Desktop's architecture (validated the same 5-tool setup independently) but 10× lighter: no proxy, no billing, no telemetry, no GUI.
+**Architecture:** Rust single-binary control plane. Kedvio writes client configurations and manages tool binaries on disk. At runtime, clients launch tools directly — Kedvio is not running: no proxy, no billing, no telemetry, no GUI.
 
 **Tech Stack:** Rust (stable), clap, serde/serde_json, toml/toml_edit, reqwest/rustls, sha2, semver, directories, fs2, tracing, thiserror, indicatif
 
@@ -487,7 +487,7 @@ pub enum Capability { Mcp, Plugin, Hook, Instructions, GlobalConfig, ProjectConf
 - [x] `remove_mcp_entry` only removes entries whose content matches the receipt (install ledger check)
 - [x] Tests cover: clean config, existing config with user MCPs, config modified after write, non-UTF-8 config (skip gracefully)
 
-**Detail — Install Ledger Check (critical pattern from Headroom):**
+**Detail — Install Ledger Check (critical safety pattern):**
 
 ```rust
 fn remove_mcp_entry(&self, name: &str) -> Result<bool> {

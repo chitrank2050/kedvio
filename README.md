@@ -54,7 +54,7 @@ Running agentic coding tools (like Claude Code, Codex, or OpenCode with local mo
 1. **Schema bloat:** Loading 4–5 MCP servers dumps 15,000–25,000 tokens of JSON schemas into every prompt before the model reads your first word.
 2. **Noisy tool outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
 
-Other tools solve this by running an in-path HTTP proxy daemon (like Headroom or ExtraHeadroom) on `localhost:8787`. While that works, it forces you to keep a 200–500 MB daemon running in the background, adds 20–50ms network latency to every streaming token, intercepts your API keys, and crashes your entire session if the proxy drops.
+In-path HTTP proxy solutions solve this by running a background daemon on `localhost:8787`. While that works, it forces you to keep a 200–500 MB daemon running in the background, adds 20–50ms network latency to every streaming token, intercepts your API keys, and crashes your entire session if the proxy drops.
 
 Kedvio takes the opposite approach: **zero daemons, native transient hooks, and deterministic control plane optimization.**
 
@@ -81,15 +81,15 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 
 ### Architectural comparison
 
-| Metric | Kedvio | In-Path Proxies (Headroom / ExtraHeadroom) | Manual Config |
+| Metric | Kedvio | In-Path HTTP Proxies | Manual Config |
 | :--- | :--- | :--- | :--- |
 | **Resident memory** | **0 MB** (exits immediately) | 150 to 500 MB background process | 0 MB |
 | **Added latency** | **0 ms** (direct HTTPS to LLM) | 20 to 50 ms network proxy hop | 0 ms |
 | **Crash risk** | **Zero** (transient hooks fail open) | Agent hangs if proxy drops or OOMs | Syntax typos break config |
 | **API key privacy** | **Zero-Trust** (never touches keys) | Intercepts all keys in local HTTP proxy | Direct |
-| **JSON compression** | **TOON** tabular output compacting | SmartCrusher | None |
-| **Reversible output** | `kedvio expand <id>` via local store | `headroom_retrieve` via proxy | None |
-| **Live monitoring** | `kedvio dashboard` (Ratatui TUI, 0 RAM) | Electron desktop GUI app | CLI scripts |
+| **JSON compression** | **TOON** tabular output compacting | Proxy-level heuristic truncation | None |
+| **Reversible output** | `kedvio expand <id>` via local store | Proxy retrieval endpoint | None |
+| **Live monitoring** | `kedvio dashboard` (Ratatui TUI, 0 RAM) | Dedicated desktop app | CLI scripts |
 
 ---
 
