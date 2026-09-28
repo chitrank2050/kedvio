@@ -1,124 +1,303 @@
-# CLI reference
+# CLI Reference Manual
 
-Reference guide for all Kedvio subcommands, flags, and environment variables.
-
-## Global options
-
-- `--verbose`: Print debug log messages to stderr.
-- `-h, --help`: Print usage instructions.
-- `-V, --version`: Print the current Kedvio version.
+Comprehensive reference guide for all Kedvio subcommands, flags, options, and environment variables.
 
 ---
 
-## Commands
+## Global Options
+
+- `--verbose`: Enable debug logging to stderr.
+- `-h, --help`: Print command usage and help.
+- `-V, --version`: Print current Kedvio version.
+
+---
+
+## Core Management Commands
 
 ### `kedvio setup`
 
-Detects AI coding clients, downloads catalog-pinned tools, and configures integrations.
+Detects AI coding clients, downloads catalog-pinned tools into an isolated sandbox, and aligns configurations.
 
-- `--client <CLIENT>`: Configure a specific client (`claude`, `opencode`, or `codex`).
-- `--yes`, `-y`: Non-interactive mode (answers yes to confirmation prompts).
+- `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
+- `--yes`, `-y`: Non-interactive mode (skips confirmation prompts).
 - `--dry-run`: Preview planned actions without writing changes to disk.
+
+```bash
+kedvio setup --client claude --yes
+```
 
 ### `kedvio doctor`
 
-Checks tool binaries, verifies file integrity, tests hook commands, and detects configuration drift.
+Validates tool binaries, checks file hashes, tests transient hook executions, and diagnoses configuration drift.
+
+```bash
+kedvio doctor
+```
 
 ### `kedvio repair`
 
-Restores missing symlinks, fixes drifted configurations, and repairs damaged tool installations back to catalog state.
+Restores missing symlinks, fixes drifted client configurations, re-aligns prompt cache order, and repairs damaged tool installations back to catalog state.
+
+- `--yes`, `-y`: Automatically apply all repairs without interactive prompts.
+- `--dry-run`: Preview repair steps without modifying disk.
+
+```bash
+kedvio repair --yes
+```
 
 ### `kedvio status`
 
-Displays the current status of installed tools, client configurations, and active hooks.
+Displays the current status of installed tools, client configurations, active hooks, and metrics state.
+
+```bash
+kedvio status
+```
 
 ### `kedvio clients`
 
-Lists detected AI coding clients installed on the system.
+Lists detected AI coding clients installed on the system (`Claude Code`, `OpenCode`, `Codex`).
+
+```bash
+kedvio clients
+```
 
 ### `kedvio tools`
 
 Lists all tools available in the catalog along with their pinned versions.
 
+```bash
+kedvio tools
+```
+
 ### `kedvio plan`
 
-Displays the actions `kedvio setup` would execute without making changes to disk.
+Displays the execution plan `kedvio setup` would execute without making changes to disk.
+
+```bash
+kedvio plan
+```
 
 ---
+
+## Context Optimization & Telemetry Commands
+
+### `kedvio dashboard`
+
+Launches an interactive terminal dashboard (TUI) displaying live token savings, dollar cost reductions, compression ratios, and recent optimization events.
+
+- `--interval-ms <MS>`: Polling interval in milliseconds for live watch mode (default: `1000`).
+- `--cost-per-million <USD>`: Pricing per million input tokens used for cost calculations (default: `$3.00`).
+
+Keybindings in dashboard:
+- `q` / `Esc`: Exit dashboard cleanly (0 resident RAM).
+- `Tab` / `1-3`: Switch between Overview, Tools Breakdown, and Live Activity tabs.
+- `r`: Force instant metrics refresh.
+- `↑` / `↓`: Navigate rows in tables.
+
+```bash
+kedvio dashboard
+```
+
+### `kedvio outline <PATH>`
+
+Extracts an AST-aware symbol outline (types, structs, enums, interfaces, classes, functions, and signatures) with exact line number ranges (`L<start>-L<end>`). Supports Rust, TypeScript, JavaScript, and Python.
+
+- `--types-only`: Filter output to only show types, structs, enums, and interfaces.
+- `--json`: Emit machine-readable JSON output for automated agent tooling.
+
+```bash
+# View symbol outline with line numbers
+kedvio outline src/service.rs
+
+# Extract only data structures and types
+kedvio outline --types-only src/api.ts
+
+# Machine-readable output for subagents
+kedvio outline --json src/worker.py
+```
+
+### `kedvio learn`
+
+Analyzes recent git commit history and terminal failures to synthesize targeted workspace guidelines for `AGENTS.md` and `CLAUDE.md`, preventing repetitive token-wasting error loops.
+
+- `--commits <N>`: Number of recent git commits to analyze (default: `20`).
+- `--target <PATH>`: Target instruction file to update (default: autodetects `AGENTS.md` or `CLAUDE.md`).
+- `--yes`, `-y`: Automatically append synthesized rules without interactive confirmation.
+- `--dry-run`: Preview synthesized rules without modifying instruction files.
+
+```bash
+# Analyze last 20 commits and synthesize rules
+kedvio learn
+
+# Preview without applying
+kedvio learn --dry-run
+```
+
+### `kedvio expand <ID>`
+
+Retrieves and prints the full original tool output associated with a folded breadcrumb handle. Full outputs are preserved in `~/.local/state/kedvio/artifacts/`.
+
+- `--head <N>`: Only display the first N lines of the output.
+- `--tail <N>`: Only display the last N lines of the output.
+- `--meta`: Display artifact metadata (generating client, timestamp, size) instead of raw text.
+
+```bash
+# Retrieve full output from breadcrumb
+kedvio expand 7a9f1c2d
+
+# View only the first 25 lines
+kedvio expand 7a9f1c2d --head 25
+```
+
+### `kedvio artifacts`
+
+Inspects and manages stored tool output artifacts.
+
+- `kedvio artifacts list [--json]`: Lists stored output artifacts, generation timestamps, and sizes.
+- `kedvio artifacts prune [--days <N>] [--max-mb <MB>]`: Prunes artifacts older than the specified age (default: 7 days) or exceeding directory disk quotas (default: 50 MB).
+
+```bash
+kedvio artifacts list
+kedvio artifacts prune --days 7 --max-mb 50
+```
+
+---
+
+## Addon & MCP Management Commands
 
 ### `kedvio mcp` (alias: `kedvio addon`)
 
-Inspects and toggles managed MCP servers across clients.
+Inspects, toggles, and compacts managed MCP servers across clients.
 
-- `kedvio mcp list [--json]`: Lists all registered MCP tools and their active/disabled status per client.
+- `kedvio mcp list [--json]`: Lists registered MCP tools and their active/disabled status per client.
 - `kedvio mcp enable <TOOL> [--client <CLIENT>]`: Turns on a managed MCP tool for one or all clients.
-- `kedvio mcp disable <TOOL> [--client <CLIENT>]`: Turns off an MCP tool to save prompt tokens.
+- `kedvio mcp disable <TOOL> [--client <CLIENT>]`: Turns off an MCP tool to save system prompt tokens.
+- `kedvio mcp compact [--client <CLIENT>]`: Minifies registered MCP tool schemas by stripping redundant descriptions and whitespace, cutting 5k-10k base tokens.
+- `kedvio mcp uncompact [--client <CLIENT>]`: Restores full schema definitions from backups.
+
+```bash
+# Minify schemas across all clients
+kedvio mcp compact
+
+# Disable heavy LSP servers during general coding
+kedvio mcp disable serena
+
+# Re-enable Serena for cross-file symbol refactoring
+kedvio mcp enable serena --client claude
+```
 
 ---
+
+## Metrics & Savings Commands
 
 ### `kedvio savings`
 
 Displays aggregate local token and byte savings.
 
+- `--watch`, `-w`: Continuously watch savings in the interactive terminal dashboard.
 - `--json`: Formats output as machine-readable JSON.
 - `--include-rtk`: Queries RTK's global command reduction summary.
 - `--client <CLIENT>`: Filters events by client name.
 - `--tool <TOOL>`: Filters events by tool identifier.
-- `--since <ISO8601>` / `--until <ISO8601>`: Restricts output to a date range.
+- `--category <CAT>`: Filters events by command category (`cargo`, `git`, `python`, etc.).
+- `--since <ISO8601>` / `--until <ISO8601>`: Restricts output to an RFC-3339 date range.
+- `--cost-per-million <USD>`: Pricing per million input tokens (default: `$3.00`).
 
----
+```bash
+# View text summary
+kedvio savings
+
+# Watch in interactive dashboard
+kedvio savings --watch
+
+# Filter by client and output JSON
+kedvio savings --client claude --json
+```
 
 ### `kedvio metrics`
 
-Manages the local aggregate savings ledger.
+Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl`).
 
-- `kedvio metrics enable`: Turns on local event recording.
+- `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.
 - `kedvio metrics status`: Displays current recording state and event count.
 - `kedvio metrics reset [--yes]`: Deletes all stored aggregate events.
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
 
+```bash
+kedvio metrics enable
+kedvio metrics status
+```
+
 ---
+
+## Maintenance & Lifecycle Commands
 
 ### `kedvio optimize`
 
-Controls native shell output repetition folding.
+Controls native shell output repetition folding and TOON tabular compacting.
 
 - `kedvio optimize enable --client <claude|opencode>`: Installs native output folding for the specified client.
 - `kedvio optimize disable --client <claude|opencode>`: Removes output folding.
 - `kedvio optimize status`: Shows whether output folding is active.
 
----
+```bash
+kedvio optimize enable --client claude
+```
 
 ### `kedvio benchmark`
 
-Runs opt-in offline micro-benchmarks for status, plan, synthetic hook latency, and ledger write throughput.
+Runs opt-in offline micro-benchmarks measuring status checks, plan generation, transient hook execution latency, and ledger write throughput.
 
----
+```bash
+kedvio benchmark
+```
 
 ### `kedvio update`
 
 Updates installed tools and runtimes to newly pinned catalog versions.
 
+- `--tool <TOOL>`: Target a specific tool for update.
+- `--check`: Check for available catalog updates without installing.
+
+```bash
+kedvio update
+```
+
 ### `kedvio rollback`
 
 Rolls back a tool to its previously retained version.
 
-- `--tool <TOOL>`: The identifier of the tool to roll back.
+- `--tool <TOOL>`: The identifier of the tool to roll back (e.g. `serena`, `rtk`).
+
+```bash
+kedvio rollback --tool serena
+```
 
 ### `kedvio uninstall`
 
 Reverts all Kedvio-managed client configurations and removes tool packages from disk.
 
-- `--purge`: Also deletes the `kedvio` executable binary itself from disk.
+- `--purge`: Also deletes the `kedvio` executable binary itself from `~/.local/bin`.
 - `--keep-cache`: Preserves the download cache directory under `~/.kedvio/cache`.
-- `--dry-run`: Previews the uninstallation steps without making changes.
+- `--dry-run`: Previews uninstallation steps without making disk changes.
 - `--yes`, `-y`: Skips confirmation prompts.
+
+```bash
+# Clean uninstall preserving cache
+kedvio uninstall
+
+# Complete purge including binary
+kedvio uninstall --purge --yes
+```
 
 ---
 
-## Environment variables
+## Environment Variables
 
-- `KEDVIO_HOME`: Base directory for Kedvio state and tools (defaults to `~/.kedvio`).
-- `KEDVIO_INSTALL_DIR`: Target directory for CLI binaries (defaults to `~/.local/bin`).
-- `KEDVIO_METRICS_BIN`: Path to the `kedvio` executable used by asynchronous hook accounting.
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `KEDVIO_HOME` | Base directory for Kedvio state, tools, and runtimes | `~/.kedvio` |
+| `KEDVIO_INSTALL_DIR` | Target directory for CLI binaries exposed on `$PATH` | `~/.local/bin` |
+| `KEDVIO_METRICS_BIN` | Path to the `kedvio` executable used by asynchronous hook accounting | Auto-detected |
+| `KEDVIO_RTK_BIN` | Path to the active `rtk` binary | `~/.kedvio/tools/rtk/current/rtk` |

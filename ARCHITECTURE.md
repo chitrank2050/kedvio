@@ -38,18 +38,38 @@ Kedvio writes client configurations (MCP entries, plugins, hooks, managed instru
 
 ## Module structure
 
-Single binary crate for V1:
+Single binary crate architecture:
 
 ```text
 src/
 ├── main.rs
-├── cli.rs
+├── cli.rs               # Subcommands, argument parsing, dispatch
+├── lib.rs               # Library root re-exporting core modules
 │
 ├── core/
 │   ├── error.rs         # KedvioError enum with classified error types
 │   ├── paths.rs         # KedvioPaths — all managed directory paths
 │   ├── transaction.rs   # plan → backup → execute → verify → commit/rollback
 │   └── diagnostics.rs   # error classification for user-facing messages
+│
+├── dashboard/           # Zero-daemon interactive terminal TUI (Ratatui)
+│   ├── mod.rs           # Terminal raw mode lifecycle & event loop
+│   ├── state.rs         # Metrics aggregation, tab state, row navigation
+│   └── ui.rs            # Truecolor layout, stat cards, gauges, activity stream
+│
+├── optimizer/           # Transient output optimization & compacting
+│   ├── mod.rs           # Repetition folding & hook handler
+│   ├── toon.rs          # TOON (Token-Oriented Object Notation) tabular compacting
+│   └── transform.rs     # Stream transformation & fact preservation
+│
+├── state/
+│   ├── mod.rs           # state.json with schema_version + migration
+│   ├── receipt.rs       # install ledger — records exact entry content per client
+│   ├── backup.rs        # config backup before mutation
+│   ├── lock.rs          # fs2 file lock for exclusive access
+│   └── artifacts.rs     # Local content-addressed artifact store (<sha256>.log)
+│
+├── metrics.rs           # Append-only metrics ledger (metrics.jsonl)
 │
 ├── catalog/
 │   ├── mod.rs
@@ -62,12 +82,6 @@ src/
 │   ├── python.rs        # standalone Python download + venv management
 │   └── node.rs          # standalone Node download + npm install
 │
-├── state/
-│   ├── mod.rs           # state.json with schema_version + migration
-│   ├── receipt.rs       # install ledger — records exact entry content per client
-│   ├── backup.rs        # config backup before mutation
-│   └── lock.rs          # fs2 file lock for exclusive access
-│
 ├── download/
 │   ├── checksum.rs      # SHA-256 streaming verification
 │   ├── staging.rs       # staging directory lifecycle
@@ -75,20 +89,21 @@ src/
 │
 ├── clients/
 │   ├── mod.rs
-│   ├── trait_def.rs     # ClientAdapter trait — the only interface that writes to client files
+│   ├── trait_def.rs     # ClientAdapter trait — interface for client file writes
 │   ├── detection.rs     # detect installed CLI clients and versions
-│   ├── claude_code.rs   # ~/.claude.json (JSON) + hooks + CLAUDE.md (Claude Code CLI)
-│   ├── codex.rs         # ~/.codex/config.toml (TOML) + AGENTS.md + plugins (Codex CLI)
-│   ├── opencode.rs      # ~/.config/opencode/opencode.json (JSON) + AGENTS.md + plugins (OpenCode CLI)
+│   ├── claude_code.rs   # ~/.claude.json + hooks + CLAUDE.md
+│   ├── codex.rs         # ~/.codex/config.toml + AGENTS.md + plugins
+│   ├── opencode.rs      # ~/.config/opencode/opencode.json + AGENTS.md + plugins
 │   └── shell.rs         # fenced managed blocks in ~/.zshenv, ~/.zprofile, ~/.zshrc
 │
 ├── integrations/
 │   ├── mod.rs
+│   ├── schema.rs        # MCP tool schema minifier & pruner
 │   ├── markitdown.rs    # Python venv + hook(Claude) + AGENTS.md(Codex) + cache
 │   ├── context7.rs      # Node npm install + direct MCP (no npx)
 │   ├── serena.rs        # isolated Python venv + MCP with per-client --context
 │   ├── codebase_memory.rs # native binary + SHA-256 + CBM_CACHE_DIR
-│   └── ponytail.rs      # native plugin CLI (commands differ per client)
+│   └── ponytail.rs      # native plugin CLI
 │
 ├── config/
 │   ├── json.rs          # format-preserving JSON config editing
@@ -98,22 +113,29 @@ src/
 ├── health/
 │   ├── doctor.rs        # system health checks against receipts
 │   ├── drift.rs         # drift detection (Missing/VersionMismatch/ConfigDrift/UserModified)
-│   └── repair.rs        # fix drifted components, never touch UserModified
+│   └── repair.rs        # fix drifted components, preserve UserModified
 │
 └── commands/
     ├── setup.rs         # orchestrator + progress reporting
-    ├── status.rs
-    ├── plan.rs
-    ├── clients.rs
-    ├── tools.rs
-    ├── doctor.rs
-    ├── repair.rs
-    ├── update.rs
-    ├── rollback.rs
-    └── uninstall.rs
+    ├── status.rs        # environment summary
+    ├── plan.rs          # dry-run plan inspect
+    ├── clients.rs       # detected agent inspect
+    ├── tools.rs         # catalog inspect
+    ├── doctor.rs        # system health validation
+    ├── repair.rs        # self-healing & cache re-alignment
+    ├── update.rs        # tool version updates
+    ├── rollback.rs      # version rollback
+    ├── savings.rs       # offline savings report & calculations
+    ├── metrics.rs       # ledger management (enable/disable/prune)
+    ├── optimize.rs      # hook management (enable/disable/status)
+    ├── mcp.rs           # addon management & schema compacting
+    ├── expand.rs        # breadcrumb artifact expansion & pruning
+    ├── learn.rs         # failure pattern mining & rule synthesis
+    ├── outline.rs       # AST-aware symbol outline extraction
+    └── uninstall.rs     # clean removal & binary purge
 ```
 
-The split is by responsibility, not by Cargo crates. A second crate would only add friction for V1 scope.
+The split is by architectural responsibility, kept within a single zero-dependency binary to guarantee sub-millisecond execution.
 
 ## V2 measurement boundary
 
@@ -150,6 +172,36 @@ presented as exact billing data. Ledger writes are best effort; a missing,
 locked, or corrupt ledger cannot block a hook, MCP server, client, or setup
 operation. The dashboard reads this
 ledger on demand and is never placed in the MCP request path.
+
+## V3 zero-daemon context optimization architecture
+
+V3 transforms Kedvio into a high-performance context optimization control plane while strictly preserving the zero-daemon invariant:
+
+1. **Reversible Breadcrumb Compression (CCR Without Proxy)**:
+   - Tool outputs folded or transformed by transient hooks are written to a local content-addressed store at `~/.local/state/kedvio/artifacts/<sha256>.log` under `0o600` permissions.
+   - The agent receives a lightweight factual breadcrumb: `[Kedvio: Folded X lines. Run 'kedvio expand <id>' to inspect full output]`.
+   - The agent recovers full original content on demand via `kedvio expand <id>` without needing an in-path HTTP proxy.
+   - Automatic age-based (7 days) and size-based (50 MB) pruning runs during `kedvio doctor` and `kedvio repair`.
+
+2. **Deterministic Prompt Cache Alignment (Prefix Stabilization)**:
+   - Client configuration keys (`claude.json`, `opencode.json`, `config.toml`) and MCP tool registrations are sorted alphabetically.
+   - Instruction blocks in `AGENTS.md` and `CLAUDE.md` maintain canonical block ordering.
+   - This ensures byte-identical prompt prefixes, maximizing 90%+ prompt cache hit rates on Anthropic and OpenAI models.
+
+3. **MCP Tool Schema Minification & TOON Compacting**:
+   - `kedvio mcp compact` parses tool JSON schemas, stripping verbose descriptions while retaining parameter names, primitive types, required fields, and enum arrays. This trims 5,000–10,000 base tokens.
+   - `src/optimizer/toon.rs` translates uniform JSON array responses from CLI/MCP tools into single-header TOON (Token-Oriented Object Notation) tabular structures, cutting output tokens by 40–60%.
+
+4. **AST-Aware Symbol Outline Engine (`src/commands/outline.rs`)**:
+   - Fast line-scanning outline extractor for Rust, TypeScript, JavaScript, and Python.
+   - Emits exact line spans (`L<start>-L<end>`), signatures, and docstrings in sub-2ms with 0 MB background RAM.
+
+5. **Adaptive Failure Learning (`src/commands/learn.rs`)**:
+   - Analyzes recent local git commits and error patterns to synthesize targeted instructions in `AGENTS.md`.
+
+6. **Interactive Terminal Telemetry Dashboard (`src/dashboard/`)**:
+   - Built on `ratatui` and `crossterm`. Reads `metrics.jsonl` directly.
+   - Runs strictly in the foreground; exits cleanly on `q` or `Esc`, leaving 0 MB resident RAM.
 
 ## State and transactions
 

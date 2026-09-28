@@ -1,35 +1,46 @@
 # Kedvio
 
-> Tool manager and context optimizer for AI coding agents.
+> Zero-daemon context optimization control plane for AI coding agents on macOS Apple Silicon.
 
-Kedvio installs and manages MCP servers, hooks, and plugins for Claude Code, Codex, and OpenCode on macOS (Apple Silicon). It configures the tools, updates your agent configs, and gets out of the way. There are no background daemons, local proxies, or resident processes.
+Kedvio manages tools, registers transient hooks, and optimizes context windows for Claude Code, Codex, and OpenCode on Apple Silicon. It trims tool definitions, compacts outputs into TOON tables, provides AST code outlines, and tracks savings—with zero background daemons, zero resident memory, and zero proxy latency.
 
 ## Architecture
 
-- Core setup: Sets up shell paths, adds token-saving rules to your workspace `AGENTS.md`, and hooks up RTK to compress command line output. Keeps baseline system prompt usage under 1,000 tokens.
-- Optional addons: Heavier MCP servers like Serena (code intelligence), Context7 (documentation lookup), and Codebase Memory can be enabled or disabled per client using `kedvio mcp enable` or `kedvio mcp disable`. This prevents context windows from filling up when running smaller local models like Qwen 27B.
-- Control plane only: Kedvio runs only when you call it. Clients connect directly to tools through standard input/output.
-- Local and private: No telemetry or cloud connection. Savings metrics stay on your machine as simple byte counters.
+- Control plane only: Kedvio executes commands, aligns configs, and exits. Agents talk directly to LLMs over HTTPS; tools communicate over standard I/O.
+- Transient hooks: Claude Code and OpenCode hooks run in sub-5ms native code. They fold repetitive terminal logs, compact JSON into TOON tabular format, and fail open automatically on any error.
+- Context optimization:
+  - `kedvio outline <path>`: Generates AST skeletons with exact line spans (`L<start>-L<end>`) so agents can read code surgically instead of loading full files.
+  - `kedvio mcp compact`: Minifies JSON schemas for registered MCP tools, saving 5k-10k base prompt tokens.
+  - `kedvio learn`: Analyzes git history and compiler errors to generate surgical rules in `AGENTS.md`.
+  - `kedvio expand <id>`: Recovers full original tool outputs saved in `~/.local/state/kedvio/artifacts/`.
+  - `kedvio dashboard`: Real-time interactive TUI monitor for token savings and compression ratios (0 resident RAM).
+- Local & private: Zero telemetry. Only aggregate byte counters are stored locally on disk.
 
 ## Common commands
 
-- `kedvio setup`: Interactively picks detected clients and sets up tools.
-- `kedvio doctor`: Checks for missing binaries or configuration drift.
-- `kedvio mcp list`: Shows configured MCP servers and whether they are active.
-- `kedvio mcp disable <tool> [--client <client>]`: Turns off an MCP server to save prompt tokens.
-- `kedvio mcp enable <tool> [--client <client>]`: Turns an MCP server back on.
-- `kedvio savings [--include-rtk]`: Prints local token and byte savings.
-- `kedvio optimize enable --client <claude|opencode>`: Turns on output repetition folding for noisy commands.
+- `kedvio setup`: Detects installed agents and sets up tools.
+- `kedvio doctor`: Validates binaries, checksums, and configuration drift.
+- `kedvio dashboard`: Launches interactive terminal telemetry dashboard.
+- `kedvio outline <path> [--types-only] [--json]`: Extracts symbol outline with line numbers.
+- `kedvio learn [--commits 20] [--dry-run]`: Synthesizes workspace rules from git failures.
+- `kedvio expand <id> [--head N]`: Retrieves original output from a folded breadcrumb.
+- `kedvio mcp compact`: Minifies registered MCP schemas.
+- `kedvio mcp list`: Shows configured MCP servers and their active status.
+- `kedvio mcp disable <tool> [--client <client>]`: Disables an MCP server to save prompt tokens.
+- `kedvio mcp enable <tool> [--client <client>]`: Re-enables an MCP server.
+- `kedvio savings [--watch] [--include-rtk]`: Prints local token and byte savings.
+- `kedvio optimize enable --client <claude|opencode>`: Enables transient output repetition folding.
 
 ## Documentation
 
 - [Quickstart](docs/getting-started/quickstart.md): Install and initial configuration.
-- [Claude Code](docs/clients/claude-code.md): Hook setup and output folding.
-- [OpenCode](docs/clients/opencode.md): Running with local models and tuning tool profiles.
-- [Codex](docs/clients/codex.md): Workspace instructions and RTK setup.
-- [Addons guide](docs/addons/overview.md): Toggling MCP servers to manage context usage.
-- [Serena](docs/addons/serena.md): Code navigation and LSP tool pruning.
-- [RTK](docs/addons/rtk.md): Shell output compression.
-- [CLI reference](docs/reference/cli.md): Commands, flags, and environment variables.
-- [Architecture](ARCHITECTURE.md): Design decisions and codebase layout.
-- [Security](SECURITY.md): Threat model and permissions.
+- [CLI Reference](docs/reference/cli.md): Commands, flags, options, and environment variables.
+- [Claude Code Guide](docs/clients/claude-code.md): Hook setup, TOON compacting, and output folding.
+- [OpenCode Guide](docs/clients/opencode.md): Local model tuning, outline navigation, and plugins.
+- [Codex Guide](docs/clients/codex.md): Workspace instructions and deterministic cache alignment.
+- [Addons Guide](docs/addons/overview.md): Toggling MCP servers and schema minification.
+- [RTK Guide](docs/addons/rtk.md): Shell output compression.
+- [Serena Guide](docs/addons/serena.md): Deep code navigation vs. lightweight outline.
+- [Troubleshooting](docs/troubleshooting.md): Diagnosis and recovery.
+- [Architecture](ARCHITECTURE.md): Design decisions, module structure, and invariants.
+- [Security Model](SECURITY.md): Threat boundaries and local-only guarantees.

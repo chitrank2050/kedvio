@@ -22,7 +22,7 @@ kedvio doctor --json
 
 ### Automatic Repair
 
-If `kedvio doctor` flags repairable issues (such as broken symlinks, missing receipts, or missing default configuration blocks), run:
+If `kedvio doctor` flags repairable issues (such as broken symlinks, drifted prompt cache order, or missing configuration blocks), run:
 
 ```bash
 # Preview actions without making changes
@@ -40,7 +40,54 @@ kedvio repair -y
 
 ---
 
-## 2. Client Detection & Configuration
+## 2. Terminal Dashboard Issues (`kedvio dashboard`)
+
+### Terminal Window Too Small
+
+The interactive dashboard requires a minimum terminal geometry of **80 columns by 20 rows** to render stat cards, tables, and gauges cleanly.
+- If your terminal is too small, resize the window or zoom out (`Cmd -`).
+- Ensure your terminal emulator supports truecolor RGB (standard in iTerm2, Ghostty, Alacritty, Kitty, and Apple Terminal).
+
+### Restoring Shell After Unexpected Disconnect
+
+The dashboard uses an RAII cleanup guard that disables raw mode and leaves the alternate screen on exit (`q` or `Esc`). If your SSH session or terminal emulator crashes forcefully while running the dashboard:
+
+```bash
+reset
+```
+
+---
+
+## 3. Tool Output Artifacts & Breadcrumb Recovery
+
+### "Artifact not found" when running `kedvio expand <id>`
+
+When tool output is folded or compacted into TOON format, Kedvio saves the raw output in `~/.local/state/kedvio/artifacts/<sha256>.log`.
+
+If `kedvio expand <id>` reports that the artifact does not exist:
+1. Verify the artifact ID from the breadcrumb string.
+2. Check if the artifact was automatically pruned due to age (older than 7 days) or directory size limits:
+   ```bash
+   kedvio artifacts list
+   ```
+3. Artifact retention limits can be inspected or adjusted via `kedvio artifacts prune --days <N> --max-mb <MB>`.
+
+---
+
+## 4. MCP Schema Compacting & Recovery
+
+### Restoring Original Uncompacted Schemas
+
+If an agent or custom MCP client fails to parse minified schemas, or requires the full descriptive docstrings:
+
+```bash
+# Revert minified schemas to original uncompacted backups
+kedvio mcp uncompact --client claude
+```
+
+---
+
+## 5. Client Detection & Configuration Drift
 
 ### Client Not Detected
 
@@ -76,7 +123,7 @@ If a client configuration becomes malformed or you wish to revert to a prior sta
 
 ---
 
-## 3. Shell PATH and Command Availability
+## 6. Shell PATH and Command Availability
 
 ### `kedvio` or managed tools (`rtk`) not found
 
@@ -103,39 +150,7 @@ Kedvio places managed symlinks and binaries in `~/.local/bin`. If your terminal 
 
 ---
 
-## 4. Hooks and Output Optimization
-
-### Claude Code Hook Timeouts or Failures
-
-The Claude Code output folding optimizer operates as a `PostToolUse` hook with strict safety constraints:
-- **Fail-Open Policy**: If the hook times out (2 seconds limit) or receives input exceeding 256 KiB, it exits cleanly with exit code 0 without modifying the tool output. Your agent will continue functioning without interruption.
-- To temporarily disable the optimizer:
-  ```bash
-  kedvio optimize disable --client claude
-  ```
-- To re-enable:
-  ```bash
-  kedvio optimize enable --client claude
-  ```
-
-### Disabling or Enabling MCP Addons
-
-If an MCP addon like Serena or RTK is misbehaving or consuming too much context window:
-
-```bash
-# Check status of all managed MCP servers
-kedvio mcp list
-
-# Disable a specific addon across configured clients
-kedvio mcp disable serena
-
-# Re-enable when needed
-kedvio mcp enable serena
-```
-
----
-
-## 5. State Locks & Stale Processes
+## 7. State Locks & Stale Processes
 
 ### "Acquiring state lock failed" or concurrent run errors
 
@@ -154,27 +169,27 @@ If a previous process was terminated forcefully (e.g. `kill -9` or a power loss)
 
 ---
 
-## 6. Metrics & Savings Ledger
+## 8. Metrics & Savings Ledger
 
 ### Repairing or Resetting the Metrics Ledger
 
 Kedvio stores offline metrics in an append-only ledger (`~/.local/state/kedvio/metrics.jsonl`).
 - If you notice ledger corruption or wish to prune historical events:
-  ```bash
-  # Prune events older than a specific date
-  kedvio metrics prune --before 2026-01-01
+   ```bash
+   # Prune events older than a specific date
+   kedvio metrics prune --before 2026-01-01
 
-  # Reset and clear all stored metrics events
-  kedvio metrics reset --yes
-  ```
+   # Reset and clear all stored metrics events
+   kedvio metrics reset --yes
+   ```
 - If you wish to disable metric collection entirely:
-  ```bash
-  kedvio metrics disable
-  ```
+   ```bash
+   kedvio metrics disable
+   ```
 
 ---
 
-## 7. Clean Uninstall
+## 9. Clean Uninstall
 
 If you wish to remove Kedvio and all of its managed runtimes, receipts, and configurations:
 

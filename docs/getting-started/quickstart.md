@@ -1,26 +1,28 @@
-# Quickstart
+# Quickstart Walkthrough
 
-This walkthrough takes you from zero to running Kedvio with your coding agents.
+This walkthrough takes you from zero to running Kedvio with your AI coding agents on macOS Apple Silicon.
 
-## Installation
+---
 
-### Script installation
+## 1. Installation
 
-The easiest way on macOS Apple Silicon is the standalone installer:
+### Standalone Script (Recommended)
+
+Install the precompiled Apple Silicon binary directly:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script verifies the archive checksum and places `kedvio` into `~/.local/bin`. Add it to your `PATH` if it isn't already there:
+The script verifies SHA-256 archive checksums and installs `kedvio` to `~/.local/bin`. Ensure this directory is in your `$PATH`:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Building from source
+### Compiling from Source
 
-If you prefer compiling locally:
+If you prefer building from source using Rust:
 
 ```bash
 git clone https://github.com/chitrank2050/kedvio.git
@@ -30,7 +32,7 @@ cargo install --path .
 
 ---
 
-## Initial setup
+## 2. Initial Setup & Agent Configuration
 
 Run setup in your terminal:
 
@@ -38,43 +40,77 @@ Run setup in your terminal:
 kedvio setup
 ```
 
-The interactive prompt detects installed agents (Claude Code, Codex, OpenCode) and lets you pick which ones to configure. It will:
-1. Download catalog-pinned tools and runtimes.
-2. Update your client config files while preserving comments and custom settings.
-3. Add surgical read guidelines to your workspace `AGENTS.md`.
+The setup wizard detects installed agents (Claude Code, OpenAI Codex CLI, OpenCode) and prompts you to configure them:
 
-### Scripted setup
+1. Downloads catalog-pinned tools into isolated sandbox directories.
+2. Formats client configuration files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`) while retaining custom user settings and comments.
+3. Injects token-economy guidelines and deterministic ordering into your workspace `AGENTS.md`.
 
-To run setup non-interactively in scripts or CI:
+### Non-Interactive / CI Setup
+
+To run setup non-interactively in automation or container pipelines:
 
 ```bash
-# Preview changes first
+# Preview actions without modifying disk
 kedvio plan --client opencode
 
-# Apply without interactive prompts
+# Apply setup non-interactively
 kedvio setup --client opencode --yes
 ```
 
 ---
 
-## Checking your setup
+## 3. Verify System Health
 
-Run doctor to verify that tools are intact and configurations match the catalog:
+Run doctor to verify that tool binaries, symlinks, and format-preserving configs match catalog checksums:
 
 ```bash
 kedvio doctor
 ```
 
-If a symlink broke or a configuration drifted, run repair to re-apply the pinned state:
+If any symlink or configuration key drifts, run repair to restore canonical alignment:
 
 ```bash
-kedvio repair
+kedvio repair --yes
 ```
 
 ---
 
-## Next steps
+## 4. First Optimizations
 
-- [Managing addons](../addons/overview.md): Turn heavy MCP tools on or off to preserve context.
-- [OpenCode and local models](../clients/opencode.md): Run smoothly with local models like Qwen 27B on Apple Silicon.
-- [Claude Code](../clients/claude-code.md): Configure hooks and bash output folding.
+### Inspect Code Skeletons Without Blowing Context
+
+Before letting an agent read large files, inspect their symbol signatures and line ranges:
+
+```bash
+kedvio outline src/main.rs
+```
+
+Agents use these emitted line ranges (e.g. `L025-L048`) to make surgical reads instead of filling the prompt buffer.
+
+### Minify MCP Tool Schemas
+
+Strip redundant JSON schema descriptions to reclaim 5,000–10,000 base prompt tokens:
+
+```bash
+kedvio mcp compact
+```
+
+### Monitor Live Token Savings
+
+Launch the interactive terminal dashboard to monitor context reductions and cost savings in real time:
+
+```bash
+kedvio dashboard
+```
+
+Press `q` or `Esc` to return to your shell. Kedvio exits with 0 lingering background daemons and 0 resident memory.
+
+---
+
+## Next Steps
+
+- [CLI Reference Manual](../reference/cli.md): Full reference for all 19 subcommands.
+- [Claude Code Integration](../clients/claude-code.md): Configure transient hooks, TOON compacting, and reversible breadcrumbs.
+- [OpenCode & Local Models](../clients/opencode.md): Optimize Qwen 27B on Apple Silicon using outline reads.
+- [Managing Addons](../addons/overview.md): Toggle heavy tools dynamically.

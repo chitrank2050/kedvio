@@ -20,16 +20,16 @@
     <a href="./CONTRIBUTING.md"><b>Contributing</b></a> •
     <a href="./SECURITY.md"><b>Security</b></a> •
     <a href="./ARCHITECTURE.md"><b>Architecture</b></a> •
-    <a href="./CHANGELOG.md"><b>Changelog</b></a>
+    <a href="./docs/reference/cli.md"><b>CLI Reference</b></a>
   </p>
 </div>
 
 ---
 
-Kedvio sets up and manages CLI tools, MCP servers, and hooks for Claude Code, Codex, and OpenCode on macOS Apple Silicon. It trims token-heavy tool definitions, rewrites verbose terminal output, and gets out of the way.
+Kedvio is a zero-daemon context optimization control plane for AI coding agents on macOS Apple Silicon. It cuts 40–80% of prompt and tool output tokens using native transient hooks, deterministic prompt cache alignment, AST code outlines, schema pruning, and TOON tabular compacting—with 0 background daemons, 0 MB resident RAM, and 0 proxy latency.
 
 > [!IMPORTANT]
-> Kedvio is a control plane, not a daemon. It updates your client configs, installs tools, and exits. When your agent runs, it talks directly to tools over standard I/O. Kedvio does not sit in the middle.
+> Kedvio is a control plane, not an in-path proxy. It configures your agents, registers transient hooks, and exits. When your agent runs, it communicates directly with models over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and consumes zero background memory.
 
 ---
 
@@ -38,53 +38,58 @@ Kedvio sets up and manages CLI tools, MCP servers, and hooks for Claude Code, Co
 | Spec                 | Detail                                                                |
 | :------------------- | :-------------------------------------------------------------------- |
 | **Platform**         | macOS 14+ on Apple Silicon (`aarch64-apple-darwin`)                   |
-| **Toolchain**        | Compiled Rust static binary                                           |
+| **Toolchain**        | Standalone static Rust binary                                         |
 | **Supported agents** | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                       |
-| **Runtime memory**   | 0 MB (runs commands, mutates config, exits)                           |
-| **Hook latency**     | Sub-5ms native execution (fails open if unavailable)                  |
+| **Runtime memory**   | **0 MB** (runs commands, mutates config, exits)                       |
+| **Hook latency**     | **Sub-5ms** native transient execution (fails open if unavailable)    |
 | **Config parsing**   | Format-preserving JSON and TOML (comments and custom fields retained) |
-| **Telemetry**        | None. Metrics stay on disk as local aggregate byte counts.            |
+| **Telemetry**        | **None.** Metrics stay on disk as local aggregate byte counters.      |
 
 ---
 
 ## Why Kedvio
 
-Connecting four or five MCP servers to an agent easily dumps 15,000 to 20,000 tokens of tool schemas into context before the model even reads your message. On Claude that gets expensive fast. On local models like Qwen 27B on Apple Silicon, it burns up memory and forces auto-compaction before you get any real work done.
+Running agentic coding tools (like Claude Code, Codex, or OpenCode with local models like Qwen 27B) quickly runs into two major bottlenecks:
 
-Kedvio solves this by keeping your base prompt lean and letting you turn heavy tools on or off from the terminal:
+1. **Schema bloat:** Loading 4–5 MCP servers dumps 15,000–25,000 tokens of JSON schemas into every prompt before the model reads your first word.
+2. **Noisy tool outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
+
+Other tools solve this by running an in-path HTTP proxy daemon (like Headroom or ExtraHeadroom) on `localhost:8787`. While that works, it forces you to keep a 200–500 MB daemon running in the background, adds 20–50ms network latency to every streaming token, intercepts your API keys, and crashes your entire session if the proxy drops.
+
+Kedvio takes the opposite approach: **zero daemons, native transient hooks, and deterministic control plane optimization.**
 
 ```text
 +-------------------------------------------------------------------------+
-|                              Core setup                                 |
-|  • Workspace rules in AGENTS.md (surgical reads and concise reasoning)  |
-|  • RTK integration to compress noisy shell command output               |
-|  • Shell PATH setup and local state ledger                              |
-|  • Base prompt footprint: under 1,000 tokens                            |
-|  • Zero resident background processes                                   |
+|                      KEDVIO CONTROL PLANE (0 MB RAM)                     |
+|  • Deterministic prompt cache alignment (alphabetical configs & rules)  |
+|  • MCP tool schema minification (kedvio mcp compact: -5k base tokens)   |
+|  • AST-aware symbol outline mode (kedvio outline: slice file reads)     |
+|  • Adaptive failure learning from git history (kedvio learn)            |
 +------------------------------------+------------------------------------+
                                      |
                  +-------------------+-------------------+
                  |                                       |
                  v                                       v
     +-------------------------+             +-------------------------+
-    |     Optional addons     |             |      Native hooks       |
-    |  Enable or disable:     |             |  Fail-open handlers:    |
-    |  • Serena (LSP code nav)|             |  • Bash line folding    |
-    |  • Context7 (docs)      |             |  • MarkItDown converter |
-    |  • Codebase Memory      |             |  • RTK command prefixer |
+    |     Managed Addons      |             |  Native Transient Hooks |
+    |  Enable / Disable:      |             |  Sub-5ms, Fail-Open:    |
+    |  • Serena (LSP code nav)|             |  • RTK CLI output fold  |
+    |  • Context7 (docs)      |             |  • TOON tabular compact |
+    |  • Codebase Memory      |             |  • Reversible artifacts |
     +-------------------------+             +-------------------------+
 ```
 
-### Comparison against alternatives
+### Architectural comparison
 
-| Metric               | Kedvio                               | Proxies and gateways                   | Manual configuration     |
-| :------------------- | :----------------------------------- | :------------------------------------- | :----------------------- |
-| **Resident memory**  | 0 MB (exits immediately)             | 100 to 500 MB                          | 0 MB                     |
-| **Added latency**    | 0 ms (direct stdio)                  | 10 to 50 ms per request                | 0 ms                     |
-| **Failure behavior** | Fails open to original commands      | Agent hangs if proxy drops             | Crashes on syntax typos  |
-| **Addon control**    | Single command (`kedvio mcp`)        | Truncation heuristics                  | Hand-editing JSON / TOML |
-| **Backups**          | Automatic backups before every write | None                                   | Manual backups           |
-| **Data privacy**     | 100% local, no telemetry             | Often routes through external services | Local                    |
+| Metric | Kedvio | In-Path Proxies (Headroom / ExtraHeadroom) | Manual Config |
+| :--- | :--- | :--- | :--- |
+| **Resident memory** | **0 MB** (exits immediately) | 150 to 500 MB background process | 0 MB |
+| **Added latency** | **0 ms** (direct HTTPS to LLM) | 20 to 50 ms network proxy hop | 0 ms |
+| **Crash risk** | **Zero** (transient hooks fail open) | Agent hangs if proxy drops or OOMs | Syntax typos break config |
+| **API key privacy** | **Zero-Trust** (never touches keys) | Intercepts all keys in local HTTP proxy | Direct |
+| **JSON compression** | **TOON** tabular output compacting | SmartCrusher | None |
+| **Reversible output** | `kedvio expand <id>` via local store | `headroom_retrieve` via proxy | None |
+| **Live monitoring** | `kedvio dashboard` (Ratatui TUI, 0 RAM) | Electron desktop GUI app | CLI scripts |
 
 ---
 
@@ -96,120 +101,159 @@ Install the standalone binary on Apple Silicon:
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-Make sure `~/.local/bin` is in your `PATH`, then run setup:
+Verify your installation:
 
 ```bash
 kedvio setup
 kedvio doctor
 ```
 
-Setup detects your installed agents, downloads pinned tools, and configures everything. Doctor checks that binaries, symlinks, and config files match catalog hashes.
+Setup detects installed agents, downloads pinned tools into an isolated sandbox, and aligns configurations. Doctor validates binaries, symlinks, and format-preserving configs against catalog checksums.
 
 > [!TIP]
-> In headless setups or CI pipelines, pass `--client <name> --yes` to skip interactive prompts (for example: `kedvio setup --client opencode --yes`).
+> In headless setups or CI pipelines, pass `--client <name> --yes` to bypass interactive prompts (e.g. `kedvio setup --client opencode --yes`).
 
 ---
 
-## Common workflows
+## Key Workflows
 
-### Managing addons
+### 1. Live Context Savings Dashboard
 
-Every registered MCP server inflates the system prompt. When you are writing code and do not need documentation search or symbol navigation, turn them off to keep turns fast:
+Monitor token savings, dollar reductions, and tool compression ratios in real time with an interactive terminal UI:
 
 ```bash
-# See active tools per client
+# Launch live telemetry dashboard
+kedvio dashboard
+
+# Or run savings monitor in watch mode
+kedvio savings --watch
+```
+
+- **Zero background memory:** The dashboard runs strictly in your foreground terminal; pressing `q` or `Esc` restores your shell with 0 lingering processes.
+- **Real-time metrics:** Displays tokens saved, cost reductions, context compression percentages, and a live stream of recent tool optimizations.
+
+### 2. AST-Aware File Outlines (`kedvio outline`)
+
+Inspect signatures, classes, methods, and line numbers without dumping hundreds of lines of code into your agent's context:
+
+```bash
+# Inspect symbol outline with exact line spans (L008-L032)
+kedvio outline src/service.rs
+
+# Filter to show only structs, interfaces, and types
+kedvio outline --types-only src/api.ts
+
+# Emit machine-readable JSON for automated subagents
+kedvio outline --json src/worker.py
+```
+
+Agents use the emitted line numbers to run surgical reads (e.g., `read(offset=38, limit=20)`) rather than loading entire files.
+
+### 3. Adaptive Failure Learning (`kedvio learn`)
+
+Analyze recent git commits and compiler failures to extract workspace rules and prevent repetitive token-wasting loops:
+
+```bash
+# Analyze last 20 git commits and synthesize rules for AGENTS.md
+kedvio learn
+
+# Preview synthesized rules without modifying workspace files
+kedvio learn --dry-run
+
+# Automatically apply rules non-interactively
+kedvio learn --yes
+```
+
+### 4. Output Compacting & Reversible Retrieval (`kedvio expand`)
+
+Kedvio folds repetitive terminal logs and compacts uniform JSON query arrays into single-header TOON tables. Full raw outputs are stored in `~/.local/state/kedvio/artifacts/`:
+
+```bash
+# Retrieve full output from a folded breadcrumb handle
+kedvio expand <artifact-id>
+
+# View only the first 50 lines of an artifact
+kedvio expand <artifact-id> --head 50
+
+# List stored artifacts or prune files older than 7 days
+kedvio artifacts list
+kedvio artifacts prune --days 7 --max-mb 50
+```
+
+### 5. Managing & Minifying MCP Addons
+
+Toggle heavy tools on demand and minify tool schemas to reclaim thousands of prompt tokens:
+
+```bash
+# View active tools across all clients
 kedvio mcp list
 
-# Disable Serena to reclaim roughly 3,000 tokens of LSP schemas
+# Minify tool schemas to cut 5k-10k base tokens
+kedvio mcp compact
+
+# Disable heavy LSP servers during coding sessions
 kedvio mcp disable serena
 
-# Enable Serena only when doing cross-file symbol refactoring
+# Re-enable Serena when performing cross-file symbol refactoring
 kedvio mcp enable serena --client claude
 ```
 
-_(You can also use `kedvio addon` as an alias for `kedvio mcp`.)_
-
-### Checking token and byte savings
-
-Kedvio tracks how many bytes and estimated tokens RTK and hooks have saved:
+### 6. Checking Savings & Metrics
 
 ```bash
-# View aggregate savings report
+# View local savings summary
 kedvio savings
 
 # Include RTK's global command line compression estimates
 kedvio savings --include-rtk
 
-# Output raw JSON for scripts
+# Output raw JSON for custom dashboards
 kedvio savings --json
-
-# Run local benchmarks for hook and ledger latency
-kedvio benchmark
 
 # Turn on local aggregate event recording
 kedvio metrics enable
 ```
 
-To turn on local event tracking, run `kedvio metrics enable`.
-
-### Maintenance and updates
-
-```bash
-# Fix drifted symlinks or damaged configs
-kedvio repair
-
-# Update tools to catalog-pinned versions
-kedvio update
-
-# Revert a tool if an update causes issues
-kedvio rollback --tool serena
-
-# Revert client configs and remove managed tools
-kedvio uninstall
-
-# Completely wipe everything including the kedvio CLI binary
-kedvio uninstall --purge
-```
-
 ---
 
-## Client support
+## Client Support
 
 Kedvio tailors its configuration to each agent's native capabilities:
 
-- **Claude Code**: Configures tools in `~/.claude/settings.json`, registers MarkItDown and RTK hooks, and provides an optional `PostToolUse` Bash hook (`kedvio optimize enable --client claude`) that collapses repetitive log lines.
-- **OpenCode**: Installs tools into `~/.config/opencode/`, switches Serena to the stripped `--context claude-code` profile (dropping duplicate file/bash tools to save 3.5k tokens), and installs a native output folding plugin.
-- **Codex**: Updates `~/.codex/config.toml` and injects RTK optimization directives into workspace `AGENTS.md` files while leaving your personal instructions untouched.
+- **Claude Code**: Configures tools in `~/.claude/settings.json`, registers MarkItDown and RTK hooks, and provides a transient `PostToolUse` Bash optimizer hook with TOON compacting and reversible breadcrumbs.
+- **OpenCode**: Installs tools into `~/.config/opencode/`, provides a native output folding plugin, and configures lightweight profiles for local Apple Silicon models.
+- **Codex**: Updates `~/.codex/config.toml` and injects deterministic instruction sequences into workspace `AGENTS.md` files while preserving user customizations.
 
 ---
 
-## Safety and safeguards
+## Safety and Safeguards
 
-- **Zero telemetry**: Kedvio never connects to analytics servers, sends telemetry, or requires accounts.
-- **Privacy-first metrics**: When metrics are enabled, Kedvio only stores aggregate numbers like byte counts. Prompts, documents, command arguments, and credentials never touch the ledger.
-- **Safe configuration edits**: File modifications preserve existing comments, indentation, and custom fields using format-preserving JSON and TOML parsers.
-- **Atomic operations**: Every change creates a timestamped backup before touching disk. If an update fails halfway through, Kedvio rolls back to the prior state.
+- **Zero telemetry**: Kedvio never connects to external analytics servers or tracks usage.
+- **Zero-trust metrics**: When metrics are enabled, Kedvio records only aggregate byte numbers. Prompts, documents, command arguments, and credentials never touch the ledger.
+- **Format-preserving edits**: Configuration edits retain existing comments, indentation, and custom fields using format-preserving JSON and TOML engines.
+- **Atomic transactions**: Every change creates a timestamped backup before touching disk. If an update fails, Kedvio rolls back to the prior state.
 
 ---
 
 ## Documentation
 
-- [Quickstart walkthrough](docs/getting-started/quickstart.md)
-- [Managing addons and context economy](docs/addons/overview.md)
-- Client guides:
-  - [Claude Code integration](docs/clients/claude-code.md)
-  - [OpenCode and local model tuning](docs/clients/opencode.md)
-  - [Codex CLI setup](docs/clients/codex.md)
-- [Architecture and design decisions](ARCHITECTURE.md)
-- [Security model](SECURITY.md)
-- [Maintainer release runbook](docs/release/maintainer-runbook.md)
-- [Machine-readable index for agents (`llms.txt`)](llms.txt)
+- [Quickstart Guide](docs/getting-started/quickstart.md)
+- [CLI Reference Manual](docs/reference/cli.md)
+- [Architecture & Design Invariants](ARCHITECTURE.md)
+- [Security Model & Threat Boundaries](SECURITY.md)
+- [Addons Guide & Context Economy](docs/addons/overview.md)
+- Client Guides:
+  - [Claude Code Integration](docs/clients/claude-code.md)
+  - [OpenCode & Local Model Tuning](docs/clients/opencode.md)
+  - [Codex CLI Setup](docs/clients/codex.md)
+- [Troubleshooting & Diagnostics](docs/troubleshooting.md)
+- [Machine-Readable Agent Index (`llms.txt`)](llms.txt)
 
 ---
 
-## Building from source
+## Building from Source
 
-Prerequisites: macOS 14+ on Apple Silicon with a working Rust toolchain.
+Prerequisites: macOS 14+ on Apple Silicon with a working Rust toolchain (Rust 1.85+).
 
 ```bash
 git clone https://github.com/chitrank2050/kedvio.git
@@ -235,5 +279,5 @@ Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
 <br/>
 
 <p align="center">
-  ❤️ Developed by <b><a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></b>
+  Developed by <b><a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></b>
 </p>

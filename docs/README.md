@@ -1,57 +1,46 @@
 # Kedvio Documentation
 
-Welcome to the Kedvio documentation. Kedvio is a control plane for AI coding agent tooling — it installs and manages MCP servers, hooks, and plugins for Claude Code, Codex, and OpenCode on macOS Apple Silicon.
+Welcome to the Kedvio documentation. Kedvio is a zero-daemon context optimization control plane for AI coding agents on macOS Apple Silicon. It manages tools, registers transient hooks, and slashes prompt and tool output tokens for Claude Code, Codex, and OpenCode.
 
-> **New here?** Start with the [Quickstart](getting-started/quickstart.md) to go from zero to running in a few minutes.
+> **New here?** Start with the [Quickstart Guide](getting-started/quickstart.md) to install Kedvio and configure your first client in minutes.
 
 ---
 
-## Getting started
+## Getting Started
 
-- [Quickstart](getting-started/quickstart.md) — Install Kedvio and set up your first agent client.
+- [Quickstart Guide](getting-started/quickstart.md) — Install Kedvio, configure agents, and run your first optimization.
 
-## Client guides
+## Context Optimization & Telemetry
+
+- [CLI Reference Manual](reference/cli.md) — Reference for all 19 subcommands including `dashboard`, `outline`, `learn`, `expand`, `artifacts`, and `mcp compact`.
+- [Addons & Context Economy](addons/overview.md) — Dynamic MCP tool toggling and schema minification strategies.
+- [RTK Shell Compression](addons/rtk.md) — Shell command output repetition folding and token reduction.
+- [Serena Code Navigation](addons/serena.md) — Deep semantic LSP navigation vs. lightweight `kedvio outline`.
+
+## Client Guides
 
 Each guide covers how Kedvio configures the client, which files it manages, and how to customize the integration.
 
-- [Claude Code](clients/claude-code.md) — MCP tools, workspace guidelines, hooks, and output folding.
-- [OpenCode](clients/opencode.md) — Local model tuning, Serena profile pruning, and plugin setup.
-- [Codex CLI](clients/codex.md) — TOML config, workspace instructions, and RTK integration.
+- [Claude Code Integration](clients/claude-code.md) — MCP tools, transient `PostToolUse` Bash optimizer, TOON array compacting, and reversible breadcrumbs.
+- [OpenCode & Local Models](clients/opencode.md) — Local model tuning (Qwen 27B), output folding plugin, and outline-based surgical file reads.
+- [Codex CLI Setup](clients/codex.md) — TOML configuration, managed instruction sequences, and prompt cache alignment.
 
-## Addons
+## Reference & Operations
 
-Addons are optional MCP servers and tools that Kedvio can install and manage. Toggle them on or off to control how much of your context window they consume.
+- [CLI Reference Manual](reference/cli.md) — All subcommands, options, exit codes, and environment variables.
+- [Troubleshooting & Diagnostics](troubleshooting.md) — Diagnosing health issues, repairing drifted configs, and recovering artifacts.
 
-- [Overview](addons/overview.md) — Why and how to manage addons dynamically.
-- [Serena](addons/serena.md) — LSP-based code navigation via MCP.
-- [RTK](addons/rtk.md) — Shell command output compression.
+## Architecture & Engineering Invariants
 
-## Reference
+These documents explain how Kedvio functions under the hood and its architectural constraints.
 
-- [CLI reference](reference/cli.md) — All subcommands, flags, and environment variables.
-- [Troubleshooting](troubleshooting.md) — Diagnosing health issues, recovering configs, and repairing drift.
+- [Architecture & Design Invariants](../ARCHITECTURE.md) — Zero-daemon design, module structure, and control plane vs. runtime plane.
+- [Security Model & Threat Boundaries](../SECURITY.md) — Threat model, zero-trust metrics, and supply chain safeguards.
+- [Contributing Guidelines](../CONTRIBUTING.md) — Development workflow, quality gates, and code standards.
+- [Strategic Roadmap](../ROADMAP.md) — Planned post-public features, cross-platform support, and packaging.
 
-## Design and internals
+## Development & Maintainers
 
-These documents explain how Kedvio works under the hood and how to contribute.
-
-- [Architecture](../ARCHITECTURE.md) — Module structure, design goals, and control plane vs. runtime plane.
-- [Security model](../SECURITY.md) — Threat model, supply chain policy, and privacy guarantees.
-- [Contributing](../CONTRIBUTING.md) — Development workflow, code style, and testing requirements.
-- [Roadmap](../ROADMAP.md) — Planned post-public features, visual branding, and ecosystem distribution.
-
-## Development
-
-- [Local Cargo workflow](development/local-cargo.md) — Building, running, and installing from a Git checkout.
-
-## Release
-
-- [Maintainer runbook](release/maintainer-runbook.md) — Creating, verifying, and recovering releases.
-- [Live acceptance](release/live-acceptance.md) — Manual acceptance testing procedure on clean hardware.
-- [Changelog](../CHANGELOG.md) — Release history and list of notable changes.
-
-## Archive
-
-- [V1 Implementation Plan](archive/PLAN-v1-completed.md) — Completed V1 architecture and acceptance history.
-- [V2 Implementation Plan](archive/PLAN-v2-completed.md) — Completed V2 metrics, ledger, and optimization milestones.
-
+- [Local Cargo Workflow](development/local-cargo.md) — Building, running, and installing from a local Git checkout.
+- [Maintainer Release Runbook](release/maintainer-runbook.md) — Creating, verifying, and recovering releases.
+- [Live Acceptance Testing](release/live-acceptance.md) — Acceptance testing procedures on clean hardware.

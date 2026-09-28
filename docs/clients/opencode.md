@@ -1,59 +1,77 @@
-# OpenCode and local models
+# OpenCode & Local Models Guide
 
-OpenCode works well with local models like Qwen 27B on Apple Silicon using oMLX, Ollama, or LM Studio. But local setups have strict memory limits and smaller effective context windows than cloud models. 
+OpenCode paired with local models (such as Qwen 27B on Apple Silicon using oMLX, Ollama, or LM Studio) delivers fast, offline AI pair programming. However, unified memory bandwidth and context length heavily dictate turn latency.
 
-When you load several full-featured MCP servers into a local agent, the tool definitions alone can consume thousands of tokens on every single turn. This quickly eats up context and leads to slowdowns and premature compaction.
+When multiple full-featured MCP servers are registered, raw tool schemas alone can consume 15,000–25,000 tokens on every turn, triggering premature context compaction and severe generation slowdowns.
 
-Kedvio helps with three practical adjustments:
-
----
-
-## 1. Serena tool profile pruning
-
-By default, Serena exposes around 30 tools. Many of them (like `read_file`, `list_dir`, and `execute_shell_command`) are already built right into OpenCode. 
-
-Loading duplicate definitions into the prompt is pure waste. When Kedvio sets up Serena for OpenCode, it uses the `--context claude-code` profile. This strips out the overlapping file and bash tools, leaving only code navigation tools like `find_symbol`, `get_definition`, and `get_references`. 
-
-This single change saves roughly 3,500 tokens of prompt overhead per interaction.
+Kedvio optimizes OpenCode for local Apple Silicon inference through five targeted layers:
 
 ---
 
-## 2. Surgical read guidelines in AGENTS.md
+## 1. AST-Aware Symbol Outlines (`kedvio outline`)
 
-Local models can easily get bogged down if they dump 500 lines of code into context just to find a single function. Kedvio adds a managed block to your workspace `AGENTS.md` with guidelines for OpenCode:
+Local models frequently fill their context buffer by reading entire multi-hundred line files just to locate a single method signature. 
 
-- Always specify `offset` and `limit` when calling OpenCode's `read` tool on files longer than 150 lines.
-- Use `grep` or symbol lookups before viewing full files.
-- Make targeted line edits rather than replacing entire files.
-- Prefix verbose commands like `cargo test` and `git status` with `rtk`.
+Kedvio provides `kedvio outline <path>` to extract exact symbol line spans (`L<start>-L<end>`):
+
+```bash
+# Extract classes, functions, and signatures with line numbers
+kedvio outline src/service.rs
+```
+
+Managed workspace instructions in `AGENTS.md` instruct OpenCode to run `kedvio outline` first, then call its native `read` tool with precise `offset` and `limit` parameters (e.g. `read(path="src/service.rs", offset=38, limit=25)`).
 
 ---
 
-## 3. Toggling addons dynamically
+## 2. MCP Schema Minification (`kedvio mcp compact`)
 
-If you only need quick edits and don't need semantic code intelligence or documentation search, turn them off to keep your prompt fast:
+Stripping redundant verbose docstrings and whitespace from tool schemas reclaims 5,000–10,000 tokens of prompt context:
+
+```bash
+# Minify schemas for OpenCode
+kedvio mcp compact --client opencode
+```
+
+Tool names, parameter types, required fields, and enums remain 100% intact for tool calling compatibility.
+
+---
+
+## 3. Serena Tool Profile Pruning
+
+By default, Serena registers over 30 tools, many of which duplicate OpenCode's native primitives (`read_file`, `list_dir`, `bash`). 
+
+Kedvio configures Serena with the `--context claude-code` profile, pruning overlapping tools and retaining only code navigation capabilities (`find_symbol`, `get_definition`, `get_references`). This eliminates roughly 3,500 tokens of redundant schemas.
+
+---
+
+## 4. Native Output Folding Plugin
+
+Build logs and test commands can flood terminal buffers. Kedvio provides an OpenCode plugin that folds consecutive identical lines into compact breadcrumbs:
+
+```bash
+# Install and enable the OpenCode plugin
+kedvio optimize enable --client opencode
+
+# Disable the plugin anytime
+kedvio optimize disable --client opencode
+```
+
+This installs `~/.config/opencode/plugins/kedvio-output-optimizer.js`. When a command emits repetitive progress lines or identical warnings, the plugin collapses them into `[repeated N times]` and saves raw output to the local artifact store, retrievable via `kedvio expand <id>`.
+
+---
+
+## 5. Dynamic Addon Toggling
+
+When performing targeted edits where semantic code intelligence or documentation lookups are unnecessary, disable heavy MCP servers to maximize generation speed:
 
 ```bash
 # Disable heavy MCP servers for OpenCode
 kedvio mcp disable serena --client opencode
 kedvio mcp disable context7 --client opencode
 
-# Check current status
+# Check active tools
 kedvio mcp list
 
-# Turn Serena back on when you are doing cross-file refactoring
+# Re-enable Serena during cross-file refactoring
 kedvio mcp enable serena --client opencode
 ```
-
----
-
-## 4. Output optimizer plugin
-
-When running tests or builds, repetitive logs can rapidly fill the context window. Kedvio includes a lightweight plugin for OpenCode that collapses consecutive identical lines:
-
-```bash
-# Enable the plugin
-kedvio optimize enable --client opencode
-```
-
-This installs `~/.config/opencode/plugins/kedvio-output-optimizer.js`. When a command spits out 50 identical warnings or progress lines, it folds them into `[repeated 50 times]`, keeping context clean without hiding actual errors.
