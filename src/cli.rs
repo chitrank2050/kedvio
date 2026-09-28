@@ -103,6 +103,9 @@ pub enum Command {
         /// Estimated cost in USD per million input tokens for API savings calculation (default: $3.00 for Claude Sonnet).
         #[arg(long, default_value = "3.0")]
         cost_per_million: f64,
+        /// Continuously watch live savings in the interactive terminal dashboard.
+        #[arg(long, short)]
+        watch: bool,
     },
     /// Manage opt-in local metrics recording and stored events.
     Metrics {
@@ -168,6 +171,15 @@ pub enum Command {
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
+    },
+    /// Launch the interactive terminal dashboard for live context savings telemetry.
+    Dashboard {
+        /// Polling interval in milliseconds for live watch mode (default: 1000).
+        #[arg(long, default_value = "1000")]
+        interval_ms: u64,
+        /// Estimated cost in USD per million input tokens (default: $3.00).
+        #[arg(long, default_value = "3.0")]
+        cost_per_million: f64,
     },
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
@@ -490,7 +502,15 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             until,
             include_rtk,
             cost_per_million,
+            watch,
         } => {
+            if watch {
+                if let Err(e) = crate::dashboard::run(paths, 1000, cost_per_million) {
+                    eprintln!("Error running dashboard: {e}");
+                    return ExitCode::FAILURE;
+                }
+                return ExitCode::SUCCESS;
+            }
             if let Err(e) = crate::commands::savings::run(
                 paths,
                 json,
@@ -504,6 +524,16 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 cost_per_million,
             ) {
                 eprintln!("Error reading savings: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Dashboard {
+            interval_ms,
+            cost_per_million,
+        } => {
+            if let Err(e) = crate::dashboard::run(paths, interval_ms, cost_per_million) {
+                eprintln!("Error running dashboard: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

@@ -32,6 +32,8 @@ toml_edit = "0.25"
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+crossterm = "0.28"
+ratatui = "0.29"
 zip = "7.2.0"
 
 [dev-dependencies]

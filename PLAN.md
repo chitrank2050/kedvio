@@ -129,15 +129,15 @@
 
 **Goal:** Provide the visual polish of ExtraHeadroom's live dashboard in a zero-daemon terminal UI powered by `ratatui`.
 
-- [ ] **Task 6.1: TUI Architecture in `src/dashboard/`**
+- [x] **Task 6.1: TUI Architecture in `src/dashboard/`**
   - Add optional `ratatui` + `crossterm` dependency.
   - Implement `kedvio dashboard` (and `kedvio savings --watch`).
-- [ ] **Task 6.2: Live Metrics Visualizer**
+- [x] **Task 6.2: Live Metrics Visualizer**
   - Read `~/.local/state/kedvio/metrics.jsonl` via event-driven file notifications.
   - Render real-time gauges: Total Tokens Saved, Estimated Cost Savings ($), Hook Latency Percentiles (p50/p95), and Top Savings by Tool.
-- [ ] **Task 6.3: Zero-Overhead Lifecycle**
+- [x] **Task 6.3: Zero-Overhead Lifecycle**
   - Active only while the terminal window is open; cleanly terminates on `q` or `Esc`. Zero resident memory after exit.
-- [ ] **Task 6.4: Test Suite**
+- [x] **Task 6.4: Test Suite**
   - Headless terminal rendering tests validating data binding and layout stability.
 
 ---

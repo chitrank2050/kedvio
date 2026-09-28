@@ -1,0 +1,568 @@
+//! Rendering engine and visual components for the Kedvio terminal dashboard.
+
+use ratatui::Frame;
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::style::{Color, Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType, Borders, Cell, Gauge, Paragraph, Row, Table, Tabs};
+
+use super::state::DashboardState;
+
+// High-aesthetic color palette for terminal truecolor displays
+const COLOR_CYAN: Color = Color::Rgb(56, 189, 248); // #38bdf8 Sky Cyan
+const COLOR_PURPLE: Color = Color::Rgb(168, 85, 247); // #a855f7 Neon Purple
+const COLOR_EMERALD: Color = Color::Rgb(52, 211, 153); // #34d399 Emerald
+const COLOR_AMBER: Color = Color::Rgb(251, 191, 36); // #fbbf24 Warm Gold
+const COLOR_TEXT: Color = Color::Rgb(243, 244, 246); // Off-white
+const COLOR_MUTED: Color = Color::Rgb(156, 163, 175); // Cool grey
+const COLOR_BORDER: Color = Color::Rgb(75, 85, 99); // Dark border
+const COLOR_BORDER_ACTIVE: Color = Color::Rgb(56, 189, 248);
+
+/// Renders the complete dashboard interface for the current frame.
+pub fn draw(frame: &mut Frame, state: &DashboardState) {
+    let size = frame.area();
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3), // Header banner
+            Constraint::Length(3), // Navigation tabs
+            Constraint::Min(12),   // Main content view
+            Constraint::Length(1), // Footer status / shortcuts
+        ])
+        .split(size);
+
+    render_header(frame, chunks[0], state);
+    render_tabs(frame, chunks[1], state);
+
+    match state.active_tab {
+        0 => render_overview_tab(frame, chunks[2], state),
+        1 => render_tools_tab(frame, chunks[2], state),
+        _ => render_activity_tab(frame, chunks[2], state),
+    }
+
+    render_footer(frame, chunks[3], state);
+}
+
+/// Renders the top brand header.
+fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let header_block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(COLOR_BORDER));
+
+    let title_line = Line::from(vec![
+        Span::styled(
+            "⚡ KEDVIO ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            "CONTEXT POWERHOUSE",
+            Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            " │ Zero-Daemon • Offline Privacy • Apple Silicon",
+            Style::default().fg(COLOR_MUTED),
+        ),
+    ]);
+
+    let right_status = Line::from(vec![
+        Span::styled("Status: ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            &state.status_message,
+            Style::default()
+                .fg(COLOR_EMERALD)
+                .add_modifier(Modifier::BOLD),
+        ),
+    ]);
+
+    let paragraph = Paragraph::new(title_line)
+        .block(header_block)
+        .alignment(Alignment::Left);
+
+    frame.render_widget(paragraph, area);
+
+    // Overlay right-aligned status
+    let right_area = Rect {
+        x: area.x + area.width.saturating_sub(45),
+        y: area.y + 1,
+        width: 44.min(area.width),
+        height: 1,
+    };
+    if right_area.width > 10 {
+        let right_p = Paragraph::new(right_status).alignment(Alignment::Right);
+        frame.render_widget(right_p, right_area);
+    }
+}
+
+/// Renders top navigation tabs.
+fn render_tabs(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let tab_titles = vec![
+        "  1. Overview  ",
+        "  2. Tools Breakdown  ",
+        "  3. Live Activity Stream  ",
+    ];
+
+    let tabs = Tabs::new(tab_titles)
+        .block(
+            Block::default()
+                .borders(Borders::BOTTOM)
+                .border_style(Style::default().fg(COLOR_BORDER)),
+        )
+        .select(state.active_tab)
+        .style(Style::default().fg(COLOR_MUTED))
+        .highlight_style(
+            Style::default()
+                .fg(COLOR_CYAN)
+                .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
+        )
+        .divider("│");
+
+    frame.render_widget(tabs, area);
+}
+
+/// Renders Tab 0: Overview (Summary Cards, Gauges, Recent Highlights).
+fn render_overview_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(5), // 4 Stat Cards
+            Constraint::Length(8), // Gauges & Summary
+            Constraint::Min(6),    // Recent Activity Table
+        ])
+        .split(area);
+
+    render_stat_cards(frame, rows[0], state);
+    render_gauges_row(frame, rows[1], state);
+    render_recent_table(frame, rows[2], state);
+}
+
+/// Renders 4 high-level stat cards across the top.
+fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+            Constraint::Percentage(25),
+        ])
+        .split(area);
+
+    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0);
+    let usd_saved = state.report.estimated_usd_saved.unwrap_or(0.0);
+    let ratio_pct = state.report.savings_ratio_percent.unwrap_or(0.0);
+    let event_count = state.report.event_count;
+
+    render_single_card(
+        frame,
+        cols[0],
+        "TOKENS SAVED",
+        &format_number(tokens_saved),
+        "estimated tokens",
+        COLOR_CYAN,
+    );
+
+    render_single_card(
+        frame,
+        cols[1],
+        "COST SAVED",
+        &format!("${usd_saved:.2}"),
+        &format!("@ ${:.2}/1M tokens", state.cost_per_million),
+        COLOR_EMERALD,
+    );
+
+    render_single_card(
+        frame,
+        cols[2],
+        "CONTEXT REDUCTION",
+        &format!("{ratio_pct:.1}%"),
+        &format!(
+            "{} in → {} out",
+            format_bytes(state.report.input_bytes),
+            format_bytes(state.report.output_bytes)
+        ),
+        COLOR_PURPLE,
+    );
+
+    render_single_card(
+        frame,
+        cols[3],
+        "OPTIMIZATION EVENTS",
+        &format!("{event_count}"),
+        &format!("{} fail-open", state.report.failed_open_events),
+        COLOR_AMBER,
+    );
+}
+
+/// Helper to render an individual styled stat card.
+fn render_single_card(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    value: &str,
+    subtext: &str,
+    accent: Color,
+) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(COLOR_BORDER))
+        .title(Span::styled(
+            format!(" {title} "),
+            Style::default().fg(COLOR_MUTED),
+        ));
+
+    let content = vec![
+        Line::from(Span::styled(
+            value,
+            Style::default().fg(accent).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(subtext, Style::default().fg(COLOR_MUTED))),
+    ];
+
+    let p = Paragraph::new(content)
+        .block(block)
+        .alignment(Alignment::Center);
+
+    frame.render_widget(p, area);
+}
+
+/// Renders the middle row with visual progress gauges.
+fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+        .split(area);
+
+    // Left: Context Reduction Gauge
+    let ratio = state
+        .report
+        .savings_ratio_percent
+        .unwrap_or(0.0)
+        .clamp(0.0, 100.0);
+    let ratio_gauge = Gauge::default()
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(COLOR_BORDER))
+                .title(" Context Reduction Ratio "),
+        )
+        .gauge_style(Style::default().fg(COLOR_PURPLE).bg(Color::Rgb(31, 41, 55)))
+        .percent(ratio.round() as u16)
+        .label(format!("{ratio:.1}% reduction"));
+
+    frame.render_widget(ratio_gauge, cols[0]);
+
+    // Right: Token Economy Efficiency Gauge
+    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0);
+    let in_tokens = state
+        .report
+        .measured_input_tokens
+        .unwrap_or(tokens_saved.saturating_mul(2));
+    let token_ratio = if in_tokens > 0 {
+        ((tokens_saved as f64 * 100.0) / in_tokens as f64).clamp(0.0, 100.0)
+    } else {
+        ratio
+    };
+
+    let token_gauge = Gauge::default()
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(Style::default().fg(COLOR_BORDER))
+                .title(" Prompt Token Economy "),
+        )
+        .gauge_style(Style::default().fg(COLOR_CYAN).bg(Color::Rgb(31, 41, 55)))
+        .percent(token_ratio.round() as u16)
+        .label(format!("{token_ratio:.1}% context saved"));
+
+    frame.render_widget(token_gauge, cols[1]);
+}
+
+/// Renders recent optimization events table on the overview tab.
+fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(COLOR_BORDER))
+        .title(" Recent Optimization Activity ");
+
+    let header_cells = [
+        "Time (UTC)",
+        "Client",
+        "Tool / Source",
+        "In",
+        "Out",
+        "Saved",
+        "Status",
+    ]
+    .into_iter()
+    .map(|h| {
+        Cell::from(Span::styled(
+            h,
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ))
+    });
+    let header = Row::new(header_cells).height(1).bottom_margin(1);
+
+    let rows = state.recent_events.iter().take(8).map(|event| {
+        let time_part = event
+            .timestamp
+            .split('T')
+            .nth(1)
+            .unwrap_or(&event.timestamp)
+            .trim_end_matches('Z');
+
+        let tool_name = event.tool.as_deref().unwrap_or(&event.source);
+
+        let saved_bytes = event.input_bytes.saturating_sub(event.output_bytes);
+        let status_span = if event.failed_open {
+            Span::styled("FAIL-OPEN", Style::default().fg(COLOR_AMBER))
+        } else {
+            Span::styled("ACTIVE", Style::default().fg(COLOR_EMERALD))
+        };
+
+        Row::new(vec![
+            Cell::from(time_part.to_string()),
+            Cell::from(event.client.clone()),
+            Cell::from(tool_name.to_string()),
+            Cell::from(format_bytes(event.input_bytes)),
+            Cell::from(format_bytes(event.output_bytes)),
+            Cell::from(Span::styled(
+                format_bytes(saved_bytes),
+                Style::default().fg(COLOR_PURPLE),
+            )),
+            Cell::from(status_span),
+        ])
+    });
+
+    let widths = [
+        Constraint::Length(12),
+        Constraint::Length(12),
+        Constraint::Length(20),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(10),
+        Constraint::Length(12),
+    ];
+
+    let table = Table::new(rows, widths).header(header).block(block);
+
+    frame.render_widget(table, area);
+}
+
+/// Renders Tab 1: Detailed Tools Breakdown.
+fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(COLOR_BORDER_ACTIVE))
+        .title(" Per-Tool Context Optimization Telemetry ");
+
+    let header_cells = [
+        "Tool / Engine",
+        "Calls",
+        "Input Data",
+        "Output Data",
+        "Reduction %",
+        "Est. Tokens Saved",
+        "Fail-Open",
+    ]
+    .into_iter()
+    .map(|h| {
+        Cell::from(Span::styled(
+            h,
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ))
+    });
+    let header = Row::new(header_cells).height(1).bottom_margin(1);
+
+    let rows = state.tools.iter().enumerate().map(|(idx, tool)| {
+        let is_selected = idx == state.selected_index;
+        let base_style = if is_selected {
+            Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
+        } else {
+            Style::default().fg(COLOR_TEXT)
+        };
+
+        Row::new(vec![
+            Cell::from(Span::styled(
+                tool.name.clone(),
+                Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(tool.count.to_string()),
+            Cell::from(format_bytes(tool.input_bytes)),
+            Cell::from(format_bytes(tool.output_bytes)),
+            Cell::from(Span::styled(
+                format!("{:.1}%", tool.reduction_pct),
+                Style::default()
+                    .fg(COLOR_PURPLE)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Cell::from(Span::styled(
+                format!("{:.0}", tool.tokens_saved),
+                Style::default().fg(COLOR_EMERALD),
+            )),
+            Cell::from(tool.fail_open_count.to_string()),
+        ])
+        .style(base_style)
+    });
+
+    let widths = [
+        Constraint::Length(22),
+        Constraint::Length(10),
+        Constraint::Length(14),
+        Constraint::Length(14),
+        Constraint::Length(14),
+        Constraint::Length(20),
+        Constraint::Length(12),
+    ];
+
+    let table = Table::new(rows, widths).header(header).block(block);
+
+    frame.render_widget(table, area);
+}
+
+/// Renders Tab 2: Full Live Activity Stream.
+fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(COLOR_BORDER_ACTIVE))
+        .title(" Full Optimization Event Ledger (Reverse Chronological) ");
+
+    let header_cells = [
+        "Timestamp (UTC)",
+        "Client",
+        "Source",
+        "Tool",
+        "Category",
+        "In Bytes",
+        "Out Bytes",
+        "Reduction",
+        "Fail-Open",
+    ]
+    .into_iter()
+    .map(|h| {
+        Cell::from(Span::styled(
+            h,
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ))
+    });
+    let header = Row::new(header_cells).height(1).bottom_margin(1);
+
+    let rows = state.recent_events.iter().enumerate().map(|(idx, event)| {
+        let is_selected = idx == state.selected_index;
+        let base_style = if is_selected {
+            Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
+        } else {
+            Style::default().fg(COLOR_TEXT)
+        };
+
+        let reduction_pct = if event.input_bytes > 0 {
+            let saved = event.input_bytes.saturating_sub(event.output_bytes);
+            (saved as f64 * 100.0) / event.input_bytes as f64
+        } else {
+            0.0
+        };
+
+        Row::new(vec![
+            Cell::from(event.timestamp.clone()),
+            Cell::from(event.client.clone()),
+            Cell::from(event.source.clone()),
+            Cell::from(event.tool.clone().unwrap_or_else(|| "-".to_string())),
+            Cell::from(
+                event
+                    .command_category
+                    .clone()
+                    .unwrap_or_else(|| "-".to_string()),
+            ),
+            Cell::from(format_bytes(event.input_bytes)),
+            Cell::from(format_bytes(event.output_bytes)),
+            Cell::from(Span::styled(
+                format!("{reduction_pct:.1}%"),
+                Style::default().fg(COLOR_PURPLE),
+            )),
+            Cell::from(if event.failed_open { "YES" } else { "NO" }),
+        ])
+        .style(base_style)
+    });
+
+    let widths = [
+        Constraint::Length(22),
+        Constraint::Length(10),
+        Constraint::Length(16),
+        Constraint::Length(16),
+        Constraint::Length(16),
+        Constraint::Length(12),
+        Constraint::Length(12),
+        Constraint::Length(12),
+        Constraint::Length(10),
+    ];
+
+    let table = Table::new(rows, widths).header(header).block(block);
+
+    frame.render_widget(table, area);
+}
+
+/// Renders bottom keybinding and status footer.
+fn render_footer(frame: &mut Frame, area: Rect, _state: &DashboardState) {
+    let shortcuts = Line::from(vec![
+        Span::styled(
+            " [q / Esc] ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Quit  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            " [Tab] ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Next Tab  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            " [r] ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Refresh  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            " [↑ / ↓] ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Select Row  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            " [1-3] ",
+            Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Direct Tab", Style::default().fg(COLOR_MUTED)),
+    ]);
+
+    let p = Paragraph::new(shortcuts).alignment(Alignment::Center);
+    frame.render_widget(p, area);
+}
+
+/// Formats raw byte counts into human-readable strings (B, KB, MB).
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// Formats a large number with comma thousands separators.
+fn format_number(val: u64) -> String {
+    let s = val.to_string();
+    let mut result = String::with_capacity(s.len() + s.len() / 3);
+    let chars: Vec<char> = s.chars().collect();
+    for (i, ch) in chars.iter().enumerate() {
+        if i > 0 && (chars.len() - i) % 3 == 0 {
+            result.push(',');
+        }
+        result.push(*ch);
+    }
+    result
+}
