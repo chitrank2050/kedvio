@@ -1,6 +1,8 @@
-# Rust
+# Rust & Cargo
 /target/
 **/*.rs.bk
+*.profraw
+*.profdata
 rust_out
 
 # Build artifacts
@@ -9,7 +11,7 @@ rust_out
 *.so
 *.dylib
 
-# IDE
+# IDE & Editors
 .idea/
 .vscode/*
 !.vscode/settings.json
@@ -17,21 +19,45 @@ rust_out
 *.swp
 *.swo
 *~
-.DS_Store
+*.bak
+*.orig
+*.rej
 
-# Environment
+# Operating Systems
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Desktop.ini
+
+# Environment & Secrets
 .env
 .env.*
 !.env.example
 
-# Coverage
+# Coverage & Profiling
 /coverage/
 lcov.info
 tarpaulin-report.html
 
-# Staging / temp
+# Staging, Temp & Logs
 /staging/
 *.tmp
+*.log
 
-# Local Codebase Memory cache and index data
+# Python & Node (managed runtimes & local tooling)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# AI Client Local Sessions & State
 .kedvio/
+.claude/
+.opencode/
