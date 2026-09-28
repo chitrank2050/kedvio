@@ -8,6 +8,7 @@ pub mod learn;
 pub mod mcp;
 pub mod metrics;
 pub mod optimize;
+pub mod outline;
 pub mod plan;
 pub mod repair;
 pub mod rollback;

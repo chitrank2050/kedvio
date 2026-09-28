@@ -1,0 +1,644 @@
+//! AST-aware symbol outline extraction (`kedvio outline`).
+//!
+//! Generates compact symbol outlines (types, functions, classes, signatures)
+//! with line number annotations to enable LLM agents to inspect high-level code structure
+//! without loading thousands of lines of implementation bodies into context.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+
+/// Recognized programming language for outline extraction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceLanguage {
+    /// Rust source code (`.rs`).
+    Rust,
+    /// TypeScript source code (`.ts`, `.tsx`).
+    TypeScript,
+    /// JavaScript source code (`.js`, `.jsx`, `.mjs`, `.cjs`).
+    JavaScript,
+    /// Python source code (`.py`).
+    Python,
+    /// Unrecognized source or configuration format.
+    Generic,
+}
+
+impl SourceLanguage {
+    /// Detects language from file extension.
+    #[must_use]
+    pub fn from_path(path: &Path) -> Self {
+        match path.extension().and_then(|s| s.to_str()).unwrap_or("") {
+            "rs" => Self::Rust,
+            "ts" | "tsx" => Self::TypeScript,
+            "js" | "jsx" | "mjs" | "cjs" => Self::JavaScript,
+            "py" => Self::Python,
+            _ => Self::Generic,
+        }
+    }
+}
+
+/// Category of extracted symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SymbolKind {
+    /// Function or method declaration.
+    Function,
+    /// Struct, class, or object type definition.
+    Type,
+    /// Enum definition.
+    Enum,
+    /// Interface or protocol definition.
+    Interface,
+    /// Trait definition.
+    Trait,
+    /// Implementation block (`impl ...`).
+    Impl,
+    /// Module declaration.
+    Module,
+    /// Import or dependency declaration.
+    Import,
+    /// Constant or static declaration.
+    Constant,
+}
+
+/// One extracted symbol item with line boundaries and signature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SymbolItem {
+    /// Starting line in source file (1-indexed).
+    pub start_line: usize,
+    /// Ending line in source file (1-indexed, inclusive).
+    pub end_line: usize,
+    /// Kind of symbol.
+    pub kind: SymbolKind,
+    /// Visibility modifier (`pub`, `export`, etc.), if present.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<String>,
+    /// Clean, single-line signature or type declaration.
+    pub signature: String,
+    /// Optional concise doc comment summary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
+}
+
+/// Output of symbol outline analysis.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutlineResult {
+    /// Path of the analyzed file.
+    pub file_path: String,
+    /// Detected source language.
+    pub language: SourceLanguage,
+    /// Total line count of the source file.
+    pub total_lines: usize,
+    /// Total byte size of the source file.
+    pub total_bytes: usize,
+    /// Extracted symbols.
+    pub symbols: Vec<SymbolItem>,
+}
+
+impl OutlineResult {
+    /// Formats the outline into a human-readable and agent-friendly text summary.
+    #[must_use]
+    pub fn render_text(&self) -> String {
+        let mut out = String::new();
+        let _ = writeln!(
+            &mut out,
+            "Outline for {} ({} lines, {:.1} KB, {:?}):",
+            self.file_path,
+            self.total_lines,
+            (self.total_bytes as f64) / 1024.0,
+            self.language
+        );
+        let _ = writeln!(&mut out);
+
+        if self.symbols.is_empty() {
+            let _ = writeln!(&mut out, "  (No high-level symbols found)");
+            return out;
+        }
+
+        for item in &self.symbols {
+            if let Some(doc) = &item.doc {
+                let _ = writeln!(&mut out, "  /// {doc}");
+            }
+            let _ = writeln!(
+                &mut out,
+                "  L{:0>3}-L{:0>3}: {}",
+                item.start_line, item.end_line, item.signature
+            );
+        }
+
+        out
+    }
+}
+
+/// Extracts symbol outline for arbitrary source code text.
+#[must_use]
+pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
+    let path = Path::new(file_path);
+    let language = SourceLanguage::from_path(path);
+    let total_lines = content.lines().count();
+    let total_bytes = content.len();
+
+    let symbols = match language {
+        SourceLanguage::Rust => extract_rust_outline(content),
+        SourceLanguage::TypeScript | SourceLanguage::JavaScript => extract_ts_js_outline(content),
+        SourceLanguage::Python => extract_python_outline(content),
+        SourceLanguage::Generic => extract_generic_outline(content),
+    };
+
+    OutlineResult {
+        file_path: file_path.to_string(),
+        language,
+        total_lines,
+        total_bytes,
+        symbols,
+    }
+}
+
+/// Extracts outline from Rust source code.
+fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
+    let mut symbols = Vec::new();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut i = 0;
+    let mut pending_doc: Option<String> = None;
+
+    while i < lines.len() {
+        let line = lines[i].trim();
+
+        // Capture doc comments
+        if line.starts_with("///") || line.starts_with("//!") {
+            let doc_text = line
+                .trim_start_matches("///")
+                .trim_start_matches("//!")
+                .trim();
+            if !doc_text.is_empty() {
+                if let Some(ref mut existing) = pending_doc {
+                    existing.push(' ');
+                    existing.push_str(doc_text);
+                } else {
+                    pending_doc = Some(doc_text.to_string());
+                }
+            }
+            i += 1;
+            continue;
+        }
+
+        // Ignore standard comments and attributes
+        if line.starts_with("//") || line.starts_with("#[") || line.is_empty() {
+            i += 1;
+            continue;
+        }
+
+        // Check for symbol starters
+        let is_pub = line.starts_with("pub ");
+        let stripped = if is_pub {
+            line.trim_start_matches("pub ").trim_start()
+        } else {
+            line
+        };
+
+        let kind = if stripped.starts_with("fn ") || stripped.starts_with("async fn ") {
+            Some(SymbolKind::Function)
+        } else if stripped.starts_with("struct ") {
+            Some(SymbolKind::Type)
+        } else if stripped.starts_with("enum ") {
+            Some(SymbolKind::Enum)
+        } else if stripped.starts_with("trait ") {
+            Some(SymbolKind::Trait)
+        } else if stripped.starts_with("impl ") || stripped.starts_with("impl<") {
+            Some(SymbolKind::Impl)
+        } else if stripped.starts_with("type ") {
+            Some(SymbolKind::Type)
+        } else if stripped.starts_with("mod ") {
+            Some(SymbolKind::Module)
+        } else if stripped.starts_with("const ") || stripped.starts_with("static ") {
+            Some(SymbolKind::Constant)
+        } else if line.starts_with("use ") || line.starts_with("pub use ") {
+            Some(SymbolKind::Import)
+        } else {
+            None
+        };
+
+        if let Some(kind) = kind {
+            let start_line = i + 1;
+            let (end_line, signature) = collect_rust_symbol_span(&lines, i);
+            symbols.push(SymbolItem {
+                start_line,
+                end_line,
+                kind,
+                visibility: if is_pub {
+                    Some("pub".to_string())
+                } else {
+                    None
+                },
+                signature,
+                doc: pending_doc.take(),
+            });
+            if kind == SymbolKind::Impl {
+                i += 1;
+            } else {
+                i = end_line;
+            }
+            continue;
+        }
+
+        pending_doc = None;
+        i += 1;
+    }
+
+    symbols
+}
+
+/// Collects signature and computes end line by matching braces in Rust.
+fn collect_rust_symbol_span(lines: &[&str], start_idx: usize) -> (usize, String) {
+    let mut sig_parts = Vec::new();
+    let mut idx = start_idx;
+    let mut brace_depth: usize = 0;
+    let mut found_open_brace = false;
+
+    while idx < lines.len() {
+        let line = lines[idx];
+        let trimmed = line.trim();
+
+        // Accumulate signature up to open brace or semicolon
+        if !found_open_brace {
+            if let Some(brace_pos) = trimmed.find('{') {
+                sig_parts.push(trimmed[..brace_pos].trim());
+                found_open_brace = true;
+            } else if let Some(semi_pos) = trimmed.find(';') {
+                sig_parts.push(trimmed[..=semi_pos].trim());
+                let clean_sig = sig_parts.join(" ");
+                return (idx + 1, clean_sig);
+            } else {
+                sig_parts.push(trimmed);
+            }
+        }
+
+        // Track braces
+        for ch in line.chars() {
+            if ch == '{' {
+                brace_depth += 1;
+            } else if ch == '}' {
+                brace_depth = brace_depth.saturating_sub(1);
+                if found_open_brace && brace_depth == 0 {
+                    let clean_sig = sig_parts.join(" ");
+                    return (idx + 1, clean_sig);
+                }
+            }
+        }
+
+        idx += 1;
+    }
+
+    let clean_sig = sig_parts.join(" ");
+    (lines.len(), clean_sig)
+}
+
+/// Extracts outline from TypeScript and JavaScript source code.
+fn extract_ts_js_outline(content: &str) -> Vec<SymbolItem> {
+    let mut symbols = Vec::new();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut i = 0;
+    let mut pending_doc: Option<String> = None;
+
+    while i < lines.len() {
+        let line = lines[i].trim();
+
+        // Capture JSDoc comments
+        if line.starts_with("/**") || line.starts_with("*") {
+            let doc_text = line
+                .trim_end_matches("*/")
+                .trim_start_matches("/**")
+                .trim_start_matches('*')
+                .trim();
+            if !doc_text.is_empty() && !doc_text.starts_with('@') {
+                if let Some(ref mut existing) = pending_doc {
+                    existing.push(' ');
+                    existing.push_str(doc_text);
+                } else {
+                    pending_doc = Some(doc_text.to_string());
+                }
+            }
+            i += 1;
+            continue;
+        }
+
+        if line.starts_with("//") || line.is_empty() {
+            i += 1;
+            continue;
+        }
+
+        let is_export = line.starts_with("export ");
+        let stripped = if is_export {
+            line.trim_start_matches("export ")
+                .trim_start_matches("default ")
+                .trim_start()
+        } else {
+            line
+        };
+
+        let kind = if stripped.starts_with("function ") || stripped.starts_with("async function ") {
+            Some(SymbolKind::Function)
+        } else if stripped.starts_with("class ") {
+            Some(SymbolKind::Type)
+        } else if stripped.starts_with("interface ") {
+            Some(SymbolKind::Interface)
+        } else if stripped.starts_with("type ") {
+            Some(SymbolKind::Type)
+        } else if stripped.starts_with("enum ") {
+            Some(SymbolKind::Enum)
+        } else if line.starts_with("import ") {
+            Some(SymbolKind::Import)
+        } else if is_export
+            && (stripped.starts_with("const ")
+                || stripped.starts_with("let ")
+                || stripped.starts_with("var "))
+        {
+            if stripped.contains("=>") {
+                Some(SymbolKind::Function)
+            } else {
+                Some(SymbolKind::Constant)
+            }
+        } else {
+            None
+        };
+
+        if let Some(kind) = kind {
+            let start_line = i + 1;
+            let (end_line, signature) = collect_rust_symbol_span(&lines, i);
+            symbols.push(SymbolItem {
+                start_line,
+                end_line,
+                kind,
+                visibility: if is_export {
+                    Some("export".to_string())
+                } else {
+                    None
+                },
+                signature,
+                doc: pending_doc.take(),
+            });
+            i = end_line;
+            continue;
+        }
+
+        pending_doc = None;
+        i += 1;
+    }
+
+    symbols
+}
+
+/// Extracts outline from Python source code.
+fn extract_python_outline(content: &str) -> Vec<SymbolItem> {
+    let mut symbols = Vec::new();
+    let lines: Vec<&str> = content.lines().collect();
+    let mut i = 0;
+
+    while i < lines.len() {
+        let raw_line = lines[i];
+        let trimmed = raw_line.trim();
+
+        if trimmed.starts_with('#') || trimmed.is_empty() {
+            i += 1;
+            continue;
+        }
+
+        let is_def = trimmed.starts_with("def ") || trimmed.starts_with("async def ");
+        let is_class = trimmed.starts_with("class ");
+        let is_import = trimmed.starts_with("import ") || trimmed.starts_with("from ");
+
+        let kind = if is_def {
+            Some(SymbolKind::Function)
+        } else if is_class {
+            Some(SymbolKind::Type)
+        } else if is_import {
+            Some(SymbolKind::Import)
+        } else {
+            None
+        };
+
+        if let Some(kind) = kind {
+            let start_line = i + 1;
+            let indent = raw_line.len() - raw_line.trim_start().len();
+            let signature = trimmed.trim_end_matches(':').trim().to_string();
+
+            // Find end line by checking subsequent line indentations
+            let mut end_line = start_line;
+            let mut j = i + 1;
+            while j < lines.len() {
+                let next_raw = lines[j];
+                let next_trim = next_raw.trim();
+                if next_trim.is_empty() || next_trim.starts_with('#') {
+                    j += 1;
+                    continue;
+                }
+                let next_indent = next_raw.len() - next_raw.trim_start().len();
+                if next_indent <= indent {
+                    break;
+                }
+                end_line = j + 1;
+                j += 1;
+            }
+
+            symbols.push(SymbolItem {
+                start_line,
+                end_line,
+                kind,
+                visibility: None,
+                signature,
+                doc: None,
+            });
+            i = if end_line > start_line {
+                end_line
+            } else {
+                i + 1
+            };
+            continue;
+        }
+
+        i += 1;
+    }
+
+    symbols
+}
+
+/// Generic outline for unrecognized file types: summarizes headings and top-level markers.
+fn extract_generic_outline(content: &str) -> Vec<SymbolItem> {
+    let mut symbols = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('#') || trimmed.starts_with("==") || trimmed.starts_with("//") {
+            symbols.push(SymbolItem {
+                start_line: idx + 1,
+                end_line: idx + 1,
+                kind: SymbolKind::Module,
+                visibility: None,
+                signature: trimmed.to_string(),
+                doc: None,
+            });
+        }
+    }
+    symbols
+}
+
+/// Executes the `kedvio outline` command.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if file reading or rendering fails.
+pub fn run(
+    _paths: &KedvioPaths,
+    target_file: &Path,
+    types_only: bool,
+    json: bool,
+) -> Result<(), KedvioError> {
+    if !target_file.exists() {
+        return Err(KedvioError::Other(format!(
+            "Target file '{}' does not exist",
+            target_file.display()
+        )));
+    }
+
+    let content = fs::read_to_string(target_file)?;
+    let file_str = target_file.to_string_lossy().to_string();
+    let mut outline = extract_outline(&file_str, &content);
+
+    if types_only {
+        outline.symbols.retain(|s| {
+            matches!(
+                s.kind,
+                SymbolKind::Type | SymbolKind::Enum | SymbolKind::Interface | SymbolKind::Trait
+            )
+        });
+    }
+
+    if json {
+        let json_str = serde_json::to_string_pretty(&outline)?;
+        println!("{json_str}");
+    } else {
+        print!("{}", outline.render_text());
+    }
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_rust_outline() {
+        let rust_src = r#"
+/// Service status representation.
+#[derive(Debug, Clone)]
+pub enum ServiceState {
+    Active,
+    Inactive,
+}
+
+/// Main worker client.
+pub struct WorkerClient {
+    pub id: u64,
+}
+
+impl WorkerClient {
+    /// Connects to server.
+    pub fn connect(addr: &str) -> Result<Self, ()> {
+        Ok(Self { id: 1 })
+    }
+}
+
+fn private_helper() {
+    println!("internal");
+}
+"#;
+
+        let outline = extract_outline("src/worker.rs", rust_src);
+        assert_eq!(outline.language, SourceLanguage::Rust);
+        assert_eq!(outline.symbols.len(), 5);
+
+        assert_eq!(outline.symbols[0].kind, SymbolKind::Enum);
+        assert_eq!(outline.symbols[0].signature, "pub enum ServiceState");
+        assert_eq!(
+            outline.symbols[0].doc.as_deref(),
+            Some("Service status representation.")
+        );
+
+        assert_eq!(outline.symbols[1].kind, SymbolKind::Type);
+        assert_eq!(outline.symbols[1].signature, "pub struct WorkerClient");
+
+        assert_eq!(outline.symbols[2].kind, SymbolKind::Impl);
+        assert_eq!(outline.symbols[2].signature, "impl WorkerClient");
+
+        assert_eq!(outline.symbols[3].kind, SymbolKind::Function);
+        assert_eq!(
+            outline.symbols[3].signature,
+            "pub fn connect(addr: &str) -> Result<Self, ()>"
+        );
+    }
+
+    #[test]
+    fn test_extract_ts_outline() {
+        let ts_src = r#"
+import { useState } from 'react';
+
+/** User profile shape. */
+export interface UserProfile {
+    id: string;
+    name: string;
+}
+
+export function fetchUser(id: string): Promise<UserProfile> {
+    return Promise.resolve({ id, name: 'Alice' });
+}
+"#;
+
+        let outline = extract_outline("src/api.ts", ts_src);
+        assert_eq!(outline.language, SourceLanguage::TypeScript);
+        assert_eq!(outline.symbols.len(), 3);
+
+        assert_eq!(outline.symbols[0].kind, SymbolKind::Import);
+        assert_eq!(outline.symbols[1].kind, SymbolKind::Interface);
+        assert_eq!(outline.symbols[1].signature, "export interface UserProfile");
+        assert_eq!(
+            outline.symbols[1].doc.as_deref(),
+            Some("User profile shape.")
+        );
+
+        assert_eq!(outline.symbols[2].kind, SymbolKind::Function);
+        assert_eq!(
+            outline.symbols[2].signature,
+            "export function fetchUser(id: string): Promise<UserProfile>"
+        );
+    }
+
+    #[test]
+    fn test_extract_python_outline() {
+        let py_src = r#"
+import os
+import sys
+
+class DataProcessor:
+    def __init__(self, name: str):
+        self.name = name
+
+    def process(self, data: list) -> int:
+        return len(data)
+"#;
+
+        let outline = extract_outline("processor.py", py_src);
+        assert_eq!(outline.language, SourceLanguage::Python);
+        assert!(!outline.symbols.is_empty());
+
+        assert_eq!(outline.symbols[0].kind, SymbolKind::Import);
+        assert_eq!(outline.symbols[1].kind, SymbolKind::Import);
+        assert_eq!(outline.symbols[2].kind, SymbolKind::Type);
+        assert_eq!(outline.symbols[2].signature, "class DataProcessor");
+    }
+}

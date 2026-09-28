@@ -514,7 +514,7 @@ fn rtk_hook_records_metrics_when_enabled() {
     assert!(output.status.success());
 
     for _ in 0..300 {
-        if log.exists() {
+        if log.exists() && fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));

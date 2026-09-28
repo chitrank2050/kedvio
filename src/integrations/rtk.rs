@@ -247,6 +247,7 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
         tokens before processing.\n\n\
         To preserve context window and reduce prefill latency on local models:\n\
         - Before reading files, use `codebase-memory` or `serena` MCP tools to locate symbols and call sites.\n\
+        - For files over 150 lines, inspect symbol outline with `kedvio outline <path>` before full file read.\n\
         - Never read whole files over 150 lines without specifying line slices (`StartLine`/`EndLine`).\n\
         - Filter command outputs and avoid broad repository-wide searches."
     }

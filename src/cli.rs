@@ -1,6 +1,7 @@
 //! Command-line interface definition and dispatch.
 
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// Local-first tool manager for AI coding agents.
@@ -156,6 +157,17 @@ pub enum Command {
         /// Only preview synthesized rules without modifying instruction files.
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Generate a compact symbol outline (types, functions, classes, signatures) with line numbers.
+    Outline {
+        /// Source file to outline.
+        path: PathBuf,
+        /// Only show type, struct, enum, and interface declarations.
+        #[arg(long)]
+        types_only: bool,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
@@ -557,6 +569,17 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 crate::commands::learn::run(paths, target.as_deref(), commits, yes, dry_run)
             {
                 eprintln!("Error running learn command: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Outline {
+            path,
+            types_only,
+            json,
+        } => {
+            if let Err(e) = crate::commands::outline::run(paths, &path, types_only, json) {
+                eprintln!("Error generating outline: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

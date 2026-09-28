@@ -353,7 +353,7 @@ async fn markitdown_accounting_is_opt_in_and_cannot_delay_hook_output() {
     let stdout = String::from_utf8_lossy(&enabled.stdout);
     assert!(stdout.contains("hookSpecificOutput"));
     for _ in 0..100 {
-        if log.exists() {
+        if log.exists() && fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));

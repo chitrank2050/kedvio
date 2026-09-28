@@ -271,7 +271,7 @@ pub fn format_rules_block(existing_managed: Option<&str>, new_rules: &[LearnedRu
         .filter(|s| !s.is_empty())
         .map(ToString::to_string)
         .unwrap_or_else(|| {
-            "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).".to_string()
+            "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).\n\nFor files over 150 lines, run `kedvio outline <path>` to inspect symbol signatures\nand line number ranges before full file read.".to_string()
         });
 
     if !body.is_empty() && !body.ends_with('\n') {

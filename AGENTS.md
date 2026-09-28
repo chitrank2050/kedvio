@@ -6,6 +6,9 @@ Guidelines and rules for AI agents and developers working on the Kedvio codebase
 When running verbose CLI commands such as `cargo test`, `cargo clippy`,
 `git status`, or `pytest`, prefix them with `rtk` when the local installation
 supports it (for example, `rtk cargo test`).
+
+For files over 150 lines, run `kedvio outline <path>` to inspect symbol signatures
+and line number ranges before full file read.
 <!-- END KEDVIO MANAGED -->
 
 ## 1. Documentation and Comment Rules

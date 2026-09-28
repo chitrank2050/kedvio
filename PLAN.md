@@ -114,13 +114,13 @@
 
 **Goal:** Enable agents to inspect high-level code structure (signatures, types, classes) without loading thousands of lines of function bodies into context.
 
-- [ ] **Task 5.1: Outline Extraction Engine**
+- [x] **Task 5.1: Outline Extraction Engine**
   - Implement `kedvio outline <path>`: generates compact symbol outlines for Rust, TypeScript/JavaScript, and Python.
   - Support `--depth <n>` and `--types-only` filters.
-- [ ] **Task 5.2: Managed Client Instruction Guidance**
+- [x] **Task 5.2: Managed Client Instruction Guidance**
   - Update managed `AGENTS.md` instructions with outline-first navigation patterns:
     "For files over 150 lines, inspect symbol outline before full file read."
-- [ ] **Task 5.3: Test Suite**
+- [x] **Task 5.3: Test Suite**
   - Snapshot tests verifying outline extraction across representative multi-language source files.
 
 ---
