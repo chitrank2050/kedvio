@@ -142,6 +142,21 @@ pub enum Command {
         #[command(subcommand)]
         command: ArtifactsCommand,
     },
+    /// Analyze recent failure patterns and synthesize actionable workspace guidelines.
+    Learn {
+        /// Target instruction file (default: autodetect AGENTS.md or CLAUDE.md).
+        #[arg(long)]
+        target: Option<String>,
+        /// Number of git commits to analyze (default: 20).
+        #[arg(long, default_value = "20")]
+        commits: usize,
+        /// Automatically apply synthesized rules without interactive confirmation.
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// Only preview synthesized rules without modifying instruction files.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
@@ -528,6 +543,20 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             };
             if let Err(e) = res {
                 eprintln!("Error managing artifacts: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Learn {
+            target,
+            commits,
+            yes,
+            dry_run,
+        } => {
+            if let Err(e) =
+                crate::commands::learn::run(paths, target.as_deref(), commits, yes, dry_run)
+            {
+                eprintln!("Error running learn command: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

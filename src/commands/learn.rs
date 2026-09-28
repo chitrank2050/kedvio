@@ -1,0 +1,470 @@
+//! Adaptive failure learning command (`kedvio learn`).
+//!
+//! Analyzes recent git commit history, compiler outputs, and transient tool artifacts
+//! to detect recurring failure signatures and synthesize actionable, high-impact rules
+//! into `AGENTS.md` and `CLAUDE.md`.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::clients::instructions::{
+    insert_or_update_managed_instructions, read_managed_instructions,
+};
+use crate::config::atomic_write;
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+
+/// Synthesized guideline generated from failure pattern analysis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LearnedRule {
+    /// Unique identifier for deduplication.
+    pub id: String,
+    /// Reason explaining which failure pattern was detected.
+    pub reason: String,
+    /// Actionable markdown guideline text to insert into instructions.
+    pub rule_text: String,
+}
+
+/// Analyzes git commit messages to identify recurring failure and fixup patterns.
+#[must_use]
+pub fn analyze_commit_messages(messages: &[&str]) -> Vec<LearnedRule> {
+    let mut rules = Vec::new();
+
+    let mut lint_fixups = 0;
+    let mut test_fixups = 0;
+    let mut revert_count = 0;
+    let mut build_fixups = 0;
+
+    for msg in messages {
+        let lower = msg.to_lowercase();
+        if lower.contains("clippy")
+            || lower.contains("rustfmt")
+            || (lower.contains("fix")
+                && (lower.contains("lint")
+                    || lower.contains("fmt")
+                    || lower.contains("formatting")))
+        {
+            lint_fixups += 1;
+        }
+        if (lower.contains("test") && lower.contains("fix"))
+            || lower.contains("broken test")
+            || lower.contains("failing test")
+        {
+            test_fixups += 1;
+        }
+        if lower.starts_with("revert ") || lower.contains("rollback") || lower.contains("revert:") {
+            revert_count += 1;
+        }
+        if (lower.contains("build") && lower.contains("fix"))
+            || (lower.contains("compile") && lower.contains("fix"))
+            || (lower.contains("syntax") && lower.contains("fix"))
+        {
+            build_fixups += 1;
+        }
+    }
+
+    if lint_fixups > 0 {
+        rules.push(LearnedRule {
+            id: "quality_gates".to_string(),
+            reason: format!(
+                "Detected {lint_fixups} commit(s) fixing formatting or lint issues in recent history."
+            ),
+            rule_text: "- **Quality Gates**: Always run `cargo clippy --all-targets` and `cargo fmt --check` before committing to prevent lint fixup cycles."
+                .to_string(),
+        });
+    }
+
+    if test_fixups > 0 {
+        rules.push(LearnedRule {
+            id: "pre_commit_tests".to_string(),
+            reason: format!(
+                "Detected {test_fixups} commit(s) addressing test regressions in recent history."
+            ),
+            rule_text: "- **Verification**: Execute targeted tests (`cargo test <target>`) to verify changes locally before committing."
+                .to_string(),
+        });
+    }
+
+    if build_fixups > 0 {
+        rules.push(LearnedRule {
+            id: "fast_diagnostics".to_string(),
+            reason: format!(
+                "Detected {build_fixups} commit(s) resolving build or compiler errors."
+            ),
+            rule_text: "- **Fast Diagnostics**: Run fast compiler checks (`cargo check`) frequently during implementation to catch errors early."
+                .to_string(),
+        });
+    }
+
+    if revert_count > 0 {
+        rules.push(LearnedRule {
+            id: "incremental_changes".to_string(),
+            reason: format!("Detected {revert_count} revert/rollback commit(s)."),
+            rule_text: "- **Incremental Progress**: Make surgical, incremental modifications and verify each step before advancing to avoid rollbacks."
+                .to_string(),
+        });
+    }
+
+    rules
+}
+
+/// Analyzes tool and error log text to identify recurring runtime and tool failure patterns.
+#[must_use]
+pub fn analyze_log_content(content: &str) -> Vec<LearnedRule> {
+    let mut rules = Vec::new();
+
+    // Check for Rust compiler errors
+    if content.contains("E0308")
+        || content.contains("mismatched types")
+        || content.contains("E0382")
+        || content.contains("borrow of moved value")
+    {
+        rules.push(LearnedRule {
+            id: "rust_type_safety".to_string(),
+            reason: "Detected recurring Rust type or borrow checker errors in recent logs."
+                .to_string(),
+            rule_text: "- **Compiler Feedback**: Check types and borrowing with `cargo check` before running full builds or test suites."
+                .to_string(),
+        });
+    }
+
+    // Check for Python missing modules
+    if content.contains("ModuleNotFoundError:") || content.contains("ImportError:") {
+        rules.push(LearnedRule {
+            id: "python_venv_deps".to_string(),
+            reason: "Detected missing Python module imports in recent logs.".to_string(),
+            rule_text: "- **Python Environment**: Verify the active virtualenv and ensure required dependencies are installed before executing scripts."
+                .to_string(),
+        });
+    }
+
+    // Check for Node missing modules
+    if content.contains("Cannot find module") || content.contains("MODULE_NOT_FOUND") {
+        rules.push(LearnedRule {
+            id: "node_deps".to_string(),
+            reason: "Detected missing Node/JavaScript module imports in recent logs.".to_string(),
+            rule_text: "- **Node Dependencies**: Ensure `npm install` or `pnpm install` has run when dependencies or manifests change."
+                .to_string(),
+        });
+    }
+
+    // Check for oversized output or excessive lines
+    if content.contains("exceeded size limit")
+        || content.contains("Output too large")
+        || content.lines().count() > 300
+    {
+        rules.push(LearnedRule {
+            id: "surgical_reads".to_string(),
+            reason: "Detected oversized command or file outputs in recent logs.".to_string(),
+            rule_text: "- **Surgical File Reads**: Avoid reading whole files over 150 lines; specify offset and limit to conserve context tokens."
+                .to_string(),
+        });
+    }
+
+    rules
+}
+
+/// Fetches recent git commit subjects, failing open if git is unavailable.
+fn fetch_git_commits(limit: usize) -> Vec<String> {
+    let output = Command::new("git")
+        .args(["log", "-n", &limit.to_string(), "--format=%s"])
+        .output();
+
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+
+    if !output.status.success() {
+        return Vec::new();
+    }
+
+    let text = String::from_utf8_lossy(&output.stdout);
+    text.lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// Scans recent artifact logs in the Kedvio state directory.
+fn scan_recent_artifacts(paths: &KedvioPaths, max_artifacts: usize) -> Vec<String> {
+    let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
+    let Ok(list) = store.list() else {
+        return Vec::new();
+    };
+
+    let mut contents = Vec::new();
+    for meta in list.into_iter().take(max_artifacts) {
+        if let Ok(content) = store.load_content(&meta.id) {
+            contents.push(content);
+        }
+    }
+    contents
+}
+
+/// Determines the canonical target instruction file in the workspace.
+fn resolve_target_file(specified: Option<&str>) -> PathBuf {
+    if let Some(path) = specified {
+        return PathBuf::from(path);
+    }
+    if Path::new("AGENTS.md").exists() {
+        PathBuf::from("AGENTS.md")
+    } else if Path::new("CLAUDE.md").exists() {
+        PathBuf::from("CLAUDE.md")
+    } else {
+        PathBuf::from("AGENTS.md")
+    }
+}
+
+/// Filters out candidate rules that are already present in existing instruction content.
+#[must_use]
+pub fn filter_new_rules(candidates: Vec<LearnedRule>, existing_content: &str) -> Vec<LearnedRule> {
+    let mut filtered = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+
+    for rule in candidates {
+        if !seen_ids.insert(rule.id.clone()) {
+            continue;
+        }
+
+        // Check if existing content already contains key distinctive phrases
+        let already_present = match rule.id.as_str() {
+            "quality_gates" => {
+                existing_content.contains("cargo clippy") && existing_content.contains("cargo fmt")
+            }
+            "pre_commit_tests" => {
+                existing_content.contains("cargo test") && existing_content.contains("verify")
+            }
+            "fast_diagnostics" => existing_content.contains("cargo check"),
+            "incremental_changes" => {
+                existing_content.contains("incremental") || existing_content.contains("surgical")
+            }
+            "rust_type_safety" => {
+                existing_content.contains("cargo check") && existing_content.contains("type")
+            }
+            "python_venv_deps" => {
+                existing_content.contains("virtualenv") || existing_content.contains("venv")
+            }
+            "node_deps" => {
+                existing_content.contains("npm install")
+                    || existing_content.contains("pnpm install")
+            }
+            "surgical_reads" => {
+                existing_content.contains("150 lines") || existing_content.contains("offset")
+            }
+            _ => existing_content.contains(&rule.rule_text),
+        };
+
+        if !already_present {
+            filtered.push(rule);
+        }
+    }
+
+    filtered
+}
+
+/// Formats a list of learned rules into markdown lines for managed instructions.
+#[must_use]
+pub fn format_rules_block(existing_managed: Option<&str>, new_rules: &[LearnedRule]) -> String {
+    let mut body = existing_managed
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).".to_string()
+        });
+
+    if !body.is_empty() && !body.ends_with('\n') {
+        body.push('\n');
+    }
+
+    for rule in new_rules {
+        body.push('\n');
+        body.push_str(&rule.rule_text);
+    }
+    body.push('\n');
+
+    body
+}
+
+/// Executes the `kedvio learn` command.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if file reading, writing, or confirmation fails.
+pub fn run(
+    paths: &KedvioPaths,
+    target: Option<&str>,
+    commit_count: usize,
+    yes: bool,
+    dry_run: bool,
+) -> Result<(), KedvioError> {
+    println!("Analyzing recent failure patterns...");
+
+    // 1. Scan git history
+    let commit_messages = fetch_git_commits(commit_count);
+    let commit_refs: Vec<&str> = commit_messages.iter().map(String::as_str).collect();
+    let mut candidate_rules = analyze_commit_messages(&commit_refs);
+
+    // 2. Scan recent artifacts
+    let artifact_contents = scan_recent_artifacts(paths, 10);
+    for content in &artifact_contents {
+        candidate_rules.extend(analyze_log_content(content));
+    }
+
+    // 3. Resolve target file and existing content
+    let target_path = resolve_target_file(target);
+    let existing_content = if target_path.exists() {
+        std::fs::read_to_string(&target_path)?
+    } else {
+        String::new()
+    };
+
+    // 4. Filter out rules already present
+    let new_rules = filter_new_rules(candidate_rules, &existing_content);
+
+    if new_rules.is_empty() {
+        println!("\nNo recurring failure patterns detected in recent activity.");
+        println!(
+            "Workspace instructions in '{}' are already aligned.",
+            target_path.display()
+        );
+        return Ok(());
+    }
+
+    // 5. Display synthesized rules
+    println!(
+        "\nIdentified {} actionable guideline(s) from recent activity:\n",
+        new_rules.len()
+    );
+    for (idx, rule) in new_rules.iter().enumerate() {
+        println!("  {}. [{}] {}", idx + 1, rule.id, rule.reason);
+        println!("     {}", rule.rule_text);
+        println!();
+    }
+
+    if dry_run {
+        println!(
+            "Dry run: would append {} rule(s) to '{}'. Disk untouched.",
+            new_rules.len(),
+            target_path.display()
+        );
+        return Ok(());
+    }
+
+    // 6. Interactive confirmation if not -y
+    if !yes {
+        let confirmed = dialoguer::Confirm::new()
+            .with_prompt(format!(
+                "Append synthesized guideline(s) to '{}'?",
+                target_path.display()
+            ))
+            .default(true)
+            .interact()
+            .map_err(|e| KedvioError::Other(format!("Confirmation prompt failed: {e}")))?;
+
+        if !confirmed {
+            println!("Aborted; no changes made.");
+            return Ok(());
+        }
+    }
+
+    // 7. Update instructions file
+    let existing_managed = read_managed_instructions(&existing_content);
+    let updated_managed_body = format_rules_block(existing_managed.as_deref(), &new_rules);
+    let final_content =
+        insert_or_update_managed_instructions(&existing_content, &updated_managed_body);
+
+    if let Some(parent) = target_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    atomic_write(&target_path, final_content.as_bytes())?;
+
+    println!(
+        "✓ Successfully updated '{}' with {} synthesized guideline(s).",
+        target_path.display(),
+        new_rules.len()
+    );
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_analyze_commit_messages_detects_patterns() {
+        let messages = vec![
+            "fix clippy warnings in parser",
+            "add feature xyz",
+            "fix failing test for timeout",
+            "revert faulty optimization",
+            "fix build syntax error",
+        ];
+
+        let rules = analyze_commit_messages(&messages);
+        let ids: Vec<&str> = rules.iter().map(|r| r.id.as_str()).collect();
+
+        assert!(ids.contains(&"quality_gates"));
+        assert!(ids.contains(&"pre_commit_tests"));
+        assert!(ids.contains(&"fast_diagnostics"));
+        assert!(ids.contains(&"incremental_changes"));
+    }
+
+    #[test]
+    fn test_analyze_log_content_detects_signatures() {
+        let rust_log = "error[E0308]: mismatched types\nexpected u64, found usize";
+        let rules = analyze_log_content(rust_log);
+        assert!(rules.iter().any(|r| r.id == "rust_type_safety"));
+
+        let py_log = "Traceback:\nModuleNotFoundError: No module named 'requests'";
+        let rules = analyze_log_content(py_log);
+        assert!(rules.iter().any(|r| r.id == "python_venv_deps"));
+
+        let node_log = "Error: Cannot find module 'express'";
+        let rules = analyze_log_content(node_log);
+        assert!(rules.iter().any(|r| r.id == "node_deps"));
+
+        let large_log = "output\n".repeat(400);
+        let rules = analyze_log_content(&large_log);
+        assert!(rules.iter().any(|r| r.id == "surgical_reads"));
+    }
+
+    #[test]
+    fn test_filter_new_rules_deduplicates_and_ignores_existing() {
+        let existing = "# Workspace Guidelines\n\nAlways run cargo clippy --all-targets and cargo fmt --check before committing.";
+        let candidates = vec![
+            LearnedRule {
+                id: "quality_gates".to_string(),
+                reason: "test".to_string(),
+                rule_text: "run cargo clippy".to_string(),
+            },
+            LearnedRule {
+                id: "fast_diagnostics".to_string(),
+                reason: "test".to_string(),
+                rule_text: "run cargo check".to_string(),
+            },
+        ];
+
+        let filtered = filter_new_rules(candidates, existing);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].id, "fast_diagnostics");
+    }
+
+    #[test]
+    fn test_format_rules_block_preserves_existing() {
+        let existing = "Existing instruction block";
+        let rules = vec![LearnedRule {
+            id: "fast_diagnostics".to_string(),
+            reason: "reason".to_string(),
+            rule_text: "- Rule: run cargo check".to_string(),
+        }];
+
+        let result = format_rules_block(Some(existing), &rules);
+        assert!(result.contains("Existing instruction block"));
+        assert!(result.contains("- Rule: run cargo check"));
+    }
+}

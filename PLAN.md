@@ -100,12 +100,12 @@
 
 **Goal:** Analyze recent terminal errors, failed commands, and git commits to synthesize surgical, actionable rules into `AGENTS.md` and `CLAUDE.md`, preventing repetitive token-wasting failures.
 
-- [ ] **Task 4.1: Failure Pattern Analyzer in `src/commands/learn.rs`**
+- [x] **Task 4.1: Failure Pattern Analyzer in `src/commands/learn.rs`**
   - Scan recent git history and local error logs for common failure signatures (e.g. build failure loops, oversized reads, missing dependency paths).
-- [ ] **Task 4.2: Rule Synthesis & Interactive Approval**
+- [x] **Task 4.2: Rule Synthesis & Interactive Approval**
   - Synthesize minimal, high-impact guidelines (e.g. "Always run `cargo check` before full build", "Use limit=50 with read tool on files >100 lines").
   - Interactively prompt developer before appending rules to `AGENTS.md` / `CLAUDE.md`.
-- [ ] **Task 4.3: Test Suite**
+- [x] **Task 4.3: Test Suite**
   - Tests covering pattern matching against synthetic failure fixtures and dry-run output validation.
 
 ---
