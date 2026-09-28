@@ -15,7 +15,7 @@ and line number ranges before full file read.
 
 - **No Milestone or Phase Numbers in Code**:
   - Never mention temporary plan phase numbers (e.g. `//! Phase 7 tests:`, `// Phase 2 implementation`, `Phase 4 linter`) in source code, docstrings, or test module headers.
-  - Implementation phases belong solely in [PLAN.md](PLAN.md) and PR descriptions.
+  - Implementation phases belong solely in PR descriptions and milestone plans.
   - Source and test comments must be evergreen: explain *what* the module/test does, its responsibilities, and its behavior.
 
 - **Intra-doc and Lint Requirements**:

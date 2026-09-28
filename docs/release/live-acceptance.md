@@ -25,7 +25,7 @@ collected separately on the clean device.
 
 Record the machine OS/build, binary digest, client versions, tool versions,
 network date, command outputs, and any deviation. Do not mark the clean-machine
-criteria in `PLAN.md` complete until this evidence exists.
+criteria in the release checklist complete until this evidence exists.
 
 ## Release recovery and rollback
 

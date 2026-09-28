@@ -1,6 +1,6 @@
 # Kedvio Architecture
 
-Kedvio is a control plane for AI coding agent tooling. This document explains the design and the reasoning behind it. [PLAN.md](PLAN.md) tracks the implementation; keep this document in sync when making design decisions.
+Kedvio is a control plane for AI coding agent tooling. This document explains the design and the reasoning behind it. [ROADMAP.md](ROADMAP.md) tracks feature evolution and historical milestones are archived in [docs/archive/](docs/archive/); keep this document in sync when making design decisions.
 
 ## Design goals
 

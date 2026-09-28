@@ -1,9 +1,9 @@
 # Kedvio — V3 Implementation Plan
 
-> **Current Status: V3 Active Planning & Execution.**
+> **Status: V3 Completed & Verified.**
 > Archived historical plans:
-> - [V1 Completed Plan](docs/archive/PLAN-v1-completed.md)
-> - [V2 Completed Plan](docs/archive/PLAN-v2-completed.md)
+> - [V1 Completed Plan](PLAN-v1-completed.md)
+> - [V2 Completed Plan](PLAN-v2-completed.md)
 
 **Goal:** Transform Kedvio from a setup and tool manager into the definitive zero-daemon, privacy-first local context optimization control plane for macOS Apple Silicon — delivering high-efficiency context reduction without in-path proxies, background daemons, or cloud telemetry.
 
@@ -14,10 +14,10 @@
 - **100% Offline & Private**: All metrics and artifacts reside locally in `~/.local/state/kedvio/`. No telemetry, no cloud accounts, no API key interception.
 
 **Specs & Reference:**
-- [ARCHITECTURE.md](ARCHITECTURE.md)
-- [SECURITY.md](SECURITY.md)
-- [ROADMAP.md](ROADMAP.md)
-- [docs/troubleshooting.md](docs/troubleshooting.md)
+- [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- [SECURITY.md](../../SECURITY.md)
+- [ROADMAP.md](../../ROADMAP.md)
+- [docs/troubleshooting.md](../troubleshooting.md)
 
 ---
 
@@ -160,6 +160,3 @@
 - [x] **Task 7.6: Pre-Release Review with `requesting-code-review` & `systematic-debugging`**
   - Run full quality verification gates (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`, `cargo doc --no-deps`).
   - Resolve all findings and verify 100% pass before public launch.
-
-
-
