@@ -11,13 +11,13 @@ fn validate_component_path(path: &Path) -> Result<(), KedvioError> {
     for comp in path.components() {
         match comp {
             Component::ParentDir => {
-                return Err(KedvioError::Other(format!(
+                return Err(KedvioError::ArchiveUnsafe(format!(
                     "archive entry contains '..' traversal: {}",
                     path.display()
                 )));
             }
             Component::RootDir => {
-                return Err(KedvioError::Other(format!(
+                return Err(KedvioError::ArchiveUnsafe(format!(
                     "archive entry contains absolute path: {}",
                     path.display()
                 )));
@@ -32,14 +32,14 @@ fn validate_component_path(path: &Path) -> Result<(), KedvioError> {
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError::Other`] if the entry escapes `dest`.
+/// Returns [`KedvioError::ArchiveUnsafe`] if the entry escapes `dest`.
 fn safe_join(dest: &Path, entry: &Path) -> Result<PathBuf, KedvioError> {
     validate_component_path(entry)?;
     let joined = dest.join(entry);
     // Lexically normalize the joined path, then check containment.
     let normalized = normalize_path(&joined);
     if !starts_with_ignoring_symlinks(&normalized, dest) {
-        return Err(KedvioError::Other(format!(
+        return Err(KedvioError::ArchiveUnsafe(format!(
             "archive entry escapes destination: {}",
             entry.display()
         )));
@@ -50,7 +50,7 @@ fn safe_join(dest: &Path, entry: &Path) -> Result<PathBuf, KedvioError> {
         existing.push(component);
         match fs::symlink_metadata(&existing) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
-                return Err(KedvioError::Other(format!(
+                return Err(KedvioError::ArchiveUnsafe(format!(
                     "archive entry traverses a symlink: {}",
                     entry.display()
                 )));
@@ -144,10 +144,10 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
             tar::EntryType::Symlink | tar::EntryType::Link => {
                 let link_path = entry
                     .link_name()?
-                    .ok_or_else(|| KedvioError::Other("archive link has no target".into()))?
+                    .ok_or_else(|| KedvioError::ArchiveUnsafe("archive link has no target".into()))?
                     .into_owned();
                 if link_path.is_absolute() {
-                    return Err(KedvioError::Other(
+                    return Err(KedvioError::ArchiveUnsafe(
                         "archive link has an absolute target".into(),
                     ));
                 }
@@ -159,7 +159,7 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
                     parent.join(&link_path)
                 });
                 if !resolved.starts_with(dest) {
-                    return Err(KedvioError::Other(
+                    return Err(KedvioError::ArchiveUnsafe(
                         "archive link escapes destination".into(),
                     ));
                 }
@@ -181,7 +181,11 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
                     ))?;
                 }
             }
-            _ => return Err(KedvioError::Other("unsupported archive entry type".into())),
+            _ => {
+                return Err(KedvioError::ArchiveUnsafe(
+                    "unsupported archive entry type".into(),
+                ));
+            }
         }
     }
     for (entry_path, link_path, resolved, hard_link) in &links {
@@ -192,7 +196,7 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
         if *hard_link {
             let source = fs::canonicalize(resolved)?;
             if !source.starts_with(dest) {
-                return Err(KedvioError::Other(
+                return Err(KedvioError::ArchiveUnsafe(
                     "archive hard link escapes destination".into(),
                 ));
             }
@@ -206,7 +210,7 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
         let target = dest.join(entry_path);
         let resolved = fs::canonicalize(&target)?;
         if !resolved.starts_with(dest) {
-            return Err(KedvioError::Other(
+            return Err(KedvioError::ArchiveUnsafe(
                 "archive link escapes destination".into(),
             ));
         }
@@ -218,7 +222,7 @@ pub fn extract_tar(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError::Io`] or [`KedvioError::Other`].
+/// Returns [`KedvioError::Io`] or [`KedvioError::ArchiveUnsafe`].
 pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     fs::create_dir_all(dest)?;
     let destination = fs::canonicalize(dest)?;
@@ -232,7 +236,7 @@ pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
             .by_index(i)
             .map_err(|e| KedvioError::Other(e.to_string()))?;
         let name = file.enclosed_name().ok_or_else(|| {
-            KedvioError::Other(format!("zip entry has unsafe path: {}", file.name()))
+            KedvioError::ArchiveUnsafe(format!("zip entry has unsafe path: {}", file.name()))
         })?;
 
         let target = safe_join(dest, &name)?;
@@ -261,7 +265,7 @@ pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError::Other`] for unsupported archive types.
+/// Returns [`KedvioError::ArchiveUnsafe`] for unsupported archive types.
 pub fn extract_archive(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     let ext = archive
         .extension()
@@ -271,7 +275,7 @@ pub fn extract_archive(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
     match ext.as_str() {
         "tar" | "tgz" | "gz" => extract_tar(archive, dest),
         "zip" => extract_zip(archive, dest),
-        other => Err(KedvioError::Other(format!(
+        other => Err(KedvioError::ArchiveUnsafe(format!(
             "unsupported archive type: {other}"
         ))),
     }

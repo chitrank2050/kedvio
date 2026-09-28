@@ -18,11 +18,11 @@ pub(crate) async fn version_output(path: &Path, timeout: Duration) -> Result<Out
     let mut stdout = child
         .stdout
         .take()
-        .ok_or_else(|| KedvioError::Other("Runtime stdout unavailable".into()))?;
+        .ok_or_else(|| KedvioError::RuntimeSetup("Runtime stdout unavailable".into()))?;
     let mut stderr = child
         .stderr
         .take()
-        .ok_or_else(|| KedvioError::Other("Runtime stderr unavailable".into()))?;
+        .ok_or_else(|| KedvioError::RuntimeSetup("Runtime stderr unavailable".into()))?;
     let mut stdout_bytes = Vec::new();
     let mut stderr_bytes = Vec::new();
     let result = tokio::time::timeout(timeout, async {
@@ -46,7 +46,7 @@ pub(crate) async fn version_output(path: &Path, timeout: Duration) -> Result<Out
         Err(_) => {
             // Tokio kill waits for termination, so no child or blocking worker survives.
             child.kill().await?;
-            Err(KedvioError::Other(format!(
+            Err(KedvioError::RuntimeSetup(format!(
                 "Runtime smoke test timed out after {} seconds; check macOS Gatekeeper or reinstall the runtime",
                 timeout.as_secs()
             )))

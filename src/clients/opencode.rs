@@ -627,9 +627,10 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
-        Err(KedvioError::Other(
-            "OpenCode does not support lifecycle hooks".into(),
-        ))
+        Err(KedvioError::UnsupportedOperation {
+            client: "OpenCode".into(),
+            operation: "lifecycle hooks".into(),
+        })
     }
 
     fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {

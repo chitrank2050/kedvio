@@ -19,6 +19,7 @@ pub enum TransactionError {
 
 /// Outcome of a completed transaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
 pub enum TransactionResult {
     /// All steps succeeded and state was committed.
     Committed,
@@ -37,6 +38,7 @@ pub struct FileOp {
 
 impl FileOp {
     /// Copy `source` over `dest`.
+    #[must_use]
     pub fn write(dest: PathBuf, source: PathBuf) -> Self {
         Self {
             dest,
@@ -45,6 +47,7 @@ impl FileOp {
     }
 
     /// Remove `dest` (no-op if absent).
+    #[must_use]
     pub fn delete(dest: PathBuf) -> Self {
         Self { dest, source: None }
     }
@@ -77,6 +80,7 @@ impl<'lock> Transaction<'lock> {
     }
 
     /// Stages a file modification in the plan.
+    #[must_use]
     pub fn plan(mut self, op: FileOp) -> Self {
         self.ops.push(op);
         self

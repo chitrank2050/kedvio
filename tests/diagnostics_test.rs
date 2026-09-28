@@ -119,3 +119,36 @@ fn test_diagnose_convenience_method_and_display() {
     assert!(display_str.starts_with("Error: Not enough disk space"));
     assert!(display_str.contains("\nSuggestion: Free up disk space"));
 }
+
+#[test]
+fn test_classify_unsupported_operation() {
+    let err = KedvioError::UnsupportedOperation {
+        client: "Claude Desktop".to_string(),
+        operation: "hooks".to_string(),
+    };
+    let diag = classify_error(&err);
+
+    assert_eq!(diag.class, ErrorClass::Unknown);
+    assert_eq!(diag.user_message, "Claude Desktop does not support hooks.");
+    assert!(diag.suggestion.contains("alternative client"));
+}
+
+#[test]
+fn test_classify_archive_unsafe() {
+    let err = KedvioError::ArchiveUnsafe("entry contains '..' traversal".to_string());
+    let diag = classify_error(&err);
+
+    assert_eq!(diag.class, ErrorClass::Unknown);
+    assert!(diag.user_message.contains("Archive security violation"));
+    assert!(diag.suggestion.contains("cache"));
+}
+
+#[test]
+fn test_classify_runtime_setup() {
+    let err = KedvioError::RuntimeSetup("Runtime stdout unavailable".to_string());
+    let diag = classify_error(&err);
+
+    assert_eq!(diag.class, ErrorClass::Unknown);
+    assert!(diag.user_message.contains("Runtime setup failed"));
+    assert!(diag.suggestion.contains("kedvio doctor"));
+}

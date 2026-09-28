@@ -59,6 +59,12 @@ pub fn apply_repairs(
 ) -> Result<usize, KedvioError> {
     let mut fixed_count = 0;
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
+    let markitdown = MarkItDownIntegration::new(
+        paths.clone(),
+        PythonRuntime::new(paths.clone()),
+        shell_manager.clone(),
+    );
+    let rtk = RtkIntegration::new(paths.clone(), shell_manager.clone());
 
     for action in actions {
         info!(
@@ -196,16 +202,10 @@ pub fn apply_repairs(
             }
             "hook_script" => {
                 if action.tool_id == "markitdown" {
-                    let python_runtime = PythonRuntime::new(paths.clone());
-                    let integration = MarkItDownIntegration::new(
-                        paths.clone(),
-                        python_runtime,
-                        shell_manager.clone(),
-                    );
-                    let hooks_dir = integration.hooks_dir();
+                    let hooks_dir = markitdown.hooks_dir();
                     fs::create_dir_all(&hooks_dir)?;
-                    let script_path = integration.hook_script_path();
-                    fs::write(&script_path, integration.generate_hook_script())?;
+                    let script_path = markitdown.hook_script_path();
+                    fs::write(&script_path, markitdown.generate_hook_script())?;
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;
@@ -213,11 +213,10 @@ pub fn apply_repairs(
                     }
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
-                    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                    let hooks_dir = integration.hooks_dir();
+                    let hooks_dir = rtk.hooks_dir();
                     fs::create_dir_all(&hooks_dir)?;
-                    let script_path = integration.hook_script_path();
-                    fs::write(&script_path, integration.generate_hook_script())?;
+                    let script_path = rtk.hook_script_path();
+                    fs::write(&script_path, rtk.generate_hook_script())?;
                     #[cfg(unix)]
                     {
                         use std::os::unix::fs::PermissionsExt;
@@ -228,17 +227,10 @@ pub fn apply_repairs(
             }
             "shell_path" => {
                 if action.tool_id == "markitdown" {
-                    let python_runtime = PythonRuntime::new(paths.clone());
-                    let integration = MarkItDownIntegration::new(
-                        paths.clone(),
-                        python_runtime,
-                        shell_manager.clone(),
-                    );
-                    shell_manager.ensure_path_block(&integration.venv_bin_dir())?;
+                    shell_manager.ensure_path_block(&markitdown.venv_bin_dir())?;
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
-                    let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                    shell_manager.ensure_path_block(&integration.current_symlink())?;
+                    shell_manager.ensure_path_block(&rtk.current_symlink())?;
                     fixed_count += 1;
                 }
             }
@@ -267,17 +259,10 @@ pub fn apply_repairs(
                 let adapter = adapters.iter().find(|a| a.id() == client_id);
                 if let Some(adapter) = adapter {
                     if action.tool_id == "markitdown" {
-                        let python_runtime = PythonRuntime::new(paths.clone());
-                        let integration = MarkItDownIntegration::new(
-                            paths.clone(),
-                            python_runtime,
-                            shell_manager.clone(),
-                        );
-                        adapter.write_managed_instructions(integration.managed_instructions())?;
+                        adapter.write_managed_instructions(markitdown.managed_instructions())?;
                         fixed_count += 1;
                     } else if action.tool_id == "rtk" {
-                        let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                        adapter.write_managed_instructions(integration.managed_instructions())?;
+                        adapter.write_managed_instructions(rtk.managed_instructions())?;
                         fixed_count += 1;
                     }
                 }

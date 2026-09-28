@@ -60,6 +60,20 @@ pub enum KedvioError {
         /// Path that could not be dequarantined.
         path: PathBuf,
     },
+    /// Client does not support the requested operation.
+    #[error("{client} does not support {operation}")]
+    UnsupportedOperation {
+        /// Client identifier or display name.
+        client: String,
+        /// Unsupported operation name.
+        operation: String,
+    },
+    /// An archive contained unsafe paths or invalid entries.
+    #[error("Archive security violation: {0}")]
+    ArchiveUnsafe(String),
+    /// Runtime setup, pipe, or process initialization failure.
+    #[error("Runtime setup failure: {0}")]
+    RuntimeSetup(String),
     /// Uncategorized error with a human-readable message.
     #[error("{0}")]
     Other(String),

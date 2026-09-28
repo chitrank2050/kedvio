@@ -249,7 +249,10 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
-        Err(KedvioError::Other("Codex does not support hooks".into()))
+        Err(KedvioError::UnsupportedOperation {
+            client: "Codex".into(),
+            operation: "hooks".into(),
+        })
     }
 
     fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {

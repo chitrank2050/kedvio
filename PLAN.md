@@ -146,18 +146,18 @@
 
 **Goal:** Execute a full audit across the entire codebase using each skill below, resolving all discovered issues before the repository is made public.
 
-- [ ] **Task 7.1: Audit with `rust-best-practices`**
+- [x] **Task 7.1: Audit with `rust-best-practices`**
   - Audit all `src/` modules against Apollo Rust Best Practices (Chapters 1–9).
   - Fix ownership/borrowing, eliminate redundant `.clone()`, enforce `thiserror` error handling, eliminate `unwrap()`/`expect()`, and enforce `#![forbid(unsafe_code)]` and `#![warn(missing_docs)]`.
-- [ ] **Task 7.2: Audit with `rust-async-patterns`**
+- [x] **Task 7.2: Audit with `rust-async-patterns`**
   - Audit async execution paths, cancellation safety, non-blocking hook execution, and timeout fallbacks.
-- [ ] **Task 7.3: Audit with `posture-security` & `posture-core`**
+- [x] **Task 7.3: Audit with `posture-security` & `posture-core`**
   - Audit zero-trust boundaries, input size limits (256 KiB fail-open), secret/token scrubbing from logs/ledgers, `0o600` permissions, and path traversal defense.
-- [ ] **Task 7.4: Audit with `improve-codebase-architecture` & `api-design-principles`**
+- [x] **Task 7.4: Audit with `improve-codebase-architecture` & `api-design-principles`**
   - Audit module depth, interface minimalism, client adapter seams, and verify zero-daemon invariant across all modules.
-- [ ] **Task 7.5: Audit with `posture-testing` & `tdd`**
+- [x] **Task 7.5: Audit with `posture-testing` & `tdd`**
   - Audit hermetic offline test execution, edge-case coverage (corrupt state, missing binaries, lock contention), and deterministic failure recovery.
-- [ ] **Task 7.6: Pre-Release Review with `requesting-code-review` & `systematic-debugging`**
+- [x] **Task 7.6: Pre-Release Review with `requesting-code-review` & `systematic-debugging`**
   - Run full quality verification gates (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test`, `cargo doc --no-deps`).
   - Resolve all findings and verify 100% pass before public launch.
 

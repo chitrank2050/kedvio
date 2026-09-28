@@ -143,34 +143,35 @@ pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
         },
         KedvioError::Other(msg) => {
             let lower = msg.to_lowercase();
+            let user_message = msg.clone();
             if lower.contains("client") && (lower.contains("missing") || lower.contains("not found") || lower.contains("unknown client")) {
                 DiagnosticMessage {
                     class: ErrorClass::ClientMissing,
-                    user_message: msg.clone(),
+                    user_message,
                     suggestion: "Verify that the AI coding client is installed and accessible in your PATH.".to_string(),
                 }
             } else if lower.contains("network") || lower.contains("timeout") || lower.contains("dns") || lower.contains("connection") {
                 DiagnosticMessage {
                     class: ErrorClass::Network,
-                    user_message: msg.clone(),
+                    user_message,
                     suggestion: "Check your internet connection and network settings.".to_string(),
                 }
             } else if lower.contains("permission") {
                 DiagnosticMessage {
                     class: ErrorClass::Permission,
-                    user_message: msg.clone(),
+                    user_message,
                     suggestion: "Verify user permissions on the affected directory or file.".to_string(),
                 }
             } else if lower.contains("quarantine") {
                 DiagnosticMessage {
                     class: ErrorClass::Quarantine,
-                    user_message: msg.clone(),
+                    user_message,
                     suggestion: "Use `xattr -d com.apple.quarantine <path>` to remove Gatekeeper quarantine.".to_string(),
                 }
             } else {
                 DiagnosticMessage {
                     class: ErrorClass::Unknown,
-                    user_message: msg.clone(),
+                    user_message,
                     suggestion: "Run `kedvio doctor` to diagnose environment configuration.".to_string(),
                 }
             }
@@ -184,6 +185,23 @@ pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
             class: ErrorClass::Unknown,
             user_message: format!("Invalid client configuration: {detail}"),
             suggestion: "Review the client config file for malformed JSON or TOML fields.".to_string(),
+        },
+        KedvioError::UnsupportedOperation { client, operation } => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: format!("{client} does not support {operation}."),
+            suggestion: format!(
+                "Use client-supported features or configure an alternative client for {operation}."
+            ),
+        },
+        KedvioError::ArchiveUnsafe(detail) => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: format!("Archive security violation: {detail}."),
+            suggestion: "The download archive may be corrupted or unsafe. Clear ~/.kedvio/cache to re-download.".to_string(),
+        },
+        KedvioError::RuntimeSetup(detail) => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: format!("Runtime setup failed: {detail}."),
+            suggestion: "Verify system dependencies and PATH configuration, or run `kedvio doctor`.".to_string(),
         },
     }
 }

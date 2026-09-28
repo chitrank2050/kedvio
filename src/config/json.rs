@@ -104,9 +104,8 @@ pub fn canonicalize_json_keys(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
             let mut entries: Vec<(String, serde_json::Value)> =
-                map.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                std::mem::take(map).into_iter().collect();
             entries.sort_by(|a, b| a.0.cmp(&b.0));
-            map.clear();
             for (k, mut v) in entries {
                 canonicalize_json_keys(&mut v);
                 map.insert(k, v);

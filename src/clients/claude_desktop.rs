@@ -261,9 +261,10 @@ impl ClientAdapter for ClaudeDesktopAdapter {
     }
 
     fn install_plugin(&self, _addon: &PluginAddon) -> Result<(), KedvioError> {
-        Err(KedvioError::Other(
-            "Claude Desktop does not support plugins".into(),
-        ))
+        Err(KedvioError::UnsupportedOperation {
+            client: "Claude Desktop".into(),
+            operation: "plugins".into(),
+        })
     }
 
     fn remove_plugin(&self, _addon: &PluginAddon) -> Result<(), KedvioError> {
@@ -271,9 +272,10 @@ impl ClientAdapter for ClaudeDesktopAdapter {
     }
 
     fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
-        Err(KedvioError::Other(
-            "Claude Desktop does not support hooks".into(),
-        ))
+        Err(KedvioError::UnsupportedOperation {
+            client: "Claude Desktop".into(),
+            operation: "hooks".into(),
+        })
     }
 
     fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
@@ -281,9 +283,10 @@ impl ClientAdapter for ClaudeDesktopAdapter {
     }
 
     fn write_managed_instructions(&self, _body: &str) -> Result<(), KedvioError> {
-        Err(KedvioError::Other(
-            "Claude Desktop does not support instructions".into(),
-        ))
+        Err(KedvioError::UnsupportedOperation {
+            client: "Claude Desktop".into(),
+            operation: "instructions".into(),
+        })
     }
 
     fn read_managed_instructions(&self) -> Option<String> {
