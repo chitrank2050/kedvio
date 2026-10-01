@@ -585,7 +585,7 @@ fn render_reset_modal(frame: &mut Frame, area: Rect) {
     let content = vec![
         Line::from(""),
         Line::from(vec![Span::styled(
-            "Reset all local Kedvio and RTK metrics to zero?",
+            "Reset all metrics and RTK stats? [y/N]",
             Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
         )]),
         Line::from(vec![Span::styled(
@@ -622,7 +622,7 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
     if state.confirming_reset {
         let confirm_line = Line::from(vec![
             Span::styled(
-                " ⚠️  Reset all metrics & RTK savings to 0? ",
+                " ⚠️  Reset all metrics and RTK stats? [y/N] ",
                 Style::default()
                     .fg(Color::Rgb(239, 68, 68))
                     .add_modifier(Modifier::BOLD),
@@ -657,12 +657,12 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
         ),
         Span::styled("Next Tab  ", Style::default().fg(COLOR_MUTED)),
         Span::styled(
-            " [r / R] ",
+            " [r] ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
         ),
         Span::styled("Refresh  ", Style::default().fg(COLOR_MUTED)),
         Span::styled(
-            " [x] ",
+            " [x / Shift+R] ",
             Style::default()
                 .fg(Color::Rgb(239, 68, 68))
                 .add_modifier(Modifier::BOLD),

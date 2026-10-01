@@ -37,7 +37,14 @@ fn metrics_controls_toggle_consent_and_reset_preserves_preference() {
     assert_eq!(MetricsLedger::load(&paths.metrics).unwrap().events.len(), 1);
 
     manage(&paths, MetricsCommand::Enable).unwrap();
-    manage(&paths, MetricsCommand::Reset { yes: true }).unwrap();
+    manage(
+        &paths,
+        MetricsCommand::Reset {
+            yes: true,
+            all: false,
+        },
+    )
+    .unwrap();
     assert!(MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock).unwrap());
     assert!(
         MetricsLedger::load(&paths.metrics)
@@ -53,7 +60,14 @@ fn reset_requires_yes_when_running_without_a_terminal() {
     let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
     MetricsLedger::record(&paths.metrics, &paths.metrics_lock, event()).unwrap();
 
-    let result = manage_with_interactive(&paths, MetricsCommand::Reset { yes: false }, false);
+    let result = manage_with_interactive(
+        &paths,
+        MetricsCommand::Reset {
+            yes: false,
+            all: false,
+        },
+        false,
+    );
     assert!(result.is_err());
     assert_eq!(MetricsLedger::load(&paths.metrics).unwrap().events.len(), 1);
 }

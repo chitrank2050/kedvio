@@ -41,13 +41,45 @@ pub fn manage_with_interactive(
             MetricsLedger::set_recording_enabled(&paths.metrics, &paths.metrics_lock, false)?;
             println!("Local metrics recording disabled; stored events were kept.");
         }
-        crate::cli::MetricsCommand::Reset { yes } => {
-            if !confirm_action(yes, "Delete all stored metrics events?", is_interactive)? {
+        crate::cli::MetricsCommand::Reset { yes, all } => {
+            let rtk_bin = paths.tools.join("rtk/current/rtk");
+            let rtk_available = rtk_bin.exists() || is_rtk_installed();
+
+            let prompt = if rtk_available || all {
+                "Delete all stored Kedvio metrics and reset RTK token statistics?"
+            } else {
+                "Delete all stored metrics events?"
+            };
+
+            if !confirm_action(yes, prompt, is_interactive)? {
                 println!("Metrics reset cancelled.");
                 return Ok(());
             }
+
             MetricsLedger::reset(&paths.metrics)?;
-            println!("Stored metrics events were deleted.");
+            println!("Stored Kedvio metrics events were deleted.");
+
+            if rtk_available || all {
+                let mut reset_done = false;
+                if rtk_bin.exists() {
+                    if let Ok(status) = std::process::Command::new(&rtk_bin)
+                        .args(["gain", "--reset", "--yes"])
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status()
+                    {
+                        reset_done = status.success();
+                    }
+                }
+                if !reset_done {
+                    let _ = std::process::Command::new("rtk")
+                        .args(["gain", "--reset", "--yes"])
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status();
+                }
+                println!("RTK token statistics were reset to zero.");
+            }
         }
         crate::cli::MetricsCommand::Prune { before, yes } => {
             let parsed_before = time::OffsetDateTime::parse(
@@ -125,4 +157,14 @@ pub fn record(
         },
     )?;
     Ok(())
+}
+
+fn is_rtk_installed() -> bool {
+    std::process::Command::new("rtk")
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }

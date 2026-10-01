@@ -323,7 +323,10 @@ fn metrics_management_commands_parse() {
     assert!(matches!(
         parse_sub(&["kedvio", "metrics", "reset", "--yes"]),
         Ok(Command::Metrics {
-            command: kedvio::cli::MetricsCommand::Reset { yes: true }
+            command: kedvio::cli::MetricsCommand::Reset {
+                yes: true,
+                all: false
+            }
         })
     ));
     assert!(matches!(

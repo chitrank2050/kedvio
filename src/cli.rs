@@ -253,6 +253,9 @@ pub enum MetricsCommand {
         /// Skip the confirmation prompt.
         #[arg(short, long)]
         yes: bool,
+        /// Reset both Kedvio ledger and external RTK token statistics.
+        #[arg(long)]
+        all: bool,
     },
     /// Delete events older than the specified UTC timestamp.
     Prune {

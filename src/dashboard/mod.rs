@@ -111,7 +111,9 @@ pub fn run(
                             KeyCode::Char('3') => state.active_tab = 2,
                             KeyCode::Down | KeyCode::Char('j') => state.next_row(),
                             KeyCode::Up | KeyCode::Char('k') => state.prev_row(),
-                            KeyCode::Char('r') | KeyCode::Char('R') => {
+                            KeyCode::Char('r')
+                                if !key.modifiers.contains(event::KeyModifiers::SHIFT) =>
+                            {
                                 state.reload();
                                 let now = OffsetDateTime::now_utc();
                                 state.set_flash(format!(
@@ -122,7 +124,7 @@ pub fn run(
                                 ));
                                 last_refresh = Instant::now();
                             }
-                            KeyCode::Char('x') | KeyCode::Char('X') => {
+                            KeyCode::Char('x') | KeyCode::Char('X') | KeyCode::Char('R') => {
                                 state.confirming_reset = true;
                             }
                             _ => {}

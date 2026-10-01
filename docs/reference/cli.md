@@ -221,7 +221,7 @@ Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl
 - `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.
 - `kedvio metrics status`: Displays current recording state and event count.
-- `kedvio metrics reset [--yes]`: Deletes all stored aggregate events.
+- `kedvio metrics reset [--yes] [--all]`: Deletes all stored aggregate events and resets external RTK token statistics.
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
 
 ```bash

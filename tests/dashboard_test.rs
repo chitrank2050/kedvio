@@ -178,6 +178,7 @@ fn test_dashboard_flash_message_and_reset_state() {
     let buffer = terminal.backend().buffer();
     let content = format!("{:?}", buffer);
     assert!(content.contains("Confirm Metrics Reset"));
+    assert!(content.contains("Reset all metrics and RTK stats? [y/N]"));
     assert!(content.contains("Refreshed at 21:35:10 UTC"));
 }
 
