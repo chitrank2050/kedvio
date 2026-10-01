@@ -146,7 +146,7 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
     command
-        .args(["gain", "--format", "json"])
+        .args(["gain", "--all", "--format", "json"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(unix)]
@@ -187,7 +187,14 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     }
 }
 
-fn stop_rtk_process(child: &mut Child, _process_group_id: u32) {
+fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
+    #[cfg(unix)]
+    {
+        let process_group = format!("-{process_group_id}");
+        let _ = Command::new("/bin/kill")
+            .args(["-KILL", process_group.as_str()])
+            .status();
+    }
     let _ = child.kill();
     let _ = child.wait();
 }
