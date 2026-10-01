@@ -43,11 +43,9 @@ Before making the repository public, Kedvio is shipping **V3** to establish a te
 
 ## 🎨 Pre-Public: Visual Branding & Media
 
-- [ ] **Design Kedvio Brand Identity**:
-  - Dark-mode optimized vector/SVG logo combining Apple Silicon and AI control plane motifs.
-  - High-resolution SVG banner (`assets/banner.svg` or `assets/banner.png`) for `README.md` header.
-- [ ] **Social Preview Image (Open Graph)**:
-  - 1280x640 preview image for GitHub social cards and link unfurling (`assets/social-card.png`).
+- [x] **Design Kedvio Brand Identity**:
+  - Dark-mode optimized vector/SVG logo (`assets/logo.svg` and `assets/logo.png`) for minimal README header.
+  - 1280x640 Open Graph preview image for GitHub social cards and link unfurling (`assets/social-card.png`).
 - [ ] **Interactive Terminal Demo Recording (VHS)**:
   - Create reproducible tape script (`docs/demo.tape`) with Charm VHS.
   - Record `kedvio setup`, `kedvio doctor`, and `kedvio savings` / `kedvio dashboard`.

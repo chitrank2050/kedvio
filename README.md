@@ -1,5 +1,7 @@
 <div align="center">
+  <img src="assets/logo.png" width="160" height="auto" alt="Kedvio Logo">
   <h1>Kedvio</h1>
+  <p><strong>Zero-overhead tool manager & context optimizer for AI coding agents.</strong></p>
   <p>
     <!-- Project Health & Status -->
     <a href="https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml">
