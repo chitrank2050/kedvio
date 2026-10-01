@@ -268,15 +268,15 @@ pub enum MetricsCommand {
 /// Explicit enable, disable, and status actions for output optimization.
 #[derive(Subcommand, Debug)]
 pub enum OptimizeCommand {
-    /// Show whether the experimental adapter is enabled.
+    /// Show whether the output optimizer adapter or steering is enabled.
     Status,
-    /// Enable the Claude Code Bash-only adapter.
+    /// Enable output optimization for a supported client (`claude`, `opencode`, or `codex`).
     Enable {
-        /// Target client (currently only `claude`).
+        /// Target client (`claude`, `opencode`, or `codex`).
         #[arg(long)]
         client: String,
     },
-    /// Disable the adapter and remove its managed hook.
+    /// Disable the adapter or steering and remove managed hooks/instructions.
     Disable,
 }
 

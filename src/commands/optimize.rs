@@ -1,10 +1,18 @@
 //! Explicit controls for the experimental native Claude Code output optimizer.
 
-use crate::clients::{ClaudeCodeAdapter, ClientAdapter, HookSpec, OpenCodeAdapter, PluginAddon};
+use crate::clients::{
+    ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookSpec, OpenCodeAdapter, PluginAddon,
+};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 
 const HOOK_ID: &str = "kedvio-output-optimizer";
+
+/// Managed instruction text inserted into Codex `AGENTS.md` for proactive token optimization.
+pub const CODEX_OPTIMIZER_INSTRUCTIONS: &str = "\
+Prefix verbose CLI checks with `rtk` when supported. Use raw commands when exact source text or whitespace diagnostics are needed.\n\n\
+Before source reads use codebase-memory or Serena symbol/call-site discovery when available. If no index exists, use narrow `rg` searches rather than indexing the whole repository solely for a small task.\n\n\
+For files over 150 lines, run `kedvio outline <path>` before inspecting explicit line slices. If Kedvio is unavailable, use an available symbol outline or scoped search. Avoid broad repository scans and unbounded output.";
 
 fn optimizer_receipt_path(paths: &KedvioPaths) -> std::path::PathBuf {
     paths
@@ -31,11 +39,38 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
             println!(
                 "Output optimizer opt-in marker: {}",
                 if paths.optimizer_enabled.is_file() {
-                    "present (experimental; client hook/plugin state not verified)"
+                    "present (experimental)"
                 } else {
                     "absent (disabled)"
                 }
             );
+            if let Some(base_dirs) = directories::BaseDirs::new() {
+                let home = base_dirs.home_dir().to_path_buf();
+                let claude_receipt = paths
+                    .receipts
+                    .join("claude_code_hook_kedvio-output-optimizer.json");
+                let claude_status = if claude_receipt.exists() {
+                    "active (PostToolUse Bash hook)"
+                } else {
+                    "inactive"
+                };
+                let opencode_plugin_path =
+                    home.join(".config/opencode/plugins/kedvio-output-optimizer.js");
+                let opencode_status = if opencode_plugin_path.exists() {
+                    "active (output plugin)"
+                } else {
+                    "inactive"
+                };
+                let codex_adapter = CodexAdapter::new(home, paths.receipts.clone());
+                let codex_status = if codex_adapter.read_managed_instructions().is_some() {
+                    "active (AGENTS.md steering + RTK)"
+                } else {
+                    "inactive"
+                };
+                println!("  Claude Code: {claude_status}");
+                println!("  OpenCode:    {opencode_status}");
+                println!("  Codex CLI:   {codex_status}");
+            }
         }
         crate::cli::OptimizeCommand::Enable { client } => {
             if client.eq_ignore_ascii_case("claude") || client.eq_ignore_ascii_case("claude-code") {
@@ -46,9 +81,14 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 enable_opencode(paths)?;
                 println!("Experimental OpenCode tool output optimization plugin enabled.");
                 println!("Disable it at any time with `kedvio optimize disable`.");
+            } else if client.eq_ignore_ascii_case("codex") {
+                enable_codex(paths)?;
+                println!("Codex proactive optimization enabled (AGENTS.md steering + RTK).");
+                println!("Disable it at any time with `kedvio optimize disable`.");
             } else {
                 return Err(KedvioError::Other(
-                    "the optimizer supports --client claude or --client opencode".into(),
+                    "the optimizer supports --client claude, --client opencode, or --client codex"
+                        .into(),
                 ));
             }
         }
@@ -96,6 +136,23 @@ pub fn enable_opencode_with(
     Ok(())
 }
 
+fn enable_codex(paths: &KedvioPaths) -> Result<(), KedvioError> {
+    let base_dirs = directories::BaseDirs::new()
+        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
+    let adapter = CodexAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    enable_codex_with(paths, &adapter)
+}
+
+/// Enables the optimizer instructions for Codex using the specified adapter.
+pub fn enable_codex_with(paths: &KedvioPaths, adapter: &CodexAdapter) -> Result<(), KedvioError> {
+    adapter.write_managed_instructions(CODEX_OPTIMIZER_INSTRUCTIONS)?;
+    if let Err(error) = crate::config::atomic_write(&paths.optimizer_enabled, b"enabled\n") {
+        let _ = adapter.remove_managed_instructions();
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     if paths.optimizer_enabled.exists() {
         std::fs::remove_file(&paths.optimizer_enabled)?;
@@ -111,6 +168,9 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
         OpenCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
     let opencode_addon = opencode_optimizer_plugin_addon();
     let _ = opencode_adapter.remove_plugin(&opencode_addon);
+    let codex_adapter =
+        CodexAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
+    let _ = codex_adapter.remove_managed_instructions();
     Ok(())
 }
 
@@ -263,6 +323,25 @@ fn shell_quote(value: &str) -> String {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enable_then_disable_codex_managed_instructions() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let client_home = directory.path().join("home");
+        let paths = KedvioPaths::from_root(directory.path().join("kedvio"));
+        let adapter = CodexAdapter::new(client_home.clone(), paths.receipts.clone());
+
+        enable_codex_with(&paths, &adapter).expect("enable codex");
+        assert!(paths.optimizer_enabled.is_file());
+        let instructions = adapter.read_managed_instructions();
+        assert!(instructions.is_some());
+        assert!(instructions.unwrap().contains("rtk"));
+
+        adapter
+            .remove_managed_instructions()
+            .expect("remove instructions");
+        assert!(adapter.read_managed_instructions().is_none());
+    }
 
     #[test]
     fn shell_quotes_executable_paths() {
