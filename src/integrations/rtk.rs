@@ -380,11 +380,18 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
                     },
                 );
             } else if caps.contains(&Capability::Instructions) {
-                info!(
-                    client = adapter.id(),
-                    "Writing RTK managed instructions block"
-                );
-                adapter.write_managed_instructions(self.managed_instructions())?;
+                if adapter.id() == "codex" {
+                    info!("Configuring RTK natively for Codex via rtk init -g --codex");
+                    let _ = Command::new(&version_binary)
+                        .args(["init", "-g", "--codex"])
+                        .status();
+                } else {
+                    info!(
+                        client = adapter.id(),
+                        "Writing RTK managed instructions block"
+                    );
+                    adapter.write_managed_instructions(self.managed_instructions())?;
+                }
 
                 client_changes.insert(
                     adapter.id().to_string(),
@@ -453,8 +460,18 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
                             let _ = adapter.remove_hook(&hook_spec);
                         }
                         "instructions" => {
-                            info!(client = adapter.id(), "Removing RTK managed instructions");
-                            let _ = adapter.remove_managed_instructions();
+                            if adapter.id() == "codex" {
+                                info!(
+                                    client = adapter.id(),
+                                    "Removing RTK configuration for Codex"
+                                );
+                                let _ = Command::new(self.binary_path())
+                                    .args(["init", "-g", "--codex", "--uninstall"])
+                                    .status();
+                            } else {
+                                info!(client = adapter.id(), "Removing RTK managed instructions");
+                                let _ = adapter.remove_managed_instructions();
+                            }
                         }
                         _ => {}
                     }
