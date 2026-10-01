@@ -53,6 +53,6 @@ For small, single-file edits where symbol graph indexing is unnecessary:
 # Temporarily disable Codebase Memory
 kedvio mcp disable codebase-memory
 
-# Restore when navigating multi-package monorepos
+# Turn back on when exploring large multi-package monorepos
 kedvio mcp enable codebase-memory
 ```

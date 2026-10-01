@@ -46,7 +46,7 @@ kedvio repair -y
 
 The interactive dashboard requires a minimum terminal geometry of **80 columns by 20 rows** to render stat cards, tables, and gauges cleanly.
 - If your terminal is too small, resize the window or zoom out (`Cmd -`).
-- Ensure your terminal emulator supports truecolor RGB (standard in iTerm2, Ghostty, Alacritty, Kitty, and Apple Terminal).
+- Check that your terminal emulator supports truecolor RGB (standard in iTerm2, Ghostty, Alacritty, Kitty, and Apple Terminal).
 
 ### Restoring Shell After Unexpected Disconnect
 
@@ -103,7 +103,7 @@ If `kedvio doctor` reports a client as `(not detected)`:
    - Claude Code: `~/.claude.json` and `~/.claude/`
    - OpenCode: `~/.config/opencode/`
    - Codex: `~/.codex/config.toml`
-3. If installed in a non-standard location, ensure your shell environment exports the binary directory to `PATH` before invoking `kedvio setup`.
+3. If installed in a custom directory, verify that your shell environment exports the binary path to `$PATH` before running `kedvio setup`.
 
 ### Configuration Drift & Restoring Backups
 

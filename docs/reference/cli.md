@@ -1,6 +1,6 @@
 # CLI Reference Manual
 
-Comprehensive reference guide for all Kedvio subcommands, flags, options, and environment variables.
+Exhaustive technical reference for all 20 Kedvio subcommands, flags, options, and environment variables.
 
 ---
 
@@ -92,7 +92,7 @@ Keybindings in dashboard:
 - `q` / `Esc`: Exit dashboard cleanly (0 resident RAM).
 - `Tab` / `1-3`: Switch between Overview, Tools Breakdown, and Live Activity tabs.
 - `r`: Force instant metrics refresh.
-- `↑` / `↓`: Navigate rows in tables.
+- `↑` / `↓`: Scroll through table rows.
 
 ```bash
 kedvio dashboard

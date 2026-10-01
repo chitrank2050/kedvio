@@ -28,6 +28,6 @@ If release publication fails after tagging or during upload:
    - Downloads the archived candidate artifact from the original run.
    - Verifies that git tag, source commit SHA, archive digest, and checksum match.
    - Verifies provenance attestation if present against the repository and workflow identity.
-   - Publishes without recompiling, ensuring artifact immutability.
+   - Publishes without recompiling to guarantee byte-for-byte artifact immutability.
 
 For detailed live-acceptance steps and macOS runner testing, see [live-acceptance.md](file:///Users/chitrank/dev/github-chitrank2050/kedvio/docs/release/live-acceptance.md).

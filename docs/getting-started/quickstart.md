@@ -14,7 +14,7 @@ Install the precompiled Apple Silicon binary directly:
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script verifies SHA-256 archive checksums and installs `kedvio` to `~/.local/bin`. Ensure this directory is in your `$PATH`:
+The script verifies SHA-256 archive checksums and installs `kedvio` to `~/.local/bin`. Add this directory to your `$PATH` if it isn't already there:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"

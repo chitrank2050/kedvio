@@ -43,7 +43,7 @@ Configuration layouts, managed files, and tuning guides per client:
 
 ## 5. Managed Addons & Tools Catalog
 
-Comprehensive reference guides for all catalog tools:
+Deep-dive reference manuals for every supported tool and plugin:
 - [Addons & Context Economy](addons/overview.md) — Managing MCP tools and schema minification strategies (`kedvio mcp compact`).
 - [RTK (Rust Token Killer)](addons/rtk.md) — Shell command output repetition folding and token reduction.
 - [Serena Code Intelligence](addons/serena.md) — Deep semantic LSP navigation vs. lightweight symbol outlines.

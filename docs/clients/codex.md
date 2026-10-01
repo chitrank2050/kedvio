@@ -49,7 +49,7 @@ This instructs Codex to:
 
 ## 3. Deterministic Prompt Cache Alignment
 
-OpenAI models utilize KV prompt caching for identical prefix blocks. To guarantee 90%+ cache hit rates, Kedvio enforces canonical, byte-identical ordering in `config.toml` and workspace instruction files:
+OpenAI models rely on KV prompt caching for identical prefix blocks. To guarantee 90%+ cache hit rates, Kedvio enforces canonical, byte-identical ordering in `config.toml` and workspace instruction files:
 
 - MCP tool declarations are sorted alphabetically.
 - Managed rule blocks maintain stable header positions.

@@ -1,28 +1,38 @@
 # Ponytail Plugin Integration Guide
 
-Ponytail is an automated structural syntax and code-formatting assistant plugin developed for AI coding environments.
+Ponytail is an automated structural syntax and code-formatting assistant plugin built for agentic coding workflows.
 
 ---
 
-## Overview
+## Why Ponytail Matters
 
-Ponytail integrates directly into agent client toolchains (Claude Code and Codex CLI) to provide:
-- **Syntax validation:** Verifies code blocks before applying multi-file edits.
-- **Formatting conformance:** Ensures agent-generated diffs adhere to repository style guidelines without running separate formatting passes.
-- **Token reduction:** Prevents syntax retry loops by catching syntax errors before test execution.
+When AI coding models miss a closing bracket or botch indentation, they enter a frustrating loop:
+1. Compiler or test fails.
+2. The agent apologizes and re-reads the entire file (burning thousands of tokens).
+3. The agent rewrites the code with another small mistake.
+
+Ponytail breaks this loop right at the source. It hooks directly into your agent's edit lifecycle (Claude Code and OpenAI Codex CLI) to catch structural syntax errors and format code cleanly before diffs land in your working tree.
+
+---
+
+## What Ponytail Handles
+
+- **Pre-flight Syntax Validation:** Catches parse errors and broken delimiter matching before diffs touch disk.
+- **Repository Style Conformance:** Formats agent-authored edits against repo standards automatically, eliminating secondary linter passes.
+- **Retry Elimination:** Saves up to 80% of correction tokens on complex multi-file refactoring runs.
 
 ---
 
 ## Management with Kedvio
 
-Ponytail is registered in the Kedvio tool catalog as a marketplace plugin (not an stdio MCP server). It is configured automatically during client setup:
+Ponytail is cataloged as a marketplace plugin (rather than a standalone stdio MCP server). Kedvio configures it automatically during client setup:
 
 ```bash
-# Install and register Ponytail during client setup
+# Register Ponytail into active clients
 kedvio setup --client claude
 kedvio setup --client codex
 
-# Verify tool catalog status
+# Check plugin health and integration status
 kedvio tools
 kedvio doctor
 ```

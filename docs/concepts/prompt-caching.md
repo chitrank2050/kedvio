@@ -22,7 +22,7 @@ Kedvio inserts managed instruction blocks (`AGENTS.md`, `CLAUDE.md`) using stric
 <!-- END KEDVIO MANAGED -->
 ```
 
-Kedvio places these blocks deterministically immediately after top-level `# Title` headings and preserves user-authored content outside the markers, ensuring the prompt cache prefix remains stable across git commits and work sessions.
+Kedvio places these blocks deterministically right after top-level `# Title` headings and preserves user-authored content outside the markers, keeping the prompt cache prefix byte-identical across git commits and work sessions.
 
 ### 3. Schema Pruning (`kedvio mcp compact`)
 By minifying bloated tool definitions and stripping redundant whitespace and verbose descriptions, Kedvio keeps the static system prompt compact and immutable, maximizing cache hit stability.
