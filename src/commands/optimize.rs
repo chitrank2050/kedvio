@@ -334,7 +334,7 @@ mod tests {
         assert!(paths.optimizer_enabled.is_file());
         let instructions = adapter.read_managed_instructions();
         assert!(instructions.is_some());
-        assert!(instructions.unwrap().contains("rtk"));
+        assert!(instructions.unwrap().contains("outline"));
 
         adapter
             .remove_managed_instructions()
