@@ -1,6 +1,6 @@
 # Kedvio Documentation
 
-Welcome to the Kedvio documentation. Kedvio is a zero-daemon context optimization control plane for AI coding agents on macOS Apple Silicon. It manages tools, registers transient hooks, and slashes prompt and tool output tokens for **Claude Code**, **OpenAI Codex**, and **OpenCode**.
+Welcome to the Kedvio documentation. Kedvio is a zero-daemon context optimization control plane for AI coding agents . It manages tools, registers transient hooks, and slashes prompt and tool output tokens for **Claude Code**, **OpenAI Codex**, and **OpenCode**.
 
 > **New to Kedvio?** Start with the [Quickstart Guide](getting-started/quickstart.md) to install Kedvio and configure your first client in under 5 minutes.
 
@@ -37,7 +37,7 @@ Deep-dive explanations of Kedvio's architecture and mental models:
 Configuration layouts, managed files, and tuning guides per client:
 - [Claude Code Integration](clients/claude-code.md) — `PostToolUse` Bash optimizer, TOON array compacting, and `settings.json`.
 - [OpenAI Codex Setup](clients/codex.md) — Proactive instruction steering, `~/.codex/RTK.md`, and format-preserving TOML editing.
-- [OpenCode & Local Models](clients/opencode.md) — JavaScript output-folding plugin and local Apple Silicon model tuning.
+- [OpenCode & Local Models](clients/opencode.md) — JavaScript output-folding plugin and local model tuning.
 
 ---
 
@@ -54,7 +54,23 @@ Comprehensive reference guides for all catalog tools:
 
 ---
 
-## 6. Technical Reference
+## 6. Command Directory
+
+Quick jump to the technical specification in the [CLI Reference Manual](reference/cli.md):
+
+| Category | Commands |
+| :--- | :--- |
+| **Agent Setup & Discovery** | [`kedvio setup`](reference/cli.md#kedvio-setup) • [`kedvio clients`](reference/cli.md#kedvio-clients) • [`kedvio tools`](reference/cli.md#kedvio-tools) • [`kedvio plan`](reference/cli.md#kedvio-plan) |
+| **Diagnostics & Health** | [`kedvio doctor`](reference/cli.md#kedvio-doctor) • [`kedvio status`](reference/cli.md#kedvio-status) • [`kedvio repair`](reference/cli.md#kedvio-repair) • [`kedvio benchmark`](reference/cli.md#kedvio-benchmark) |
+| **Optimization & Outlines** | [`kedvio optimize`](reference/cli.md#kedvio-optimize) • [`kedvio outline`](reference/cli.md#kedvio-outline-path) • [`kedvio learn`](reference/cli.md#kedvio-learn) |
+| **MCP Server Management** | [`kedvio mcp list`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp compact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp uncompact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp enable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp disable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) |
+| **Telemetry & Metrics** | [`kedvio dashboard`](reference/cli.md#kedvio-dashboard) • [`kedvio savings`](reference/cli.md#kedvio-savings) • [`kedvio metrics`](reference/cli.md#kedvio-metrics) |
+| **Output & Artifacts** | [`kedvio expand`](reference/cli.md#kedvio-expand-id) • [`kedvio artifacts list`](reference/cli.md#kedvio-artifacts) • [`kedvio artifacts prune`](reference/cli.md#kedvio-artifacts) |
+| **Maintenance & Lifecycle** | [`kedvio update`](reference/cli.md#kedvio-update) • [`kedvio rollback`](reference/cli.md#kedvio-rollback) • [`kedvio uninstall`](reference/cli.md#kedvio-uninstall) |
+
+---
+
+## 7. Technical Reference
 
 - [CLI Reference Manual](reference/cli.md) — Complete specification of all subcommands, options, and exit codes.
 - [Directory Layout Reference](reference/directory-structure.md) — macOS Application Support filesystem paths and environment variables.
