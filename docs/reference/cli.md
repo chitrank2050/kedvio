@@ -235,14 +235,15 @@ kedvio metrics status
 
 ### `kedvio optimize`
 
-Controls native shell output repetition folding and TOON tabular compacting.
+Controls native shell output repetition folding, TOON tabular compacting, and Codex instruction steering.
 
-- `kedvio optimize enable --client <claude|opencode>`: Installs native output folding for the specified client.
-- `kedvio optimize disable --client <claude|opencode>`: Removes output folding.
-- `kedvio optimize status`: Shows whether output folding is active.
+- `kedvio optimize enable --client <claude|opencode|codex>`: Enables output optimization for the specified client (`claude` Bash hook, `opencode` plugin, or `codex` AGENTS.md steering + RTK).
+- `kedvio optimize disable`: Disables optimization and removes managed hooks, plugins, and steering blocks.
+- `kedvio optimize status`: Shows whether output optimization is active across all supported clients.
 
 ```bash
-kedvio optimize enable --client claude
+kedvio optimize enable --client codex
+kedvio optimize status
 ```
 
 ### `kedvio benchmark`
@@ -257,21 +258,29 @@ kedvio benchmark
 
 Updates installed tools and runtimes to newly pinned catalog versions.
 
-- `--tool <TOOL>`: Target a specific tool for update.
-- `--check`: Check for available catalog updates without installing.
+- `[TOOL]`: Target a specific tool for update (default: all).
+- `-c`, `--check`: Check for available catalog updates without installing.
 
 ```bash
+# Update all installed tools
 kedvio update
+
+# Update a specific tool
+kedvio update serena
 ```
 
 ### `kedvio rollback`
 
 Rolls back a tool to its previously retained version.
 
-- `--tool <TOOL>`: The identifier of the tool to roll back (e.g. `serena`, `rtk`).
+- `[TOOL]`: The identifier of the tool to roll back (default: most recently updated tool).
 
 ```bash
-kedvio rollback --tool serena
+# Roll back a specific tool
+kedvio rollback serena
+
+# Roll back the most recently updated tool
+kedvio rollback
 ```
 
 ### `kedvio uninstall`

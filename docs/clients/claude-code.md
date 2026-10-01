@@ -22,7 +22,7 @@ Claude Code supports native `PostToolUse` hooks. Kedvio provides an opt-in, tran
 kedvio optimize enable --client claude
 
 # Disable optimizer anytime
-kedvio optimize disable --client claude
+kedvio optimize disable
 ```
 
 ### What the Optimizer Hook Does:

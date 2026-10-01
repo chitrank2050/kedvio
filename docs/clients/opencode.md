@@ -53,7 +53,7 @@ Build logs and test commands can flood terminal buffers. Kedvio provides an Open
 kedvio optimize enable --client opencode
 
 # Disable the plugin anytime
-kedvio optimize disable --client opencode
+kedvio optimize disable
 ```
 
 This installs `~/.config/opencode/plugins/kedvio-output-optimizer.js`. When a command emits repetitive progress lines or identical warnings, the plugin collapses them into `[repeated N times]` and saves raw output to the local artifact store, retrievable via `kedvio expand <id>`.

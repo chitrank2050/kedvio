@@ -177,7 +177,7 @@ Kedvio stores offline metrics in an append-only ledger (`~/.local/state/kedvio/m
 - If you notice ledger corruption or wish to prune historical events:
    ```bash
    # Prune events older than a specific date
-   kedvio metrics prune --before 2026-01-01
+   kedvio metrics prune --before 2026-01-01T00:00:00Z --yes
 
    # Reset and clear all stored metrics events
    kedvio metrics reset --yes
