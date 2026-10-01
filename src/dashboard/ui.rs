@@ -149,10 +149,18 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         ])
         .split(area);
 
-    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0);
-    let usd_saved = state.report.estimated_usd_saved.unwrap_or(0.0);
-    let ratio_pct = state.report.savings_ratio_percent.unwrap_or(0.0);
-    let event_count = state.report.event_count;
+    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0)
+        + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
+    let usd_saved = state.report.estimated_usd_saved.unwrap_or(0.0)
+        + state.report.rtk_summary.estimated_usd_saved.unwrap_or(0.0);
+    let ratio_pct = state
+        .report
+        .rtk_summary
+        .average_savings_percent
+        .or(state.report.savings_ratio_percent)
+        .unwrap_or(0.0);
+    let event_count =
+        state.report.event_count + state.report.rtk_summary.total_commands.unwrap_or(0) as usize;
 
     render_single_card(
         frame,
@@ -172,6 +180,15 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         COLOR_EMERALD,
     );
 
+    let in_bytes =
+        state.report.input_bytes + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
+    let out_bytes = state.report.output_bytes
+        + state
+            .report
+            .rtk_summary
+            .estimated_output_tokens
+            .unwrap_or(0)
+            * 4;
     render_single_card(
         frame,
         cols[2],
@@ -179,8 +196,8 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         &format!("{ratio_pct:.1}%"),
         &format!(
             "{} in → {} out",
-            format_bytes(state.report.input_bytes),
-            format_bytes(state.report.output_bytes)
+            format_bytes(in_bytes),
+            format_bytes(out_bytes)
         ),
         COLOR_PURPLE,
     );
@@ -238,7 +255,9 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
     // Left: Context Reduction Gauge
     let ratio = state
         .report
-        .savings_ratio_percent
+        .rtk_summary
+        .average_savings_percent
+        .or(state.report.savings_ratio_percent)
         .unwrap_or(0.0)
         .clamp(0.0, 100.0);
     let ratio_gauge = Gauge::default()
@@ -256,10 +275,13 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
     frame.render_widget(ratio_gauge, cols[0]);
 
     // Right: Token Economy Efficiency Gauge
-    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0);
+    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0)
+        + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
     let in_tokens = state
         .report
-        .measured_input_tokens
+        .rtk_summary
+        .estimated_input_tokens
+        .or(state.report.measured_input_tokens)
         .unwrap_or(tokens_saved.saturating_mul(2));
     let token_ratio = if in_tokens > 0 {
         ((tokens_saved as f64 * 100.0) / in_tokens as f64).clamp(0.0, 100.0)

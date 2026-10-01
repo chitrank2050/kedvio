@@ -70,6 +70,8 @@ pub fn run(
     } else {
         print!("{}", report.render_text());
     }
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
     Ok(())
 }
 
@@ -78,22 +80,27 @@ const RTK_OUTPUT_LIMIT: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum RtkSummaryStatus {
+/// Availability status of external RTK telemetry.
+pub enum RtkSummaryStatus {
+    /// RTK summary was not requested for this report.
     #[default]
     NotRequested,
+    /// RTK summary was successfully queried from the local binary.
     Available,
+    /// RTK binary was missing, failing, or returned invalid output.
     Unavailable,
 }
 
-#[derive(Debug, Default, Serialize)]
-struct RtkSummary {
-    status: RtkSummaryStatus,
-    total_commands: Option<u64>,
-    estimated_input_tokens: Option<u64>,
-    estimated_output_tokens: Option<u64>,
-    estimated_tokens_saved: Option<u64>,
-    average_savings_percent: Option<f64>,
-    estimated_usd_saved: Option<f64>,
+/// Aggregate token savings summary from external RTK telemetry.
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct RtkSummary {
+    pub(crate) status: RtkSummaryStatus,
+    pub(crate) total_commands: Option<u64>,
+    pub(crate) estimated_input_tokens: Option<u64>,
+    pub(crate) estimated_output_tokens: Option<u64>,
+    pub(crate) estimated_tokens_saved: Option<u64>,
+    pub(crate) average_savings_percent: Option<f64>,
+    pub(crate) estimated_usd_saved: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -110,7 +117,7 @@ struct RtkGainValues {
     avg_savings_pct: f64,
 }
 
-fn load_rtk_summary(binary: &Path) -> RtkSummary {
+pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
     let Some(output) = run_rtk_gain(binary) else {
         return RtkSummary {
             status: RtkSummaryStatus::Unavailable,
@@ -139,7 +146,7 @@ fn load_rtk_summary(binary: &Path) -> RtkSummary {
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
     command
-        .args(["gain", "--all", "--format", "json"])
+        .args(["gain", "--format", "json"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(unix)]
@@ -180,14 +187,7 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     }
 }
 
-fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
-    #[cfg(unix)]
-    {
-        let process_group = format!("-{process_group_id}");
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", process_group.as_str()])
-            .status();
-    }
+fn stop_rtk_process(child: &mut Child, _process_group_id: u32) {
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -515,7 +515,7 @@ pub struct SavingsReport {
     /// Validated RTK output savings; command rewrite lengths are not output.
     pub rtk_bytes_saved: Option<u64>,
     /// Optional aggregate RTK summary. Token values are RTK estimates, not billing data.
-    rtk_summary: RtkSummary,
+    pub rtk_summary: RtkSummary,
 }
 
 /// State of the local savings ledger when a report was generated.
@@ -622,7 +622,8 @@ impl SavingsReport {
         self
     }
 
-    fn with_rtk_summary(mut self, mut summary: RtkSummary) -> Self {
+    /// Attaches an external RTK summary to this report.
+    pub fn with_rtk_summary(mut self, mut summary: RtkSummary) -> Self {
         if let Some(tokens) = summary.estimated_tokens_saved {
             summary.estimated_usd_saved =
                 Some((tokens as f64 / 1_000_000.0) * self.cost_per_million);

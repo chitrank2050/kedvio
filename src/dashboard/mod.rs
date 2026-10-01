@@ -53,7 +53,8 @@ pub fn run(
         .map_err(|e| KedvioError::Other(format!("failed to initialize terminal backend: {e}")))?;
 
     // 2. Initialize state
-    let mut state = DashboardState::new(&paths.metrics, cost_per_million);
+    let rtk_path = paths.tools.join("rtk/current/rtk");
+    let mut state = DashboardState::new_with_rtk(&paths.metrics, Some(rtk_path), cost_per_million);
 
     let refresh_interval = Duration::from_millis(interval_ms.max(100));
     let mut last_refresh = Instant::now();

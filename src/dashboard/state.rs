@@ -5,7 +5,9 @@ use std::path::Path;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use crate::commands::savings::{DEFAULT_COST_PER_MILLION, SavingsReport};
+use crate::commands::savings::{
+    DEFAULT_COST_PER_MILLION, RtkSummaryStatus, SavingsReport, load_rtk_summary,
+};
 use crate::metrics::{MetricEvent, MetricsLedger};
 
 /// Per-tool aggregated metrics for display in the dashboard.
@@ -48,11 +50,22 @@ pub struct DashboardState {
     pub tick_count: u64,
     /// Path to the metrics ledger file.
     pub ledger_path: std::path::PathBuf,
+    /// Optional path to the RTK binary for live CLI token compression metrics.
+    pub rtk_path: Option<std::path::PathBuf>,
 }
 
 impl DashboardState {
     /// Creates a new dashboard state loaded from the specified metrics file.
     pub fn new(ledger_path: &Path, cost_per_million: f64) -> Self {
+        Self::new_with_rtk(ledger_path, None, cost_per_million)
+    }
+
+    /// Creates a new dashboard state loaded from the specified metrics file and optional RTK binary.
+    pub fn new_with_rtk(
+        ledger_path: &Path,
+        rtk_path: Option<std::path::PathBuf>,
+        cost_per_million: f64,
+    ) -> Self {
         let mut state = Self {
             report: SavingsReport::from_events(&[]),
             tools: Vec::new(),
@@ -63,6 +76,7 @@ impl DashboardState {
             cost_per_million,
             tick_count: 0,
             ledger_path: ledger_path.to_path_buf(),
+            rtk_path,
         };
         state.reload();
         state
@@ -126,6 +140,7 @@ impl DashboardState {
             cost_per_million: DEFAULT_COST_PER_MILLION,
             tick_count: 1,
             ledger_path: std::path::PathBuf::from("/mock/metrics.jsonl"),
+            rtk_path: None,
         }
     }
 
@@ -133,12 +148,38 @@ impl DashboardState {
     pub fn reload(&mut self) {
         self.tick_count = self.tick_count.wrapping_add(1);
 
+        let rtk_summary = if let Some(ref rtk_bin) = self.rtk_path {
+            load_rtk_summary(rtk_bin)
+        } else {
+            crate::commands::savings::RtkSummary::default()
+        };
+
         if !self.ledger_path.exists() {
-            self.report =
-                SavingsReport::from_events(&[]).with_cost_per_million(self.cost_per_million);
+            self.report = SavingsReport::from_events(&[])
+                .with_rtk_summary(rtk_summary)
+                .with_cost_per_million(self.cost_per_million);
             self.tools.clear();
             self.recent_events.clear();
-            self.status_message = "No metrics ledger found (recording opt-in)".to_string();
+
+            if self.report.rtk_summary.status == RtkSummaryStatus::Available {
+                let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
+                self.status_message = format!("Active (RTK Telemetry: {cmds} commands)");
+                self.tools = vec![DashboardToolMetrics {
+                    name: "rtk (CLI compression)".to_string(),
+                    count: cmds as usize,
+                    input_bytes: self.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4,
+                    output_bytes: self.report.rtk_summary.estimated_output_tokens.unwrap_or(0) * 4,
+                    tokens_saved: self.report.rtk_summary.estimated_tokens_saved.unwrap_or(0),
+                    reduction_pct: self
+                        .report
+                        .rtk_summary
+                        .average_savings_percent
+                        .unwrap_or(0.0),
+                    fail_open_count: 0,
+                }];
+            } else {
+                self.status_message = "No metrics ledger found (recording opt-in)".to_string();
+            }
             return;
         }
 
@@ -146,8 +187,30 @@ impl DashboardState {
             Ok(ledger) => {
                 let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
                 self.report = SavingsReport::from_events(&event_refs)
+                    .with_rtk_summary(rtk_summary)
                     .with_cost_per_million(self.cost_per_million);
                 self.tools = aggregate_tools(&ledger.events);
+
+                if self.report.rtk_summary.status == RtkSummaryStatus::Available {
+                    let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
+                    self.tools.push(DashboardToolMetrics {
+                        name: "rtk (CLI compression)".to_string(),
+                        count: cmds as usize,
+                        input_bytes: self.report.rtk_summary.estimated_input_tokens.unwrap_or(0)
+                            * 4,
+                        output_bytes: self.report.rtk_summary.estimated_output_tokens.unwrap_or(0)
+                            * 4,
+                        tokens_saved: self.report.rtk_summary.estimated_tokens_saved.unwrap_or(0),
+                        reduction_pct: self
+                            .report
+                            .rtk_summary
+                            .average_savings_percent
+                            .unwrap_or(0.0),
+                        fail_open_count: 0,
+                    });
+                    self.tools
+                        .sort_by_key(|a| std::cmp::Reverse(a.tokens_saved));
+                }
 
                 // Keep up to 50 most recent events in reverse order
                 let mut recent = ledger.events.clone();

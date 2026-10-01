@@ -493,7 +493,7 @@ fn extract_generic_outline(content: &str) -> Vec<SymbolItem> {
 ///
 /// Returns [`KedvioError`] if file reading or rendering fails.
 pub fn run(
-    _paths: &KedvioPaths,
+    paths: &KedvioPaths,
     target_file: &Path,
     types_only: bool,
     json: bool,
@@ -518,11 +518,39 @@ pub fn run(
         });
     }
 
-    if json {
+    let output_bytes = if json {
         let json_str = serde_json::to_string_pretty(&outline)?;
+        let bytes = json_str.len() as u64;
         println!("{json_str}");
+        bytes
     } else {
-        print!("{}", outline.render_text());
+        let text = outline.render_text();
+        let bytes = text.len() as u64;
+        print!("{text}");
+        bytes
+    };
+
+    let input_bytes = content.len() as u64;
+    if let Ok(timestamp) =
+        time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
+    {
+        let client_name = std::env::var("KEDVIO_CLIENT").unwrap_or_else(|_| "cli".to_string());
+        crate::metrics::MetricsLedger::record_best_effort_if_enabled(
+            &paths.metrics,
+            &paths.metrics_lock,
+            crate::metrics::MetricEvent {
+                timestamp,
+                client: client_name,
+                source: "outline".to_string(),
+                tool: Some("outline".to_string()),
+                command_category: Some("symbol_outline".to_string()),
+                input_bytes,
+                output_bytes,
+                measured_input_tokens: None,
+                measured_output_tokens: None,
+                failed_open: false,
+            },
+        );
     }
 
     Ok(())
