@@ -8,6 +8,7 @@ use time::format_description::well_known::Rfc3339;
 use crate::commands::savings::{
     DEFAULT_COST_PER_MILLION, RtkSummaryStatus, SavingsReport, load_rtk_summary,
 };
+use crate::core::error::KedvioError;
 use crate::metrics::{MetricEvent, MetricsLedger};
 
 /// Per-tool aggregated metrics for display in the dashboard.
@@ -52,9 +53,76 @@ pub struct DashboardState {
     pub ledger_path: std::path::PathBuf,
     /// Optional path to the RTK binary for live CLI token compression metrics.
     pub rtk_path: Option<std::path::PathBuf>,
+    /// Temporary flash feedback message with its creation timestamp.
+    pub flash_message: Option<(String, std::time::Instant)>,
+    /// Whether the in-dashboard reset confirmation prompt is active.
+    pub confirming_reset: bool,
 }
 
 impl DashboardState {
+    /// Sets a flash notification message that will be shown in the header.
+    pub fn set_flash(&mut self, message: impl Into<String>) {
+        self.flash_message = Some((message.into(), std::time::Instant::now()));
+    }
+
+    /// Returns the active flash message if it was set within the last 4 seconds.
+    #[must_use]
+    pub fn flash(&self) -> Option<&str> {
+        if let Some((ref msg, instant)) = self.flash_message {
+            if instant.elapsed() < std::time::Duration::from_secs(4) {
+                return Some(msg);
+            }
+        }
+        None
+    }
+
+    /// Wipes all local Kedvio and RTK metrics to zero and reloads state.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the ledger cannot be reset.
+    pub fn reset_all(&mut self) -> Result<(), KedvioError> {
+        // 1. Reset Kedvio metrics ledger
+        MetricsLedger::reset(&self.ledger_path)
+            .map_err(|e| KedvioError::Other(format!("failed to reset ledger: {e}")))?;
+
+        // 2. Reset RTK metrics if available
+        let mut rtk_reset_done = false;
+        if let Some(ref rtk_bin) = self.rtk_path {
+            if rtk_bin.exists() {
+                if let Ok(status) = std::process::Command::new(rtk_bin)
+                    .args(["gain", "--reset", "--yes"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status()
+                {
+                    rtk_reset_done = status.success();
+                }
+            }
+        }
+
+        if !rtk_reset_done {
+            let _ = std::process::Command::new("rtk")
+                .args(["gain", "--reset", "--yes"])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+        }
+
+        // 3. Reload state from disk
+        self.reload();
+
+        let now = OffsetDateTime::now_utc();
+        self.set_flash(format!(
+            "[Metrics reset to 0 at {:02}:{:02}:{:02} UTC]",
+            now.hour(),
+            now.minute(),
+            now.second()
+        ));
+
+        Ok(())
+    }
+
     /// Creates a new dashboard state loaded from the specified metrics file.
     pub fn new(ledger_path: &Path, cost_per_million: f64) -> Self {
         Self::new_with_rtk(ledger_path, None, cost_per_million)
@@ -77,6 +145,8 @@ impl DashboardState {
             tick_count: 0,
             ledger_path: ledger_path.to_path_buf(),
             rtk_path,
+            flash_message: None,
+            confirming_reset: false,
         };
         state.reload();
         state
@@ -141,6 +211,8 @@ impl DashboardState {
             tick_count: 1,
             ledger_path: std::path::PathBuf::from("/mock/metrics.jsonl"),
             rtk_path: None,
+            flash_message: None,
+            confirming_reset: false,
         }
     }
 

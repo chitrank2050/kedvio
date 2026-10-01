@@ -150,3 +150,51 @@ fn test_dashboard_empty_ledger_state_graceful_render() {
     let rendered_text: String = buffer.content().iter().map(|c| c.symbol()).collect();
     assert!(rendered_text.contains("No metrics ledger found"));
 }
+
+#[test]
+fn test_dashboard_flash_message_and_reset_state() {
+    let mut state = DashboardState::mock_sample();
+    assert_eq!(state.flash(), None);
+    assert!(!state.confirming_reset);
+
+    // Test flash message
+    state.set_flash("[Refreshed at 21:35:10 UTC]");
+    assert_eq!(state.flash(), Some("[Refreshed at 21:35:10 UTC]"));
+
+    // Test reset confirmation toggle
+    state.confirming_reset = true;
+    assert!(state.confirming_reset);
+
+    // Test headless rendering with confirmation modal
+    let backend = TestBackend::new(100, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+
+    terminal
+        .draw(|frame| {
+            ui::draw(frame, &state);
+        })
+        .unwrap();
+
+    let buffer = terminal.backend().buffer();
+    let content = format!("{:?}", buffer);
+    assert!(content.contains("Confirm Metrics Reset"));
+    assert!(content.contains("Refreshed at 21:35:10 UTC"));
+}
+
+#[test]
+fn test_dashboard_reset_all_execution() {
+    let temp_dir = TempDir::new().unwrap();
+    let ledger_path = temp_dir.path().join("metrics.jsonl");
+
+    // Write a dummy event to the ledger
+    std::fs::write(&ledger_path, "{\"timestamp\":\"2026-10-01T00:00:00Z\",\"client\":\"claude\",\"source\":\"rtk\",\"input_bytes\":1000,\"output_bytes\":200,\"failed_open\":false}\n").unwrap();
+    assert!(ledger_path.exists());
+
+    let mut state = DashboardState::new_with_rtk(&ledger_path, None, 3.0);
+    assert_eq!(state.recent_events.len(), 1);
+
+    // Run in-dashboard reset
+    state.reset_all().unwrap();
+    assert_eq!(state.recent_events.len(), 0);
+    assert!(state.flash().unwrap().contains("Metrics reset to 0"));
+}

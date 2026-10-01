@@ -20,6 +20,7 @@ use ratatui::backend::CrosstermBackend;
 use self::state::DashboardState;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use time::OffsetDateTime;
 
 /// RAII terminal cleanup guard ensuring raw mode and alternate screen are restored on exit.
 struct TerminalGuard;
@@ -75,25 +76,57 @@ pub fn run(
                 event::read().map_err(|e| KedvioError::Other(format!("event read error: {e}")))?
             {
                 if key.kind == KeyEventKind::Press {
-                    match key.code {
-                        KeyCode::Char('q') | KeyCode::Esc => break,
-                        KeyCode::Char('c')
-                            if key.modifiers.contains(event::KeyModifiers::CONTROL) =>
-                        {
-                            break;
+                    if state.confirming_reset {
+                        match key.code {
+                            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                                if let Err(e) = state.reset_all() {
+                                    state.set_flash(format!("[Reset error: {e}]"));
+                                }
+                                state.confirming_reset = false;
+                                last_refresh = Instant::now();
+                            }
+                            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                                state.confirming_reset = false;
+                                state.set_flash("[Reset cancelled]");
+                            }
+                            KeyCode::Char('c')
+                                if key.modifiers.contains(event::KeyModifiers::CONTROL) =>
+                            {
+                                state.confirming_reset = false;
+                            }
+                            _ => {}
                         }
-                        KeyCode::Tab => state.next_tab(),
-                        KeyCode::BackTab => state.prev_tab(),
-                        KeyCode::Char('1') => state.active_tab = 0,
-                        KeyCode::Char('2') => state.active_tab = 1,
-                        KeyCode::Char('3') => state.active_tab = 2,
-                        KeyCode::Down | KeyCode::Char('j') => state.next_row(),
-                        KeyCode::Up | KeyCode::Char('k') => state.prev_row(),
-                        KeyCode::Char('r') => {
-                            state.reload();
-                            last_refresh = Instant::now();
+                    } else {
+                        match key.code {
+                            KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Esc => break,
+                            KeyCode::Char('c')
+                                if key.modifiers.contains(event::KeyModifiers::CONTROL) =>
+                            {
+                                break;
+                            }
+                            KeyCode::Tab => state.next_tab(),
+                            KeyCode::BackTab => state.prev_tab(),
+                            KeyCode::Char('1') => state.active_tab = 0,
+                            KeyCode::Char('2') => state.active_tab = 1,
+                            KeyCode::Char('3') => state.active_tab = 2,
+                            KeyCode::Down | KeyCode::Char('j') => state.next_row(),
+                            KeyCode::Up | KeyCode::Char('k') => state.prev_row(),
+                            KeyCode::Char('r') | KeyCode::Char('R') => {
+                                state.reload();
+                                let now = OffsetDateTime::now_utc();
+                                state.set_flash(format!(
+                                    "[Refreshed at {:02}:{:02}:{:02} UTC]",
+                                    now.hour(),
+                                    now.minute(),
+                                    now.second()
+                                ));
+                                last_refresh = Instant::now();
+                            }
+                            KeyCode::Char('x') | KeyCode::Char('X') => {
+                                state.confirming_reset = true;
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
             }

@@ -4,7 +4,9 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Borders, Cell, Gauge, Paragraph, Row, Table, Tabs};
+use ratatui::widgets::{
+    Block, BorderType, Borders, Cell, Clear, Gauge, Paragraph, Row, Table, Tabs,
+};
 
 use super::state::DashboardState;
 
@@ -42,6 +44,10 @@ pub fn draw(frame: &mut Frame, state: &DashboardState) {
     }
 
     render_footer(frame, chunks[3], state);
+
+    if state.confirming_reset {
+        render_reset_modal(frame, size);
+    }
 }
 
 /// Renders the top brand header.
@@ -61,20 +67,29 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
             Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            " │ Zero-Daemon • Offline Privacy • Apple Silicon",
+            " │ Zero-Daemon • Offline Privacy",
             Style::default().fg(COLOR_MUTED),
         ),
     ]);
 
-    let right_status = Line::from(vec![
-        Span::styled("Status: ", Style::default().fg(COLOR_MUTED)),
-        Span::styled(
-            &state.status_message,
+    let mut right_spans = Vec::new();
+    if let Some(flash) = state.flash() {
+        right_spans.push(Span::styled(
+            format!("{flash}  "),
             Style::default()
-                .fg(COLOR_EMERALD)
+                .fg(Color::Rgb(250, 204, 21))
                 .add_modifier(Modifier::BOLD),
-        ),
-    ]);
+        ));
+    }
+    right_spans.push(Span::styled("Status: ", Style::default().fg(COLOR_MUTED)));
+    right_spans.push(Span::styled(
+        &state.status_message,
+        Style::default()
+            .fg(COLOR_EMERALD)
+            .add_modifier(Modifier::BOLD),
+    ));
+
+    let right_status = Line::from(right_spans);
 
     let paragraph = Paragraph::new(title_line)
         .block(header_block)
@@ -83,13 +98,14 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
     frame.render_widget(paragraph, area);
 
     // Overlay right-aligned status
-    let right_area = Rect {
-        x: area.x + area.width.saturating_sub(45),
-        y: area.y + 1,
-        width: 44.min(area.width),
-        height: 1,
-    };
-    if right_area.width > 10 {
+    let right_width = 80.min(area.width.saturating_sub(38));
+    if right_width > 15 {
+        let right_area = Rect {
+            x: area.x + area.width.saturating_sub(right_width + 2),
+            y: area.y + 1,
+            width: right_width,
+            height: 1,
+        };
         let right_p = Paragraph::new(right_status).alignment(Alignment::Right);
         frame.render_widget(right_p, right_area);
     }
@@ -530,8 +546,105 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     frame.render_widget(table, area);
 }
 
+/// Helper to allocate a centered rectangle for popup dialogs.
+fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
+    let popup_layout = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(percent_y),
+            Constraint::Percentage((100 - percent_y) / 2),
+        ])
+        .split(r);
+
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
+        .split(popup_layout[1])[1]
+}
+
+/// Renders a centered confirmation popup for resetting metrics.
+fn render_reset_modal(frame: &mut Frame, area: Rect) {
+    let modal_area = centered_rect(60, 28, area);
+    frame.render_widget(Clear, modal_area);
+
+    let block = Block::default()
+        .title(" ⚠️  Confirm Metrics Reset ")
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(
+            Style::default()
+                .fg(Color::Rgb(239, 68, 68))
+                .add_modifier(Modifier::BOLD),
+        );
+
+    let content = vec![
+        Line::from(""),
+        Line::from(vec![Span::styled(
+            "Reset all local Kedvio and RTK metrics to zero?",
+            Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(vec![Span::styled(
+            "This will wipe all token reductions, dollar savings, and event logs.",
+            Style::default().fg(COLOR_MUTED),
+        )]),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled(
+                "  [y / Enter] ",
+                Style::default()
+                    .fg(Color::Rgb(34, 197, 94))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("Yes, reset to zero", Style::default().fg(COLOR_TEXT)),
+            Span::styled(
+                "       [n / Esc] ",
+                Style::default()
+                    .fg(Color::Rgb(239, 68, 68))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("Cancel", Style::default().fg(COLOR_MUTED)),
+        ]),
+    ];
+
+    let p = Paragraph::new(content)
+        .block(block)
+        .alignment(Alignment::Center);
+    frame.render_widget(p, modal_area);
+}
+
 /// Renders bottom keybinding and status footer.
-fn render_footer(frame: &mut Frame, area: Rect, _state: &DashboardState) {
+fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    if state.confirming_reset {
+        let confirm_line = Line::from(vec![
+            Span::styled(
+                " ⚠️  Reset all metrics & RTK savings to 0? ",
+                Style::default()
+                    .fg(Color::Rgb(239, 68, 68))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                " [y / Enter] Confirm  ",
+                Style::default()
+                    .fg(Color::Rgb(34, 197, 94))
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                " [n / Esc] Cancel ",
+                Style::default()
+                    .fg(COLOR_MUTED)
+                    .add_modifier(Modifier::BOLD),
+            ),
+        ]);
+        let p = Paragraph::new(confirm_line).alignment(Alignment::Center);
+        frame.render_widget(p, area);
+        return;
+    }
+
     let shortcuts = Line::from(vec![
         Span::styled(
             " [q / Esc] ",
@@ -544,10 +657,17 @@ fn render_footer(frame: &mut Frame, area: Rect, _state: &DashboardState) {
         ),
         Span::styled("Next Tab  ", Style::default().fg(COLOR_MUTED)),
         Span::styled(
-            " [r] ",
+            " [r / R] ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
         ),
         Span::styled("Refresh  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled(
+            " [x] ",
+            Style::default()
+                .fg(Color::Rgb(239, 68, 68))
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("Reset  ", Style::default().fg(COLOR_MUTED)),
         Span::styled(
             " [↑ / ↓] ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),

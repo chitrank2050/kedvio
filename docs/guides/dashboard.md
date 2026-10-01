@@ -31,7 +31,8 @@ kedvio savings --watch
 | :--- | :--- |
 | `q` or `Esc` | Exit dashboard immediately (restores shell with 0 lingering RAM) |
 | `Tab` or `1`-`3` | Switch between Overview, Tools Breakdown, and Live Activity tabs |
-| `r` | Force immediate metrics refresh from disk |
+| `r` or `R` | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
+| `x` | Reset all Kedvio and RTK metrics to zero (prompts with confirmation modal) |
 | `↑` / `↓` | Scroll through table rows and event logs |
 
 ---
