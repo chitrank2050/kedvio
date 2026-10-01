@@ -385,7 +385,7 @@ pub fn diagnose(
                     if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&receipt_content)
                     {
                         let desired = parsed.get("entry");
-                        let settings_path = adapter.managed_files().into_iter().next();
+                        let settings_path = adapter.managed_files().into_iter().nth(1);
                         if let Some(path) = settings_path {
                             if let Ok(Some((settings, _))) = crate::config::json::read_json(&path) {
                                 let has_hook = settings
