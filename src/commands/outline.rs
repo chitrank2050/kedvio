@@ -534,17 +534,7 @@ pub fn run(
     if let Ok(timestamp) =
         time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
     {
-        let client_name = std::env::var("KEDVIO_CLIENT").unwrap_or_else(|_| {
-            if std::env::var("CODEX_HOME").is_ok()
-                || std::env::var("CODEX_CLI_PATH").is_ok()
-                || std::env::var("CODEX_THREAD_ID").is_ok()
-                || std::env::var("CODEX_SESSION_ID").is_ok()
-            {
-                "codex".to_string()
-            } else {
-                "cli".to_string()
-            }
-        });
+        let client_name = detect_active_client();
         crate::metrics::MetricsLedger::record_best_effort_if_enabled(
             &paths.metrics,
             &paths.metrics_lock,
@@ -564,6 +554,34 @@ pub fn run(
     }
 
     Ok(())
+}
+
+fn detect_active_client() -> String {
+    if let Ok(client) = std::env::var("KEDVIO_CLIENT") {
+        if !client.trim().is_empty() {
+            return client;
+        }
+    }
+    if std::env::var("CLAUDECODE").is_ok()
+        || std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok()
+        || std::env::var("CLAUDE_PROJECT_DIR").is_ok()
+    {
+        return "claude".to_string();
+    }
+    if std::env::var("OPENCODE").is_ok()
+        || std::env::var("OPENCODE_PID").is_ok()
+        || std::env::var("OPENCODE_PROJECT_DIR").is_ok()
+    {
+        return "opencode".to_string();
+    }
+    if std::env::var("CODEX_HOME").is_ok()
+        || std::env::var("CODEX_CLI_PATH").is_ok()
+        || std::env::var("CODEX_THREAD_ID").is_ok()
+        || std::env::var("CODEX_SESSION_ID").is_ok()
+    {
+        return "codex".to_string();
+    }
+    "cli".to_string()
 }
 
 #[cfg(test)]
