@@ -88,26 +88,16 @@ impl DashboardState {
 
         // 2. Reset RTK metrics if available
         let _ = std::fs::remove_file("/tmp/rtk-history.db");
-        let mut rtk_reset_done = false;
+        let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
+        let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
         if let Some(ref rtk_bin) = self.rtk_path {
             if rtk_bin.exists() {
-                if let Ok(status) = std::process::Command::new(rtk_bin)
+                let _ = std::process::Command::new(rtk_bin)
                     .args(["gain", "--reset", "--yes"])
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
-                    .status()
-                {
-                    rtk_reset_done = status.success();
-                }
+                    .status();
             }
-        }
-
-        if !rtk_reset_done {
-            let _ = std::process::Command::new("rtk")
-                .args(["gain", "--reset", "--yes"])
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
         }
 
         // 3. Reload state from disk
