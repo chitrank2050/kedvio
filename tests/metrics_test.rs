@@ -512,3 +512,41 @@ fn legacy_metrics_json_migrates_to_jsonl_on_load() {
     assert!(jsonl.exists());
     assert!(!legacy.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn best_effort_record_falls_back_when_primary_unwritable() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = TempDir::new().unwrap();
+    let unwritable_dir = temp.path().join("unwritable");
+    std::fs::create_dir_all(&unwritable_dir).unwrap();
+    let unwritable_path = unwritable_dir.join("metrics.jsonl");
+    let lock_path = unwritable_dir.join("metrics.lock");
+
+    // Ensure metrics.enabled exists so recording is enabled
+    std::fs::write(unwritable_path.with_extension("enabled"), b"enabled\n").unwrap();
+
+    // Make the directory read-only (mode 0500) so creating the lock file triggers PermissionDenied
+    std::fs::set_permissions(&unwritable_dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    MetricsLedger::record_best_effort_if_enabled(
+        &unwritable_path,
+        &lock_path,
+        event("2026-09-22T12:34:56Z"),
+    );
+
+    // Restore permissions so tempdir cleanup succeeds
+    std::fs::set_permissions(&unwritable_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    // Loading with fallback merges the fallback event into the destination ledger
+    let target_path = temp.path().join("dest/metrics.jsonl");
+    let fallback_path = std::path::PathBuf::from("/tmp/kedvio-metrics.jsonl");
+    let ledger = MetricsLedger::load_with_fallback(&target_path, &fallback_path).unwrap();
+    assert!(
+        ledger
+            .events
+            .iter()
+            .any(|e| e.timestamp == "2026-09-22T12:34:56Z")
+    );
+}

@@ -534,7 +534,17 @@ pub fn run(
     if let Ok(timestamp) =
         time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
     {
-        let client_name = std::env::var("KEDVIO_CLIENT").unwrap_or_else(|_| "cli".to_string());
+        let client_name = std::env::var("KEDVIO_CLIENT").unwrap_or_else(|_| {
+            if std::env::var("CODEX_HOME").is_ok()
+                || std::env::var("CODEX_CLI_PATH").is_ok()
+                || std::env::var("CODEX_THREAD_ID").is_ok()
+                || std::env::var("CODEX_SESSION_ID").is_ok()
+            {
+                "codex".to_string()
+            } else {
+                "cli".to_string()
+            }
+        });
         crate::metrics::MetricsLedger::record_best_effort_if_enabled(
             &paths.metrics,
             &paths.metrics_lock,

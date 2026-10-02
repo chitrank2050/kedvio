@@ -99,15 +99,50 @@ impl Default for MetricsLedger {
 }
 
 impl MetricsLedger {
-    /// Loads a ledger, returning an empty one when the file does not exist.
+    /// Loads a ledger, merging any sandbox fallback events when loading the default ledger, returning an empty one when the file does not exist.
     pub fn load(path: &Path) -> Result<Self, io::Error> {
+        let fallback = fallback_ledger_path();
+        if is_default_app_metrics_path(path) {
+            Self::load_with_fallback(path, &fallback)
+        } else {
+            Self::load_single_file(path)
+        }
+    }
+
+    /// Loads a ledger and merges any fallback events from the given fallback path.
+    pub fn load_with_fallback(path: &Path, fallback: &Path) -> Result<Self, io::Error> {
+        let mut ledger = Self::load_single_file(path)?;
+        if path != fallback && fallback.is_file() {
+            if let Ok(mut fallback_ledger) = Self::load_single_file(fallback) {
+                if !fallback_ledger.events.is_empty() {
+                    ledger.events.append(&mut fallback_ledger.events);
+                    ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+                    ledger.events.dedup_by(|a, b| {
+                        a.timestamp == b.timestamp
+                            && a.tool == b.tool
+                            && a.input_bytes == b.input_bytes
+                    });
+                    if let Ok(_lock) = acquire_metrics_lock(path) {
+                        if ledger.save(path).is_ok() {
+                            let _ = std::fs::remove_file(fallback);
+                            let _ = std::fs::remove_file(fallback.with_extension("lock"));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(ledger)
+    }
+
+    /// Loads a single ledger file without merging fallback data.
+    pub fn load_single_file(path: &Path) -> Result<Self, io::Error> {
         let file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
                     let legacy_path = path.with_extension("json");
                     if legacy_path.is_file() {
-                        let legacy = Self::load(&legacy_path)?;
+                        let legacy = Self::load_single_file(&legacy_path)?;
                         legacy.save(path)?;
                         let _ = std::fs::remove_file(&legacy_path);
                         return Ok(legacy);
@@ -351,9 +386,31 @@ impl MetricsLedger {
 
     /// Records an event best-effort when metrics recording is enabled.
     pub fn record_best_effort_if_enabled(path: &Path, lock_path: &Path, event: MetricEvent) {
-        if let Err(error) = Self::record_if_enabled(path, lock_path, event) {
+        if let Err(error) = Self::record_if_enabled(path, lock_path, event.clone()) {
             tracing::debug!(error = %error, path = %path.display(), "metrics recording failed open");
+            if (error.kind() == io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(1))
+                && recording_setting_path(path).is_file()
+            {
+                let fallback = fallback_ledger_path();
+                let _ = Self::record_fallback(&fallback, event);
+            }
         }
+    }
+
+    fn record_fallback(path: &Path, event: MetricEvent) -> Result<(), io::Error> {
+        let mut event = event;
+        event.timestamp = normalize_timestamp(&event.timestamp)?;
+        validate_event(&event)?;
+        let _lock = acquire_metrics_lock(path)?;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
+        line.push(b'\n');
+        file.write_all(&line)?;
+        file.flush()?;
+        Ok(())
     }
 
     /// Records an event without allowing metrics failures to affect the caller.
@@ -384,6 +441,10 @@ impl MetricsLedger {
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         let _ = std::fs::remove_file(path.with_extension("json"));
+        if is_default_app_metrics_path(path) {
+            let _ = std::fs::remove_file(fallback_ledger_path());
+            let _ = std::fs::remove_file(fallback_lock_path());
+        }
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -510,4 +571,21 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
         )));
     }
     Ok(())
+}
+
+fn fallback_ledger_path() -> std::path::PathBuf {
+    std::path::PathBuf::from("/tmp/kedvio-metrics.jsonl")
+}
+
+fn fallback_lock_path() -> std::path::PathBuf {
+    std::path::PathBuf::from("/tmp/kedvio-metrics.lock")
+}
+
+fn is_default_app_metrics_path(path: &Path) -> bool {
+    if let Ok(default_paths) = crate::core::paths::KedvioPaths::new() {
+        if path == default_paths.metrics {
+            return true;
+        }
+    }
+    false
 }

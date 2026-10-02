@@ -322,5 +322,5 @@ Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
 <br/>
 
 <p align="center">
-  Developed by <b><a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></b>
+  Developed with ❤️ by <b><a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></b>
 </p>

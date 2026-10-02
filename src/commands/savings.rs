@@ -146,7 +146,7 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
     command
-        .args(["gain", "--all", "--format", "json"])
+        .args(["gain", "--format", "json"])
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(unix)]
@@ -288,7 +288,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let binary = fake_rtk(
             directory.path(),
-            r#"[ "$1" = gain ] && [ "$2" = --all ] && [ "$3" = --format ] && [ "$4" = json ] || exit 2
+            r#"[ "$1" = gain ] && [ "$2" = --format ] && [ "$3" = json ] || exit 2
 printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":300,"total_saved":700,"avg_savings_pct":70.0},"by_command":[{"command":"private command text"}]}'"#,
         );
 
@@ -438,7 +438,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
         fake_rtk(
             &binary_dir,
             &format!(
-                "printf '%s %s %s %s' \"$1\" \"$2\" \"$3\" \"$4\" > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":4,\"total_output\":1,\"total_saved\":3,\"avg_savings_pct\":75.0}}}}'",
+                "printf '%s %s %s' \"$1\" \"$2\" \"$3\" > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":4,\"total_output\":1,\"total_saved\":3,\"avg_savings_pct\":75.0}}}}'",
                 marker.display()
             ),
         );
@@ -459,7 +459,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
 
         assert_eq!(
             std::fs::read_to_string(marker).unwrap(),
-            "gain --all --format json"
+            "gain --format json"
         );
     }
 
