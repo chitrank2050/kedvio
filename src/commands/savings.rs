@@ -143,7 +143,48 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
     }
 }
 
+fn merge_rtk_fallback_if_present() {
+    let fallback = std::path::Path::new("/tmp/rtk-history.db");
+    if !fallback.is_file() {
+        return;
+    }
+    let Some(base_dirs) = directories::BaseDirs::new() else {
+        return;
+    };
+    let main_db = base_dirs.data_dir().join("rtk/history.db");
+    if !main_db.exists() {
+        if let Some(parent) = main_db.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = std::fs::rename(fallback, &main_db);
+        return;
+    }
+    let sql = format!(
+        "ATTACH DATABASE '{}' AS fallback; \
+        INSERT OR IGNORE INTO commands (timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens, saved_tokens, savings_pct, exec_time_ms, project_path) \
+        SELECT timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens, saved_tokens, savings_pct, exec_time_ms, project_path \
+        FROM fallback.commands; \
+        DETACH DATABASE fallback;",
+        fallback.display()
+    );
+    let sqlite_bin = if std::path::Path::new("/usr/bin/sqlite3").exists() {
+        "/usr/bin/sqlite3"
+    } else {
+        "sqlite3"
+    };
+    let status = Command::new(sqlite_bin)
+        .arg(&main_db)
+        .arg(&sql)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if matches!(status, Ok(s) if s.success()) {
+        let _ = std::fs::remove_file(fallback);
+    }
+}
+
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
+    merge_rtk_fallback_if_present();
     let mut command = Command::new(binary);
     command
         .args(["gain", "--format", "json"])

@@ -331,12 +331,27 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
             download::atomic_rename(&staging_dir, &version_dir)?;
         }
 
-        // Ensure binary in version dir has executable permissions
+        // Ensure binary in version dir has executable permissions and sandbox wrapper
         let version_binary = version_dir.join(DEFAULT_BINARY_NAME);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if version_binary.is_file() {
+            let real_bin = version_dir.join("rtk-bin");
+            if version_binary.is_file() && !real_bin.exists() {
+                let _ = fs::rename(&version_binary, &real_bin);
+                let wrapper = r#"#!/bin/sh
+if [ -z "$RTK_DB_PATH" ]; then
+    RTK_DIR="${XDG_DATA_HOME:-$HOME/Library/Application Support}/rtk"
+    if [ ! -w "$RTK_DIR" ] 2>/dev/null || [ ! -w "$(dirname "$RTK_DIR")" ] 2>/dev/null; then
+        export RTK_DB_PATH="/tmp/rtk-history.db"
+    fi
+fi
+exec "$(dirname "$0")/rtk-bin" "$@"
+"#;
+                let _ = fs::write(&version_binary, wrapper);
+                let _ = fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755));
+                let _ = fs::set_permissions(&real_bin, fs::Permissions::from_mode(0o755));
+            } else if version_binary.is_file() {
                 fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755))?;
             }
         }

@@ -60,6 +60,7 @@ pub fn manage_with_interactive(
             println!("Stored Kedvio metrics events were deleted.");
 
             if rtk_available || all {
+                let _ = std::fs::remove_file("/tmp/rtk-history.db");
                 let mut reset_done = false;
                 if rtk_bin.exists() {
                     if let Ok(status) = std::process::Command::new(&rtk_bin)

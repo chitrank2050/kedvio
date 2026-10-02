@@ -87,6 +87,7 @@ impl DashboardState {
             .map_err(|e| KedvioError::Other(format!("failed to reset ledger: {e}")))?;
 
         // 2. Reset RTK metrics if available
+        let _ = std::fs::remove_file("/tmp/rtk-history.db");
         let mut rtk_reset_done = false;
         if let Some(ref rtk_bin) = self.rtk_path {
             if rtk_bin.exists() {
