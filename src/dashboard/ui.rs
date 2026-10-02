@@ -169,12 +169,20 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
     let usd_saved = state.report.estimated_usd_saved.unwrap_or(0.0)
         + state.report.rtk_summary.estimated_usd_saved.unwrap_or(0.0);
-    let ratio_pct = state
-        .report
-        .rtk_summary
-        .average_savings_percent
-        .or(state.report.savings_ratio_percent)
-        .unwrap_or(0.0);
+    let in_bytes =
+        state.report.input_bytes + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
+    let out_bytes = state.report.output_bytes
+        + state
+            .report
+            .rtk_summary
+            .estimated_output_tokens
+            .unwrap_or(0)
+            * 4;
+    let ratio_pct = if in_bytes > 0 {
+        ((in_bytes.saturating_sub(out_bytes)) as f64 * 100.0) / in_bytes as f64
+    } else {
+        0.0
+    };
     let event_count =
         state.report.event_count + state.report.rtk_summary.total_commands.unwrap_or(0) as usize;
 
@@ -195,16 +203,6 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         &format!("@ ${:.2}/1M tokens", state.cost_per_million),
         COLOR_EMERALD,
     );
-
-    let in_bytes =
-        state.report.input_bytes + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
-    let out_bytes = state.report.output_bytes
-        + state
-            .report
-            .rtk_summary
-            .estimated_output_tokens
-            .unwrap_or(0)
-            * 4;
     render_single_card(
         frame,
         cols[2],
@@ -268,14 +266,21 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
         .split(area);
 
-    // Left: Context Reduction Gauge
-    let ratio = state
-        .report
-        .rtk_summary
-        .average_savings_percent
-        .or(state.report.savings_ratio_percent)
-        .unwrap_or(0.0)
-        .clamp(0.0, 100.0);
+    // Left: Context Reduction Gauge (weighted average across all engines)
+    let gauge_in =
+        state.report.input_bytes + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
+    let gauge_out = state.report.output_bytes
+        + state
+            .report
+            .rtk_summary
+            .estimated_output_tokens
+            .unwrap_or(0)
+            * 4;
+    let ratio = if gauge_in > 0 {
+        ((gauge_in.saturating_sub(gauge_out)) as f64 * 100.0 / gauge_in as f64).clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
     let ratio_gauge = Gauge::default()
         .block(
             Block::default()
@@ -346,7 +351,43 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
     });
     let header = Row::new(header_cells).height(1).bottom_margin(1);
 
-    let rows = state.recent_events.iter().take(8).map(|event| {
+    let mut all_rows: Vec<Row> = Vec::new();
+
+    // Add RTK aggregate summary row when available
+    if state.report.rtk_summary.status == crate::commands::savings::RtkSummaryStatus::Available {
+        let rtk_cmds = state.report.rtk_summary.total_commands.unwrap_or(0);
+        let rtk_in = state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
+        let rtk_out = state
+            .report
+            .rtk_summary
+            .estimated_output_tokens
+            .unwrap_or(0)
+            * 4;
+        let rtk_saved = rtk_in.saturating_sub(rtk_out);
+        all_rows.push(Row::new(vec![
+            Cell::from(Span::styled(
+                format!("{rtk_cmds} cmds"),
+                Style::default().fg(Color::Rgb(148, 163, 184)),
+            )),
+            Cell::from(Span::styled(
+                "rtk".to_string(),
+                Style::default().fg(Color::Rgb(148, 163, 184)),
+            )),
+            Cell::from(Span::styled(
+                "CLI compression".to_string(),
+                Style::default().fg(Color::Rgb(148, 163, 184)),
+            )),
+            Cell::from(format_bytes(rtk_in)),
+            Cell::from(format_bytes(rtk_out)),
+            Cell::from(Span::styled(
+                format_bytes(rtk_saved),
+                Style::default().fg(COLOR_PURPLE),
+            )),
+            Cell::from(Span::styled("ACTIVE", Style::default().fg(COLOR_EMERALD))),
+        ]));
+    }
+
+    for event in state.recent_events.iter().take(8) {
         let time_part = event
             .timestamp
             .split('T')
@@ -363,7 +404,7 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
             Span::styled("ACTIVE", Style::default().fg(COLOR_EMERALD))
         };
 
-        Row::new(vec![
+        all_rows.push(Row::new(vec![
             Cell::from(time_part.to_string()),
             Cell::from(event.client.clone()),
             Cell::from(tool_name.to_string()),
@@ -374,8 +415,8 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
                 Style::default().fg(COLOR_PURPLE),
             )),
             Cell::from(status_span),
-        ])
-    });
+        ]));
+    }
 
     let widths = [
         Constraint::Length(12),
@@ -387,7 +428,7 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
         Constraint::Length(12),
     ];
 
-    let table = Table::new(rows, widths).header(header).block(block);
+    let table = Table::new(all_rows, widths).header(header).block(block);
 
     frame.render_widget(table, area);
 }
