@@ -353,47 +353,19 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
 
     let mut all_rows: Vec<Row> = Vec::new();
 
-    // Add RTK aggregate summary row when available
-    if state.report.rtk_summary.status == crate::commands::savings::RtkSummaryStatus::Available {
-        let rtk_cmds = state.report.rtk_summary.total_commands.unwrap_or(0);
-        let rtk_in = state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
-        let rtk_out = state
-            .report
-            .rtk_summary
-            .estimated_output_tokens
-            .unwrap_or(0)
-            * 4;
-        let rtk_saved = rtk_in.saturating_sub(rtk_out);
-        all_rows.push(Row::new(vec![
-            Cell::from(Span::styled(
-                format!("{rtk_cmds} cmds"),
-                Style::default().fg(Color::Rgb(148, 163, 184)),
-            )),
-            Cell::from(Span::styled(
-                "rtk".to_string(),
-                Style::default().fg(Color::Rgb(148, 163, 184)),
-            )),
-            Cell::from(Span::styled(
-                "CLI compression".to_string(),
-                Style::default().fg(Color::Rgb(148, 163, 184)),
-            )),
-            Cell::from(format_bytes(rtk_in)),
-            Cell::from(format_bytes(rtk_out)),
-            Cell::from(Span::styled(
-                format_bytes(rtk_saved),
-                Style::default().fg(COLOR_PURPLE),
-            )),
-            Cell::from(Span::styled("ACTIVE", Style::default().fg(COLOR_EMERALD))),
-        ]));
-    }
-
     for event in state.recent_events.iter().take(8) {
-        let time_part = event
+        let time_raw = event
             .timestamp
             .split('T')
             .nth(1)
             .unwrap_or(&event.timestamp)
             .trim_end_matches('Z');
+        let time_clean = time_raw.split('+').next().unwrap_or(time_raw);
+        let time_part = if time_clean.len() > 12 {
+            &time_clean[..12]
+        } else {
+            time_clean
+        };
 
         let tool_name = event.tool.as_deref().unwrap_or(&event.source);
 
@@ -548,8 +520,14 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
             0.0
         };
 
+        let display_ts = if event.timestamp.len() >= 19 {
+            event.timestamp.replace('T', " ")[..19].to_string()
+        } else {
+            event.timestamp.clone()
+        };
+
         Row::new(vec![
-            Cell::from(event.timestamp.clone()),
+            Cell::from(display_ts),
             Cell::from(event.client.clone()),
             Cell::from(event.source.clone()),
             Cell::from(event.tool.clone().unwrap_or_else(|| "-".to_string())),
@@ -571,7 +549,7 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     });
 
     let widths = [
-        Constraint::Length(22),
+        Constraint::Length(20),
         Constraint::Length(10),
         Constraint::Length(16),
         Constraint::Length(16),

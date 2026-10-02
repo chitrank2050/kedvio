@@ -227,13 +227,28 @@ impl DashboardState {
             crate::commands::savings::RtkSummary::default()
         };
 
+        let rtk_events: Vec<MetricEvent> = if self.rtk_path.is_some() {
+            crate::commands::savings::load_recent_rtk_commands(50)
+                .into_iter()
+                .map(MetricEvent::from)
+                .collect()
+        } else {
+            Vec::new()
+        };
+
         match MetricsLedger::load(&self.ledger_path) {
             Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
                 self.report = SavingsReport::from_events(&[])
                     .with_rtk_summary(rtk_summary)
                     .with_cost_per_million(self.cost_per_million);
                 self.tools.clear();
-                self.recent_events.clear();
+
+                let mut recent = rtk_events;
+                recent.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+                if recent.len() > 50 {
+                    recent.truncate(50);
+                }
+                self.recent_events = recent;
 
                 if self.report.rtk_summary.status == RtkSummaryStatus::Available {
                     let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
@@ -285,19 +300,21 @@ impl DashboardState {
                         .sort_by_key(|a| std::cmp::Reverse(a.tokens_saved));
                 }
 
-                // Keep up to 50 most recent events in reverse order
-                let mut recent = ledger.events.clone();
-                recent.reverse();
-                if recent.len() > 50 {
-                    recent.truncate(50);
+                // Merge Kedvio ledger events and RTK command events, sorted reverse chronologically
+                let mut all_events = ledger.events.clone();
+                all_events.extend(rtk_events);
+                all_events.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+                if all_events.len() > 50 {
+                    all_events.truncate(50);
                 }
-                self.recent_events = recent;
+                self.recent_events = all_events;
 
                 let now_str = OffsetDateTime::now_utc()
                     .format(&Rfc3339)
                     .unwrap_or_else(|_| "now".to_string());
-                self.status_message =
-                    format!("Updated: {now_str} (Events: {})", ledger.events.len());
+                let total_event_count = ledger.events.len()
+                    + self.report.rtk_summary.total_commands.unwrap_or(0) as usize;
+                self.status_message = format!("Updated: {now_str} (Events: {total_event_count})");
             }
             Err(e) => {
                 self.status_message = format!("Ledger read error: {e}");
