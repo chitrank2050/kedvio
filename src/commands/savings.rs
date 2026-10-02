@@ -200,27 +200,21 @@ fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
 }
 
 fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLedger) {
-    match std::fs::metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            (SavingsLedgerStatus::Missing, MetricsLedger::default())
+    match MetricsLedger::load(path) {
+        Ok(ledger) if ledger.events.is_empty() && !path.exists() => {
+            (SavingsLedgerStatus::Missing, ledger)
         }
+        Ok(ledger) if ledger.events.is_empty() => (SavingsLedgerStatus::Empty, ledger),
+        Ok(ledger) => (SavingsLedgerStatus::Available, ledger),
         Err(error) => {
             eprintln!("warning: savings ledger unavailable: {error}");
-            (SavingsLedgerStatus::Unavailable, MetricsLedger::default())
+            let status = match error.kind() {
+                std::io::ErrorKind::Unsupported => SavingsLedgerStatus::Incompatible,
+                std::io::ErrorKind::InvalidData => SavingsLedgerStatus::Corrupt,
+                _ => SavingsLedgerStatus::Unavailable,
+            };
+            (status, MetricsLedger::default())
         }
-        Ok(_) => match MetricsLedger::load(path) {
-            Ok(ledger) if ledger.events.is_empty() => (SavingsLedgerStatus::Empty, ledger),
-            Ok(ledger) => (SavingsLedgerStatus::Available, ledger),
-            Err(error) => {
-                eprintln!("warning: savings ledger unavailable: {error}");
-                let status = match error.kind() {
-                    std::io::ErrorKind::Unsupported => SavingsLedgerStatus::Incompatible,
-                    std::io::ErrorKind::InvalidData => SavingsLedgerStatus::Corrupt,
-                    _ => SavingsLedgerStatus::Unavailable,
-                };
-                (status, MetricsLedger::default())
-            }
-        },
     }
 }
 

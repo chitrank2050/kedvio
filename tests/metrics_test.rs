@@ -518,6 +518,13 @@ fn legacy_metrics_json_migrates_to_jsonl_on_load() {
 fn best_effort_record_falls_back_when_primary_unwritable() {
     use std::os::unix::fs::PermissionsExt;
 
+    let fallback_path = std::path::PathBuf::from("/tmp/kedvio-metrics.jsonl");
+    let existing_backup = if fallback_path.exists() {
+        std::fs::read(&fallback_path).ok()
+    } else {
+        None
+    };
+
     let temp = TempDir::new().unwrap();
     let unwritable_dir = temp.path().join("unwritable");
     std::fs::create_dir_all(&unwritable_dir).unwrap();
@@ -541,7 +548,6 @@ fn best_effort_record_falls_back_when_primary_unwritable() {
 
     // Loading with fallback merges the fallback event into the destination ledger
     let target_path = temp.path().join("dest/metrics.jsonl");
-    let fallback_path = std::path::PathBuf::from("/tmp/kedvio-metrics.jsonl");
     let ledger = MetricsLedger::load_with_fallback(&target_path, &fallback_path).unwrap();
     assert!(
         ledger
@@ -549,4 +555,8 @@ fn best_effort_record_falls_back_when_primary_unwritable() {
             .iter()
             .any(|e| e.timestamp == "2026-09-22T12:34:56Z")
     );
+
+    if let Some(data) = existing_backup {
+        let _ = std::fs::write(&fallback_path, data);
+    }
 }

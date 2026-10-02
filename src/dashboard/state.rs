@@ -226,36 +226,36 @@ impl DashboardState {
             crate::commands::savings::RtkSummary::default()
         };
 
-        if !self.ledger_path.exists() {
-            self.report = SavingsReport::from_events(&[])
-                .with_rtk_summary(rtk_summary)
-                .with_cost_per_million(self.cost_per_million);
-            self.tools.clear();
-            self.recent_events.clear();
-
-            if self.report.rtk_summary.status == RtkSummaryStatus::Available {
-                let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
-                self.status_message = format!("Active (RTK Telemetry: {cmds} commands)");
-                self.tools = vec![DashboardToolMetrics {
-                    name: "rtk (CLI compression)".to_string(),
-                    count: cmds as usize,
-                    input_bytes: self.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4,
-                    output_bytes: self.report.rtk_summary.estimated_output_tokens.unwrap_or(0) * 4,
-                    tokens_saved: self.report.rtk_summary.estimated_tokens_saved.unwrap_or(0),
-                    reduction_pct: self
-                        .report
-                        .rtk_summary
-                        .average_savings_percent
-                        .unwrap_or(0.0),
-                    fail_open_count: 0,
-                }];
-            } else {
-                self.status_message = "No metrics ledger found (recording opt-in)".to_string();
-            }
-            return;
-        }
-
         match MetricsLedger::load(&self.ledger_path) {
+            Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
+                self.report = SavingsReport::from_events(&[])
+                    .with_rtk_summary(rtk_summary)
+                    .with_cost_per_million(self.cost_per_million);
+                self.tools.clear();
+                self.recent_events.clear();
+
+                if self.report.rtk_summary.status == RtkSummaryStatus::Available {
+                    let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
+                    self.status_message = format!("Active (RTK Telemetry: {cmds} commands)");
+                    self.tools = vec![DashboardToolMetrics {
+                        name: "rtk (CLI compression)".to_string(),
+                        count: cmds as usize,
+                        input_bytes: self.report.rtk_summary.estimated_input_tokens.unwrap_or(0)
+                            * 4,
+                        output_bytes: self.report.rtk_summary.estimated_output_tokens.unwrap_or(0)
+                            * 4,
+                        tokens_saved: self.report.rtk_summary.estimated_tokens_saved.unwrap_or(0),
+                        reduction_pct: self
+                            .report
+                            .rtk_summary
+                            .average_savings_percent
+                            .unwrap_or(0.0),
+                        fail_open_count: 0,
+                    }];
+                } else {
+                    self.status_message = "No metrics ledger found (recording opt-in)".to_string();
+                }
+            }
             Ok(ledger) => {
                 let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
                 self.report = SavingsReport::from_events(&event_refs)
