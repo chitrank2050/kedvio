@@ -43,7 +43,7 @@ pub fn manage_with_interactive(
         }
         crate::cli::MetricsCommand::Reset { yes, all } => {
             let rtk_bin = paths.tools.join("rtk/current/rtk");
-            let rtk_available = rtk_bin.exists() || is_rtk_installed();
+            let rtk_available = rtk_bin.exists();
 
             let prompt = if rtk_available || all {
                 "Delete all stored Kedvio metrics and reset RTK token statistics?"
@@ -59,26 +59,15 @@ pub fn manage_with_interactive(
             MetricsLedger::reset(&paths.metrics)?;
             println!("Stored Kedvio metrics events were deleted.");
 
-            if rtk_available || all {
+            if (rtk_available || all) && rtk_bin.exists() {
                 let _ = std::fs::remove_file("/tmp/rtk-history.db");
-                let mut reset_done = false;
-                if rtk_bin.exists() {
-                    if let Ok(status) = std::process::Command::new(&rtk_bin)
-                        .args(["gain", "--reset", "--yes"])
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .status()
-                    {
-                        reset_done = status.success();
-                    }
-                }
-                if !reset_done {
-                    let _ = std::process::Command::new("rtk")
-                        .args(["gain", "--reset", "--yes"])
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .status();
-                }
+                let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
+                let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
+                let _ = std::process::Command::new(&rtk_bin)
+                    .args(["gain", "--reset", "--yes"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
                 println!("RTK token statistics were reset to zero.");
             }
         }
@@ -158,14 +147,4 @@ pub fn record(
         },
     )?;
     Ok(())
-}
-
-fn is_rtk_installed() -> bool {
-    std::process::Command::new("rtk")
-        .arg("--version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
 }
