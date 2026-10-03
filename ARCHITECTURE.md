@@ -1,11 +1,11 @@
 # Kedvio Architecture
 
-Kedvio is a control plane for AI coding agent tooling. This document explains the design and the reasoning behind it. [ROADMAP.md](ROADMAP.md) tracks feature evolution and historical milestones are archived in [docs/archive/](docs/archive/); keep this document in sync when making design decisions.
+Kedvio is a control plane for AI coding agent tooling. This document explains the design and the reasoning behind it. [ROADMAP.md](ROADMAP.md) and [PLAN.md](PLAN.md) track feature evolution; historical milestones are archived in [docs/archive/](docs/archive/). Keep this document in sync when making design decisions.
 
 ## Design goals
 
-1. **No always-on runtime footprint.** Kedvio starts no daemon, proxy, or gateway. MCP traffic goes directly from Claude/Codex to the tools. Managed hooks run only for configured events.
-2. **Zero user prerequisites.** Users should only need macOS and their agent client(s). All runtimes are managed by Kedvio.
+1. **No always-on runtime footprint.** Kedvio starts no daemon, proxy, or gateway. MCP traffic goes directly from Claude/Codex/OpenCode to the tools. Managed hooks run only for configured events.
+2. **Zero user prerequisites.** Users should only need macOS (or Linux) and their agent client(s). All runtimes are managed by Kedvio.
 3. **Reversible, verifiable operations.** Every change is planned, backed up, and can be rolled back. Every install produces a receipt that records exactly what was changed.
 4. **Deterministic builds.** Tool versions are pinned. There is no `latest`.
 5. **Respect user modifications.** An install ledger tracks what Kedvio wrote. If the user modifies an entry, Kedvio detects the difference and leaves it alone.
@@ -15,23 +15,25 @@ Kedvio is a control plane for AI coding agent tooling. This document explains th
 ```text
 SETUP / MAINTENANCE
 
-Claude/Codex
-     ▲
+Claude Code / Codex / OpenCode / Cursor
+                  ▲
+                  │
+                Kedvio (runs command, writes configs, exits)
+
+
+NORMAL RUNTIME (Zero Daemons, Zero Proxy Overhead)
+
+Claude Code / Codex / OpenCode
      │
-   Kedvio
+     ├── Context7       (direct stdio MCP via managed Node)
+     ├── Serena          (direct stdio MCP via managed Python)
+     ├── Codebase Memory (direct stdio MCP via native binary)
+     ├── MarkItDown      (hook / AGENTS.md instructions)
+     ├── Ponytail        (native client plugin)
+     ├── RTK             (smart execution wrapper & stdout filter)
+     └── Kedvio Stdio    (headless MCP server for Cursor / IDEs)
 
-
-NORMAL RUNTIME
-
-Claude/Codex
-     │
-     ├── Context7      (direct stdio MCP)
-     ├── Serena         (direct stdio MCP)
-     ├── Codebase Memory (direct stdio MCP)
-     ├── MarkItDown     (hook / instructions)
-     └── Ponytail       (native plugin)
-
-Kedvio is not running.
+Kedvio is NOT resident in memory.
 ```
 
 Kedvio writes client configurations (MCP entries, plugins, hooks, managed instructions) and manages the tool binaries/packages on disk. At runtime, the client launches MCP tools directly via native mechanisms. Kedvio itself is not resident in that path; configured hooks do run when their client events fire. The optional MarkItDown metrics recorder is asynchronous and bounded. The experimental output optimizer provides separate opt-in native adapters for Claude Code (Bash hook) and OpenCode (tool-output plugin), both disabled by default.
@@ -54,7 +56,7 @@ src/
 │
 ├── dashboard/           # Zero-daemon interactive terminal TUI (Ratatui)
 │   ├── mod.rs           # Terminal raw mode lifecycle & event loop
-│   ├── state.rs         # Metrics aggregation, tab state, row navigation
+│   ├── state.rs         # Metrics aggregation, tab state, row navigation, 0B filter
 │   └── ui.rs            # Truecolor layout, stat cards, gauges, activity stream
 │
 ├── optimizer/           # Transient output optimization & compacting
@@ -92,13 +94,14 @@ src/
 │   ├── trait_def.rs     # ClientAdapter trait — interface for client file writes
 │   ├── detection.rs     # detect installed CLI clients and versions
 │   ├── claude_code.rs   # ~/.claude.json + hooks + CLAUDE.md
-│   ├── codex.rs         # ~/.codex/config.toml + AGENTS.md + plugins
+│   ├── codex.rs         # ~/.codex/config.toml + AGENTS.md + RTK.md + plugins
 │   ├── opencode.rs      # ~/.config/opencode/opencode.json + AGENTS.md + plugins
 │   └── shell.rs         # fenced managed blocks in ~/.zshenv, ~/.zprofile, ~/.zshrc
 │
 ├── integrations/
 │   ├── mod.rs
 │   ├── schema.rs        # MCP tool schema minifier & pruner
+│   ├── rtk.rs           # Smart execution wrapper, package manager router, client sync
 │   ├── markitdown.rs    # Python venv + hook(Claude) + AGENTS.md(Codex) + cache
 │   ├── context7.rs      # Node npm install + direct MCP (no npx)
 │   ├── serena.rs        # isolated Python venv + MCP with per-client --context
@@ -111,7 +114,7 @@ src/
 │   └── plan.rs          # install plan objects
 │
 ├── health/
-│   ├── doctor.rs        # system health checks against receipts
+│   ├── doctor.rs        # system health checks against receipts & wrapper diagnostics
 │   ├── drift.rs         # drift detection (Missing/VersionMismatch/ConfigDrift/UserModified)
 │   └── repair.rs        # fix drifted components, preserve UserModified
 │
@@ -132,6 +135,9 @@ src/
     ├── expand.rs        # breadcrumb artifact expansion & pruning
     ├── learn.rs         # failure pattern mining & rule synthesis
     ├── outline.rs       # AST-aware symbol outline extraction
+    ├── pack.rs          # [V4] Workspace context bundler with tiered compaction
+    ├── map.rs           # [V4] Global PageRank cross-file symbol graph
+    ├── serve.rs         # [V4] Headless stdio MCP server for Cursor / IDEs
     └── uninstall.rs     # clean removal & binary purge
 ```
 
@@ -201,7 +207,70 @@ V3 transforms Kedvio into a high-performance context optimization control plane 
 
 6. **Interactive Terminal Telemetry Dashboard (`src/dashboard/`)**:
    - Built on `ratatui` and `crossterm`. Reads `metrics.jsonl` directly.
+   - Live stream filters out pure 0 B passthroughs while preserving `FAIL-OPEN` alerts for full transparency.
    - Runs strictly in the foreground; exits cleanly on `q` or `Esc`, leaving 0 MB resident RAM.
+
+7. **Smart RTK Execution Wrapper & Client Instruction Sync**:
+   - Intercepts unsupported commands (`node`, `sed`, `cat`, `python`, `awk`, `agent-browser`, `kedvio`) and executes them directly via `exec "$@"`, preventing `error: unrecognized subcommand` failures.
+   - Routes package manager tool invocations (`pnpm exec vitest`) to RTK's native parsers.
+   - Manages safe steering instructions in `~/.codex/RTK.md`, `~/.codex/AGENTS.md`, and OpenCode configuration.
+
+---
+
+## V4 workspace intelligence & protocol architecture
+
+V4 elevates Kedvio from an agent configuration and hook manager into the complete zero-daemon workspace context platform:
+
+### 1. Whole-Workspace Context Bundler (`kedvio pack`)
+- **Objective:** Provide a native Rust alternative to Repomix with intelligent context compaction.
+- **Pipeline:**
+  ```text
+  Directory Scan (.gitignore / .kedvioignore)
+      │
+      ├── Primary / Entrypoint Files ──────► Full Source
+      ├── Secondary / Utility Files  ──────► AST Skeletons (kedvio outline)
+      └── Data / JSON / CSV Files    ──────► TOON Tabular Format
+      │
+      ▼
+  Token Budget Gate (--max-tokens <N>)
+      │
+      ▼
+  Secret & Credential Redactor (Gitleaks pattern scanning)
+      │
+      ▼
+  Output Formatter (XML / Markdown / JSON)
+  ```
+
+### 2. Global Cross-File Symbol Dependency Graph (`kedvio map`)
+- **Objective:** Match Aider's RepoMap without requiring an interactive REPL.
+- **Pipeline:**
+  - Fast lexical scanner parses definitions and references across Rust, TS, JS, and Python.
+  - In-memory graph models identifier cross-references.
+  - Power-iteration PageRank determines the top 50 most architecturally central symbols.
+  - Formats a compact 500-token architectural skeleton that can be injected into `AGENTS.md` or prompts.
+
+### 3. Headless Stdio MCP Server (`kedvio serve --mcp`)
+- **Objective:** Seamless zero-proxy integration with Cursor, Windsurf, VS Code, and Claude Desktop.
+- **Implementation:**
+  - Implements JSON-RPC 2.0 over `tokio::io::stdin` and `stdout`.
+  - Exposes `kedvio_outline`, `kedvio_pack`, `kedvio_expand`, and `kedvio_map`.
+  - Configured with a single entry in `~/.cursor/mcp.json` or `claude_desktop_config.json`.
+
+### 4. Non-Invasive Prompt Cache Telemetry
+- **Objective:** Track Anthropic and OpenAI KV prompt cache hit/miss rates without proxying HTTP requests.
+- **Implementation:**
+  - Local transcript parser monitors `~/.claude/projects/` session logs and Codex session files.
+  - Extracts `cache_read_input_tokens`, `cache_creation_input_tokens`, and standard input tokens.
+  - Visualizes cache hit efficiency and gross dollar savings in `kedvio dashboard` and `kedvio savings --cache`.
+
+### 5. Ambient macOS Menu-Bar Companion (`kedvio-bar`)
+- **Objective:** Provide casual visibility matching Extra Headroom while preserving the zero-daemon architecture.
+- **Implementation:**
+  - Decoupled native Swift/SwiftUI menu bar application (`apps/kedvio-bar/`).
+  - Uses `FSEventStream` to observe `~/.local/state/kedvio/metrics.jsonl` in read-only mode.
+  - Zero resident daemon, zero network listening, sandboxed local file watcher.
+
+---
 
 ## State and transactions
 
@@ -292,7 +361,7 @@ Adapters are the only modules allowed to write to client-owned files. All writes
 | OpenCode CLI | `~/.config/opencode/opencode.json` | JSON | `mcp` |
 
 Claude settings (hooks): `~/.claude/settings.json`
-Codex instructions: `~/.codex/AGENTS.md`
+Codex instructions: `~/.codex/AGENTS.md` and `~/.codex/RTK.md`
 OpenCode instructions: `~/.config/opencode/AGENTS.md`
 Shell profiles: `~/.zshenv`, `~/.zprofile`, `~/.zshrc`
 
@@ -335,6 +404,7 @@ Each tool uses the most native mechanism its clients support:
 
 | Tool | Why this mechanism |
 |---|---|
+| RTK | Smart shell wrapper; bypasses unparsed commands (`node`, `sed`, `cat`) to eliminate crashes; intercepts package managers (`pnpm exec vitest`); configures `passthrough_max_chars = 250` for short output compression. |
 | Context7 | Pinned Node package, direct stdio MCP via managed Node. No runtime `npx`. |
 | Serena | Dedicated Python env, stdio MCP with per-client `--context` (claude-code / codex) and `--open-web-dashboard False`. Project-aware via `--project-from-cwd`. |
 | Codebase Memory | Native binary, MCP. `CBM_CACHE_DIR` env var points to `cache/codebase-memory/` so graph data persists across binary updates. |
@@ -368,7 +438,7 @@ Errors are classified for actionable user-facing messages:
 
 ## Failure and drift model
 
-Doctor checks the system against the receipts: client presence/version, runtime presence, tool presence/version/checksum, config entries, symlinks, MCP handshake. Mismatches are classified as:
+Doctor checks the system against the receipts: client presence/version, runtime presence, tool presence/version/checksum, config entries, symlinks, MCP handshake, wrapper health. Mismatches are classified as:
 
 - **Missing** — file/entry not found
 - **VersionMismatch** — wrong version on disk

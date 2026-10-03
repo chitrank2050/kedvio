@@ -229,7 +229,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$NOTES_PATH"
-          grep -Eq '^### (🚀 Features|🐛 Bug Fixes|⚡ Performance|🚜 Refactoring|📚 Documentation|🧪 Testing|👷 CI/CD & Build|⚙️ Maintenance|◀️ Revert)$' "$NOTES_PATH"
+          grep -Eq '^### (Features|Bug Fixes|Performance|Refactoring|Documentation|Testing|CI/CD & Build|Maintenance|Revert)$' "$NOTES_PATH"
           grep -Eq '^\[Full Changelog\]\(https://github.com/chitrank2050/kedvio/(compare|commits)/' "$NOTES_PATH"
           duplicates="$(grep -Eo '/commit/[0-9a-f]+' "$NOTES_PATH" | sort | uniq -d)"
           test -z "$duplicates"
