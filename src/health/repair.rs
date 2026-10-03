@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -200,6 +201,23 @@ pub fn apply_repairs(
                     }
                 }
             }
+            "wrapper" => {
+                if action.tool_id == "rtk" {
+                    RtkIntegration::deploy_wrapper(&rtk.version_dir())?;
+                    RtkIntegration::tune_rtk_config();
+                    fixed_count += 1;
+                }
+            }
+            "codex_rtk_md" => {
+                RtkIntegration::sync_codex_instructions();
+                fixed_count += 1;
+            }
+            "opencode_plugin" => {
+                let _ = Command::new(rtk.binary_path())
+                    .args(["init", "-g", "--opencode"])
+                    .status();
+                fixed_count += 1;
+            }
             "hook_script" => {
                 if action.tool_id == "markitdown" {
                     let hooks_dir = markitdown.hooks_dir();
@@ -231,6 +249,8 @@ pub fn apply_repairs(
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
                     shell_manager.ensure_path_block(&rtk.current_symlink())?;
+                    let _ = RtkIntegration::deploy_wrapper(&rtk.version_dir());
+                    RtkIntegration::tune_rtk_config();
                     fixed_count += 1;
                 }
             }
@@ -263,6 +283,9 @@ pub fn apply_repairs(
                         fixed_count += 1;
                     } else if action.tool_id == "rtk" {
                         adapter.write_managed_instructions(rtk.managed_instructions())?;
+                        if adapter.id() == "codex" {
+                            RtkIntegration::sync_codex_instructions();
+                        }
                         fixed_count += 1;
                     }
                 }

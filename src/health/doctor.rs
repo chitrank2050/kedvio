@@ -216,6 +216,62 @@ pub fn diagnose(
                 }
             }
 
+            // Check wrapper script and client files if applicable
+            if tool_id == "rtk" {
+                let wrapper_path = version_dir.join("rtk");
+                if wrapper_path.exists() {
+                    let is_current = fs::read_to_string(&wrapper_path)
+                        .map(|c| c.contains("kedvio|node|sed|cat"))
+                        .unwrap_or(false);
+                    if !is_current {
+                        issues.push(DriftIssue::new(
+                            tool_id,
+                            "wrapper",
+                            DriftKind::ConfigDrift,
+                            "RTK smart execution wrapper script is out of date",
+                            true,
+                        ));
+                        tool_has_issues = true;
+                    }
+                }
+
+                if let Some(base_dirs) = directories::BaseDirs::new() {
+                    let codex_dir = base_dirs.home_dir().join(".codex");
+                    if codex_dir.exists() {
+                        let rtk_md = codex_dir.join("RTK.md");
+                        let is_current_rtk_md = rtk_md.exists()
+                            && fs::read_to_string(&rtk_md)
+                                .map(|c| c.contains("kedvio outline"))
+                                .unwrap_or(false);
+                        if !is_current_rtk_md {
+                            issues.push(DriftIssue::new(
+                                tool_id,
+                                "codex_rtk_md",
+                                DriftKind::Missing,
+                                "Codex RTK instructions (~/.codex/RTK.md) missing or outdated",
+                                true,
+                            ));
+                            tool_has_issues = true;
+                        }
+                    }
+
+                    let opencode_dir = base_dirs.home_dir().join(".config/opencode");
+                    if opencode_dir.exists() {
+                        let opencode_plugin = opencode_dir.join("plugins/rtk.ts");
+                        if !opencode_plugin.exists() {
+                            issues.push(DriftIssue::new(
+                                tool_id,
+                                "opencode_plugin",
+                                DriftKind::Missing,
+                                "OpenCode RTK plugin (~/.config/opencode/plugins/rtk.ts) missing",
+                                true,
+                            ));
+                            tool_has_issues = true;
+                        }
+                    }
+                }
+            }
+
             // Check hook script if applicable
             if tool_id == "markitdown" || tool_id == "rtk" {
                 let hook_name = if tool_id == "markitdown" {

@@ -240,11 +240,133 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
         )
     }
 
+    /// Returns the contents of the smart wrapper script for the RTK binary.
+    pub fn generate_wrapper_script() -> &'static str {
+        r#"#!/bin/sh
+if [ -z "$RTK_DB_PATH" ]; then
+    RTK_DIR="${XDG_DATA_HOME:-$HOME/Library/Application Support}/rtk"
+    if [ ! -w "$RTK_DIR" ] 2>/dev/null || [ ! -w "$(dirname "$RTK_DIR")" ] 2>/dev/null; then
+        export RTK_DB_PATH="/tmp/rtk-history.db"
+    fi
+fi
+
+# Direct bypass for tools that RTK has no CLI parser for (prevents fatal unrecognized subcommand errors)
+# and tools that manage their own compression (such as kedvio outline)
+case "$1" in
+    kedvio|node|sed|cat|python|python3|sh|bash|zsh|awk|grep|which|head|tail|agent-browser)
+        exec "$@"
+        ;;
+esac
+
+# Auto-route package manager tool executions to RTK native filters:
+# e.g., "rtk pnpm exec vitest ..." -> "rtk-bin vitest ..."
+# e.g., "rtk npx vitest ..." -> "rtk-bin vitest ..."
+if [ "$1" = "pnpm" ] && [ "$2" = "exec" ]; then
+    shift 2
+    case "$1" in
+        vitest|tsc|prettier|lint|eslint|jest|playwright|cargo|pytest)
+            exec "$(dirname "$0")/rtk-bin" "$@"
+            ;;
+        *)
+            exec pnpm exec "$@"
+            ;;
+    esac
+elif [ "$1" = "npx" ] || [ "$1" = "bunx" ]; then
+    tool="$1"
+    shift 1
+    case "$1" in
+        vitest|tsc|prettier|lint|eslint|jest|playwright|cargo|pytest)
+            exec "$(dirname "$0")/rtk-bin" "$@"
+            ;;
+        *)
+            exec "$tool" "$@"
+            ;;
+    esac
+fi
+
+exec "$(dirname "$0")/rtk-bin" "$@"
+"#
+    }
+
+    /// Deploys the smart wrapper script and real binary into `version_dir`.
+    pub fn deploy_wrapper(version_dir: &Path) -> Result<(), KedvioError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let version_binary = version_dir.join(DEFAULT_BINARY_NAME);
+            let real_bin = version_dir.join("rtk-bin");
+
+            if version_binary.is_file() && !real_bin.exists() {
+                let _ = fs::rename(&version_binary, &real_bin);
+            }
+
+            let wrapper = Self::generate_wrapper_script();
+            fs::write(&version_binary, wrapper)?;
+            fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755))?;
+            if real_bin.exists() {
+                let _ = fs::set_permissions(&real_bin, fs::Permissions::from_mode(0o755));
+            }
+        }
+        platform::clear_quarantine(version_dir).ok();
+        Ok(())
+    }
+
+    /// Synchronizes Codex RTK instructions in `~/.codex/RTK.md`.
+    pub fn sync_codex_instructions() {
+        if let Some(base_dirs) = directories::BaseDirs::new() {
+            let codex_dir = base_dirs.home_dir().join(".codex");
+            if codex_dir.exists() {
+                let rtk_md = codex_dir.join("RTK.md");
+                let content = Self::codex_rtk_md_content();
+                let _ = fs::write(rtk_md, content);
+            }
+        }
+    }
+
+    /// Content for Codex `~/.codex/RTK.md` managed by Kedvio.
+    pub fn codex_rtk_md_content() -> &'static str {
+        "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (native AST symbol compression achieves ~96% token savings).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
+    }
+
+    /// Tunes RTK config file (`passthrough_max_chars = 250`) to enable compression on short outputs.
+    pub fn tune_rtk_config() {
+        let base_dirs = directories::BaseDirs::new();
+        let candidates = [
+            base_dirs
+                .as_ref()
+                .map(|d| d.data_dir().join("rtk/config.toml")),
+            base_dirs
+                .as_ref()
+                .map(|c| c.config_dir().join("rtk/config.toml")),
+            base_dirs.as_ref().map(|h| {
+                h.home_dir()
+                    .join("Library/Application Support/rtk/config.toml")
+            }),
+            base_dirs
+                .as_ref()
+                .map(|h| h.home_dir().join(".config/rtk/config.toml")),
+        ];
+
+        for path in candidates.into_iter().flatten() {
+            if path.is_file() {
+                if let Ok(content) = fs::read_to_string(&path) {
+                    if content.contains("passthrough_max_chars = 2000") {
+                        let updated = content.replace(
+                            "passthrough_max_chars = 2000",
+                            "passthrough_max_chars = 250",
+                        );
+                        let _ = fs::write(&path, updated);
+                    }
+                }
+            }
+        }
+    }
+
     /// Returns the markdown text for managed instructions in `AGENTS.md`.
     pub fn managed_instructions(&self) -> &'static str {
         "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
         `pytest`), prefix them with `rtk` (e.g. `rtk cargo test`) to compress and filter output \
-        tokens before processing.\n\n\
+        tokens before processing. Never prefix `node`, `sed`, `cat`, `python`, or `kedvio`.\n\n\
         To preserve context window and reduce prefill latency on local models:\n\
         - Before reading files, use `codebase-memory` or `serena` MCP tools to locate symbols and call sites.\n\
         - For files over 150 lines, inspect symbol outline with `kedvio outline <path>` before full file read.\n\
@@ -335,25 +457,7 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
         let version_binary = version_dir.join(DEFAULT_BINARY_NAME);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let real_bin = version_dir.join("rtk-bin");
-            if version_binary.is_file() && !real_bin.exists() {
-                let _ = fs::rename(&version_binary, &real_bin);
-                let wrapper = r#"#!/bin/sh
-if [ -z "$RTK_DB_PATH" ]; then
-    RTK_DIR="${XDG_DATA_HOME:-$HOME/Library/Application Support}/rtk"
-    if [ ! -w "$RTK_DIR" ] 2>/dev/null || [ ! -w "$(dirname "$RTK_DIR")" ] 2>/dev/null; then
-        export RTK_DB_PATH="/tmp/rtk-history.db"
-    fi
-fi
-exec "$(dirname "$0")/rtk-bin" "$@"
-"#;
-                let _ = fs::write(&version_binary, wrapper);
-                let _ = fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755));
-                let _ = fs::set_permissions(&real_bin, fs::Permissions::from_mode(0o755));
-            } else if version_binary.is_file() {
-                fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755))?;
-            }
+            Self::deploy_wrapper(&version_dir)?;
         }
         platform::clear_quarantine(&version_dir).ok();
 
@@ -405,6 +509,11 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     let _ = Command::new(&version_binary)
                         .args(["init", "-g", "--codex"])
                         .status();
+                    Self::sync_codex_instructions();
+                } else if adapter.id() == "opencode" {
+                    let _ = Command::new(&version_binary)
+                        .args(["init", "-g", "--opencode"])
+                        .status();
                 }
 
                 client_changes.insert(
@@ -419,6 +528,8 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                 );
             }
         }
+
+        Self::tune_rtk_config();
 
         // Add to shell profile PATH
         info!(
@@ -481,6 +592,16 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                                 let _ = Command::new(self.binary_path())
                                     .args(["init", "-g", "--codex", "--uninstall"])
                                     .status();
+                                if let Some(base_dirs) = directories::BaseDirs::new() {
+                                    let rtk_md = base_dirs.home_dir().join(".codex/RTK.md");
+                                    if rtk_md.exists() {
+                                        let _ = fs::remove_file(rtk_md);
+                                    }
+                                }
+                            } else if adapter.id() == "opencode" {
+                                let _ = Command::new(self.binary_path())
+                                    .args(["init", "-g", "--opencode", "--uninstall"])
+                                    .status();
                             }
                         }
                         _ => {}
@@ -494,6 +615,21 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     let _ = adapter.remove_hook(&hook_spec);
                 } else if caps.contains(&Capability::Instructions) {
                     let _ = adapter.remove_managed_instructions();
+                    if adapter.id() == "codex" {
+                        let _ = Command::new(self.binary_path())
+                            .args(["init", "-g", "--codex", "--uninstall"])
+                            .status();
+                        if let Some(base_dirs) = directories::BaseDirs::new() {
+                            let rtk_md = base_dirs.home_dir().join(".codex/RTK.md");
+                            if rtk_md.exists() {
+                                let _ = fs::remove_file(rtk_md);
+                            }
+                        }
+                    } else if adapter.id() == "opencode" {
+                        let _ = Command::new(self.binary_path())
+                            .args(["init", "-g", "--opencode", "--uninstall"])
+                            .status();
+                    }
                 }
             }
         }

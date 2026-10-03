@@ -235,6 +235,7 @@ impl DashboardState {
 
                 let mut recent = rtk_events;
                 recent.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+                recent.retain(|e| e.input_bytes > e.output_bytes || e.failed_open);
                 if recent.len() > 50 {
                     recent.truncate(50);
                 }
@@ -294,6 +295,7 @@ impl DashboardState {
                 let mut all_events = ledger.events.clone();
                 all_events.extend(rtk_events);
                 all_events.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+                all_events.retain(|e| e.input_bytes > e.output_bytes || e.failed_open);
                 if all_events.len() > 50 {
                     all_events.truncate(50);
                 }
