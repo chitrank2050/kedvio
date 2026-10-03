@@ -203,5 +203,12 @@ pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
             user_message: format!("Runtime setup failed: {detail}."),
             suggestion: "Verify system dependencies and PATH configuration, or run `kedvio doctor`.".to_string(),
         },
+        KedvioError::TokenBudgetExceeded { budget, estimated } => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: format!(
+                "Token budget exceeded: estimated {estimated} tokens exceeds maximum limit of {budget}."
+            ),
+            suggestion: "Increase --max-tokens, add ignore rules in .kedvioignore, or exclude large directories.".to_string(),
+        },
     }
 }

@@ -35,7 +35,7 @@
 
 ---
 
-**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, AST symbol outlines, MCP schema compacting, and TOON tabular formatting—with **0 background daemons, 0 MB resident RAM, and 0 proxy latency**.
+**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **0 background daemons, 0 MB resident RAM, and 0 proxy latency**.
 
 > [!IMPORTANT]
 > **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and consumes zero background memory.
@@ -75,7 +75,7 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 |                      KEDVIO CONTROL PLANE (0 MB RAM)                     |
 |  • Deterministic prompt cache alignment (alphabetical configs & rules)  |
 |  • MCP tool schema minification (kedvio mcp compact: -5k base tokens)   |
-|  • AST-aware symbol outline mode (kedvio outline: slice file reads)     |
+|  • Lexical symbol outline mode (kedvio outline: slice file reads)     |
 |  • Adaptive failure learning from git history (kedvio learn)            |
 +------------------------------------+------------------------------------+
                                      |
@@ -154,7 +154,7 @@ Top developer tools are transparent about what runs automatically versus what re
 | **Tool & Client Management**     | **Automatic** | Local-first, zero background processes, format-preserving backups      | `kedvio setup`, `status`  |
 | **Health & Integrity Audits**    | **Automatic** | Read-only checksum validation; never mutates without confirmation      | `kedvio doctor`, `repair` |
 | **Prompt Cache Alignment**       | **Automatic** | Deterministic alphabetical sorting for 90%+ KV cache hit rate          | Handled during `setup`    |
-| **AST Symbol Outlines**          | **On Demand** | Foreground surgical file reading; runs and exits immediately           | `kedvio outline <path>`   |
+| **Lexical Symbol Outlines**          | **On Demand** | Foreground surgical file reading; runs and exits immediately           | `kedvio outline <path>`   |
 | **Interactive TUI Dashboard**    | **On Demand** | Foreground Ratatui UI; 0 background RAM after pressing `q`             | `kedvio dashboard`        |
 | **MCP Schema Compacting**        | **Opt-In**    | Strips redundant schema descriptions; 100% reversible via `uncompact`  | `kedvio mcp compact`      |
 | **Client Output Hooks**          | **Opt-In**    | Transient `PostToolUse` Bash hooks and proactive steering              | `kedvio optimize enable`  |
@@ -175,10 +175,10 @@ kedvio dashboard
 ```
 
 - **Zero resident memory:** Runs strictly in your foreground terminal; pressing `q` or `Esc` exits immediately with 0 background processes.
-- **Combined Telemetry:** Combines local AST outline measurements with external RTK command compression metrics.
+- **Combined Telemetry:** Combines local outline measurements with external RTK command compression metrics.
 - **Custom Cost Modeling:** Configure cost per million input tokens with `--cost-per-million 3.0`.
 
-### 2. AST-Aware Symbol Outlines (`kedvio outline`)
+### 2. Lexical Symbol Outlines (`kedvio outline`)
 
 Inspect signatures, classes, methods, and line numbers without flooding context with raw file text:
 
@@ -248,6 +248,8 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 | :-------------------------- | :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
 | **Agent Setup & Discovery** | `kedvio setup` • `kedvio clients` • `kedvio tools` • `kedvio plan`       | [Setup Reference](docs/reference/cli.md#core-management-commands)                        |
 | **Diagnostics & Health**    | `kedvio doctor` • `kedvio status` • `kedvio repair` • `kedvio benchmark` | [Diagnostics Reference](docs/reference/cli.md#core-management-commands)                  |
+| **Module Maps**            | `kedvio map [DIR] --max-tokens 500`                                     | [Module Maps](docs/guides/module-maps.md)                                               |
+| **Workspace Bundles**      | `kedvio pack [DIR] --max-tokens 32000 --format xml`                       | [Workspace Packing](docs/guides/workspace-packing.md)                                  |
 | **Optimization & Outlines** | `kedvio optimize` • `kedvio outline` • `kedvio learn`                    | [Optimization Reference](docs/reference/cli.md#context-optimization--telemetry-commands) |
 | **MCP Server Management**   | `kedvio mcp list` • `compact` • `uncompact` • `enable` • `disable`       | [MCP Addons Reference](docs/reference/cli.md#addon--mcp-management-commands)             |
 | **Telemetry & Metrics**     | `kedvio dashboard` • `kedvio savings` • `kedvio metrics`                 | [Metrics Reference](docs/reference/cli.md#metrics--savings-commands)                     |
@@ -304,7 +306,7 @@ Explore the complete Diátaxis documentation site in [`docs/`](docs/README.md):
 - Feature Guides:
   - [Context & Token Optimization](docs/guides/token-optimization.md)
   - [Interactive TUI Dashboard](docs/guides/dashboard.md)
-  - [AST Symbol Outlines](docs/guides/symbol-outlines.md)
+  - [Lexical Symbol Outlines](docs/guides/symbol-outlines.md)
   - [Adaptive Failure Learning](docs/guides/adaptive-learning.md)
 - Client Guides:
   - [OpenAI Codex Setup](docs/clients/codex.md)

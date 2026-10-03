@@ -1,6 +1,6 @@
 # CLI Reference Manual
 
-Exhaustive technical reference for all 20 Kedvio subcommands, flags, options, and environment variables.
+Technical reference for Kedvio subcommands, flags, options, and environment variables.
 
 ---
 
@@ -98,9 +98,39 @@ Keybindings in dashboard:
 kedvio dashboard
 ```
 
+### `kedvio map [DIR]`
+
+Ranks workspace source files by uniquely resolved static import dependencies and emits an approximate architectural digest.
+
+- `--max-tokens <N>`: Positive estimated budget for the complete digest; default 500, using ceil(UTF-8 bytes / 4).
+- `--json`: Bounded JSON digest with module/declaration/import omission counts.
+- `--max-file-size <BYTES>`: Positive per-source-file cap; default 1,048,576. Larger source files are omitted.
+
+```bash
+kedvio map . --max-tokens 500
+```
+
+Ambiguous and unsupported imports remain unlinked. PageRank ranks files, not symbol calls. See [Module Maps](../guides/module-maps.md) for language scope, ranking and budgets.
+
+### `kedvio pack [DIR]`
+
+Bundles workspace text in deterministic path order with targeted credential masking.
+
+- `--output`, `-o <FILE>`: Atomic destination replacement; default stdout.
+- `--format <xml|markdown|json>`: Serialization; default XML.
+- `--max-tokens <N>`: Positive estimated budget for the entire document, using ceil(UTF-8 bytes / 4).
+- `--max-file-size <BYTES>`: Positive per-file cap; default 1,048,576. Larger files get skip markers.
+- `--no-redact`: Disable credential masking and verification.
+
+```bash
+kedvio pack . --format xml --max-tokens 32000 -o context.xml
+```
+
+Over-budget bundles fail before writing stdout or changing the destination. Only source files become lexical outlines; data stays in its original format. See [Workspace Packing](../guides/workspace-packing.md) for ignore precedence, formats and redaction coverage.
+
 ### `kedvio outline <PATH>`
 
-Extracts an AST-aware symbol outline (types, structs, enums, interfaces, classes, functions, and signatures) with exact line number ranges (`L<start>-L<end>`). Supports Rust, TypeScript, JavaScript, and Python.
+Extracts a lexical symbol outline (types, structs, enums, interfaces, classes, functions, and signatures) with approximate line number ranges (`L<start>-L<end>`). Supports Rust, TypeScript, JavaScript, and Python.
 
 - `--types-only`: Filter output to only show types, structs, enums, and interfaces.
 - `--json`: Emit machine-readable JSON output for automated agent tooling.

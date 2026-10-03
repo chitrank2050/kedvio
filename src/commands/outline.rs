@@ -1,8 +1,10 @@
-//! AST-aware symbol outline extraction (`kedvio outline`).
+//! Lexical-structural symbol outline extraction (`kedvio outline`).
 //!
 //! Generates compact symbol outlines (types, functions, classes, signatures)
 //! with line number annotations to enable LLM agents to inspect high-level code structure
 //! without loading thousands of lines of implementation bodies into context.
+//! Uses declaration prefixes and brace/indentation tracking, not an AST grammar parser.
+//! Line spans are approximate for syntax containing braces in strings or comments.
 
 use std::fmt::Write as _;
 use std::fs;

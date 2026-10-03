@@ -161,6 +161,42 @@ pub enum Command {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Rank workspace modules by verified imports and emit a compact architectural digest.
+    Map {
+        /// Workspace directory.
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Maximum estimated tokens in the complete digest.
+        #[arg(long, default_value_t = 500)]
+        max_tokens: usize,
+        /// Emit a bounded JSON digest.
+        #[arg(long)]
+        json: bool,
+        /// Maximum source-file bytes; larger files are omitted.
+        #[arg(long, default_value_t = 1_048_576)]
+        max_file_size: u64,
+    },
+    /// Bundle workspace text with targeted redaction and an estimated token budget.
+    Pack {
+        /// Workspace directory.
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Destination file; default is stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Maximum estimated tokens in the complete serialized document.
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Bundle serialization format.
+        #[arg(long, value_enum, default_value = "xml")]
+        format: crate::commands::pack::PackFormat,
+        /// Maximum bytes per file; larger files receive skip markers.
+        #[arg(long, default_value_t = 1_048_576)]
+        max_file_size: u64,
+        /// Disable targeted credential masking.
+        #[arg(long)]
+        no_redact: bool,
+    },
     /// Generate a compact symbol outline (types, functions, classes, signatures) with line numbers.
     Outline {
         /// Source file to outline.
@@ -605,6 +641,50 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
+        }
+        Command::Map {
+            dir,
+            max_tokens,
+            json,
+            max_file_size,
+        } => {
+            let options = crate::commands::map::MapOptions {
+                dir,
+                max_tokens,
+                json,
+                max_file_size,
+            };
+            match crate::commands::map::run(&options) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("Error generating module map: {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::Pack {
+            dir,
+            output,
+            max_tokens,
+            format,
+            max_file_size,
+            no_redact,
+        } => {
+            let options = crate::commands::pack::PackOptions {
+                dir,
+                output,
+                max_tokens,
+                format,
+                max_file_size,
+                no_redact,
+            };
+            match crate::commands::pack::run(paths, options) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("Error packing workspace: {error}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Command::Outline {
             path,

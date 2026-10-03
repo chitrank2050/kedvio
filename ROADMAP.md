@@ -30,7 +30,7 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
    - On-demand CLI command that scans recent local git commit history and compiler error logs.
    - Derives targeted agent behavioral rules (e.g. surgical file reads, command prefixing) and interactively updates workspace guidelines.
 
-5. **AST-Aware File Outline Mode (`kedvio outline`)**:
+5. **Lexical File Outline Mode (`kedvio outline`)**:
    - Generates compact symbol skeletons (classes, methods, signatures) without function bodies.
    - Injects guidance into `AGENTS.md` prompting agents to inspect outlines before reading large files.
 
@@ -101,16 +101,33 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 V4 closes the competitive gaps with Repomix, Extra Headroom, RTK, and Aider, establishing Kedvio as the comprehensive zero-daemon context platform.
 
 ### Phase 4.1: Workspace Context Intelligence (`v0.3.0`)
-- [ ] **Whole-Workspace Context Bundler (`kedvio pack`)**:
-  - Native Rust alternative to Repomix with tiered compaction.
-  - Core files in full source; secondary files reduced to AST skeletons (`kedvio outline`); JSON/CSV fixtures converted to TOON tables.
-  - Hard token budget enforcement (`--max-tokens 32000`).
-  - Automated Secret & PII redactor (Gitleaks pattern scanning).
+- [x] **Whole-Workspace Context Bundler (`kedvio pack`)**:
+  - Native Rust alternative to Repomix with progressive compaction and fail-closed budget limits.
+  - Core files in full source; secondary files reduced to lexical outlines (`kedvio outline`) when constrained by `--max-tokens`.
+  - Data preservation: JSON/YAML/CSV fixtures retained intact (lossless TOON conversion deferred).
+  - Targeted credential and secret redactor with complete block masking (private keys, AWS, OpenAI, Anthropic, GitHub).
   - Formats: `--format xml`, `--format markdown`, `--format json`.
-- [ ] **Global Cross-File Symbol Dependency Graph (`kedvio map`)**:
-  - Cross-file symbol extraction across workspace files.
-  - In-memory graph builder with PageRank power-iteration ranking.
-  - Compact 500-token architectural skeleton for injection into `AGENTS.md` or system prompts.
+  - Atomic destination replacement preserving existing files on validation failure.
+- [x] **Approximate Structural Module Map (`kedvio map`)**:
+  - Cross-file import dependency graph across Rust, TypeScript, JavaScript, and Python.
+  - PageRank module ranking with top-level exported symbol summaries.
+  - Conservative edge linking without hallucinated dependencies.
+  - Default 500 estimated token text/JSON digest with explicit omission counts; manual injection into agent instructions. [Language scope and budgets](docs/guides/module-maps.md).
+
+### Post-v0.3.0 Experiments: Evidence Before Adoption
+
+Revisit these after `pack` and `map` pass v0.3.0 acceptance. No adoption version is committed; v0.3.0 retains original-format data and lexical outlines. Detailed prerequisites and decision gates are in [PLAN.md](PLAN.md#post-v030-evaluation-lossless-toon-and-ast-outlines-for-pack).
+
+- [ ] **Lossless TOON for `pack`**:
+  - Deferred because the current encoder can lose fields, nested data and scalar distinctions.
+  - Require a reversible, versioned contract, round-trip tests for values/types/structure, unchanged fallback for unsupported input, and redaction/budget integration.
+  - Measure complete-document token savings with named tokenizers, release-build speed, memory and binary size. Start opt-in; adopt only proven, smaller representations. Default promotion requires agent interpretation checks and an explicit cost/benefit decision.
+- [ ] **AST-based outlines for `pack`**:
+  - Deferred because parser accuracy benefits have not yet justified language integration and dependency costs.
+  - Require compatible parsers/grammars, reviewed declaration/span accuracy tests, safe malformed-input handling, deterministic output and full-source fallback.
+  - Compare against lexical outlines for accuracy, token footprint, speed, memory and binary size. Start with one language and an explicit option; expand or promote only after recorded evidence supports it.
+- [ ] **Publish an adoption decision for each experiment**:
+  - Adopt opt-in, promote to default, defer or reject, with supported scope and measured costs. Assign a release target only after evaluation.
 
 ### Phase 4.2: KV Cache Telemetry & Headless MCP Server (`v0.4.0`)
 - [ ] **Non-Invasive Prompt Cache Telemetry**:

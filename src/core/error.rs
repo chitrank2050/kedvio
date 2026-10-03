@@ -74,6 +74,16 @@ pub enum KedvioError {
     /// Runtime setup, pipe, or process initialization failure.
     #[error("Runtime setup failure: {0}")]
     RuntimeSetup(String),
+    /// Token budget constraint was exceeded.
+    #[error(
+        "Token budget exceeded: estimated {estimated} tokens exceeds maximum limit of {budget}"
+    )]
+    TokenBudgetExceeded {
+        /// Maximum allowed token budget.
+        budget: usize,
+        /// Estimated token count of the document.
+        estimated: usize,
+    },
     /// Uncategorized error with a human-readable message.
     #[error("{0}")]
     Other(String),

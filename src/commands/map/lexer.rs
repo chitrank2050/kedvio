@@ -1,0 +1,205 @@
+//! Conservative lexical tokens for static declarations, excluding comments and literal bodies.
+use crate::commands::outline::SourceLanguage;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Kind {
+    Word,
+    String,
+    Punctuation,
+}
+#[derive(Debug, Clone)]
+pub(super) struct Token {
+    pub text: String,
+    pub kind: Kind,
+    pub line: usize,
+    pub column: usize,
+    pub depth: usize,
+}
+
+pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
+    let bytes = source.as_bytes();
+    let mut tokens = Vec::new();
+    let mut i = 0;
+    let mut line = 1;
+    let mut column = 0;
+    let mut depth: usize = 0;
+    while i < bytes.len() {
+        let start = i;
+        let start_line = line;
+        let start_column = column;
+        let rest = &source[i..];
+        if bytes[i].is_ascii_whitespace() {
+            i += 1;
+        } else if language == SourceLanguage::Python && bytes[i] == b'#'
+            || language != SourceLanguage::Python && rest.starts_with("//")
+        {
+            i += rest.find('\n').unwrap_or(rest.len());
+        } else if language != SourceLanguage::Python && rest.starts_with("/*") {
+            i += 2;
+            let mut nesting = 1;
+            while i < bytes.len() && nesting > 0 {
+                if bytes[i..].starts_with(b"/*") {
+                    nesting += 1;
+                    i += 2;
+                } else if bytes[i..].starts_with(b"*/") {
+                    nesting -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+        } else if language == SourceLanguage::Rust && bytes[i] == b'r' && raw_end(rest).is_some() {
+            if let Some((end, inner)) = raw_end(rest) {
+                i += end;
+                tokens.push(Token {
+                    text: inner.into(),
+                    kind: Kind::String,
+                    line,
+                    column,
+                    depth,
+                });
+            }
+        } else if matches!(
+            language,
+            SourceLanguage::TypeScript | SourceLanguage::JavaScript
+        ) && bytes[i] == b'`'
+        {
+            i = super::literals::template_end(bytes, i);
+            tokens.push(Token {
+                text: String::new(),
+                kind: Kind::String,
+                line,
+                column,
+                depth,
+            });
+        } else if matches!(
+            language,
+            SourceLanguage::TypeScript | SourceLanguage::JavaScript
+        ) && bytes[i] == b'/'
+            && regex_context(&tokens)
+            && super::literals::regex_end(bytes, i).is_some()
+        {
+            i = super::literals::regex_end(bytes, i).unwrap_or(bytes.len());
+            tokens.push(Token {
+                text: String::new(),
+                kind: Kind::String,
+                line,
+                column,
+                depth,
+            });
+        } else if matches!(bytes[i], b'"' | b'\'' | b'`') && !is_lifetime(rest, language) {
+            let quote = bytes[i];
+            let triple = language == SourceLanguage::Python
+                && bytes[i..].starts_with(&[quote, quote, quote]);
+            let width = if triple { 3 } else { 1 };
+            i += width;
+            let inner = i;
+            let mut closed = false;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    i = (i + 2).min(bytes.len());
+                } else if bytes[i..].starts_with(&[quote; 3][..width]) {
+                    closed = true;
+                    break;
+                } else {
+                    i += 1;
+                }
+            }
+            let text = if closed {
+                source.get(inner..i).unwrap_or("")
+            } else {
+                ""
+            };
+            if closed {
+                i += width;
+            }
+            tokens.push(Token {
+                text: text.into(),
+                kind: Kind::String,
+                line,
+                column,
+                depth,
+            });
+        } else if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            tokens.push(Token {
+                text: source[start..i].into(),
+                kind: Kind::Word,
+                line,
+                column,
+                depth,
+            });
+        } else {
+            let ch = rest.chars().next().unwrap_or('\0');
+            i += ch.len_utf8();
+            if ch == '}' {
+                depth = depth.saturating_sub(1);
+            }
+            tokens.push(Token {
+                text: ch.to_string(),
+                kind: Kind::Punctuation,
+                line,
+                column,
+                depth,
+            });
+            if ch == '{' {
+                depth += 1;
+            }
+        }
+        // All slicing boundaries here are token boundaries; comment skipping may walk bytes.
+        let segment = &bytes[start..i];
+        let newlines = segment.iter().filter(|&&b| b == b'\n').count();
+        if newlines > 0 {
+            line = start_line + newlines;
+            column = segment
+                .iter()
+                .rposition(|&b| b == b'\n')
+                .map_or(0, |n| segment.len() - n - 1);
+        } else {
+            column = start_column + segment.len();
+        }
+    }
+    tokens
+}
+
+fn raw_end(text: &str) -> Option<(usize, &str)> {
+    let hashes = text
+        .as_bytes()
+        .iter()
+        .skip(1)
+        .take_while(|&&b| b == b'#')
+        .count();
+    let start = 1 + hashes;
+    if text.as_bytes().get(start) != Some(&b'"') {
+        return None;
+    }
+    let end_marker = format!("\"{}", "#".repeat(hashes));
+    let tail = &text[start + 1..];
+    let end = tail.find(&end_marker)?;
+    Some((start + 1 + end + end_marker.len(), &tail[..end]))
+}
+fn is_lifetime(text: &str, language: SourceLanguage) -> bool {
+    if language != SourceLanguage::Rust || !text.starts_with('\'') {
+        return false;
+    }
+    let end = text
+        .as_bytes()
+        .iter()
+        .skip(1)
+        .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_')
+        .count()
+        + 1;
+    end > 1 && text.as_bytes().get(end) != Some(&b'\'')
+}
+
+fn regex_context(tokens: &[Token]) -> bool {
+    tokens.last().is_none_or(|t| {
+        matches!(
+            t.text.as_str(),
+            "=" | "(" | "[" | "," | ":" | ";" | "!" | "?" | "return" | "case" | "=>" | ">"
+        )
+    })
+}

@@ -1,0 +1,315 @@
+//! Deterministic workspace bundles with targeted redaction and estimated budgets.
+
+mod redaction;
+pub(crate) mod traversal;
+
+use crate::core::error::KedvioError;
+use crate::core::paths::KedvioPaths;
+pub use redaction::redact_credentials;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// Serialization format for a context bundle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum PackFormat {
+    /// XML with escaped file paths and text.
+    Xml,
+    /// Markdown with collision-safe fenced blocks.
+    Markdown,
+    /// JSON array of file records.
+    Json,
+}
+
+/// Options for a transient workspace packing operation.
+#[derive(Debug, Clone)]
+pub struct PackOptions {
+    /// Workspace directory.
+    pub dir: PathBuf,
+    /// Destination, or stdout when absent.
+    pub output: Option<PathBuf>,
+    /// Maximum estimated tokens in the final serialized document.
+    pub max_tokens: Option<usize>,
+    /// Output serialization.
+    pub format: PackFormat,
+    /// Maximum bytes read from any individual file.
+    pub max_file_size: u64,
+    /// Disable credential masking.
+    pub no_redact: bool,
+}
+
+/// Representation of one workspace file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileMode {
+    /// Full source, with optional credential masking.
+    Full,
+    /// Lexical declaration skeleton.
+    Outline,
+    /// Marker for an oversized file.
+    Skipped,
+}
+
+/// One normalized workspace record.
+#[derive(Debug, Clone)]
+pub struct PackedFile {
+    /// Workspace-relative path with slash separators.
+    pub rel_path: String,
+    /// Full source, skeleton or skip marker.
+    pub content: String,
+    /// How the file is represented.
+    pub mode: FileMode,
+}
+
+/// Estimates tokens as ceil(UTF-8 bytes / 4); this is not model tokenizer parity.
+#[must_use]
+pub fn estimate_tokens(text: &str) -> usize {
+    text.len().div_ceil(4)
+}
+
+/// Builds and validates a bundle before writing stdout or replacing a destination.
+/// No source contents or paths are persisted to the metrics ledger.
+pub fn run(_paths: &KedvioPaths, options: PackOptions) -> Result<(), KedvioError> {
+    let bundle = build_bundle(&options)?;
+    if let Some(dest) = &options.output {
+        write_atomic(dest, &bundle)?;
+    } else {
+        let mut stdout = std::io::stdout().lock();
+        stdout.write_all(bundle.as_bytes())?;
+        stdout.flush()?;
+    }
+    Ok(())
+}
+
+/// Collects, redacts, compacts and serializes without writing output.
+pub fn build_bundle(options: &PackOptions) -> Result<String, KedvioError> {
+    let root = options.dir.canonicalize()?;
+    if !root.is_dir() {
+        return Err(KedvioError::Other("Pack root must be a directory".into()));
+    }
+    if options.max_file_size == 0 || options.max_tokens == Some(0) {
+        return Err(KedvioError::Other(
+            "Pack size and token limits must be positive".into(),
+        ));
+    }
+    let output = options.output.as_deref().map(resolve_output).transpose()?;
+    let mut files = traversal::collect(&root, output.as_deref(), options.max_file_size)?;
+    if !options.no_redact {
+        for file in &mut files {
+            file.content = redact_credentials(&file.content)?;
+            file.rel_path = redact_credentials(&file.rel_path)?;
+        }
+    }
+    let bundle = fit_budget(
+        &mut files,
+        options.max_tokens,
+        options.format,
+        !options.no_redact,
+    )?;
+    if !options.no_redact {
+        // Verify logical output values after compaction. Serializers escape these values;
+        // matching raw XML entities or JSON backslashes would misread credential boundaries.
+        for file in &files {
+            if redact_credentials(&file.content)? != file.content
+                || redact_credentials(&file.rel_path)? != file.rel_path
+            {
+                return Err(KedvioError::Other(
+                    "Credential verification failed for bundle values".into(),
+                ));
+            }
+        }
+    }
+    Ok(bundle)
+}
+
+fn fit_budget(
+    files: &mut [PackedFile],
+    budget: Option<usize>,
+    format: PackFormat,
+    redact: bool,
+) -> Result<String, KedvioError> {
+    let mut bundle = serialize_bundle(files, format)?;
+    let Some(limit) = budget else {
+        return Ok(bundle);
+    };
+    if estimate_tokens(&bundle) <= limit {
+        return Ok(bundle);
+    }
+    let mut candidates: Vec<_> = files
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| {
+            let language = super::outline::SourceLanguage::from_path(Path::new(&f.rel_path));
+            (f.mode == FileMode::Full && language != super::outline::SourceLanguage::Generic)
+                .then_some(i)
+        })
+        .collect();
+    candidates.sort_by(|&a, &b| {
+        is_entrypoint(&files[a].rel_path)
+            .cmp(&is_entrypoint(&files[b].rel_path))
+            .then_with(|| files[b].content.len().cmp(&files[a].content.len()))
+            .then_with(|| files[a].rel_path.cmp(&files[b].rel_path))
+    });
+    for i in candidates {
+        let outline = super::outline::extract_outline(&files[i].rel_path, &files[i].content);
+        if outline.symbols.is_empty() {
+            continue;
+        }
+        let skeleton = outline.render_text();
+        let skeleton = if redact {
+            redact_credentials(&skeleton)?
+        } else {
+            skeleton
+        };
+        if skeleton.len() >= files[i].content.len() {
+            continue;
+        }
+        let original = std::mem::replace(&mut files[i].content, skeleton);
+        files[i].mode = FileMode::Outline;
+        let candidate = serialize_bundle(files, format)?;
+        // Escaping overhead can reverse a byte saving; retain only actual document reductions.
+        if candidate.len() >= bundle.len() {
+            files[i].content = original;
+            files[i].mode = FileMode::Full;
+            continue;
+        }
+        bundle = candidate;
+        if estimate_tokens(&bundle) <= limit {
+            return Ok(bundle);
+        }
+    }
+    Err(KedvioError::TokenBudgetExceeded {
+        budget: limit,
+        estimated: estimate_tokens(&bundle),
+    })
+}
+
+fn is_entrypoint(path: &str) -> bool {
+    matches!(
+        Path::new(path).file_name().and_then(|s| s.to_str()),
+        Some(
+            "main.rs"
+                | "lib.rs"
+                | "main.py"
+                | "__init__.py"
+                | "index.ts"
+                | "index.tsx"
+                | "index.js"
+                | "main.ts"
+                | "main.js"
+        )
+    )
+}
+
+/// Serializes normalized records; JSON token fields estimate individual contents.
+pub fn serialize_bundle(files: &[PackedFile], format: PackFormat) -> Result<String, KedvioError> {
+    match format {
+        PackFormat::Json => {
+            let records: Vec<_> = files.iter().map(|f| serde_json::json!({
+                "path": f.rel_path, "mode": f.mode, "tokens": estimate_tokens(&f.content), "content": f.content,
+            })).collect();
+            Ok(serde_json::to_string_pretty(&records)? + "\n")
+        }
+        PackFormat::Xml => {
+            let mut out = String::from("<context>\n");
+            for f in files {
+                out.push_str(&format!(
+                    "<file path=\"{}\" mode=\"{}\">",
+                    escape_xml(&f.rel_path)?
+                        .replace('\n', "&#10;")
+                        .replace('\t', "&#9;"),
+                    mode_name(f.mode)
+                ));
+                out.push_str(&escape_xml(&f.content)?);
+                out.push_str("</file>\n");
+            }
+            out.push_str("</context>\n");
+            Ok(out)
+        }
+        PackFormat::Markdown => {
+            let mut out = String::from("# Context Bundle\n\n");
+            for f in files {
+                let longest = f
+                    .content
+                    .split(|c| c != '`')
+                    .map(str::len)
+                    .max()
+                    .unwrap_or(0);
+                let fence = "`".repeat(3.max(longest + 1));
+                // JSON quoting makes newline-containing paths unambiguous in headings.
+                let label = serde_json::to_string(&f.rel_path)?;
+                let ext = Path::new(&f.rel_path)
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("");
+                let ext = if ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                    ext
+                } else {
+                    ""
+                };
+                out.push_str(&format!(
+                    "## File: {label} (mode: {})\n\n{fence}{ext}\n",
+                    mode_name(f.mode)
+                ));
+                out.push_str(&f.content);
+                if !f.content.ends_with('\n') {
+                    out.push('\n');
+                }
+                out.push_str(&format!("{fence}\n\n"));
+            }
+            Ok(out)
+        }
+    }
+}
+
+fn mode_name(mode: FileMode) -> &'static str {
+    match mode {
+        FileMode::Full => "full",
+        FileMode::Outline => "outline",
+        FileMode::Skipped => "skipped",
+    }
+}
+
+fn escape_xml(text: &str) -> Result<String, KedvioError> {
+    if text.chars().any(|c| !matches!(c as u32, 0x9 | 0xA | 0xD | 0x20..=0xD7FF | 0xE000..=0xFFFD | 0x10000..=0x10FFFF)) {
+        return Err(KedvioError::Other("Input contains characters unsupported by XML 1.0; use --format json".into()));
+    }
+    Ok(text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+        .replace('\r', "&#13;"))
+}
+
+fn resolve_output(dest: &Path) -> Result<PathBuf, KedvioError> {
+    if fs::symlink_metadata(dest).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(KedvioError::Other(
+            "Pack output must not be a symlink".into(),
+        ));
+    }
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let name = dest
+        .file_name()
+        .ok_or_else(|| KedvioError::Other("Pack output must name a file".into()))?;
+    Ok(parent.canonicalize()?.join(name))
+}
+
+fn write_atomic(dest: &Path, content: &str) -> Result<(), KedvioError> {
+    let dest = resolve_output(dest)?;
+    let parent = dest
+        .parent()
+        .ok_or_else(|| KedvioError::Other("Output directory missing".into()))?;
+    // Exclusive randomized files avoid clobbering another process or following a stale symlink.
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    temporary.write_all(content.as_bytes())?;
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist(&dest)
+        .map_err(|e| KedvioError::Io(e.error))?;
+    Ok(())
+}

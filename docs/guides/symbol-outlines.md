@@ -1,6 +1,6 @@
-# AST-Aware Symbol Outlines (`kedvio outline`)
+# Lexical Symbol Outlines (`kedvio outline`)
 
-`kedvio outline` generates concise symbol maps of source files using AST-level parsing. It enables AI coding agents to inspect function signatures, classes, structs, and exact line numbers without consuming hundreds of lines of context.
+`kedvio outline` generates concise symbol maps of source files using declaration prefixes and brace/indentation tracking. It enables AI coding agents to inspect function signatures, classes, structs, and approximate line spans without consuming hundreds of lines of context.
 
 ---
 
@@ -51,3 +51,5 @@ kedvio outline --json src/worker.py
 - **Rust** (`.rs`)
 - **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`)
 - **Python** (`.py`)
+
+This scanner does not use a language grammar or resolve cross-file calls. Braces in strings/comments and complex syntax can affect spans. Verify source slices before relying on a reported range.

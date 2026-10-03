@@ -7,7 +7,7 @@
 > - [V2 Completed Plan](docs/archive/PLAN-v2-completed.md)
 > - [V3 Completed Plan](docs/archive/PLAN-v3-completed.md)
 
-**Goal:** Transform Kedvio from a local tool manager into the definitive zero-daemon, privacy-first context optimization and workspace intelligence control plane for AI coding agents across macOS Apple Silicon and Linux — delivering superior token savings, zero proxy latency, zero background RAM, and absolute fail-open safety.
+**Goal:** Transform Kedvio from a local tool manager into the definitive zero-daemon, privacy-first context optimization and workspace intelligence control plane for AI coding agents across macOS Apple Silicon and Linux — delivering superior token savings, zero proxy latency, zero background RAM, and fail-open hook safety and fail-closed explicit validation.
 
 ---
 
@@ -44,10 +44,10 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 - **Tuned Passthrough Threshold:** Sets `passthrough_max_chars = 250` (down from 2000) in `config.toml`, enabling 60%+ savings on short outputs (`git status`, `git diff`).
 - **Automated Instruction Sync:** Steers models to use surgical file outline reads (`kedvio outline <path>`) and prefix only test runners and git tools.
 
-### 4. AST-Aware Symbol Outlines (`kedvio outline`)
-- **Fast Lexical/AST Parser:** Extracts symbol skeletons (classes, structs, interfaces, traits, functions, methods, line numbers) for Rust (`.rs`), TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.jsx`), and Python (`.py`).
+### 4. Lexical Symbol Outlines (`kedvio outline`)
+- **Lexical-Structural Scanner:** Extracts symbol skeletons (classes, structs, interfaces, traits, functions, methods, line numbers) for Rust (`.rs`), TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.jsx`), and Python (`.py`).
 - **Targeted Code Reading:** Achieves **~95% token reduction** compared to raw file dumps, enabling agents to view symbol spans (`L008-L032`) and read only relevant function bodies.
-- **Flags:** `--types-only` (filters to types/structs/interfaces), `--json` (emits machine-readable AST).
+- **Flags:** `--types-only` (filters to types/structs/interfaces), `--json` (emits machine-readable symbol records).
 
 ### 5. MCP Schema Compacting & Addon Management (`kedvio mcp`)
 - **Schema Minifier:** Strips verbose, redundant parameter descriptions and whitespace from registered MCP tool schemas at configuration time.
@@ -126,7 +126,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 | **Failure Safety** | **100% Fail-Open** | **Fail-Closed** (Session dies) | Fail-Open / Fallback | N/A | In-app |
 | **Supported Agent CLIs** | **Claude Code, Codex, OpenCode** | Claude Code, Codex, Cursor | Any via shell prefix | Any (prompt dump) | Aider only |
 | **Terminal Output Folding**| **Yes** (Smart RTK wrap + TOON) | **Yes** (via bundled RTK) | **Yes** (Native parsers) | No | No |
-| **AST Symbol Outlining** | **Yes** (`kedvio outline`) | No | No | **Yes** (Tree-sitter) | **Yes** (PageRank graph) |
+| **Lexical Symbol Outlining** | **Yes** (`kedvio outline`) | No | No | **Yes** (Tree-sitter) | **Yes** (PageRank graph) |
 | **MCP Schema Compacting** | **Yes** (`kedvio mcp compact`) | No | No | No | No |
 | **Prompt Cache Alignment** | **Yes** (Deterministic ordering)| No | No | No | Partial |
 | **Reversible Artifacts (CCR)**| **Yes** (`kedvio expand`) | **Yes** (`headroom_retrieve`)| No | No | No |
@@ -139,20 +139,20 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 ## Part 3: What We NEED (Kedvio V4 Strategic Roadmap)
 
 ### Pillar 1: Whole-Workspace Context Bundler (`kedvio pack`)
-- **Goal:** Native Rust workspace packaging that outperforms Repomix in speed and token efficiency.
+- **Goal:** Deterministic native Rust context packaging without external runtimes.
 - **Capabilities:**
-  - **Tiered Context Compaction:** Core entrypoint files packed in full source; secondary/utility files collapsed to AST skeletons (`kedvio outline`); JSON/data fixtures converted to TOON tables (40–60% data token savings).
-  - **Hard Token Budget Enforcement:** `--max-tokens <N>` (e.g. 32,000 or 64,000). Progressively reduces lower-ranked files to AST outlines until the output fits.
-  - **Built-in Secret Redaction:** Automated pattern scanner for API keys (`sk-ant-...`, `ghp_...`, `Bearer ...`) preventing credentials from entering context prompts.
-  - **Output Formats:** `--format xml` (Claude `<file path="...">` tags), `--format markdown`, `--format json`.
-  - **Ignore Rules:** Respects `.gitignore` and `.kedvioignore`.
+  - **Progressive Compaction:** Full source until constrained; secondary source files become lexical declaration skeletons before entrypoints. JSON/YAML/TOML/CSV retain their original representation, subject to targeted redaction and envelope escaping. Lossless TOON conversion is deferred.
+  - **Estimated Token Budget:** `--max-tokens <N>` counts the final serialized document with ceil(UTF-8 bytes / 4), not a provider tokenizer. If source skeletons cannot fit, exit nonzero before writing.
+  - **Targeted Redaction:** Supported credential patterns and sensitive assignments, with explicit coverage limits; no blanket PII or zero-leak guarantee.
+  - **Output Formats:** XML, Markdown and JSON; atomic file replacement or stdout.
+  - **Ignore Rules:** Workspace-local `.kedvioignore` over `.ignore` over `.gitignore`; no global, parent or `.git/info/exclude` rules.
 
-### Pillar 2: Global Cross-File Symbol Map (`kedvio map`)
-- **Goal:** Provide Aider RepoMap parity without running Aider's REPL.
+### Pillar 2: Approximate Structural Module Map (`kedvio map`)
+- **Goal:** Provide a compact, on-demand overview of workspace dependencies.
 - **Capabilities:**
-  - **Multi-File Symbol Graph:** Scans workspace files (Rust, TS, JS, Python, Go) for symbol definitions and identifier references.
-  - **PageRank Centrality Algorithm:** Ranks types, traits, interfaces, and functions by structural cross-references.
-  - **Compact Architectural Digest:** Produces a ~500-token high-level symbol map for injection into `AGENTS.md` or system prompts.
+  - **Module Graph:** Rust, TypeScript, JavaScript and Python files linked by unambiguously resolved imports. Ambiguous and dynamic references remain unlinked.
+  - **PageRank:** Rank module nodes by incoming import dependencies; display exported/public declaration summaries.
+  - **Architectural Digest:** Approximately 500 tokens, explicitly estimated; no compiler-level call-graph claims.
 
 ### Pillar 3: Provider Prompt Cache Telemetry (KV Cache Tracking)
 - **Goal:** Provide exact prompt cache hit/miss tracking without an in-path proxy.
@@ -226,21 +226,74 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 ---
 
 ### Milestone 1: Workspace Context Intelligence (`kedvio pack` & `map`) — Target v0.3.0
-- [ ] **Task 1.1: Context Bundler Core (`src/commands/pack.rs`)**
-  - Directory traversal with `.gitignore` and `.kedvioignore`.
-  - Format emitters: XML, Markdown, JSON.
-  - Integration with `src/optimizer/toon.rs` for automatic tabular compacting.
-  - Secret & PII redactor (regex filter matching Gitleaks patterns).
-- [ ] **Task 1.2: Token Budget & Skeletons in `pack`**
-  - Token estimation algorithm.
-  - Fallback logic: progressively replace secondary files with `kedvio outline` signatures until budget is met.
-- [ ] **Task 1.3: Repository Symbol Map (`src/commands/map.rs`)**
-  - Multi-file symbol extraction across workspace files.
-  - In-memory graph builder and PageRank power-iteration ranking.
-  - Compact 500-token architectural skeleton formatter.
-- [ ] **Task 1.4: Tests for `pack` & `map`**
-  - `tests/pack_test.rs`: Test token limit enforcement, XML formatting, and secret redaction.
-  - `tests/map_test.rs`: Test cross-file symbol ranking on sample Rust and TypeScript codebases.
+
+#### Implementation Contract & Safety Guarantees
+1. **Scope & Data Integrity:** Automatic TOON compaction is **deferred** for `v0.3.0`. Retain all JSON, YAML, TOML, and CSV files in their original format to eliminate risks of lost whitespace, collapsed nulls, or altered boolean types. Lossless TOON and AST outlines are evaluated under the post-v0.3.0 prerequisite and adoption gates below.
+2. **Hermetic Traversal & Reproducibility:**
+   - *Unconditional Exclusions (Hard Safety):* `.git/`, all symlinks, and the resolved `--output` destination file.
+   - *Default Overridable Exclusions:* `target/`, `node_modules/`, `dist/`, `build/`, `.DS_Store`.
+   - *Deterministic Discovery:* Read `.kedvioignore` (top precedence), local `.ignore`, then `.gitignore`. Ignore `.git/info/exclude` and disable global/parent gitignores (`git_global(false)`, `parents(false)`, `git_exclude(false)`) to guarantee identical output for identical inputs and settings.
+   - *Canonical Normalization:* Use workspace-relative slash-separated paths and sort lexicographically; no timestamps or absolute paths in bundle metadata. Default excluded directories require explicit parent and child unignore rules to traverse.
+   - *Oversized Cap:* Files > 1 MiB by default (`--max-file-size` in bytes) are skipped with an informational marker.
+3. **Fail-Closed Token Budgeting & Atomic Destination:**
+   - Token budget estimates the **entire final serialized document** (header, file envelopes, content, footer) using ceil(UTF-8 bytes / 4), explicitly approximate.
+   - If candidate content exceeds `--max-tokens` even after full outline skeleton degradation, **fail closed**: return `KedvioError::TokenBudgetExceeded`, write nothing to stdout, exit nonzero.
+   - When writing to `--output <file>`, write to an exclusively created, randomized temporary file in the destination directory and atomically persist only upon complete validation, ensuring existing destination files remain untouched on failure.
+4. **Targeted Credential & Secret Redactor:**
+   - Full block masking for PEM private keys (`-----BEGIN ... PRIVATE KEY-----` through `-----END ... PRIVATE KEY-----`), handling unclosed blocks to EOF.
+   - Explicit signatures: Anthropic (`sk-ant-*`), OpenAI (`sk-*`, `sk-proj-*`), GitHub (`ghp_*`, `github_pat_*`), and AWS Key ID + Secret Key pairs.
+   - Assignment detection covering quoted JSON keys (`"api_key": "..."`, `"password": "..."`) and escaped quotes (`\"`).
+   - Redact source content *before* deriving outline skeletons, and mask generated skeletons again; verify logical output values before escaping them into the serialized envelope.
+5. **Architectural Graph Model for `kedvio map`:**
+   - Constructs a **Module Dependency Graph** across Rust, TypeScript, JavaScript, and Python based strictly on verified import declarations (`import ... from`, `use crate::...`, `from x import y`).
+   - PageRank ranks module nodes by cross-file import centrality; each module entry displays its top-level exported/public symbols extracted via lexical outlines.
+   - Unresolved or ambiguous references remain unlinked (no hallucinated graph edges).
+   - Formally documented as an **Approximate Structural Module Map**.
+   - CLI: `kedvio map [DIR] [--max-tokens N] [--json] [--max-file-size BYTES]`; default 500 estimated tokens. Both text and JSON count the entire serialized digest and report omitted modules/declarations/imports. A budget too small for a useful digest fails before stdout.
+   - PageRank: damping 0.85, uniform dangling-node redistribution, up to 100 iterations, L1 threshold 1e-10; stable path ties. Only source files are read under the shared workspace traversal rules.
+   - Conventional Rust declared module trees, relative TS/JS imports and known Python regular packages are supported; no external resolver, AST, runtime sys.path or compiler-level call analysis. See [language limits](docs/guides/module-maps.md).
+
+- [x] **Task 1.1: Context Bundler Core (`src/commands/pack.rs`)**
+  - Hermetic traversal engine (unconditional safety + overridable defaults, POSIX path normalization).
+  - Format emitters: XML (`<file path="...">...</file>`), Markdown, and JSON.
+  - Targeted credential and secret redactor with complete block masking and JSON escape handling.
+  - Atomic temporary-file replacement for file destinations.
+- [x] **Task 1.2: Token Budget & Progressive Skeleton Compaction**
+  - Final serialized document token estimation heuristic.
+  - Deterministic progressive degradation (largest/secondary files converted to lexical outlines first).
+  - Fail-closed error handling (`TokenBudgetExceeded`) preserving original destination files.
+- [x] **Task 1.3: Approximate Structural Module Map (`src/commands/map.rs`)**
+  - Cross-file import declaration extractor for Rust, TypeScript, JavaScript, and Python.
+  - In-memory module dependency graph builder with PageRank power-iteration ranking.
+  - Conservative linking (unresolved references stay unlinked).
+  - Compact ~500-token architectural skeleton formatter listing top-level exported symbols.
+- [x] **Task 1.4: Integration Tests for `pack` & `map`**
+  - [x] `tests/pack_test.rs`: Test fail-closed budget overflow, XML/Markdown formatting, atomic output replacement, and ignore precedence.
+  - [x] `tests/pack_redaction_test.rs`: Test full private-key block masking, AWS pairs, JSON-escaped credentials, and multiline keys.
+  - [x] `tests/map_test.rs`: Test module dependency graph and PageRank ranking on sample Rust/TS projects.
+
+---
+
+### Post-v0.3.0 Evaluation: Lossless TOON and AST Outlines for `pack`
+
+These are experiments, not committed release features. Begin after `pack` and `map` complete the v0.3.0 acceptance gates. Evaluate independently before assigning an adoption version; neither blocks v0.3.0 or changes its defaults.
+
+- [ ] **Lossless TOON experiment**
+  - **Why deferred:** The existing hook encoder can discard extra fields and nested values, flatten newlines, and blur null/string/boolean distinctions. Reusing it in a source bundle would risk changing the meaning of fixtures and configuration.
+  - **Prerequisites:** Define a versioned, reversible encoding/decoding contract and the supported JSON subset. Start with homogeneous flat object arrays; require exact keys, scalar type preservation, escaped delimiters/control characters, Unicode and numeric fidelity. Detect duplicate keys or other unsupported input and retain the original JSON. Broader nesting/container support requires its own preservation tests.
+  - **Correctness gate:** Round-trip the supported input to equivalent values, types and structure, including null versus empty strings, boolean-like strings, large numbers, whitespace inside strings, quotes and backslashes. Original byte formatting need not survive conversion; original source stays available and unsupported files remain unchanged. Test targeted redaction before conversion and budget accounting after envelope serialization.
+  - **Measurement gate:** Compare original JSON against TOON on a fixed representative fixture corpus using named, versioned model tokenizers as well as the CLI estimator. Count the whole emitted representation, including format labels and decoding instructions. Measure release-build wall time, peak memory and stripped binary size against the current `pack` baseline; publish corpus, toolchain and results.
+  - **Adoption gate:** Initially expose successful conversion only as an explicit option. Convert a file only when the supported contract passes and its complete representation uses fewer measured tokens for the evaluated tokenizer; otherwise keep JSON. Promote to a default only after agent interpretation/reconstruction checks succeed and measured runtime/dependency costs are explicitly accepted. If gains are inconsistent or fidelity fails, keep it experimental or reject adoption. Never promise universal savings or tokenizer parity for the CLI estimator.
+
+- [ ] **AST-based outline experiment**
+  - **Why deferred:** v0.3.0 reuses the existing lexical scanner for declaration summaries. Grammar parsers add language-specific integration, dependency and binary-size costs; their benefit over the current scanner has not been measured.
+  - **Prerequisites:** Select parser candidates compatible with Rust 1.85, supported platforms, licenses, `forbid(unsafe_code)` for Kedvio source and the single-binary/no-daemon architecture. Document transitive/native parser requirements. Start with one language before expanding to Rust, TypeScript, JavaScript and Python; make parser/grammar versions explicit.
+  - **Correctness gate:** Compare against reviewed declarations/signatures and source spans on a fixed corpus covering multiline declarations, attributes/decorators, macros, generics, nested symbols, and braces in strings/comments. Test malformed/incomplete files. Parser failure or unsupported syntax must preserve full source, never silently drop declarations; unsatisfied budgets still fail closed. Parse redacted in-memory text and recheck generated output for supported credential patterns.
+  - **Measurement gate:** Compare AST and lexical modes for declaration coverage, span/signature accuracy, final bundle token counts, release-build wall time, peak memory and stripped binary size. Use identical workspace inputs, formats, budgets and compaction order so traversal or ranking changes do not confound results.
+  - **Adoption gate:** Begin behind an explicit option for validated languages. Adopt only when accuracy improves without regressions on the reviewed corpus, malformed-input handling is safe, deterministic output and existing quality gates pass, and measured runtime/dependency costs are explicitly accepted. Default promotion is a separate decision; AST parsing alone does not imply compiler-level import or call resolution.
+
+- [ ] **Record adoption decisions**
+  - For each experiment, publish the evidence, supported input/language scope, failure behavior, performance costs and decision: adopt as opt-in, promote to default, defer for more evidence, or reject. Assign a release target only after that decision and update this plan, the roadmap and user-facing documentation together.
 
 ---
 
@@ -282,7 +335,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 Every milestone must satisfy the following test and verification gates:
 1. **Zero Daemons / 0 MB RAM:** No persistent daemon or background process is installed or left running.
-2. **Fail-Open Invariants:** Corrupt input, hook timeouts, or missing binaries must exit 0 and pass stdout unmodified.
+2. **Failure Invariants:** Hooks fail open on corrupt input or missing binaries. Explicit commands such as `pack` fail closed on invalid input or unsatisfied budgets.
 3. **Format Preservation:** Configuration edits to TOML/JSON files must preserve existing user comments, indentation, and custom keys.
 4. **Clean Quality Suite:**
    ```bash
