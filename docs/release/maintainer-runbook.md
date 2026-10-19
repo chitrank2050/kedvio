@@ -21,7 +21,7 @@ The workflow rejects mismatches between tag, manifest, lockfile and executable v
 
 New checksum receipts use the archive basename, so `shasum -a 256 --check <archive>.sha256` works beside the downloaded archive. Recovery also accepts historical receipts naming `dist/<archive>` without modifying their bytes.
 
-The checked-in Homebrew formula still targets the historical 0.1.0 artifact. After publishing a corrective artifact, update the formula's version and SHA-256 together from that exact asset, audit it in a local tap and test installation. Do not put an unpublished URL or a locally built candidate's digest into the distribution formula.
+The checked-in Homebrew formula targets the verified 0.3.1 artifact. For later releases, update its URL and SHA-256 together from the exact published asset, audit it in a local tap and test installation. Do not put an unpublished URL or a locally built candidate's digest into the distribution formula. Private GitHub assets require authenticated download; an anonymous Homebrew fetch returns 404. During private-repository testing, use `gh release download`, verify the receipt, and place those exact bytes at the formula cache path returned by `brew --cache --formula <tap>/kedvio` before installing.
 
 To regenerate the README demo, install VHS and run `cargo build --release --locked`, followed by `PATH="$PWD/target/release:$PATH" vhs docs/demo.tape` from the repository root. The recording uses the committed sample workspace and changes no client settings.
 

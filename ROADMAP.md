@@ -61,22 +61,22 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 
 ---
 
-## 🛡️ Pre-Public: Release & Live-Acceptance Quality Checks
+## 🛡️ Release & Acceptance Quality Checks
 
-The release is public. The [0.3.1 corrective readiness record](docs/release/v0.3.1-readiness.md) supersedes historical release-preparation status below and lists the clean-machine and distribution gates required before 0.4.0.
+v0.3.1 is published in the private repository and verified. The [readiness record](docs/release/v0.3.1-readiness.md) closes the agreed pre-0.4.0 gates and records the same-machine acceptance alternative and private-download limitations.
 
-- [ ] **Competitor-Grade Changelog & Release Notes Overhaul (Immediate Priority)**:
+- [ ] **Optional Changelog Presentation & Historical Release-Note Polish**:
   - Eliminate robotic 600-line raw commit dumps in release notes.
   - Redesign `cliff.toml` and release workflow to filter internal test/CI/chore noise and group features under customer-centric headings.
   - Deliver human-curated release notes matching Repomix and Astro (executive summary, hero highlights, code examples, benchmark table, and collapsible commit log).
   - Update GitHub release `v0.2.0` with curated release notes ([docs/release/v0.2.0-release-notes.md](docs/release/v0.2.0-release-notes.md)).
-- [ ] **Clean macOS Apple Silicon Live Acceptance Verification**:
-  - Execute full acceptance procedure on clean macOS 14+ Apple Silicon machine with Claude Code and Codex per [docs/release/live-acceptance.md](docs/release/live-acceptance.md).
-  - Verify managed runtimes (Python, Node), real MCP responses (Context7, Serena, Codebase Memory), and clean uninstallation.
-- [ ] **Automated Release Workflow & Recovery Verification**:
+- [x] **macOS Apple Silicon Acceptance (Same-Machine Alternative)**:
+  - User authorized the populated MacBook because no clean device is available. Packaged CLI, managed runtimes, document conversion and real MCP requests pass without changing client configs.
+  - Install/update/rollback/uninstall behavior passes isolated lifecycle tests; no fresh real-client installation or clean-device result is claimed.
+- [x] **Automated Release Workflow & Recovery Verification**:
   - Validate `.github/workflows/release.yml` candidate packaging and recovery procedures per [docs/release/maintainer-runbook.md](docs/release/maintainer-runbook.md).
   - Ensure SHA-256 digest creation and byte-for-byte artifact immutability.
-- [ ] **Security, License & Secret Scans**:
+- [x] **Security, License & Secret Scans**:
   - Gitleaks validation (`.gitleaks.toml`) across git commit history.
   - Cargo deny check (`deny.toml`) for license compliance and duplicate dependency auditing.
 
@@ -88,6 +88,7 @@ The release is public. The [0.3.1 corrective readiness record](docs/release/v0.3
   - Enable Linux (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`) release builds in CI.
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
 - [ ] **Homebrew Tap & Formula**:
+  - The 0.3.1 formula URL/checksum, audit and authenticated installation test are complete; a public tap and automatic updates remain later distribution work.
   - Maintain `Formula/kedvio.rb` and create `homebrew-kedvio` tap or submit to homebrew-core once repository meets maturity criteria.
   - Automate formula updates in GitHub Actions release workflow.
 - [ ] **Cargo Ecosystem Distribution**:
