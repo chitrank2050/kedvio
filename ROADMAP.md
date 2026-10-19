@@ -63,7 +63,7 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 
 ## 🛡️ Release & Acceptance Quality Checks
 
-v0.3.1 is published in the private repository and verified. The [readiness record](docs/release/v0.3.1-readiness.md) closes the agreed pre-0.4.0 gates and records the same-machine acceptance alternative and private-download limitations.
+v0.3.1 is published in the private repository. The [readiness record](docs/release/v0.3.1-readiness.md) records its acceptance evidence and limitations; the [repository audit](docs/plans/repository-audit-cleanup.md) tracks subsequently discovered defects. GitHub Releases continue during development. Making the project public and public package distribution (including Homebrew) are held until the committed PLAN.md is complete and the user explicitly authorizes public launch. Optional TOON/AST evaluations do not block plan completion.
 
 - [ ] **Optional Changelog Presentation & Historical Release-Note Polish**:
   - Eliminate robotic 600-line raw commit dumps in release notes.

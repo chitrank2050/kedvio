@@ -237,8 +237,8 @@ pub fn run_with_adapters_and_target(
         }
     }
 
-    // 7. Remove runtime directories
-    if paths.runtimes.exists() {
+    // Shared runtimes remain necessary for integrations whose cleanup failed.
+    if paths.runtimes.exists() && failed_tools.is_empty() {
         let _ = fs::remove_dir_all(&paths.runtimes);
     }
 
@@ -248,7 +248,7 @@ pub fn run_with_adapters_and_target(
     }
 
     // 9. Clean cache (unless keep_cache is specified)
-    if !keep_cache && paths.cache.exists() {
+    if !keep_cache && paths.cache.exists() && failed_tools.is_empty() {
         let _ = fs::remove_dir_all(&paths.cache);
     }
 

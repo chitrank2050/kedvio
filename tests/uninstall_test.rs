@@ -317,6 +317,9 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
     let (paths, shell) = setup_env(&temp);
     let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    fs::create_dir_all(paths.runtimes.join("node/bin")).unwrap();
+    fs::write(paths.runtimes.join("node/bin/node"), "retained runtime").unwrap();
+    fs::write(paths.cache.join("retained-cache"), "retained data").unwrap();
 
     // Seed a tool installation and receipt
     let tool_dir = paths.tools.join("context7/versions/4.0.6");
@@ -360,6 +363,62 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
         loaded.is_ok(),
         "Receipt must be retained when cleanup fails"
     );
+    assert!(paths.runtimes.join("node/bin/node").exists());
+    assert!(paths.cache.join("retained-cache").exists());
+}
+
+#[test]
+fn mcp_cleanup_errors_preserve_serena_and_codebase_memory_receipts_and_files() {
+    use kedvio::integrations::codebase_memory::{
+        CodebaseMemoryIntegration, DEFAULT_CODEBASE_MEMORY_VERSION,
+    };
+    use kedvio::integrations::serena::{DEFAULT_SERENA_VERSION, SerenaIntegration};
+    use kedvio::runtime::PythonRuntime;
+
+    for (tool, version) in [
+        ("serena", DEFAULT_SERENA_VERSION),
+        ("codebase-memory", DEFAULT_CODEBASE_MEMORY_VERSION),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let (paths, _) = setup_env(&temp);
+        let (claude, _, _, _) = setup_client_adapters(&temp, &paths);
+        let directory = paths.tools.join(tool).join("versions").join(version);
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("marker"), "keep executable").unwrap();
+        let receipt = Receipt {
+            schema_version: RECEIPT_SCHEMA_VERSION,
+            tool: tool.into(),
+            version: version.into(),
+            checksum: "sha256:fixture".into(),
+            installed_at: "2026-10-19T00:00:00Z".into(),
+            paths: vec![directory.clone()],
+            clients: BTreeMap::from([(
+                "claude".into(),
+                ClientChange {
+                    entry_type: "mcp".into(),
+                    entry_name: tool.into(),
+                    entry_content: serde_json::json!({"command":"fixture"}),
+                },
+            )]),
+            extra: BTreeMap::new(),
+        };
+        receipt.save(&paths.receipts).unwrap();
+        fs::write(
+            temp.path().join("claude_home/.claude.json"),
+            "invalid {{{ json",
+        )
+        .unwrap();
+        let adapters: Vec<&dyn ClientAdapter> = vec![&claude];
+        let result = if tool == "serena" {
+            SerenaIntegration::new(paths.clone(), PythonRuntime::new(paths.clone()))
+                .uninstall(&adapters)
+        } else {
+            CodebaseMemoryIntegration::new(paths.clone()).uninstall(&adapters)
+        };
+        assert!(result.is_err(), "{tool} must report failed config cleanup");
+        assert!(Receipt::load(&paths.receipts, tool, version).is_ok());
+        assert!(directory.join("marker").exists());
+    }
 }
 
 #[test]

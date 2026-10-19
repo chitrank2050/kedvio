@@ -49,7 +49,7 @@ Verbose test runners (e.g. `npm test`), build failures, and database queries oft
 ### The Mechanism
 Kedvio deploys a native, sub-5ms transient hook that:
 1. **Folds Repetitive Lines**: Collapses repeating failure logs (e.g., identical retry errors or progress loops) into compact counts (`... [42 repeated lines folded] ...`).
-2. **Tabular TOON Encoding**: Converts uniform JSON arrays into compact tabular representations.
+2. **Tabular TOON Encoding**: Converts only homogeneous flat scalar tables with safe headers when the result is smaller. Strings retain JSON quoting and escapes; nulls and scalar types remain distinct. Nested values, heterogeneous rows, duplicate keys, numbers whose serialized representation changes during parsing, and wrapper objects with sibling metadata retain their original output. This hook optimization is not a general reversible codec; `pack` does not use it.
 3. **Reversible Breadcrumb Store**: Persists raw uncompressed outputs in `~/.kedvio/artifacts/` (or `~/Library/Application Support/Kedvio/artifacts/`). The agent receives a compact handle:
    ```text
    [output folded: 4,820 bytes -> 180 bytes. Run `kedvio expand 7a9f1c2d` to view full text]
@@ -69,7 +69,8 @@ kedvio optimize enable --client opencode
 ## 3. Real-Time Telemetry & Savings Calculations
 
 ### Metrics Ledger (`metrics.jsonl`)
-When enabled, Kedvio appends lightweight event entries to the local offline metrics ledger:
+When enabled, Kedvio appends lightweight event entries to the local offline metrics ledger. Recording is best-effort: unwritable state drops observations without affecting commands. Shared temporary files are never used for recording, automatic import, or reset:
+
 - `timestamp`: RFC-3339 event time.
 - `source`: Tool or hook (`outline`, `optimizer`, `rtk`).
 - `input_bytes`: Uncompressed payload size.

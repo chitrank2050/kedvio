@@ -279,7 +279,11 @@ impl SerenaIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version).ok();
+        let receipt = match Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version) {
+            Ok(receipt) => Some(receipt),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
 
         for adapter in adapters {
             if adapter.capabilities().contains(&Capability::Mcp) {
@@ -287,17 +291,14 @@ impl SerenaIntegration {
                     if let Some(change) = r.clients.get(adapter.id()) {
                         if change.entry_type == "mcp" {
                             info!(client = adapter.id(), "Removing Serena MCP entry");
-                            let _ = adapter.remove_mcp_entry(SERENA_TOOL_ID);
+                            adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
                         }
                         continue;
                     }
                 }
-                let _ = adapter.remove_mcp_entry(SERENA_TOOL_ID);
+                adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
             }
         }
-
-        // Remove install receipt
-        let _ = Receipt::remove(&self.paths.receipts, SERENA_TOOL_ID, &self.version);
 
         // Remove version directory
         let version_dir = self.version_dir();
@@ -309,13 +310,22 @@ impl SerenaIntegration {
         let versions_dir = self.tool_dir().join("versions");
         let has_other_versions = match fs::read_dir(&versions_dir) {
             Ok(mut entries) => entries.next().is_some(),
-            Err(_) => false,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error.into()),
         };
 
         if !has_other_versions {
-            let _ = fs::remove_file(self.current_symlink());
-            let _ = fs::remove_dir_all(self.tool_dir());
+            match fs::remove_file(self.current_symlink()) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+            if self.tool_dir().exists() {
+                fs::remove_dir_all(self.tool_dir())?;
+            }
         }
+
+        Receipt::remove(&self.paths.receipts, SERENA_TOOL_ID, &self.version)?;
 
         info!(
             tool = SERENA_TOOL_ID,

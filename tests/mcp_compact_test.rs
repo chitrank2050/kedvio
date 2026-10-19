@@ -242,13 +242,21 @@ fn test_toon_tabular_transformer_fact_preservation_and_roundtrip() {
     );
 
     // Verify row contents preserve facts
-    assert!(toon_res.formatted.contains("true,1,alpha,normal note,98.5"));
     assert!(
         toon_res
             .formatted
-            .contains("false,2,beta,\"note with, commas, and \\\"quotes\\\"\",72")
+            .contains("true,1,\"alpha\",\"normal note\",98.5")
     );
-    assert!(toon_res.formatted.contains("true,3,gamma,clean,100"));
+    assert!(
+        toon_res
+            .formatted
+            .contains("false,2,\"beta\",\"note with, commas, and \\\"quotes\\\"\",72")
+    );
+    assert!(
+        toon_res
+            .formatted
+            .contains("true,3,\"gamma\",\"clean\",100")
+    );
 }
 
 #[test]

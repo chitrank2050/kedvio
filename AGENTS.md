@@ -1,5 +1,10 @@
 # Kedvio — Agent & Developer Guidelines
 
+## Public Distribution Hold
+
+GitHub Releases, tags and release/recovery workflows continue during development under the normal release process. The hold applies to making the project public and public package distribution (Homebrew, crates.io and other registries): finish the committed PLAN.md and obtain explicit user public-launch authorization first. Optional TOON/AST evaluations are not committed launch requirements. Keep `.release-policy.toml` public distribution disabled until then; passing tests alone does not lift that hold. CHANGELOG.md remains pipeline-owned.
+
+
 Guidelines and rules for AI agents and developers working on the Kedvio codebase.
 
 <!-- BEGIN KEDVIO MANAGED -->
