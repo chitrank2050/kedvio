@@ -1,8 +1,8 @@
 [package]
 name = "kedvio"
-version = "0.1.0"
+version = "0.3.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Local-first tool manager for AI coding agents"
 repository = "https://github.com/chitrank2050/kedvio"
 homepage = "https://github.com/chitrank2050/kedvio"
@@ -32,9 +32,9 @@ toml_edit = "0.25"
 tracing = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util", "time"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-crossterm = "0.28"
-ratatui = "0.29"
-zip = "7.2.0"
+crossterm = "0.29"
+ratatui = "0.30.2"
+zip = "9.0.5"
 ignore = "0.4"
 regex = "1"
 tempfile = "3"
@@ -53,6 +53,8 @@ expect_used = "warn"
 panic = "warn"
 undocumented_unsafe_blocks = "deny"
 wildcard_dependencies = "deny"
+# Keep existing explicit nested guards when the MSRV enables let-chain suggestions.
+collapsible_if = "allow"
 
 [profile.release]
 strip = true

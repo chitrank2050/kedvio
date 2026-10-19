@@ -33,6 +33,8 @@
   </p>
 </div>
 
+![Kedvio workspace map and pack demo](assets/demo.gif)
+
 ---
 
 **Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **0 background daemons, 0 MB resident RAM, and 0 proxy latency**.
@@ -46,7 +48,7 @@
 
 | Spec                     | Detail                                                                              |
 | :----------------------- | :---------------------------------------------------------------------------------- |
-| **Toolchain**            | Standalone static Rust binary (`cargo install kedvio`)                              |
+| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                    |
 | **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                     |
 | **Runtime Memory**       | **0 MB** (runs commands, mutates configuration, exits immediately)                  |
 | **Hook Latency**         | **Sub-5ms** native transient execution (fails open if unavailable)                  |

@@ -18,7 +18,9 @@ Welcome to the Kedvio documentation. Kedvio is a zero-daemon context optimizatio
 Step-by-step practical guides for Kedvio's core capabilities:
 - [Context & Token Optimization](guides/token-optimization.md) — How proactive steering and reactive hooks cut prompt tokens by up to 95%.
 - [Interactive TUI Dashboard](guides/dashboard.md) — Live context savings monitoring, keybindings, and custom pricing models.
-- [AST Symbol Outlines](guides/symbol-outlines.md) — Surgical file reading using structural AST line maps (`kedvio outline`).
+- [Lexical Symbol Outlines](guides/symbol-outlines.md) — Declaration summaries and line ranges from a lexical scanner (`kedvio outline`).
+- [Workspace Packing](guides/workspace-packing.md) — Original-format data, lexical source compaction, estimated budgets and targeted credential masking.
+- [Module Maps](guides/module-maps.md) — Approximate static import dependencies ranked by file centrality.
 - [Adaptive Failure Learning](guides/adaptive-learning.md) — Preventing repetitive error loops using git history pattern mining (`kedvio learn`).
 
 ---

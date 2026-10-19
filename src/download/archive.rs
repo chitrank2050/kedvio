@@ -236,7 +236,7 @@ pub fn extract_zip(archive: &Path, dest: &Path) -> Result<(), KedvioError> {
             .by_index(i)
             .map_err(|e| KedvioError::Other(e.to_string()))?;
         let name = file.enclosed_name().ok_or_else(|| {
-            KedvioError::ArchiveUnsafe(format!("zip entry has unsafe path: {}", file.name()))
+            KedvioError::ArchiveUnsafe("zip entry has unsafe or undecodable path".into())
         })?;
 
         let target = safe_join(dest, &name)?;

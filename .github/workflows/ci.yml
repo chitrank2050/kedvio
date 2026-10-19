@@ -113,6 +113,12 @@ jobs:
       - name: Validate release recovery candidate guard
         run: bash tests/release/recovery-candidate-identity.sh
 
+      - name: Test release version guard
+        run: |
+          python3 tests/release/version-guard.py
+          python3 tests/release/notes-composition.py
+          python3 tests/release/checksum-compatibility.py
+
       - name: Capture failure summary
         if: failure()
         run: |
@@ -181,7 +187,7 @@ jobs:
           persist-credentials: false
 
       - name: Run portable tests in Rust container
-        # Pin Debian/Rust 1.85 (the crate's MSRV) and bound resources so this
+        # Use an immutable Debian bootstrap image, install the declared Rust MSRV,
         # Linux portability check is repeatable without starving the runner.
         run: >-
           docker run --rm
@@ -192,7 +198,7 @@ jobs:
           --volume "$GITHUB_WORKSPACE:/workspace"
           --workdir /workspace
           rust:1.85-bookworm@sha256:e51d0265072d2d9d5d320f6a44dde6b9ef13653b035098febd68cce8fa7c0bc4
-          sh -c 'apt-get update && apt-get install --yes --no-install-recommends jq && RUSTUP_TOOLCHAIN=1.85.1 cargo test --all-features'
+          sh -c 'apt-get update && apt-get install --yes --no-install-recommends jq && rustup toolchain install 1.88.0 --profile minimal && RUSTUP_TOOLCHAIN=1.88.0 cargo test --all-features --locked'
 
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:

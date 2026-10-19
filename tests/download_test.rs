@@ -790,3 +790,49 @@ fn extract_zip_preserves_executable_permissions() {
         0o755
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn extract_zip_rejects_existing_destination_symlink() {
+    let temp = TempDir::new().unwrap();
+    let outside = temp.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    let dest = temp.path().join("dest");
+    std::fs::create_dir(&dest).unwrap();
+    std::os::unix::fs::symlink(&outside, dest.join("link")).unwrap();
+    let path = temp.path().join("attack.zip");
+    create_zip(&path, &[("link/payload", b"escape")]);
+    assert!(archive::extract_zip(&path, &dest).is_err());
+    assert!(!outside.join("payload").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn extract_zip_does_not_follow_archived_symlinks() {
+    let temp = TempDir::new().unwrap();
+    let outside = temp.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    let path = temp.path().join("attack.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    writer
+        .add_symlink(
+            "link",
+            outside.to_str().unwrap(),
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+    writer
+        .start_file("link/payload", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    writer.write_all(b"escape").unwrap();
+    writer.finish().unwrap();
+    let dest = temp.path().join("dest");
+    assert!(archive::extract_zip(&path, &dest).is_err());
+    assert!(!outside.join("payload").exists());
+    assert!(
+        !std::fs::symlink_metadata(dest.join("link"))
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+}

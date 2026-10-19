@@ -114,6 +114,14 @@ jobs:
       - name: Test recovery candidate identity guard
         run: bash tests/release/recovery-candidate-identity.sh
 
+      - name: Verify release source version
+        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          python3 tests/release/version-guard.py
+          python3 scripts/release/verify-version.py "$TAG_NAME"
+
       - name: Download original candidate artifact
         id: candidate
         if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recover'
@@ -152,7 +160,9 @@ jobs:
           echo "attestation=$attestation" >> "$GITHUB_OUTPUT"
           archive_sha="$(shasum -a 256 dist/kedvio-aarch64-apple-darwin.tar.gz | cut -d ' ' -f 1)"
           grep -Fx "sha256=$archive_sha" "$metadata"
-          shasum -a 256 --check dist/kedvio-aarch64-apple-darwin.tar.gz.sha256
+          checksum="dist/kedvio-aarch64-apple-darwin.tar.gz.sha256"
+          # Normalize only stdin; retain original recovery receipt bytes.
+          sed 's#  dist/#  #' "$checksum" | (cd dist && shasum -a 256 --check -)
 
       - name: Test recovery candidate attestation guard
         run: bash tests/release/recovery-candidate-attestation.sh
@@ -192,13 +202,16 @@ jobs:
 
       - name: Package release archive
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
         run: |
           set -euo pipefail
           mkdir -p dist
           binary="target/aarch64-apple-darwin/release/kedvio"
+          python3 scripts/release/verify-version.py "$TAG_NAME" --binary "$binary"
           archive="dist/kedvio-aarch64-apple-darwin.tar.gz"
           tar -czf "$archive" -C "$(dirname "$binary")" "$(basename "$binary")"
-          shasum -a 256 "$archive" > "$archive.sha256"
+          (cd dist && shasum -a 256 "$(basename "$archive")") > "$archive.sha256"
 
       # TODO(release): remove the visibility guard and make this required once
       # the repository is public and GitHub attestations are available.
@@ -234,6 +247,14 @@ jobs:
           duplicates="$(grep -Eo '/commit/[0-9a-f]+' "$NOTES_PATH" | sort | uniq -d)"
           test -z "$duplicates"
           bash tests/release/changelog-fixture.sh "$GIT_CLIFF_BIN"
+
+      - name: Compose release highlights
+        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
+        env:
+          TAG_NAME: ${{ steps.release.outputs.tag_name }}
+        run: |
+          python3 tests/release/notes-composition.py
+          python3 scripts/release/compose-notes.py "$TAG_NAME" "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/release-notes.md"
 
       - name: Prepare release candidate artifact
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
@@ -301,7 +322,7 @@ jobs:
           checksum="dist/kedvio-aarch64-apple-darwin.tar.gz.sha256"
           notes="$RUNNER_TEMP/release-notes.md"
           test -s "$notes"
-          shasum -a 256 --check "$checksum"
+          sed 's#  dist/#  #' "$checksum" | (cd dist && shasum -a 256 --check -)
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             mkdir -p "$RUNNER_TEMP/existing-release"
             for asset in "$archive" "$checksum"; do
