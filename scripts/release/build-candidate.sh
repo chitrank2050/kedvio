@@ -9,14 +9,19 @@ cd "$repo_root"
 mkdir -p "$out_dir"
 
 version="$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[0].version')"
+python3 scripts/release/verify-version.py "v$version"
 commit_sha="$(git rev-parse HEAD)"
+source_dirty=false
+if [ -n "$(git status --porcelain)" ]; then
+  source_dirty=true
+fi
 target_triple="$(rustc -vV | awk '/^host:/ {print $2}')"
 archive_name="kedvio-v${version}-${target_triple}"
 archive_file="${archive_name}.tar.gz"
 archive_path="${out_dir}/${archive_file}"
 
 echo "Building release candidate for ${archive_name}..."
-cargo build --release
+cargo build --release --locked
 
 staging_dir="$(mktemp -d)"
 trap 'rm -rf "$staging_dir"' EXIT
@@ -56,6 +61,7 @@ cat <<EOF > "$metadata_file"
 {
   "version": "$version",
   "commit": "$commit_sha",
+  "source_dirty": $source_dirty,
   "target": "$target_triple",
   "archive": "$archive_file",
   "sha256": "$sha256_hash",
@@ -75,11 +81,7 @@ if [[ ! -x "$candidate_bin" ]]; then
   exit 1
 fi
 
-bin_version="$("$candidate_bin" --version)"
-if [[ "$bin_version" != *"$version"* ]]; then
-  echo "Error: candidate binary version mismatch. Expected $version, got $bin_version" >&2
-  exit 1
-fi
+python3 scripts/release/verify-version.py "v$version" --binary "$candidate_bin"
 
 HOME="$sandbox_dir/home" mkdir -p "$sandbox_dir/home"
 HOME="$sandbox_dir/home" "$candidate_bin" status >/dev/null

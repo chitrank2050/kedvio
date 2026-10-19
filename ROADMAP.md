@@ -54,14 +54,16 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 - [x] **Design Kedvio Brand Identity**:
   - Dark-mode optimized vector/SVG logo (`assets/logo.svg` and `assets/logo.png`) for minimal README header.
   - 1280x640 Open Graph preview image for GitHub social cards and link unfurling (`assets/social-card.png`).
-- [ ] **Interactive Terminal Demo Recording (VHS)**:
+- [x] **Interactive Terminal Demo Recording (VHS)**:
   - Create reproducible tape script (`docs/demo.tape`) with Charm VHS.
-  - Record `kedvio setup`, `kedvio doctor`, and `kedvio savings` / `kedvio dashboard`.
+  - Record safe sample-workspace `kedvio map` and `kedvio pack` commands without modifying client settings.
   - Render lightweight animated GIF/WebP (`assets/demo.gif`).
 
 ---
 
 ## 🛡️ Pre-Public: Release & Live-Acceptance Quality Checks
+
+The release is public. The [0.3.1 corrective readiness record](docs/release/v0.3.1-readiness.md) supersedes historical release-preparation status below and lists the clean-machine and distribution gates required before 0.4.0.
 
 - [ ] **Competitor-Grade Changelog & Release Notes Overhaul (Immediate Priority)**:
   - Eliminate robotic 600-line raw commit dumps in release notes.

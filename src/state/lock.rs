@@ -45,19 +45,17 @@ impl StateLock {
     }
 
     /// Releases the lock explicitly. Also released on drop.
-    #[allow(clippy::incompatible_msrv)]
     pub fn release(&mut self) -> io::Result<()> {
         #[cfg(unix)]
-        return self.file.unlock();
+        return FileExt::unlock(&self.file);
         #[cfg(not(unix))]
         Ok(())
     }
 }
 
 impl Drop for StateLock {
-    #[allow(clippy::incompatible_msrv)]
     fn drop(&mut self) {
         #[cfg(unix)]
-        let _ = self.file.unlock();
+        let _ = FileExt::unlock(&self.file);
     }
 }

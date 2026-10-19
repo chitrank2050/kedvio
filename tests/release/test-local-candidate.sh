@@ -47,6 +47,7 @@ commit="$(jq -er '.commit' "$metadata_file")"
 target="$(jq -er '.target' "$metadata_file")"
 archive="$(jq -er '.archive' "$metadata_file")"
 meta_sha="$(jq -er '.sha256' "$metadata_file")"
+jq -e '.source_dirty | type == "boolean"' "$metadata_file" >/dev/null
 
 if [[ -z "$version" || -z "$commit" || -z "$target" || -z "$archive" || -z "$meta_sha" ]]; then
   echo "Error: release-metadata.json missing required fields" >&2
