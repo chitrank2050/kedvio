@@ -1,0 +1,3 @@
+# Corpus hashes describe exact bytes; preserve intentional line-ending fixtures.
+tests/fixtures/pack-evaluation/** -text
+tests/fixtures/pack-evaluation/source/33-crlf.rs whitespace=trailing-space,space-before-tab,cr-at-eol

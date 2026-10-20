@@ -1,0 +1,10 @@
+[
+  {
+    "value": true,
+    "label": "true"
+  },
+  {
+    "value": false,
+    "label": "false"
+  }
+]

@@ -1,4 +1,4 @@
-//! Integration tests for AST-aware symbol outline mode (`kedvio outline`).
+//! Integration tests for lexical-structural symbol outline mode (`kedvio outline`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

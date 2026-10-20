@@ -1,0 +1,10 @@
+[
+  {
+    "name": "line one\nline two",
+    "value": 1
+  },
+  {
+    "name": "next\r\nrow",
+    "value": 2
+  }
+]

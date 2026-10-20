@@ -1,0 +1,44 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11)",
+  "probe_profiles": {
+    "baseline": {
+      "stripped_bytes": 353104,
+      "workload": "source/21-macro-call.rs",
+      "peak_rss_bytes": 5668864
+    },
+    "syn": {
+      "stripped_bytes": 735808,
+      "workload": "source/21-macro-call.rs",
+      "peak_rss_bytes": 6144000
+    },
+    "tree-sitter": {
+      "stripped_bytes": 1527632,
+      "workload": "source/21-macro-call.rs",
+      "peak_rss_bytes": 6275072
+    },
+    "toon": {
+      "stripped_bytes": 502736,
+      "workload": "data/21-large-table.json",
+      "peak_rss_bytes": 6897664
+    },
+    "all": {
+      "stripped_bytes": 2043360,
+      "workload": "source/21-macro-call.rs",
+      "peak_rss_bytes": 5898240
+    }
+  },
+  "warning": "Probe binary deltas are not integrated production CLI deltas.",
+  "production_baseline": {
+    "stripped_bytes": 5156832,
+    "bundle_bytes": 51995,
+    "bundle_files": 72,
+    "bundle_sha256": "64683d06c19ad755d796a9726faac1ff1315ce1272e584379ccfa524242dcefb",
+    "estimated_tokens": 12999,
+    "median_ns": 13324396.0,
+    "p95_ns": 14331250,
+    "measured_runs": 30,
+    "warmups": 5,
+    "includes_process_startup": true
+  }
+}

@@ -1,0 +1,780 @@
+{
+  "schema": 1,
+  "license": "Repository license, original synthetic fixtures",
+  "source_baseline": "ad6c5e4",
+  "records": [
+    {
+      "path": "source/00-closing-brace.rs",
+      "sha256": "01bb3362be276060ee3be0658baf891c0635e35487af7af7d2cc2d4481dc52f6",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/01-closing-brace.rs",
+      "sha256": "5bf1fa6464859423a66d91908d58af300633a47fe35f9a89a368f3bb15cc5d32",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/02-closing-brace.rs",
+      "sha256": "5f03e1962190a68cc5294fd5d9c5933aa00066c23c6374c1b9322729af241043",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/03-closing-brace.rs",
+      "sha256": "3c763aacdcd7360c7809a93d72f0d8b9a5956998febc91ad2b0c0dac2dc77001",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/04-closing-brace.rs",
+      "sha256": "ef34660951e84929e176ec4d2050590ea1f0ec0fdeca4c043e29ad9db2ca2f73",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/05-closing-brace.rs",
+      "sha256": "08206c739e59d7cdd098163f9e00107e8a20ab26922a0278dcfb56890ff84ec5",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/06-closing-brace.rs",
+      "sha256": "53eac9a79946f7312cf8b1fadcbe14748333961383a1b63cb75209dcffc3d762",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/07-closing-brace.rs",
+      "sha256": "b386a2cdff914ef3a3f40e7814e6ab67d567275788220eb5550a5e93ea2e2e68",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/08-closing-brace.rs",
+      "sha256": "768ae5e5e33d23d18f2f37b6dda14b0a6c605fad411b93a68e6dbdafd712ea83",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/09-closing-brace.rs",
+      "sha256": "a0d1f1aea437bd3a0cc8be23375fb6ff07b369ffc64937854687648c61064cc4",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "closing brace in literal/comment",
+      "known_lexical_failure": true
+    },
+    {
+      "path": "source/10-simple.rs",
+      "sha256": "c8e87053ced76f54663ad65b600bffa8cdd3a37d850cdfba17b46c14b2ac72f4",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "simple"
+    },
+    {
+      "path": "source/11-opening-string.rs",
+      "sha256": "995ca6a1a8839225da4b2cbd60c8437bb7cba7390f46eee0ec50412fa6440421",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "opening-string"
+    },
+    {
+      "path": "source/12-raw-opening.rs",
+      "sha256": "b3390c18655330364c5321a3d63eba43a34ba081fd5a58923551ec6d31ca6cce",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "raw-opening"
+    },
+    {
+      "path": "source/13-nested-comment.rs",
+      "sha256": "ecb880de968710e8ff877a3a8beb3f92650de7ace4b7deadb0ef92f40fa4a4ec",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "nested-comment"
+    },
+    {
+      "path": "source/14-balanced-string.rs",
+      "sha256": "c223acef67277477d2a7b782e3b6e58d17100c2a49eec1e336ea31c7a26f9666",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "balanced-string"
+    },
+    {
+      "path": "source/15-multiline-string.rs",
+      "sha256": "7919aa3fca2f465bc706e82409cd03ec85be3b2b1203ab82cad655b370cdd8aa",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "multiline-string"
+    },
+    {
+      "path": "source/16-generic.rs",
+      "sha256": "fc5358713800018d04d823a87bae11a91d0fee74447cc23dae6a920b33afb6d4",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "generic"
+    },
+    {
+      "path": "source/17-where.rs",
+      "sha256": "68a1a5021d41225f22d7fae82076aa5af99959f9e7b7f2732e4163d74de2efbf",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          5
+        ]
+      ],
+      "fallback": false,
+      "case": "where"
+    },
+    {
+      "path": "source/18-attribute.rs",
+      "sha256": "562d2acb9b294be564c432d0c56c16b05061d82e2f0cad4cc5971454a4ee77f9",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "attribute"
+    },
+    {
+      "path": "source/19-doc.rs",
+      "sha256": "b020380335b077bdbf8a96ee388e312168e8913c5c70ec9da9cb4b82b41207c4",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "doc"
+    },
+    {
+      "path": "source/20-macro.rs",
+      "sha256": "4d0d9df8ecb888ec1a6ead7ba8467fc9f02ec8603098f5f685d206edd203b708",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "macro"
+    },
+    {
+      "path": "source/21-macro-call.rs",
+      "sha256": "e5bc00d2cba7e710aeabd1decb586d76c3b0b42e72b0cedf27a381b0316760d5",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "macro-call"
+    },
+    {
+      "path": "source/22-module.rs",
+      "sha256": "cdbae06ef55401e5a041a673e12f7595f5d9cc79908f6ce5ce4e779710478092",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "module"
+    },
+    {
+      "path": "source/23-trait.rs",
+      "sha256": "beec2f72783c2a161817d81ea6cb738cab61b1a908e62405897f7a0cd3bce2b5",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "trait"
+    },
+    {
+      "path": "source/24-impl.rs",
+      "sha256": "50930d52785fb57a76878cb92e0a34d176651ddc4664d6afab7835badb2f41a4",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "impl"
+    },
+    {
+      "path": "source/25-visibility.rs",
+      "sha256": "bc6c74c666722ab09641920109311ecd291b541b0e0f82c7f55ee4ea1e20127b",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "visibility"
+    },
+    {
+      "path": "source/26-abi.rs",
+      "sha256": "208bc5156461da0227ed4131b65673c2044436ad7f8cdf572d29aaaf018d78eb",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "abi"
+    },
+    {
+      "path": "source/27-const-fn.rs",
+      "sha256": "9a833cb4497c9d6d819cc211a6d2ca9dd677411e915e28feec7b8a756f8248b7",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "const-fn"
+    },
+    {
+      "path": "source/28-async.rs",
+      "sha256": "16d225f7c8bbaa6e99319e4e0f741438cc04c94738986687b5cf2915ebc5f0b0",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "async"
+    },
+    {
+      "path": "source/29-opaque-return.rs",
+      "sha256": "3e6e9765b697f77032d7aa425834654ff37a3235adf8b965535ad2dcc16e8cd8",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "opaque-return"
+    },
+    {
+      "path": "source/30-format.rs",
+      "sha256": "428bd18b40825be25e2438f48408361f3a68ecab347b20fceb577a3907cdbd57",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "format"
+    },
+    {
+      "path": "source/31-cfg.rs",
+      "sha256": "5cd8f04dc9bf6cfe4091399b35290c787afb527c861b28d2c8398f3c543dea5e",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          4
+        ]
+      ],
+      "fallback": false,
+      "case": "cfg"
+    },
+    {
+      "path": "source/32-unicode.rs",
+      "sha256": "740ac6136bf409fad8b72787bae3c7a3454a50bfed5ade465b00f16cfb0001fd",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "unicode"
+    },
+    {
+      "path": "source/33-crlf.rs",
+      "sha256": "45d1b29641e7debf48ad4318660ea6bbd6686d2814d72af58fdf4e52cc7b78bd",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "crlf"
+    },
+    {
+      "path": "source/34-raw-identifier.rs",
+      "sha256": "fe42f5be834e40f889f773a20ffdc673267c015d6910d9cd1f5f922bc059a166",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "raw-identifier"
+    },
+    {
+      "path": "source/35-no-newline.rs",
+      "sha256": "79f07879aa8c0d77a150c44b795d71edf13163f1dca6b8a4c180e2796e4a146c",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          3
+        ]
+      ],
+      "fallback": false,
+      "case": "no-newline"
+    },
+    {
+      "path": "source/36-multiline-params.rs",
+      "sha256": "307e7ed7eebb8463672dbdc180838bb9064e234cd03a36258f194dae623d0802",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [
+        [
+          1,
+          5
+        ]
+      ],
+      "fallback": false,
+      "case": "multiline-params"
+    },
+    {
+      "path": "source/37-truncated.rs",
+      "sha256": "3e5c2482b9b0cb13e4bf71291b6bfaabe69a8d74c8b011571f3c52170613a0be",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [],
+      "fallback": true,
+      "case": "truncated"
+    },
+    {
+      "path": "source/38-invalid.rs",
+      "sha256": "7fe98fbfed8648f3e29e188ffef138fb5f9c8e41143d603b31a3b461ae79761e",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [],
+      "fallback": true,
+      "case": "invalid"
+    },
+    {
+      "path": "source/39-redacted.rs",
+      "sha256": "8cca5db2b2efd8efdb28c4cdceb71407e49d8fcf0daea7e50b61e5bc8a552725",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "spans": [],
+      "fallback": true,
+      "case": "redacted"
+    },
+    {
+      "path": "data/00-strings.json",
+      "sha256": "d3ad57ee9d45464deb2f1b165c7c207b092d5ed0ad46a541d72c27a62aa0353c",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "strings"
+    },
+    {
+      "path": "data/01-null.json",
+      "sha256": "b789b26c5a4ca57c32d5c2ceba320db493f24fba2b3ef9f9388dae95069de059",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "null"
+    },
+    {
+      "path": "data/02-boolean.json",
+      "sha256": "1bf3448fcd01a0d208c59fae4a0adbf8999fc42daa3880c1e7b5a42530ab1bf6",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "boolean"
+    },
+    {
+      "path": "data/03-numeric-string.json",
+      "sha256": "da3e06e69ab3c8d741c37908aad0cf6389e6913fd8e44a6499c5ab33d6852865",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "numeric-string"
+    },
+    {
+      "path": "data/04-commas.json",
+      "sha256": "8ebe7a7eea66193462c2682294db72dbd09657fc438142b27f27761687ca3669",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "commas"
+    },
+    {
+      "path": "data/05-multiline.json",
+      "sha256": "58840a2643c0438a87e15a233fa999bb8b00405c0ca03bb686853ef737285d04",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "multiline"
+    },
+    {
+      "path": "data/06-quotes.json",
+      "sha256": "922c1dc0284f6c0b8817b1516a0dd93c3123d9150992ac5b4c29991cd7d990c0",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "quotes"
+    },
+    {
+      "path": "data/07-unicode.json",
+      "sha256": "fe343d86aad44fd3550bccee559856e3245cd8fd6c8121eece2c9521e242b702",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "unicode"
+    },
+    {
+      "path": "data/08-empty-string.json",
+      "sha256": "2d674fbbb0702c1937529187ea21c96cd554cb512a391bd72644a7f7fdd7216d",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "empty-string"
+    },
+    {
+      "path": "data/09-delimiters.json",
+      "sha256": "0f6acc047c3222e5598646e8accb44ee5f91c32c5e9864d6e40e7d238270e9d2",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "delimiters"
+    },
+    {
+      "path": "data/10-tiny.json",
+      "sha256": "23b0b1eb6d551bd0dc7392b3247b7d33dfa0c9a080b61b4537c617ef0a6d023c",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "tiny"
+    },
+    {
+      "path": "data/11-single.json",
+      "sha256": "88c00c2e3cfb19874de3f8cc9f3b43fec6418dbd33ac074589ac88c48ec04213",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "single"
+    },
+    {
+      "path": "data/12-empty.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "empty"
+    },
+    {
+      "path": "data/13-nested.json",
+      "sha256": "2a3a9a8fcb2363740c1a79a82c98992a1ce7c3ca20af4a42d4fe1747af699b80",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "nested"
+    },
+    {
+      "path": "data/14-array-field.json",
+      "sha256": "74e993aab9e4d85ee6f28e8017b2470e1ca3d307922e1775c6db17ad4aaff830",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "array-field"
+    },
+    {
+      "path": "data/15-heterogeneous.json",
+      "sha256": "958ed208b7adc1de3ea13867c7f4db7bcbabc59d979ab44c1cf918a567be555d",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "heterogeneous"
+    },
+    {
+      "path": "data/16-non-object.json",
+      "sha256": "b66af3aee0ca192e443acd97c7abb1689472ac194a31a94c713380f27a5c4410",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "non-object"
+    },
+    {
+      "path": "data/17-root-object.json",
+      "sha256": "25dec889141802c300df14336b1f538a081069be07b87389bc715e043ff97937",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "root-object"
+    },
+    {
+      "path": "data/18-container-sibling.json",
+      "sha256": "d39a26791f954f34c400e6adf865c3bd1a2ccd65ee60fcd999ab2016546fb9a9",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "container-sibling"
+    },
+    {
+      "path": "data/19-unsafe-header.json",
+      "sha256": "c076fe9917372da9c19f89a4fe8f5eb7f1d92044f2ad1313b9467311f58586bf",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "unsafe-header"
+    },
+    {
+      "path": "data/20-member-order.json",
+      "sha256": "27c4838fe23fe6be7a7709cc8345c4d4a8441dad32c94dd02a598d9a140b99a9",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "member-order"
+    },
+    {
+      "path": "data/21-large-table.json",
+      "sha256": "6e128da68fb73df3cf5f66b3b2c11ce9b7ca3da07396b5bc2d49d91a6d1f68cf",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "large-table"
+    },
+    {
+      "path": "data/22-incompressible.json",
+      "sha256": "dab05879f6553c550547246acfa76208b4403e8b32592ea6c372cc9d09484148",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "incompressible"
+    },
+    {
+      "path": "data/23-control.json",
+      "sha256": "488741de088e4af73f3d575ef81036c94b20a0aca158322dfe0f19b2331c6d47",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "control"
+    },
+    {
+      "path": "data/24-root-number.json",
+      "sha256": "181210f8f9c779c26da1d9b2075bde0127302ee0e3fca38c9a83f5b1dd8e5d3b",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "root-number"
+    },
+    {
+      "path": "data/25-duplicate.json",
+      "sha256": "11abbdfcafefad58702c9081d9fb74dd457bf3b9c171557b4c6951aa43964e1c",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "duplicate"
+    },
+    {
+      "path": "data/26-large-int.json",
+      "sha256": "06d2bde773777066296657b69510cda398960d16046d0f4d265b8041fe77109e",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "large-int"
+    },
+    {
+      "path": "data/27-decimal.json",
+      "sha256": "da46d0a9d8916fa3e717031a74b60e0bae66877558efdf9a5d0ecb6f04adebe5",
+      "split": "held-out",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "decimal"
+    },
+    {
+      "path": "data/28-exponent.json",
+      "sha256": "a9106dea71f5f3830f2032e5adeb0a349b639574949da6e7bcbdde83b26716ef",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "exponent"
+    },
+    {
+      "path": "data/29-negative-zero.json",
+      "sha256": "2189477e2dd27de432004086139c5ae56301c8b91a205c8801473834a5be754b",
+      "split": "development",
+      "provenance": "Synthetic, authored for Kedvio evaluation; repository license",
+      "case": "negative-zero"
+    }
+  ]
+}

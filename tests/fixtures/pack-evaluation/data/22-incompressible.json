@@ -1,0 +1,10 @@
+[
+  {
+    "a": "a very long distinct input string",
+    "b": "different long contents"
+  },
+  {
+    "a": "some unrelated input string",
+    "b": "no repeated headings"
+  }
+]
