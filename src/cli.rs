@@ -322,6 +322,29 @@ pub enum OptimizeCommand {
 /// Actions available under `kedvio mcp`.
 #[derive(Subcommand, Debug)]
 pub enum McpCommand {
+    /// Verify Context7 MCP connectivity, optionally making a public documentation lookup.
+    Check {
+        /// MCP identifier (currently context7).
+        tool: String,
+        /// Configured client (default codex).
+        #[arg(short, long, default_value = "codex")]
+        client: String,
+        /// Send a fixed public Rust documentation query to verify online access.
+        #[arg(long)]
+        online: bool,
+    },
+    /// Store a Context7 API key privately for a Kedvio-managed Codex entry.
+    Auth {
+        /// MCP identifier (currently context7).
+        tool: String,
+        /// Client (currently codex).
+        #[arg(short, long, default_value = "codex")]
+        client: String,
+        /// Read a key from bounded stdin instead of a masked interactive prompt.
+        #[arg(long)]
+        api_key_stdin: bool,
+    },
+
     /// List configured MCP servers and their active status across clients.
     List {
         /// Emit machine-readable JSON.
@@ -384,6 +407,24 @@ pub enum ArtifactsCommand {
 impl From<McpCommand> for crate::commands::mcp::McpAction {
     fn from(cmd: McpCommand) -> Self {
         match cmd {
+            McpCommand::Check {
+                tool,
+                client,
+                online,
+            } => Self::Check {
+                tool,
+                client,
+                online,
+            },
+            McpCommand::Auth {
+                tool,
+                client,
+                api_key_stdin,
+            } => Self::Auth {
+                tool,
+                client,
+                api_key_stdin,
+            },
             McpCommand::List { json } => Self::List { json },
             McpCommand::Enable { tool, client } => Self::Enable { tool, client },
             McpCommand::Disable { tool, client } => Self::Disable { tool, client },

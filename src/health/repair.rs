@@ -254,6 +254,13 @@ pub fn apply_repairs(
                     fixed_count += 1;
                 }
             }
+            comp if comp.ends_with("_guidance") => {
+                let client_id = comp.trim_end_matches("_guidance");
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == client_id) {
+                    adapter.sync_mcp_guidance(&action.tool_id)?;
+                    fixed_count += 1;
+                }
+            }
             comp if comp.ends_with("_mcp") => {
                 let client_id = comp.trim_end_matches("_mcp");
                 let adapter = adapters.iter().find(|a| a.id() == client_id);

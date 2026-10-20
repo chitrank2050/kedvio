@@ -1,0 +1,90 @@
+//! Real child-process protocol fixtures verify connectivity independently of --help output.
+#![allow(clippy::unwrap_used)]
+use kedvio::{catalog::schema::McpEntry, integrations::context7::probe};
+use std::{collections::BTreeMap, time::Duration};
+
+const SERVER: &str = r#"
+import json,sys,os,time
+mode=sys.argv[1]
+with open(sys.argv[2], 'w') as f: f.write(str(os.getpid()))
+if mode=='hang': time.sleep(30)
+if mode=='oversized':
+    sys.stdout.write('x' * (2 * 1024 * 1024)); sys.stdout.flush(); time.sleep(30)
+for line in sys.stdin:
+    message=json.loads(line)
+    if 'id' not in message: continue
+    method=message['method']
+    with open(sys.argv[3], 'a') as f: f.write(method+'\n')
+    if method=='initialize': result={'protocolVersion':'2025-11-25','capabilities':{'tools':{}}}
+    elif method=='tools/list': result={'tools':[{'name':name} for name in (['resolve-library-id'] if mode=='missing' else ['resolve-library-id','query-docs'])]}
+    elif message['params']['name']=='resolve-library-id': result={'content':[{'type':'text','text':'Library ID: /rust-lang/rust'}]}
+    elif mode=='auth-error': result={'isError':True,'content':[{'type':'text','text':'PRIVATE_SERVER_DETAIL_NOT_FOR_DIAGNOSTICS'}]}
+    else: result={'content':[{'type':'text','text':'### Rust Option\nSource: https://doc.rust-lang.org/\nAn optional value.'}]}
+    print(json.dumps({'jsonrpc':'2.0','id':message['id'],'result':result}),flush=True)
+"#;
+
+async fn run(
+    mode: &str,
+    online: bool,
+) -> (
+    Result<probe::ProbeReport, kedvio::core::error::KedvioError>,
+    String,
+) {
+    let temp = tempfile::tempdir().unwrap();
+    let script = temp.path().join("server.py");
+    let pid = temp.path().join("pid");
+    let methods = temp.path().join("methods");
+    std::fs::write(&script, SERVER).unwrap();
+    let entry = McpEntry {
+        command: "/usr/bin/python3".into(),
+        args: vec![
+            script.display().to_string(),
+            mode.into(),
+            pid.display().to_string(),
+            methods.display().to_string(),
+        ],
+        base_args: vec![],
+        env: BTreeMap::new(),
+        env_var: None,
+    };
+    let result = probe::check(&entry, online, Duration::from_secs(2)).await;
+    let calls = std::fs::read_to_string(methods).unwrap_or_default();
+    if let Ok(pid) = std::fs::read_to_string(pid) {
+        assert!(
+            !std::process::Command::new("/bin/kill")
+                .args(["-0", &pid])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success(),
+            "Probe left its child running"
+        );
+    }
+    (result, calls)
+}
+
+#[tokio::test]
+async fn discovery_does_not_claim_documentation_access() {
+    let (result, calls) = run("ok", false).await;
+    let report = result.unwrap();
+    assert!(report.mcp_connected && report.tools_available);
+    assert_eq!(report.documentation_lookup, None);
+    assert!(!calls.contains("tools/call"));
+}
+
+#[tokio::test]
+async fn online_probe_checks_both_documentation_tools() {
+    let (result, calls) = run("ok", true).await;
+    assert_eq!(result.unwrap().documentation_lookup, Some(true));
+    assert_eq!(calls.matches("tools/call").count(), 2);
+}
+
+#[tokio::test]
+async fn missing_tools_auth_errors_and_unbounded_servers_fail_safely() {
+    for mode in ["missing", "auth-error", "oversized", "hang"] {
+        let (result, _) = run(mode, true).await;
+        let error = result.unwrap_err().to_string();
+        assert!(!error.contains("PRIVATE_SERVER_DETAIL"));
+        assert!(!error.contains("xxxxx"));
+    }
+}
