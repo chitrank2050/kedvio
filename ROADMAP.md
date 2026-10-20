@@ -135,7 +135,7 @@ Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-com
 
 ### Phase 4.2: Prompt-Cache Telemetry & Headless Stdio MCP (`v0.4.0`)
 
-Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approval is pending; no runtime implementation or compatibility gate is complete.
+Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approved in PR #14. The [telemetry qualification plan](docs/plans/v0.4/telemetry-qualification.md) is the first implementation unit; no runtime implementation or compatibility gate is complete.
 
 - [ ] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
 - [ ] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.

@@ -1,17 +1,17 @@
 # v0.4.0 phased delivery
 
-v0.3.2 is published. The TOON/AST evaluation has decision closure and does not block this milestone. The [contract review](contracts.md) defines proposed boundaries; it implements no runtime feature. [Decisions and challenged assumptions](decisions.md) distinguish accepted direction from evidence still required.
+v0.3.2 is published. The TOON/AST evaluation has decision closure and does not block this milestone. The [contract review](contracts.md) records the design approved in PR #14; it implements no runtime feature. [Decisions and challenged assumptions](decisions.md) distinguish accepted direction from evidence still required.
 
 ## Sequence
 
-| Phase             | Reviewable deliverable                                                                                                                          | Exit gate                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Contract review   | Align PLAN.md, ROADMAP.md and agent guidance; record privacy, accounting, access and lifecycle requirements.                                    | Human review of this written contract before production implementation.                     |
-| Telemetry         | Focused implementation plan, pinned provider fixture evidence, opt-in adapters, bounded transactional ingestion and basic counts/coverage JSON. | Production tests pass the ingestion evidence gate; unsupported live layouts stay unclaimed. |
-| Reporting         | Separate implementation plan for `savings --cache`, dashboard and explicitly qualified pricing.                                                 | Unknown/zero/coverage, money and existing-report compatibility tests pass.                  |
-| MCP tools         | SDK/protocol probe, then a focused server implementation plan and scoped tools.                                                                 | Protocol, access, cancellation, redaction and bounded-output gates pass.                    |
-| Client acceptance | Client-specific adapters/setup and real-client verification for the four named targets.                                                         | All supported-client acceptance records and rollback tests pass.                            |
-| Stable release    | Synchronized docs, quality gates and artifact validation.                                                                                       | Prepare Release creates the version PR; after review/merge, Release publishes v0.4.0.       |
+| Phase | Reviewable deliverable | Exit gate |
+| --- | --- | --- |
+| Contract review | Align PLAN.md, ROADMAP.md and agent guidance; record privacy, accounting, access and lifecycle requirements. | Approved in PR #14; runtime evidence remains pending. |
+| Telemetry | First execute the reviewed [qualification plan](telemetry-qualification.md) using [source findings](telemetry-evidence.md); then plan opt-in production ingestion and counts/coverage JSON against qualified evidence. | Production tests pass the ingestion evidence gate; unsupported live layouts stay unclaimed. |
+| Reporting | Separate implementation plan for `savings --cache`, dashboard and explicitly qualified pricing. | Unknown/zero/coverage, money and existing-report compatibility tests pass. |
+| MCP tools | SDK/protocol probe, then a focused server implementation plan and scoped tools. | Protocol, access, cancellation, redaction and bounded-output gates pass. |
+| Client acceptance | Client-specific adapters/setup and real-client verification for the four named targets. | All supported-client acceptance records and rollback tests pass. |
+| Stable release | Synchronized docs, quality gates and artifact validation. | Prepare Release creates the version PR; after review/merge, Release publishes v0.4.0. |
 
 Each implementation phase begins with its own plan and human review, then focused code and an independent review. Do not write a large speculative plan covering every implementation detail now. Dependencies are sequential: reporting consumes accepted ingestion; client setup consumes the accepted server interface. Each PR must challenge the decisions it introduces under AGENTS.md's PR review rule.
 

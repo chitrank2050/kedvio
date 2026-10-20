@@ -1,6 +1,6 @@
 # v0.4.0 contract review
 
-Status: proposed design for human review. No transcript reader, MCP server, client compatibility or SDK adoption is implemented by this PR. This consolidates and supersedes the earlier unmerged `codex/v0.4-contracts` proposal; that branch is preserved as research history.
+Status: approved through PR #14 (merge `1e84fe8`); runtime and compatibility gates remain pending. No transcript reader, MCP server, client compatibility or SDK adoption is implemented by this document. This consolidates and supersedes the earlier unmerged `codex/v0.4-contracts` proposal; that branch is preserved as research history.
 
 ## Intent and scope
 
@@ -22,6 +22,8 @@ v0.3.2 is the published baseline. Original-format pack data, lexical outlines, a
 - Ingestion failures leave coding-client execution unaffected. Explicit cache commands expose unavailable/incomplete/error status without leaking source content; fail-open hooks do not justify silently reporting fabricated cache data.
 
 ## Accounting and reporting
+
+**Proposed qualification refinement:** source qualification may prefer verified native per-response records over cumulative display counters. The table below describes accounting candidates, not a requirement to use a cumulative source when a safer native source is available. Never combine both modes for the same observations; the [qualification plan](telemetry-qualification.md) and [pinned findings](telemetry-evidence.md) must establish the source before production adoption.
 
 Each production adapter requires a pinned client/schema reference and reviewed fixtures for its on-disk envelope. API documentation and synthetic arithmetic fixtures alone are not evidence of live transcript compatibility. Tests use invented fixtures or explicitly approved sanitized exports; never implicitly inspect private session directories.
 
