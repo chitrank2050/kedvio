@@ -96,7 +96,13 @@ fn test_context7_paths_and_mcp_entry() {
     assert_eq!(mcp.command, runtime.node_path().to_string_lossy());
     assert_eq!(
         mcp.args,
-        vec![integration.entrypoint_js().to_string_lossy().to_string()]
+        vec![
+            format!(
+                "--env-file-if-exists={}",
+                kedvio::integrations::context7::auth::credential_path(&paths).display()
+            ),
+            integration.entrypoint_js().to_string_lossy().to_string()
+        ]
     );
 }
 
@@ -242,4 +248,60 @@ fn test_health_check_verifies_entrypoint() {
 
     let result = integration.health_check();
     assert!(result.is_ok());
+}
+
+#[tokio::test]
+async fn failed_registration_preserves_existing_codex_installation() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (_, codex) = setup_client_adapters(&temp, &paths);
+    let integration = Context7Integration::new(paths.clone(), runtime.clone());
+    integration.install(&[&codex]).await.unwrap();
+    let config = temp.path().join("codex_home/.codex/config.toml");
+    let skill = temp
+        .path()
+        .join("codex_home/.agents/skills/context7-mcp/SKILL.md");
+    let before_config = fs::read(&config).unwrap();
+    let before_skill = fs::read(&skill).unwrap();
+    let agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    let mut text = fs::read_to_string(&agents).unwrap();
+    text.push_str("\n<!-- BEGIN KEDVIO CONTEXT7 GUIDANCE -->\n");
+    fs::write(&agents, text).unwrap();
+    let next = Context7Integration::with_version(paths, runtime, "4.1.0");
+    assert!(next.install(&[&codex]).await.is_err());
+    assert_eq!(fs::read(config).unwrap(), before_config);
+    assert_eq!(fs::read(skill).unwrap(), before_skill);
+    assert_eq!(
+        fs::read_link(integration.current_symlink()).unwrap(),
+        integration.version_dir()
+    );
+}
+
+#[tokio::test]
+async fn authentication_migrates_install_receipt_for_reenable_and_repair() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (_, codex) = setup_client_adapters(&temp, &paths);
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let mut receipt = integration.install(&[&codex]).await.unwrap();
+    let mut legacy = integration.mcp_entry();
+    legacy.args.remove(0);
+    codex.write_mcp_entry("context7", &legacy).unwrap();
+    receipt.clients.get_mut("codex").unwrap().entry_content =
+        serde_json::to_value(&legacy).unwrap();
+    receipt.save(&paths.receipts).unwrap();
+    let key = format!("ctx7sk-{}", "synthetic".repeat(5));
+    kedvio::integrations::context7::auth::configure(&paths, &codex, &key).unwrap();
+    let updated = Receipt::load(&paths.receipts, "context7", &receipt.version).unwrap();
+    let recorded: kedvio::catalog::schema::McpEntry =
+        serde_json::from_value(updated.clients["codex"].entry_content.clone()).unwrap();
+    assert_eq!(recorded, integration.mcp_entry());
+    codex.remove_mcp_entry("context7").unwrap();
+    codex.write_mcp_entry("context7", &recorded).unwrap();
+    assert_eq!(
+        codex.read_mcp_entry("context7").unwrap(),
+        Some(integration.mcp_entry())
+    );
+    codex.verify_mcp_entry("context7").unwrap();
+    assert!(kedvio::integrations::context7::auth::credential_path(&paths).exists());
 }

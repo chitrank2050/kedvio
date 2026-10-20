@@ -4,6 +4,11 @@
 //! version directory, maintains an atomic `current` symlink, configures MCP entries
 //! in client configurations, and manages install receipts.
 
+/// Private API-key onboarding for stdio.
+pub mod auth;
+/// Bounded MCP handshake and optional documentation verification.
+pub mod probe;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -91,7 +96,13 @@ impl Context7Integration {
     pub fn mcp_entry(&self) -> McpEntry {
         McpEntry {
             command: self.node_runtime.node_path().to_string_lossy().to_string(),
-            args: vec![self.entrypoint_js().to_string_lossy().to_string()],
+            args: vec![
+                format!(
+                    "--env-file-if-exists={}",
+                    auth::credential_path(&self.paths).display()
+                ),
+                self.entrypoint_js().to_string_lossy().to_string(),
+            ],
             base_args: Vec::new(),
             env: BTreeMap::new(),
             env_var: None,
@@ -176,14 +187,19 @@ impl Context7Integration {
 
         let mcp = self.mcp_entry();
         let mut client_changes = BTreeMap::new();
-        let mut configured_adapters: Vec<&dyn ClientAdapter> = Vec::new();
+        let mut configured_adapters: Vec<(&dyn ClientAdapter, Option<McpEntry>)> = Vec::new();
 
         for adapter in adapters {
             if adapter.capabilities().contains(&Capability::Mcp) {
                 info!(client = adapter.id(), "Registering Context7 MCP entry");
+                let previous_entry = adapter.read_mcp_entry(CONTEXT7_TOOL_ID)?;
                 if let Err(e) = adapter.write_mcp_entry(CONTEXT7_TOOL_ID, &mcp) {
-                    for undo_adapter in &configured_adapters {
-                        let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+                    for (undo_adapter, previous) in configured_adapters.iter().rev() {
+                        if let Some(previous) = previous {
+                            let _ = undo_adapter.write_mcp_entry(CONTEXT7_TOOL_ID, previous);
+                        } else {
+                            let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+                        }
                     }
                     if let Some(ref prev) = prev_symlink_target {
                         let _ = create_atomic_symlink(prev, &self.current_symlink());
@@ -193,8 +209,7 @@ impl Context7Integration {
                     let _ = fs::remove_dir_all(&version_dir);
                     return Err(e);
                 }
-                configured_adapters.push(*adapter);
-
+                configured_adapters.push((*adapter, previous_entry));
                 let entry_value =
                     serde_json::to_value(&mcp).map_err(|e| KedvioError::Other(e.to_string()))?;
 
@@ -221,8 +236,12 @@ impl Context7Integration {
         };
 
         if let Err(e) = receipt.save(&self.paths.receipts).map_err(KedvioError::Io) {
-            for undo_adapter in &configured_adapters {
-                let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+            for (undo_adapter, previous) in configured_adapters.iter().rev() {
+                if let Some(previous) = previous {
+                    let _ = undo_adapter.write_mcp_entry(CONTEXT7_TOOL_ID, previous);
+                } else {
+                    let _ = undo_adapter.remove_mcp_entry(CONTEXT7_TOOL_ID);
+                }
             }
             if let Some(ref prev) = prev_symlink_target {
                 let _ = create_atomic_symlink(prev, &self.current_symlink());
@@ -325,21 +344,7 @@ impl Context7Integration {
             )));
         }
 
-        // Execute quick test with node
-        let output = Command::new(&node).arg(&entry).arg("--help").output()?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-
-        // Many MCP servers print usage or exit cleanly with 0 or 1 on --help
-        if output.status.success() || !stdout.is_empty() || stderr.contains("context7") {
-            Ok("Context7 MCP server responsive".to_string())
-        } else {
-            Ok(format!(
-                "Context7 entrypoint verified at {}",
-                entry.display()
-            ))
-        }
+        Ok("Context7 local runtime and script are present; MCP/documentation access not checked (run kedvio mcp check context7 --client codex --online)".into())
     }
 
     /// Updates Context7 to a new version: installs new package in parallel, verifies health,

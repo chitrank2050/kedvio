@@ -11,7 +11,7 @@ LLMs frequently hallucinate APIs for fast-moving frameworks (e.g. Next.js App Ro
 Context7 solves this by querying structured, token-optimized documentation schemas on demand:
 - **Up-to-date documentation:** Fetches official API signatures directly into the model's context.
 - **Token efficiency:** Emits concise markdown snippets rather than full web pages, saving up to 80% of documentation retrieval tokens.
-- **Zero API keys required:** Runs locally as an MCP stdio server managed by Kedvio.
+- **Explicit authentication:** Stdio runs locally, but documentation retrieval uses Context7's service. Anonymous availability and limits can vary; use a personal key when required. Local installation alone does not prove online access.
 
 ---
 
@@ -84,3 +84,34 @@ kedvio mcp disable context7
 # Re-enable when starting a new framework task
 kedvio mcp enable context7
 ```
+
+
+## Codex onboarding, authentication and verification
+
+For Kedvio-managed Codex installations, setup installs a scoped Context7 instruction block and `~/.agents/skills/context7-mcp/SKILL.md`. Existing upstream instructions/skills and customized MCP entries are preserved. This guidance is independent of RTK's managed block; uninstall removes only unchanged receipt-owned guidance. Re-running setup, enabling Context7, or repairing missing guidance is idempotent. Restart/reload Codex if new skills or configuration are not yet visible.
+
+```bash
+kedvio setup --client codex
+# Restore guidance for an existing registration without reinstalling packages
+kedvio mcp enable context7 --client codex
+# Check the actual configured process, initialization and required tool discovery
+kedvio mcp check context7 --client codex
+# Explicitly make fixed public Rust library and documentation requests
+kedvio mcp check context7 --client codex --online
+```
+
+The offline doctor and setup summary cover local installation/configuration only. The MCP check spawns the configured process with a deadline and bounded output; it does not require npx and suppresses raw server diagnostics. Without --online, it does not call documentation tools or claim remote access succeeded. Online mode can consume a small amount of Context7 quota and requires network access. A successful probe is not proof that an already-running client has reloaded its configuration.
+
+If authentication is needed, sign into [Context7](https://context7.com/dashboard) and create a key, then use the masked prompt:
+
+```bash
+kedvio mcp auth context7 --client codex
+# Noninteractive alternative: pipe the key directly from your secret manager
+# into `kedvio mcp auth context7 --client codex --api-key-stdin`.
+```
+
+Kedvio does not automate account creation or browser login. It stores the validated key in `<kedvio-root>/credentials/context7.env` (directory 0700, file 0600), separate from client configs/receipts. Managed Node 22.23.2 loads this optional file via --env-file-if-exists; no secret value appears in command arguments. Inherited CONTEXT7_API_KEY takes precedence under Node's dotenv rules. Credentials are plaintext on disk under OS permissions, not encrypted or an OAuth session. Treat the file as sensitive. Disabling MCP retains it; a successful full Kedvio uninstall removes its state root.
+
+Authentication changes require a matching Kedvio-owned Codex entry. External/customized entries are left untouched, including configurations created by `npx ctx7 setup`. Their existing keys and authentication remain their owner's responsibility; the check command can still probe them. Do not delete working user configuration just to make it managed. Guidance onboarding for other clients remains separate work; their existing MCP installation is unchanged.
+
+References: [Context7 Codex setup](https://context7.com/docs/clients/codex), [Codex skill discovery](https://developers.openai.com/codex/skills), [Node dotenv behavior](https://nodejs.org/docs/latest-v22.x/api/cli.html).

@@ -152,6 +152,11 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn write_mcp_entry(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        if server_id == "context7" {
+            super::codex_context7::validate(&self.home, &self.receipts_dir)?;
+        }
+        let previous = self.read_mcp_entry(server_id)?;
+        let previous_receipt = self.load_receipt(server_id);
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -161,7 +166,31 @@ impl ClientAdapter for CodexAdapter {
                 });
             }
             match self.write_once(server_id, entry) {
-                Ok(()) => return Ok(()),
+                Ok(()) => {
+                    if let Err(error) = self.sync_mcp_guidance(server_id) {
+                        // Restore only our own write; preserve an intervening user edit.
+                        if self.read_mcp_entry(server_id)?.as_ref() == Some(entry) {
+                            let mut doc = self.read_config()?;
+                            if let Some(old) = previous.as_ref() {
+                                toml::set_mcp_entry(&mut doc, server_id, old);
+                            } else {
+                                toml::remove_mcp_entry(&mut doc, server_id);
+                            }
+                            toml::write_toml(
+                                &self.config_path(),
+                                &doc,
+                                Some(&self.backup_path(server_id)),
+                            )?;
+                            if let Some(old) = previous_receipt.as_ref() {
+                                self.save_receipt(server_id, old)?;
+                            } else {
+                                self.delete_receipt(server_id);
+                            }
+                        }
+                        return Err(error);
+                    }
+                    return Ok(());
+                }
                 Err(e) => match e {
                     KedvioError::ConfigRace { .. } => {
                         tracing::info!("codex: config race detected, retrying");
@@ -172,8 +201,26 @@ impl ClientAdapter for CodexAdapter {
         }
     }
 
+    fn sync_mcp_guidance(&self, server_id: &str) -> Result<(), KedvioError> {
+        if server_id == "context7" {
+            super::codex_context7::sync(&self.home, &self.receipts_dir)?;
+        }
+        Ok(())
+    }
+
+    fn verify_mcp_guidance(&self, server_id: &str) -> Result<bool, KedvioError> {
+        if server_id == "context7" {
+            super::codex_context7::ready(&self.home)
+        } else {
+            Ok(true)
+        }
+    }
+
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
         let live = self.read_mcp_entry(server_id)?;
+        if server_id == "context7" {
+            super::codex_context7::remove(&self.home, &self.receipts_dir)?;
+        }
         let receipt = self.load_receipt(server_id);
         match (live, receipt) {
             (Some(live_entry), Some(receipt_entry)) => {

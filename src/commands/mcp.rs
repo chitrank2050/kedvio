@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+mod context7;
+
 use crate::catalog::load_catalog;
 use crate::clients::{
     ClientAdapter, claude_code::ClaudeCodeAdapter, codex::CodexAdapter, detect_all_clients,
@@ -16,6 +18,25 @@ use crate::state::receipt::Receipt;
 /// MCP subcommand actions.
 #[derive(Debug, Clone)]
 pub enum McpAction {
+    /// Verify installed Context7 and configured MCP connectivity.
+    Check {
+        /// Tool identifier.
+        tool: String,
+        /// Configured client.
+        client: String,
+        /// Whether to make an online documentation request.
+        online: bool,
+    },
+    /// Configure private authentication for managed Context7.
+    Auth {
+        /// Tool identifier.
+        tool: String,
+        /// Configured client.
+        client: String,
+        /// Whether to read bounded stdin rather than prompt.
+        api_key_stdin: bool,
+    },
+
     /// List configured MCP servers and their active status across clients.
     List {
         /// Emit machine-readable JSON.
@@ -116,6 +137,16 @@ pub fn run_with_adapters(
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
 
     match action {
+        McpAction::Check {
+            tool,
+            client,
+            online,
+        } => context7::check(paths, adapters, &tool, &client, online),
+        McpAction::Auth {
+            tool,
+            client,
+            api_key_stdin,
+        } => context7::auth(paths, adapters, &tool, &client, api_key_stdin),
         McpAction::List { json } => list_mcp_servers(paths, adapters, &catalog, json),
         McpAction::Enable { tool, client } => {
             enable_mcp_server(paths, adapters, &catalog, &tool, client.as_deref())
@@ -309,6 +340,7 @@ fn enable_mcp_server(
             }
             "codex" => {
                 if adapters.codex.read_mcp_entry(tool_id)?.is_some() {
+                    adapters.codex.sync_mcp_guidance(tool_id)?;
                     println!("  • {} is already active for Codex CLI", tool_entry.name);
                 } else if let Some(saved) = adapters.codex.load_receipt(tool_id).or_else(|| {
                     receipt

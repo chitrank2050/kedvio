@@ -315,6 +315,12 @@ pub fn diagnose(
             for (client_id, change) in &receipt.clients {
                 let adapter = adapters.iter().find(|a| a.id() == client_id);
                 if let Some(adapter) = adapter {
+                    if tool_id == "context7"
+                        && !adapter.verify_mcp_guidance(tool_id).unwrap_or(false)
+                    {
+                        issues.push(DriftIssue::new(tool_id, format!("{client_id}_guidance"), DriftKind::Missing, "Context7 instructions or skill missing; MCP package presence alone does not complete onboarding", true));
+                        tool_has_issues = true;
+                    }
                     match change.entry_type.as_str() {
                         "mcp" => {
                             match adapter.read_mcp_entry(tool_id) {

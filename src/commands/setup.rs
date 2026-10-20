@@ -178,7 +178,9 @@ pub struct VerificationItem {
     pub name: String,
     /// Summary of client integrations (e.g. `mcp(claude, codex)`).
     pub integration_summary: String,
-    /// Whether the tool verification succeeded.
+    /// Scope of this verification; excludes live MCP/documentation access.
+    pub verification_scope: String,
+    /// Whether the local verification succeeded.
     pub verified: bool,
 }
 
@@ -338,6 +340,11 @@ async fn run_with_adapters_selected(
     }
 
     if plan.is_empty() {
+        for adapter in &target_adapters {
+            if adapter.read_mcp_entry("context7")?.is_some() {
+                adapter.sync_mcp_guidance("context7")?;
+            }
+        }
         if json {
             let result = SetupResult {
                 plan,
@@ -441,6 +448,12 @@ async fn run_with_adapters_selected(
 
     let elapsed = start_time.elapsed().as_secs_f64();
 
+    for adapter in &target_adapters {
+        if adapter.read_mcp_entry("context7")?.is_some() {
+            adapter.sync_mcp_guidance("context7")?;
+        }
+    }
+
     // 3. Build verification items
     let mut verifications = Vec::new();
     let tools_order = [
@@ -459,6 +472,7 @@ async fn run_with_adapters_selected(
                 id: tool_id.to_string(),
                 name: tool_name.to_string(),
                 integration_summary: summary,
+                verification_scope: "local_installation_and_configuration".into(),
                 verified: true,
             });
         }
@@ -475,7 +489,7 @@ async fn run_with_adapters_selected(
         println!("{json_output}");
     } else {
         println!();
-        println!("Verification Summary:");
+        println!("Local verification summary (MCP/documentation access not checked):");
         for item in &verifications {
             println!("  ✓ {:<16} {}", item.name, item.integration_summary);
         }

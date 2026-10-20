@@ -3,6 +3,7 @@
 pub mod claude_code;
 pub mod claude_desktop;
 pub mod codex;
+mod codex_context7;
 pub mod detection;
 pub mod instructions;
 pub mod opencode;
@@ -189,6 +190,16 @@ pub trait ClientAdapter {
 
     /// Verify the MCP entry for the given server ID matches expectations.
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
+
+    /// Synchronizes optional tool-specific guidance without changing other instruction blocks.
+    fn sync_mcp_guidance(&self, _server_id: &str) -> Result<(), KedvioError> {
+        Ok(())
+    }
+
+    /// Returns whether optional tool-specific guidance is present for this client.
+    fn verify_mcp_guidance(&self, _server_id: &str) -> Result<bool, KedvioError> {
+        Ok(true)
+    }
 
     /// Install a plugin (native CLI or marketplace).
     fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;

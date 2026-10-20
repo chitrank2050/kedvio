@@ -1,0 +1,260 @@
+//! Receipt-owned Context7 guidance independent of other managed instruction blocks.
+
+use crate::core::error::KedvioError;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+
+const BEGIN: &str = "<!-- BEGIN KEDVIO CONTEXT7 GUIDANCE -->";
+const END: &str = "<!-- END KEDVIO CONTEXT7 GUIDANCE -->";
+const RULE: &str = "\n<!-- BEGIN KEDVIO CONTEXT7 GUIDANCE -->\nUse Context7 for current library/API documentation: resolve-library-id, then query-docs. Never send credentials or private source code. Do not run npx setup to replace configured MCP entries.\n<!-- END KEDVIO CONTEXT7 GUIDANCE -->\n";
+const SKILL: &str = include_str!("../../assets/context7-skill.md");
+
+#[derive(Default, Serialize, Deserialize)]
+struct Ownership {
+    rule_hash: Option<String>,
+    skill_hash: Option<String>,
+}
+
+fn digest(value: &str) -> String {
+    hex::encode(Sha256::digest(value.as_bytes()))
+}
+fn skill_path(home: &Path) -> PathBuf {
+    home.join(".agents/skills/context7-mcp/SKILL.md")
+}
+fn receipt_path(receipts: &Path) -> PathBuf {
+    receipts.join("codex_context7_guidance.json")
+}
+
+fn read(path: &Path) -> Result<Option<String>, KedvioError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
+            return Err(KedvioError::Other(
+                "Context7 guidance path is not a regular file; preserving it".into(),
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    }
+    Ok(Some(std::fs::read_to_string(path)?))
+}
+
+fn ownership(receipts: &Path) -> Result<Ownership, KedvioError> {
+    match read(&receipt_path(receipts))? {
+        Some(text) => serde_json::from_str(&text).map_err(|_| {
+            KedvioError::Other("Context7 guidance receipt is invalid; preserving files".into())
+        }),
+        None => Ok(Ownership::default()),
+    }
+}
+
+fn upstream_rule(text: &str) -> bool {
+    text.contains("<!-- context7 -->")
+        && (text.matches("<!-- context7 -->").count() >= 2 || text.contains("<!-- /context7 -->"))
+}
+
+fn owned_block(text: &str) -> Option<&str> {
+    let start = text.find(BEGIN)?;
+    let end = text[start..].find(END)? + start + END.len();
+    // Include only the newline inserted by this integration, preserving user bytes.
+    let start = if text[..start].ends_with('\n') {
+        start - 1
+    } else {
+        start
+    };
+    let end = if text[end..].starts_with('\n') {
+        end + 1
+    } else {
+        end
+    };
+    text.get(start..end)
+}
+
+fn write_verified(
+    path: &Path,
+    value: &str,
+    expected: Option<&str>,
+    backup: &Path,
+) -> Result<(), KedvioError> {
+    let previous = read(path)?;
+    if previous.as_deref() != expected {
+        return Err(KedvioError::ConfigRace {
+            client: "codex".into(),
+        });
+    }
+    if previous.as_deref() == Some(value) {
+        return Ok(());
+    }
+    if let Some(old) = previous.as_deref() {
+        crate::config::atomic_write(backup, old.as_bytes())?;
+    }
+    crate::config::atomic_write(path, value.as_bytes())?;
+    if read(path)?.as_deref() != Some(value) {
+        return Err(KedvioError::ConfigRace {
+            client: "codex".into(),
+        });
+    }
+    Ok(())
+}
+
+pub(super) fn validate(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
+    ownership(receipts)?;
+    let text = read(&home.join(".codex/AGENTS.md"))?.unwrap_or_default();
+    read(&skill_path(home))?;
+    if text.matches(BEGIN).count() != text.matches(END).count()
+        || text.matches(BEGIN).count() > 1
+        || (text.contains(BEGIN) && owned_block(&text).is_none())
+    {
+        return Err(KedvioError::Other(
+            "Context7 guidance markers are ambiguous; preserving instructions".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn sync(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
+    validate(home, receipts)?;
+    let previous_receipt = read(&receipt_path(receipts))?;
+    let mut owned = ownership(receipts)?;
+    let agents = home.join(".codex/AGENTS.md");
+    let original_file = read(&agents)?;
+    let original = original_file.clone().unwrap_or_default();
+    let skill = skill_path(home);
+    let existing_skill = read(&skill)?;
+    // Validate all inputs before mutating either user-facing file.
+    if original.contains(BEGIN) != original.contains(END) {
+        return Err(KedvioError::Other(
+            "Context7 guidance markers are incomplete; preserving instructions".into(),
+        ));
+    }
+    let block = owned_block(&original);
+    let next = if let Some(block) = block {
+        if owned.rule_hash.as_deref() == Some(digest(block).as_str()) {
+            owned.rule_hash = Some(digest(RULE));
+            original.replacen(block, RULE, 1)
+        } else {
+            original.clone()
+        }
+    } else if upstream_rule(&original) {
+        original.clone()
+    } else {
+        owned.rule_hash = Some(digest(RULE));
+        format!("{original}{RULE}")
+    };
+    let write_skill = match existing_skill.as_deref() {
+        Some(text) => owned.skill_hash.as_deref() == Some(digest(text).as_str()),
+        None => true,
+    };
+    if write_skill {
+        owned.skill_hash = Some(digest(SKILL));
+    }
+    let encoded = serde_json::to_vec(&owned)
+        .map_err(|_| KedvioError::Other("Cannot encode guidance receipt".into()))?;
+    crate::config::atomic_write(&receipt_path(receipts), &encoded)?;
+    let result = (|| {
+        write_verified(
+            &agents,
+            &next,
+            original_file.as_deref(),
+            &receipts.join("codex_backups/context7_agents.md.bak"),
+        )?;
+        if write_skill {
+            write_verified(
+                &skill,
+                SKILL,
+                existing_skill.as_deref(),
+                &receipts.join("codex_backups/context7_skill.md.bak"),
+            )?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        restore_if_unchanged(&agents, &next, original_file.as_deref())?;
+        if write_skill {
+            restore_if_unchanged(&skill, SKILL, existing_skill.as_deref())?;
+        }
+        restore_if_unchanged(
+            &receipt_path(receipts),
+            std::str::from_utf8(&encoded)
+                .map_err(|_| KedvioError::Other("Invalid guidance receipt encoding".into()))?,
+            previous_receipt.as_deref(),
+        )?;
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn restore_if_unchanged(
+    path: &Path,
+    written: &str,
+    previous: Option<&str>,
+) -> Result<(), KedvioError> {
+    if read(path)?.as_deref() == Some(written) {
+        if let Some(previous) = previous {
+            crate::config::atomic_write(path, previous.as_bytes())?;
+        } else {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn ready(home: &Path) -> Result<bool, KedvioError> {
+    let text = read(&home.join(".codex/AGENTS.md"))?.unwrap_or_default();
+    let rule = owned_block(&text).is_some() || upstream_rule(&text);
+    let skill = read(&skill_path(home))?.is_some();
+    Ok(rule && skill)
+}
+
+pub(super) fn remove(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
+    let owned = ownership(receipts)?;
+    let agents = home.join(".codex/AGENTS.md");
+    if let Some(text) = read(&agents)? {
+        if let Some(block) = owned_block(&text) {
+            if owned.rule_hash.as_deref() == Some(digest(block).as_str()) {
+                write_verified(
+                    &agents,
+                    &text.replacen(block, "", 1),
+                    Some(&text),
+                    &receipts.join("codex_backups/context7_agents.md.bak"),
+                )?;
+            }
+        }
+    }
+    let skill = skill_path(home);
+    if let Some(text) = read(&skill)? {
+        if owned.skill_hash.as_deref() == Some(digest(&text).as_str()) {
+            std::fs::remove_file(skill)?;
+        }
+    }
+    match std::fs::remove_file(receipt_path(receipts)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    #[test]
+    fn stale_guidance_snapshot_preserves_intervening_edit() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("AGENTS.md");
+        std::fs::write(&path, "intervening user edit").unwrap();
+        assert!(
+            super::write_verified(
+                &path,
+                "stale replacement",
+                Some("old snapshot"),
+                &temp.path().join("backup")
+            )
+            .is_err()
+        );
+        assert_eq!(
+            std::fs::read_to_string(path).unwrap(),
+            "intervening user edit"
+        );
+    }
+}
