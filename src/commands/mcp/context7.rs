@@ -32,6 +32,11 @@ pub(super) fn check(
     online: bool,
 ) -> Result<(), KedvioError> {
     let adapter = client_adapter(adapters, tool, client)?;
+    if adapter.id() == "opencode" && adapters.opencode.is_mcp_enabled(tool)? == Some(false) {
+        return Err(KedvioError::Other(
+            "Context7 is disabled for OpenCode; enable it before checking connectivity".into(),
+        ));
+    }
     let entry = adapter.read_mcp_entry(tool)?.ok_or_else(|| {
         KedvioError::Other("Context7 is not configured for this client; run kedvio setup".into())
     })?;
@@ -47,16 +52,18 @@ pub(super) fn check(
             "not present; checking the existing client entry"
         }
     );
-    if adapter.id() == "codex" {
-        println!(
-            "Codex guidance: {}",
-            if adapter.verify_mcp_guidance(tool)? {
-                "present (managed or external)"
-            } else {
-                "missing; run kedvio mcp enable context7 --client codex"
-            }
-        );
-    }
+    println!(
+        "{} guidance: {}",
+        adapter.name(),
+        if adapter.verify_mcp_guidance(tool)? {
+            "present (managed or external)".to_string()
+        } else {
+            format!(
+                "missing; run kedvio mcp enable context7 --client {}",
+                adapter.id()
+            )
+        }
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -87,11 +94,6 @@ pub(super) fn auth(
 ) -> Result<(), KedvioError> {
     use std::io::{IsTerminal, Read};
     let adapter = client_adapter(adapters, tool, client)?;
-    if adapter.id() != "codex" {
-        return Err(KedvioError::Other(
-            "Private API-key onboarding currently targets Codex only".into(),
-        ));
-    }
     adapter.verify_mcp_entry(tool).map_err(|_| KedvioError::Other("Context7 entry is external, customized or missing; preserving it. Authentication changes require a Kedvio-owned entry".into()))?;
     let key = if api_key_stdin {
         let mut text = String::new();
@@ -121,7 +123,8 @@ pub(super) fn auth(
     };
     crate::integrations::context7::auth::configure(paths, adapter, &key)?;
     println!(
-        "Context7 credential stored privately; no key was written to client config or install receipts. Restart the client to reload it, then run kedvio mcp check context7 --client codex --online."
+        "Context7 credential stored privately; no key was written to client config or install receipts. Restart the client to reload it, then run kedvio mcp check context7 --client {} --online.",
+        adapter.id()
     );
     Ok(())
 }

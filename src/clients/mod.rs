@@ -3,7 +3,7 @@
 pub mod claude_code;
 pub mod claude_desktop;
 pub mod codex;
-mod codex_context7;
+mod context7_guidance;
 pub mod detection;
 pub mod instructions;
 pub mod opencode;

@@ -19,11 +19,22 @@ struct Ownership {
 fn digest(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
 }
-fn skill_path(home: &Path) -> PathBuf {
-    home.join(".agents/skills/context7-mcp/SKILL.md")
+fn skill_path(home: &Path, client: &str) -> PathBuf {
+    home.join(match client {
+        "claude" => ".claude/skills/context7-mcp/SKILL.md",
+        "opencode" => ".config/opencode/skills/context7-mcp/SKILL.md",
+        _ => ".agents/skills/context7-mcp/SKILL.md",
+    })
 }
-fn receipt_path(receipts: &Path) -> PathBuf {
-    receipts.join("codex_context7_guidance.json")
+fn instructions_path(home: &Path, client: &str) -> PathBuf {
+    home.join(match client {
+        "claude" => ".claude/CLAUDE.md",
+        "opencode" => ".config/opencode/AGENTS.md",
+        _ => ".codex/AGENTS.md",
+    })
+}
+fn receipt_path(receipts: &Path, client: &str) -> PathBuf {
+    receipts.join(format!("{client}_context7_guidance.json"))
 }
 
 fn read(path: &Path) -> Result<Option<String>, KedvioError> {
@@ -40,8 +51,8 @@ fn read(path: &Path) -> Result<Option<String>, KedvioError> {
     Ok(Some(std::fs::read_to_string(path)?))
 }
 
-fn ownership(receipts: &Path) -> Result<Ownership, KedvioError> {
-    match read(&receipt_path(receipts))? {
+fn ownership(receipts: &Path, client: &str) -> Result<Ownership, KedvioError> {
+    match read(&receipt_path(receipts, client))? {
         Some(text) => serde_json::from_str(&text).map_err(|_| {
             KedvioError::Other("Context7 guidance receipt is invalid; preserving files".into())
         }),
@@ -80,7 +91,7 @@ fn write_verified(
     let previous = read(path)?;
     if previous.as_deref() != expected {
         return Err(KedvioError::ConfigRace {
-            client: "codex".into(),
+            client: "context7 guidance".into(),
         });
     }
     if previous.as_deref() == Some(value) {
@@ -92,16 +103,16 @@ fn write_verified(
     crate::config::atomic_write(path, value.as_bytes())?;
     if read(path)?.as_deref() != Some(value) {
         return Err(KedvioError::ConfigRace {
-            client: "codex".into(),
+            client: "context7 guidance".into(),
         });
     }
     Ok(())
 }
 
-pub(super) fn validate(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
-    ownership(receipts)?;
-    let text = read(&home.join(".codex/AGENTS.md"))?.unwrap_or_default();
-    read(&skill_path(home))?;
+pub(super) fn validate(home: &Path, receipts: &Path, client: &str) -> Result<(), KedvioError> {
+    ownership(receipts, client)?;
+    let text = read(&instructions_path(home, client))?.unwrap_or_default();
+    read(&skill_path(home, client))?;
     if text.matches(BEGIN).count() != text.matches(END).count()
         || text.matches(BEGIN).count() > 1
         || (text.contains(BEGIN) && owned_block(&text).is_none())
@@ -113,14 +124,14 @@ pub(super) fn validate(home: &Path, receipts: &Path) -> Result<(), KedvioError> 
     Ok(())
 }
 
-pub(super) fn sync(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
-    validate(home, receipts)?;
-    let previous_receipt = read(&receipt_path(receipts))?;
-    let mut owned = ownership(receipts)?;
-    let agents = home.join(".codex/AGENTS.md");
+pub(super) fn sync(home: &Path, receipts: &Path, client: &str) -> Result<(), KedvioError> {
+    validate(home, receipts, client)?;
+    let previous_receipt = read(&receipt_path(receipts, client))?;
+    let mut owned = ownership(receipts, client)?;
+    let agents = instructions_path(home, client);
     let original_file = read(&agents)?;
     let original = original_file.clone().unwrap_or_default();
-    let skill = skill_path(home);
+    let skill = skill_path(home, client);
     let existing_skill = read(&skill)?;
     // Validate all inputs before mutating either user-facing file.
     if original.contains(BEGIN) != original.contains(END) {
@@ -151,20 +162,20 @@ pub(super) fn sync(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
     }
     let encoded = serde_json::to_vec(&owned)
         .map_err(|_| KedvioError::Other("Cannot encode guidance receipt".into()))?;
-    crate::config::atomic_write(&receipt_path(receipts), &encoded)?;
+    crate::config::atomic_write(&receipt_path(receipts, client), &encoded)?;
     let result = (|| {
         write_verified(
             &agents,
             &next,
             original_file.as_deref(),
-            &receipts.join("codex_backups/context7_agents.md.bak"),
+            &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
         )?;
         if write_skill {
             write_verified(
                 &skill,
                 SKILL,
                 existing_skill.as_deref(),
-                &receipts.join("codex_backups/context7_skill.md.bak"),
+                &receipts.join(format!("{client}_backups/context7_skill.md.bak")),
             )?;
         }
         Ok(())
@@ -175,7 +186,7 @@ pub(super) fn sync(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
             restore_if_unchanged(&skill, SKILL, existing_skill.as_deref())?;
         }
         restore_if_unchanged(
-            &receipt_path(receipts),
+            &receipt_path(receipts, client),
             std::str::from_utf8(&encoded)
                 .map_err(|_| KedvioError::Other("Invalid guidance receipt encoding".into()))?,
             previous_receipt.as_deref(),
@@ -200,16 +211,16 @@ fn restore_if_unchanged(
     Ok(())
 }
 
-pub(super) fn ready(home: &Path) -> Result<bool, KedvioError> {
-    let text = read(&home.join(".codex/AGENTS.md"))?.unwrap_or_default();
+pub(super) fn ready(home: &Path, client: &str) -> Result<bool, KedvioError> {
+    let text = read(&instructions_path(home, client))?.unwrap_or_default();
     let rule = owned_block(&text).is_some() || upstream_rule(&text);
-    let skill = read(&skill_path(home))?.is_some();
+    let skill = read(&skill_path(home, client))?.is_some();
     Ok(rule && skill)
 }
 
-pub(super) fn remove(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
-    let owned = ownership(receipts)?;
-    let agents = home.join(".codex/AGENTS.md");
+pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), KedvioError> {
+    let owned = ownership(receipts, client)?;
+    let agents = instructions_path(home, client);
     if let Some(text) = read(&agents)? {
         if let Some(block) = owned_block(&text) {
             if owned.rule_hash.as_deref() == Some(digest(block).as_str()) {
@@ -217,18 +228,18 @@ pub(super) fn remove(home: &Path, receipts: &Path) -> Result<(), KedvioError> {
                     &agents,
                     &text.replacen(block, "", 1),
                     Some(&text),
-                    &receipts.join("codex_backups/context7_agents.md.bak"),
+                    &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
                 )?;
             }
         }
     }
-    let skill = skill_path(home);
+    let skill = skill_path(home, client);
     if let Some(text) = read(&skill)? {
         if owned.skill_hash.as_deref() == Some(digest(&text).as_str()) {
             std::fs::remove_file(skill)?;
         }
     }
-    match std::fs::remove_file(receipt_path(receipts)) {
+    match std::fs::remove_file(receipt_path(receipts, client)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
