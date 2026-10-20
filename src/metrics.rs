@@ -99,43 +99,44 @@ impl Default for MetricsLedger {
 }
 
 impl MetricsLedger {
-    /// Loads a ledger, merging any sandbox fallback events when loading the default ledger, returning an empty one when the file does not exist.
+    /// Loads the local ledger, returning an empty one when it does not exist.
+    /// Shared temporary files are never imported automatically.
     pub fn load(path: &Path) -> Result<Self, io::Error> {
-        let fallback = fallback_ledger_path();
-        if is_default_app_metrics_path(path) {
-            Self::load_with_fallback(path, &fallback)
-        } else {
-            Self::load_single_file(path)
-        }
+        Self::load_single_file(path)
     }
 
-    /// Loads a ledger and merges any fallback events from the given fallback path.
+    /// Reads a combined snapshot of two explicitly selected ledgers.
+    /// Both files remain unchanged; callers must not persist the snapshot as an import.
+    /// Locks are acquired in path order to serialize with writers without lock inversion.
     pub fn load_with_fallback(path: &Path, fallback: &Path) -> Result<Self, io::Error> {
-        let mut ledger = Self::load_single_file(path)?;
-        if path != fallback && fallback.is_file() {
-            if let Ok(mut fallback_ledger) = Self::load_single_file(fallback) {
-                if !fallback_ledger.events.is_empty() {
-                    ledger.events.append(&mut fallback_ledger.events);
-                    ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-                    ledger.events.dedup_by(|a, b| {
-                        a.timestamp == b.timestamp
-                            && a.tool == b.tool
-                            && a.input_bytes == b.input_bytes
-                    });
-                    if let Ok(_lock) = acquire_metrics_lock(path) {
-                        if ledger.save(path).is_ok() {
-                            let _ = std::fs::remove_file(fallback);
-                            let _ = std::fs::remove_file(fallback.with_extension("lock"));
-                        }
-                    }
-                }
-            }
+        if path == fallback {
+            let _lock = acquire_metrics_lock(path)?;
+            return Self::read_single_file(path, false);
         }
+        if path.with_extension("lock") == fallback.with_extension("lock") {
+            return Err(invalid_data("metrics ledgers must use distinct lock paths"));
+        }
+        let (first, second) = if path < fallback {
+            (path, fallback)
+        } else {
+            (fallback, path)
+        };
+        let _first_lock = acquire_metrics_lock(first)?;
+        let _second_lock = acquire_metrics_lock(second)?;
+        let mut ledger = Self::read_single_file(path, false)?;
+        ledger
+            .events
+            .extend(Self::read_single_file(fallback, false)?.events);
+        ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
         Ok(ledger)
     }
 
     /// Loads a single ledger file without merging fallback data.
     pub fn load_single_file(path: &Path) -> Result<Self, io::Error> {
+        Self::read_single_file(path, true)
+    }
+
+    fn read_single_file(path: &Path, migrate: bool) -> Result<Self, io::Error> {
         let file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -143,8 +144,10 @@ impl MetricsLedger {
                     let legacy_path = path.with_extension("json");
                     if legacy_path.is_file() {
                         let legacy = Self::load_single_file(&legacy_path)?;
-                        legacy.save(path)?;
-                        let _ = std::fs::remove_file(&legacy_path);
+                        if migrate {
+                            legacy.save(path)?;
+                            let _ = std::fs::remove_file(&legacy_path);
+                        }
                         return Ok(legacy);
                     }
                 }
@@ -269,6 +272,7 @@ impl MetricsLedger {
                 ..Self::default()
             }
         };
+        validate_append_boundary(path)?;
         current.events.push(event.clone());
         if current.events.len() > MAX_METRIC_EVENTS {
             let excess = current.events.len() - MAX_METRIC_EVENTS;
@@ -355,6 +359,7 @@ impl MetricsLedger {
         } else {
             Self::default()
         };
+        validate_append_boundary(path)?;
         current.events.push(event.clone());
         if current.events.len() > MAX_METRIC_EVENTS {
             let excess = current.events.len() - MAX_METRIC_EVENTS;
@@ -385,32 +390,12 @@ impl MetricsLedger {
     }
 
     /// Records an event best-effort when metrics recording is enabled.
+    /// An unwritable state directory drops the observation without affecting the caller.
+    /// No shared temporary fallback is written.
     pub fn record_best_effort_if_enabled(path: &Path, lock_path: &Path, event: MetricEvent) {
-        if let Err(error) = Self::record_if_enabled(path, lock_path, event.clone()) {
+        if let Err(error) = Self::record_if_enabled(path, lock_path, event) {
             tracing::debug!(error = %error, path = %path.display(), "metrics recording failed open");
-            if (error.kind() == io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(1))
-                && recording_setting_path(path).is_file()
-            {
-                let fallback = fallback_ledger_path();
-                let _ = Self::record_fallback(&fallback, event);
-            }
         }
-    }
-
-    fn record_fallback(path: &Path, event: MetricEvent) -> Result<(), io::Error> {
-        let mut event = event;
-        event.timestamp = normalize_timestamp(&event.timestamp)?;
-        validate_event(&event)?;
-        let _lock = acquire_metrics_lock(path)?;
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)?;
-        let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
-        line.push(b'\n');
-        file.write_all(&line)?;
-        file.flush()?;
-        Ok(())
     }
 
     /// Records an event without allowing metrics failures to affect the caller.
@@ -428,6 +413,7 @@ impl MetricsLedger {
             return Ok(0);
         }
         let mut current = Self::load(path)?;
+        validate_append_boundary(path)?;
         let before = current.events.len();
         current
             .events
@@ -441,10 +427,6 @@ impl MetricsLedger {
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         let _ = std::fs::remove_file(path.with_extension("json"));
-        if is_default_app_metrics_path(path) {
-            let _ = std::fs::remove_file(fallback_ledger_path());
-            let _ = std::fs::remove_file(fallback_lock_path());
-        }
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -524,6 +506,34 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
     Ok(lock)
 }
 
+// Reads tolerate a final interrupted record for reporting; writes must not turn
+// that tail into interior corruption or silently discard it on replacement.
+fn validate_append_boundary(path: &Path) -> io::Result<()> {
+    let content = match std::fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if content.trim_start().starts_with('{')
+        && content.contains("\"events\"")
+        && serde_json::from_str::<serde_json::Value>(&content).is_ok()
+    {
+        return Ok(());
+    }
+    let last = content.lines().rev().find(|line| !line.trim().is_empty());
+    if !content.ends_with('\n')
+        || last.is_none_or(|line| {
+            serde_json::from_str::<HeaderLine>(line).is_err()
+                && serde_json::from_str::<MetricEvent>(line).is_err()
+        })
+    {
+        return Err(invalid_data(
+            "metrics ledger has an unfinished trailing record; preserve or reset it before recording",
+        ));
+    }
+    Ok(())
+}
+
 fn validate_event(event: &MetricEvent) -> io::Result<()> {
     for (name, value) in [
         ("client", event.client.as_str()),
@@ -571,21 +581,4 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
         )));
     }
     Ok(())
-}
-
-fn fallback_ledger_path() -> std::path::PathBuf {
-    std::path::PathBuf::from("/tmp/kedvio-metrics.jsonl")
-}
-
-fn fallback_lock_path() -> std::path::PathBuf {
-    std::path::PathBuf::from("/tmp/kedvio-metrics.lock")
-}
-
-fn is_default_app_metrics_path(path: &Path) -> bool {
-    if let Ok(default_paths) = crate::core::paths::KedvioPaths::new() {
-        if path == default_paths.metrics {
-            return true;
-        }
-    }
-    false
 }

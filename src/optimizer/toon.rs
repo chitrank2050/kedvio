@@ -2,7 +2,7 @@
 //!
 //! Converts uniform JSON arrays into compact, single-header tabular representations
 //! (`items[N]{col1,col2,...}:\nval1,val2\n...`) to reduce LLM context token consumption
-//! by 40–60% while preserving 100% of underlying facts.
+//! only for validated flat scalar tables. Unsupported shapes retain their original output.
 
 use serde_json::Value;
 
@@ -34,37 +34,34 @@ pub fn try_encode_toon(input: &str) -> Option<ToonResult> {
     }
 
     let parsed: Value = serde_json::from_str(trimmed).ok()?;
+    validate_source_values(trimmed)?;
     let (label, array) = extract_target_array(&parsed)?;
 
     if array.len() < 2 {
         return None;
     }
 
-    // Inspect first few elements to ensure they are objects
     let first_obj = array.first()?.as_object()?;
     if first_obj.is_empty() {
         return None;
     }
 
-    // Collect canonical columns from the first object, preserving order
+    // Header fields must not introduce delimiters or ambiguous table structure.
     let columns: Vec<String> = first_obj.keys().cloned().collect();
-    if columns.is_empty() {
+    if columns.iter().any(|key| {
+        key.is_empty()
+            || !key.chars().enumerate().all(|(index, ch)| {
+                ch == '_' || ch.is_ascii_alphabetic() || (index > 0 && ch.is_ascii_digit())
+            })
+    }) {
         return None;
     }
 
-    // Verify at least 70% of objects share these columns (uniformity)
-    let uniform_count = array
-        .iter()
-        .filter(|item| {
-            if let Some(obj) = item.as_object() {
-                columns.iter().filter(|col| obj.contains_key(*col)).count() >= columns.len() / 2
-            } else {
-                false
-            }
+    if array.iter().any(|item| {
+        item.as_object().is_none_or(|object| {
+            object.len() != columns.len() || columns.iter().any(|key| !object.contains_key(key))
         })
-        .count();
-
-    if uniform_count < (array.len() * 7) / 10 {
+    }) {
         return None;
     }
 
@@ -79,13 +76,11 @@ pub fn try_encode_toon(input: &str) -> Option<ToonResult> {
 
     // Rows
     for item in array {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
+        let obj = item.as_object()?;
         let row_values: Vec<String> = columns
             .iter()
-            .map(|col| obj.get(col).map_or_else(String::new, format_toon_value))
-            .collect();
+            .map(|col| format_toon_value(obj.get(col)?))
+            .collect::<Option<_>>()?;
         out.push_str(&row_values.join(","));
         out.push('\n');
     }
@@ -106,51 +101,84 @@ pub fn try_encode_toon(input: &str) -> Option<ToonResult> {
     }
 }
 
+// Value parsing can erase duplicate keys or round large numbers. Decline inputs
+// whose facts cannot survive parsing, rather than inventing a broader codec.
+fn validate_source_values(input: &str) -> Option<()> {
+    let bytes = input.as_bytes();
+    let mut objects: Vec<std::collections::HashSet<String>> = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'{' => {
+                objects.push(std::collections::HashSet::new());
+                index += 1;
+            }
+            b'}' => {
+                objects.pop()?;
+                index += 1;
+            }
+            b'"' => {
+                let start = index;
+                index += 1;
+                while index < bytes.len() && bytes[index] != b'"' {
+                    if bytes[index] == b'\\' {
+                        index += 1;
+                    }
+                    index += 1;
+                }
+                index += 1;
+                let text = input.get(start..index)?;
+                let mut next = index;
+                while next < bytes.len() && bytes[next].is_ascii_whitespace() {
+                    next += 1;
+                }
+                if bytes.get(next) == Some(&b':') {
+                    let key: String = serde_json::from_str(text).ok()?;
+                    if !objects.last_mut()?.insert(key) {
+                        return None;
+                    }
+                }
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = index;
+                while index < bytes.len()
+                    && matches!(bytes[index], b'0'..=b'9' | b'-' | b'+' | b'.' | b'e' | b'E')
+                {
+                    index += 1;
+                }
+                let original = input.get(start..index)?;
+                let number: serde_json::Number = serde_json::from_str(original).ok()?;
+                if number.to_string() != original {
+                    return None;
+                }
+            }
+            _ => index += 1,
+        }
+    }
+    Some(())
+}
+
 /// Identifies an array suitable for tabular conversion.
 fn extract_target_array(val: &Value) -> Option<(String, &Vec<Value>)> {
     match val {
         Value::Array(arr) => Some(("items".to_string(), arr)),
-        Value::Object(map) => {
-            // Check common list container field names
-            for candidate in [
-                "items", "data", "records", "results", "tools", "users", "rows",
-            ] {
-                if let Some(Value::Array(arr)) = map.get(candidate) {
-                    return Some((candidate.to_string(), arr));
-                }
+        Value::Object(map) if map.len() == 1 => {
+            let (label, value) = map.iter().next()?;
+            if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return None;
             }
-            // If the object only has 1 array field, pick that
-            let array_fields: Vec<_> = map
-                .iter()
-                .filter_map(|(k, v)| v.as_array().map(|arr| (k.clone(), arr)))
-                .collect();
-            if array_fields.len() == 1 {
-                return array_fields.into_iter().next();
-            }
-            None
+            Some((label.clone(), value.as_array()?))
         }
         _ => None,
     }
 }
 
 /// Formats a single JSON value for compact TOON row placement.
-fn format_toon_value(val: &Value) -> String {
+fn format_toon_value(val: &Value) -> Option<String> {
     match val {
-        Value::Null => "".to_string(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => {
-            if s.contains(',') || s.contains('\n') || s.contains('"') {
-                // Quote and escape if containing delimiter characters
-                format!("\"{}\"", s.replace('"', "\\\"").replace('\n', " "))
-            } else {
-                s.clone()
-            }
-        }
-        Value::Array(arr) => {
-            format!("[{} items]", arr.len())
-        }
-        Value::Object(_) => "{object}".to_string(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Some(val.to_string()),
+        Value::String(s) => serde_json::to_string(s).ok(),
+        Value::Array(_) | Value::Object(_) => None,
     }
 }
 
@@ -171,8 +199,16 @@ mod tests {
         assert_eq!(result.record_count, 3);
         assert!(result.toon_bytes < result.original_bytes);
         assert!(result.formatted.starts_with("items[3]{id,name,status}:\n"));
-        assert!(result.formatted.contains("1,service-alpha,active\n"));
-        assert!(result.formatted.contains("2,service-beta,pending\n"));
+        assert!(
+            result
+                .formatted
+                .contains("1,\"service-alpha\",\"active\"\n")
+        );
+        assert!(
+            result
+                .formatted
+                .contains("2,\"service-beta\",\"pending\"\n")
+        );
     }
 
     #[test]
@@ -205,6 +241,6 @@ mod tests {
 
         let result = try_encode_toon(json).expect("should encode");
         assert!(result.formatted.contains("\"item, with, commas\",100"));
-        assert!(result.formatted.contains("clean item,200"));
+        assert!(result.formatted.contains("\"clean item\",200"));
     }
 }

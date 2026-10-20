@@ -69,6 +69,9 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'deny.toml'
+              - '.release-policy.toml'
+              - 'scripts/release/**'
+              - 'clippy.toml'
               - 'rust-toolchain.toml'
               - 'rustfmt.toml'
             workflows:
@@ -118,6 +121,7 @@ jobs:
           python3 tests/release/version-guard.py
           python3 tests/release/notes-composition.py
           python3 tests/release/checksum-compatibility.py
+          python3 tests/release/policy-guard.py
 
       - name: Capture failure summary
         if: failure()

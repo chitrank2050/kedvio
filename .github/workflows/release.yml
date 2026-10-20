@@ -52,6 +52,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Check GitHub release policy
+        run: python3 scripts/release/verify-release-policy.py --channel github
+
       - name: Resolve release tag
         id: release
         env:

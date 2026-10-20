@@ -246,7 +246,7 @@ kedvio savings --client claude --json
 
 ### `kedvio metrics`
 
-Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl`).
+Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl`). Recording is best-effort; an unwritable state directory skips the observation. No shared `/tmp` fallback is written, imported or reset. Existing legacy shared files are left untouched.
 
 - `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.

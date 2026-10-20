@@ -1,0 +1,5 @@
+# GitHub Releases continue during development. Public distribution waits for plan completion.
+[release]
+github_releases = true
+public_distribution = false
+plan_completed = false
