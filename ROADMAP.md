@@ -19,7 +19,7 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 2. **Deterministic Prompt Cache Alignment (Prefix Stabilization)**:
    - Stabilizes and canonicalizes client configuration files (`claude.json`, `opencode.json`, `config.toml`).
    - Alphabetically sorts MCP tool definitions and canonicalizes instruction block ordering in `AGENTS.md` and `CLAUDE.md`.
-   - Guarantees byte-identical prompt prefixes to achieve 90%+ Anthropic and OpenAI KV prompt cache hit rates.
+   - Stabilizes managed configuration ordering for identical inputs. Provider cache reuse also depends on client/model behavior; no cache-hit percentage is guaranteed.
 
 3. **MCP Tool Schema Minification & TOON Compacting**:
    - Prunes redundant docstrings and compacts JSON schemas for registered MCP tools at install/config time.
@@ -63,13 +63,13 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
 
 ## 🛡️ Release & Acceptance Quality Checks
 
-v0.3.1 is published in the private repository. The [readiness record](docs/release/v0.3.1-readiness.md) records its acceptance evidence and limitations; the [repository audit](docs/plans/repository-audit-cleanup.md) tracks subsequently discovered defects. GitHub Releases continue during development. Making the project public and public package distribution (including Homebrew) are held until the committed PLAN.md is complete and the user explicitly authorizes public launch. Optional TOON/AST evaluations do not block plan completion.
+v0.3.2 is published in the private repository; its [release preparation record](docs/release/v0.3.2-readiness.md) supplements the earlier acceptance evidence. The [v0.3.1 readiness record](docs/release/v0.3.1-readiness.md) records the earlier acceptance evidence and limitations; the [repository audit](docs/plans/repository-audit-cleanup.md) tracks subsequently discovered defects. GitHub Releases continue during development. Making the project public and public package distribution (including Homebrew) are held until the committed PLAN.md is complete and the user explicitly authorizes public launch. Optional TOON/AST evaluations do not block plan completion.
 
 - [ ] **Optional Changelog Presentation & Historical Release-Note Polish**:
   - Eliminate robotic 600-line raw commit dumps in release notes.
   - Redesign `cliff.toml` and release workflow to filter internal test/CI/chore noise and group features under customer-centric headings.
   - Deliver human-curated release notes matching Repomix and Astro (executive summary, hero highlights, code examples, benchmark table, and collapsible commit log).
-  - Update GitHub release `v0.2.0` with curated release notes ([docs/release/v0.2.0-release-notes.md](docs/release/v0.2.0-release-notes.md)).
+  - Update GitHub release `v0.2.0` with curated release notes (draft not yet created: `docs/release/v0.2.0-release-notes.md`).
 - [x] **macOS Apple Silicon Acceptance (Same-Machine Alternative)**:
   - User authorized the populated MacBook because no clean device is available. Packaged CLI, managed runtimes, document conversion and real MCP requests pass without changing client configs.
   - Install/update/rollback/uninstall behavior passes isolated lifecycle tests; no fresh real-client installation or clean-device result is claimed.
@@ -99,7 +99,7 @@ v0.3.1 is published in the private repository. The [readiness record](docs/relea
 
 ---
 
-## 🌟 Post-Public: V4 Workspace Intelligence & Protocol Platform (`v0.3.0` – `v0.5.0`)
+## 🌟 Planned Workspace Intelligence & Protocol Platform (`v0.3.0` – `v0.5.0`)
 
 V4 closes the competitive gaps with Repomix, Extra Headroom, RTK, and Aider, establishing Kedvio as the comprehensive zero-daemon context platform.
 
@@ -132,15 +132,15 @@ Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-com
 - [x] **Publish an adoption decision for each experiment**:
   - Adopt opt-in, promote to default, defer or reject, with supported scope and measured costs. Assign a release target only after evaluation.
 
-### Phase 4.2: KV Cache Telemetry & Headless MCP Server (`v0.4.0`)
-- [ ] **Non-Invasive Prompt Cache Telemetry**:
-  - Local transcript parser for Claude Code (`~/.claude/projects/`) and Codex session logs.
-  - Extracts `cache_read_input_tokens`, `cache_creation_input_tokens`, and standard tokens.
-  - Dedicated **Prompt Cache Efficiency** gauge and dollar savings calculation in `kedvio dashboard` and `kedvio savings --cache`.
-- [ ] **Headless Stdio MCP Server (`kedvio serve --mcp`)**:
-  - Standard JSON-RPC 2.0 MCP server over `stdio`.
-  - Exposes `kedvio_outline`, `kedvio_pack`, `kedvio_expand`, and `kedvio_map`.
-  - Zero-proxy integration with Cursor (`~/.cursor/mcp.json`), Windsurf, VS Code, and Claude Desktop.
+### Phase 4.2: Observed Cache Telemetry & Client-Launched MCP (`v0.4.0`)
+
+Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approval is pending; no runtime implementation or compatibility gate is complete.
+
+- [ ] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
+- [ ] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
+- [ ] **Scoped stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
+- [ ] **Client acceptance:** Cursor, Windsurf, VS Code and Claude Desktop through verified adapters/configuration rollback and versioned real-client checks.
+- [ ] **Stable release:** Sequential reviewed phase PRs, then Prepare Release for v0.4.0 after all acceptance gates. No speculative alpha/beta/rc tags or public distribution changes.
 
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
