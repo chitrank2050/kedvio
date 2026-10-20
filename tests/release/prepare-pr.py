@@ -2,6 +2,7 @@
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ import json, os, pathlib, sys
 state = pathlib.Path(os.environ['FAKE_GH_STATE'])
 data = json.loads(state.read_text())
 args = sys.argv[1:]
+assert os.environ['GH_TOKEN'] == 'app-fixture', 'PR credential scope mismatch'
 if args[:2] == ['pr', 'list']:
     if '--head' in args:
         print(json.dumps(data['existing']))
@@ -56,7 +58,10 @@ class PreparePrTests(unittest.TestCase):
         gh = binaries / 'gh'
         gh.write_text(FAKE_GH)
         gh.chmod(0o755)
-        self.env = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ['PATH'], FAKE_GH_STATE=str(self.state), RELEASE_BASE_BRANCH='main')
+        git = binaries / 'git'
+        git.write_text("#!/usr/bin/env python3\nimport os, sys\nif any(arg in {'fetch', 'push', 'ls-remote'} for arg in sys.argv[1:]):\n    assert os.environ['GH_TOKEN'] == 'repository-fixture', 'Git credential scope mismatch'\nos.execv(os.environ['REAL_GIT'], ['git', *sys.argv[1:]])\n")
+        git.chmod(0o755)
+        self.env = dict(os.environ, PATH=str(binaries) + os.pathsep + os.environ['PATH'], FAKE_GH_STATE=str(self.state), RELEASE_BASE_BRANCH='main', GH_TOKEN='app-fixture', RELEASE_GIT_TOKEN='repository-fixture', REAL_GIT=shutil.which('git'))
 
     def command(self, *args, cwd=None):
         return subprocess.check_output(args, cwd=cwd or self.repo, stderr=subprocess.STDOUT, text=True)
@@ -73,7 +78,7 @@ class PreparePrTests(unittest.TestCase):
 
     def checkout_main(self):
         self.git('switch', 'main')
-        self.git('branch', '-D', 'codex/release-v0.3.2')
+        self.git('branch', '-D', 'chore/release-v0.3.2')
 
     def test_creates_one_pr_and_retries_without_rewriting_branch_or_notes(self):
         first = self.prepare()
@@ -102,7 +107,7 @@ class PreparePrTests(unittest.TestCase):
 
     def test_conflicting_pr_and_published_tag_fail_before_branch_creation(self):
         data = json.loads(self.state.read_text())
-        data['open'] = [{'headRefName':'codex/release-v0.4.0','url':'https://example.test/pr/2'}]
+        data['open'] = [{'headRefName':'chore/release-v0.4.0','url':'https://example.test/pr/2'}]
         self.state.write_text(json.dumps(data))
         self.assertNotEqual(self.prepare().returncode, 0)
         self.assertEqual(self.git('branch', '--show-current').strip(), 'main')
@@ -121,7 +126,7 @@ class PreparePrTests(unittest.TestCase):
         self.commit('new main work')
         self.git('push', 'origin', 'main')
         self.assertNotEqual(self.prepare().returncode, 0)
-        remote = self.git('ls-remote', 'origin', 'refs/heads/codex/release-v0.3.2').split()[0]
+        remote = self.git('ls-remote', 'origin', 'refs/heads/chore/release-v0.3.2').split()[0]
         self.assertEqual(remote, original)
 
 
@@ -129,11 +134,11 @@ class PreparePrTests(unittest.TestCase):
         self.assertEqual(self.prepare().returncode, 0)
         (self.repo / 'custom.txt').write_text('preserve custom work')
         self.commit('custom release work')
-        self.git('push', 'origin', 'HEAD:refs/heads/codex/release-v0.3.2')
+        self.git('push', 'origin', 'HEAD:refs/heads/chore/release-v0.3.2')
         original = self.git('rev-parse', 'HEAD').strip()
         self.checkout_main()
         self.assertNotEqual(self.prepare().returncode, 0)
-        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/codex/release-v0.3.2').split()[0], original)
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/chore/release-v0.3.2').split()[0], original)
         self.checkout_main()
         data = json.loads(self.state.read_text())
         data['existing'][0]['state'] = 'CLOSED'
@@ -160,7 +165,7 @@ class PreparePrTests(unittest.TestCase):
         manifest.write_text(manifest.read_text() + '\n[dependencies]\ncustom = "99"\n')
         self.git('add', 'Cargo.toml')
         self.git('-c', 'core.hooksPath=/dev/null', 'commit', '--amend', '--no-edit')
-        self.git('push', '--force-with-lease', 'origin', 'HEAD:refs/heads/codex/release-v0.3.2')
+        self.git('push', '--force-with-lease', 'origin', 'HEAD:refs/heads/chore/release-v0.3.2')
         original = self.git('rev-parse', 'HEAD').strip()
         data = json.loads(self.state.read_text())
         data['existing'] = []
@@ -168,7 +173,7 @@ class PreparePrTests(unittest.TestCase):
         self.checkout_main()
         result = self.prepare()
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/codex/release-v0.3.2').split()[0], original)
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/chore/release-v0.3.2').split()[0], original)
         self.assertEqual(len(json.loads(self.state.read_text())['bodies']), 1)
 
 

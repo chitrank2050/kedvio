@@ -23,7 +23,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
@@ -62,12 +61,21 @@ jobs:
           TAG_NAME: ${{ steps.version.outputs.tag }}
         run: python3 scripts/release/compose-notes.py "$TAG_NAME" "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/release-preview.md"
 
+      - name: Create scoped PR token with existing GitHub App
+        id: bot
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          client-id: ${{ secrets.CHITRANK_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.CHITRANK_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
       - name: Create or reuse preparation PR
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_VERSION: ${{ inputs.version }}
           RELEASE_BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          gh auth setup-git
+          GH_TOKEN="$RELEASE_GIT_TOKEN" gh auth setup-git
           bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md" | tee "$RUNNER_TEMP/preparation-result.txt"
           cat "$RUNNER_TEMP/preparation-result.txt" >> "$GITHUB_STEP_SUMMARY"

@@ -2,6 +2,9 @@
 # Prepare reviewable version changes; never tag, publish, merge, or force-push.
 set -euo pipefail
 
+# Git writes use the repository token; the PR-only App token stays scoped to gh.
+git() { GH_TOKEN="${RELEASE_GIT_TOKEN:-${GH_TOKEN:-}}" command git "$@"; }
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 input_version="${1:?Usage: prepare-pr.sh VERSION NOTES_PREVIEW}"
 notes_preview="${2:?Usage: prepare-pr.sh VERSION NOTES_PREVIEW}"
@@ -9,7 +12,7 @@ base_branch="${RELEASE_BASE_BRANCH:-main}"
 python3 "$script_dir/set-version.py" "$input_version" --root "$PWD" --validate
 version="${input_version#v}"
 tag="v$version"
-branch="codex/release-$tag"
+branch="chore/release-$tag"
 
 fail() { echo "::error::$*" >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || fail "Release preparation requires a clean checkout"
@@ -22,7 +25,7 @@ if git show-ref --verify --quiet "refs/tags/$tag"; then
 fi
 
 prs="$(gh pr list --base "$base_branch" --state open --json headRefName,url --limit 1000)"
-conflicts="$(jq -r --arg branch "$branch" '.[] | select(.headRefName | startswith("codex/release-v")) | select(.headRefName != $branch) | .url' <<< "$prs")"
+conflicts="$(jq -r --arg branch "$branch" '.[] | select(.headRefName | startswith("chore/release-v")) | select(.headRefName != $branch) | .url' <<< "$prs")"
 [ -z "$conflicts" ] || fail "Another release preparation PR is open: $conflicts"
 existing="$(gh pr list --head "$branch" --base "$base_branch" --state all --json url,state --limit 100)"
 [ "$(jq 'length' <<< "$existing")" -le 1 ] || fail "Ambiguous preparation PR history for $branch"
@@ -73,7 +76,7 @@ trap 'rm -f "$body"' EXIT
   echo "Prepare $tag by aligning the manifest and both lockfiles without changing dependencies."
   echo
   echo "Review and merge this PR before running Release with mode=create and version=$version."
-  echo "Approve workflow runs if GitHub requests it. Preparation does not publish or enable public distribution."
+  echo "Confirm required checks pass before merging. Preparation does not publish or enable public distribution."
   echo
   echo "## Generated release notes preview"
   cat "$notes_preview"
