@@ -337,7 +337,7 @@ pub enum McpCommand {
     Auth {
         /// MCP identifier (currently context7).
         tool: String,
-        /// Client (currently codex).
+        /// Client: claude, codex or opencode.
         #[arg(short, long, default_value = "codex")]
         client: String,
         /// Read a key from bounded stdin instead of a masked interactive prompt.

@@ -185,7 +185,7 @@ kedvio dashboard
 Inspect signatures, classes, methods, and line numbers without flooding context with raw file text:
 
 ```bash
-# Inspect symbol outline with exact line spans (L008-L032)
+# Inspect lexical declarations with approximate source line ranges
 kedvio outline src/service.rs
 
 # Filter to show only structs, interfaces, and types
@@ -267,7 +267,7 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 | **Resident Memory**   | **0 MB** (exits immediately)                 | 150–500 MB background daemon            | 0 MB                      |
 | **Added Latency**     | **0 ms** (direct HTTPS to LLM)               | 20–50 ms network hop per token          | 0 ms                      |
 | **Crash Risk**        | **Zero** (transient hooks fail open)         | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
-| **API Key Privacy**   | **Zero-Trust** (never touches keys)          | Intercepts all keys in local HTTP proxy | Direct                    |
+| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/addons/context7.md#client-onboarding-authentication-and-verification)          | Intercepts all keys in local HTTP proxy | Direct                    |
 | **Prompt Caching**    | **Deterministic Alignment** (byte-identical) | Heuristic reordering                    | Uncontrolled drift        |
 | **Reversible Output** | `kedvio expand <id>` via local store         | Proxy retrieval endpoint                | None                      |
 | **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)      | Dedicated desktop app                   | Manual scripts            |
@@ -278,7 +278,7 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 
 | Client               | Configuration Path                   | Optimization Engine                                      | MCP Tool Support |
 | :------------------- | :----------------------------------- | :------------------------------------------------------- | :--------------- |
-| **Claude Code CLI**  | `~/.claude/settings.json`            | `PostToolUse` Bash hook + TOON tabular compacting        | Stdio MCP        |
+| **Claude Code CLI**  | `~/.claude/settings.json` (hooks), `~/.claude.json` (MCP) | `PostToolUse` Bash hook + TOON tabular compacting        | Stdio MCP        |
 | **OpenAI Codex CLI** | `~/.codex/config.toml` + `AGENTS.md` | Proactive `AGENTS.md` steering + RTK command compression | Stdio MCP        |
 | **OpenCode CLI**     | `~/.config/opencode/`                | Native JavaScript output-folding plugin                  | Stdio MCP        |
 
