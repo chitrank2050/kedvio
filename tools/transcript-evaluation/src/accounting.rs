@@ -116,7 +116,9 @@ pub fn parse_candidate(
     line: &[u8],
 ) -> Result<Option<CandidateEvent>, ProbeError> {
     crate::validation::validate(line)?;
-    let e: Envelope = serde_json::from_slice(line).map_err(|_| ProbeError::InvalidRecord)?;
+    let mut d = serde_json::Deserializer::from_slice(line);
+    d.disable_recursion_limit();
+    let e = Envelope::deserialize(&mut d).map_err(|_| ProbeError::InvalidRecord)?;
     let (id, usage) = match profile {
         Profile::Claude if e.kind == Some(Kind::Assistant) => {
             let m = e.message.ok_or(ProbeError::InvalidRecord)?;

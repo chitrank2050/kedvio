@@ -3,6 +3,7 @@
 #![deny(missing_docs)]
 
 pub mod accounting;
+pub mod reader;
 mod validation;
 pub use accounting::{delta_cumulative, fold_unique, parse_candidate};
 

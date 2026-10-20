@@ -87,6 +87,8 @@ pub(crate) fn validate(line: &[u8]) -> Result<(), ProbeError> {
         }
     }
     let mut d = serde_json::Deserializer::from_slice(line);
+    // The lexical pass already bounds nesting, including ignored values.
+    d.disable_recursion_limit();
     Check(0)
         .deserialize(&mut d)
         .map_err(|_| ProbeError::InvalidRecord)?;
