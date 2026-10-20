@@ -1,0 +1,80 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Stable release version to prepare (for example 0.3.2 or v0.3.2)"
+        required: true
+        type: string
+
+permissions: {}
+
+# Serialize preparation runs so branch checks and pushes cannot race.
+concurrency:
+  group: release-preparation
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare version upgrade PR
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate preparation request and helpers
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          python3 scripts/release/verify-release-policy.py --channel github
+          python3 tests/release/prepare-version.py
+          python3 tests/release/prepare-pr.py
+          python3 tests/release/version-guard.py
+          python3 tests/release/notes-composition.py
+          python3 scripts/release/set-version.py "$INPUT_VERSION" --validate
+          echo "tag=v${INPUT_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes preview
+        uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
+        with:
+          version: v2.14.2
+          config: cliff.toml
+          args: --unreleased --tag ${{ steps.version.outputs.tag }} --offline --strip header --output ${{ runner.temp }}/release-notes.md
+
+      - name: Compose optional release highlights
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: python3 scripts/release/compose-notes.py "$TAG_NAME" "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/release-preview.md"
+
+      - name: Create scoped PR token with existing GitHub App
+        id: bot
+        uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
+        with:
+          client-id: ${{ secrets.CHITRANK_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.CHITRANK_BOT_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Create preparation PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          RELEASE_GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          GH_TOKEN="$RELEASE_GIT_TOKEN" gh auth setup-git
+          bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md" | tee -a "$GITHUB_STEP_SUMMARY"
