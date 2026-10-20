@@ -197,7 +197,7 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ### `kedvio mcp` (alias: `kedvio addon`)
 
-Context7 onboarding: `kedvio mcp check context7 --client codex [--online]` distinguishes MCP discovery from an explicit public documentation lookup. `kedvio mcp auth context7 --client codex [--api-key-stdin]` configures a private API key for a matching managed entry; external/customized entries are preserved. See the [Context7 guide](../addons/context7.md).
+Context7 onboarding: `kedvio mcp check context7 --client <claude|codex|opencode> [--online]` distinguishes MCP discovery from an explicit public documentation lookup. `kedvio mcp auth context7 --client <claude|codex|opencode> [--api-key-stdin]` configures a private API key for a matching managed entry; external/customized entries are preserved. See the [Context7 guide](../addons/context7.md).
 
 Inspects, toggles, and compacts managed MCP servers across clients.
 

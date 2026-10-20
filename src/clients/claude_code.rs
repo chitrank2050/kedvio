@@ -152,6 +152,11 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn write_mcp_entry(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        if server_id == "context7" {
+            super::context7_guidance::validate(&self.home, &self.receipts_dir, self.id())?;
+        }
+        let previous = self.read_mcp_entry(server_id)?;
+        let previous_receipt = self.load_receipt(server_id);
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -161,7 +166,24 @@ impl ClientAdapter for ClaudeCodeAdapter {
                 });
             }
             match self.write_once(server_id, entry) {
-                Ok(()) => return Ok(()),
+                Ok(()) => {
+                    if let Err(error) = self.sync_mcp_guidance(server_id) {
+                        if self.read_mcp_entry(server_id)?.as_ref() == Some(entry) {
+                            if let Some(old) = previous.as_ref() {
+                                self.write_once(server_id, old)?;
+                            } else {
+                                self.do_remove(server_id)?;
+                            }
+                            if let Some(old) = previous_receipt.as_ref() {
+                                self.save_receipt(server_id, old)?;
+                            } else {
+                                self.delete_receipt(server_id);
+                            }
+                        }
+                        return Err(error);
+                    }
+                    return Ok(());
+                }
                 Err(e) => match e {
                     KedvioError::ConfigRace { .. } => {
                         tracing::info!("claude: config race detected, retrying");
@@ -172,8 +194,26 @@ impl ClientAdapter for ClaudeCodeAdapter {
         }
     }
 
+    fn sync_mcp_guidance(&self, server_id: &str) -> Result<(), KedvioError> {
+        if server_id == "context7" {
+            super::context7_guidance::sync(&self.home, &self.receipts_dir, self.id())?;
+        }
+        Ok(())
+    }
+
+    fn verify_mcp_guidance(&self, server_id: &str) -> Result<bool, KedvioError> {
+        if server_id == "context7" {
+            super::context7_guidance::ready(&self.home, self.id())
+        } else {
+            Ok(true)
+        }
+    }
+
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
         let live = self.read_mcp_entry(server_id)?;
+        if server_id == "context7" {
+            super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
+        }
         let receipt = self.load_receipt(server_id);
         match (live, receipt) {
             (Some(live_entry), Some(receipt_entry)) => {

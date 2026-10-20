@@ -301,9 +301,11 @@ fn enable_mcp_server(
         match client_id.as_str() {
             "opencode" => {
                 if let Some(false) = adapters.opencode.is_mcp_enabled(tool_id)? {
+                    adapters.opencode.sync_mcp_guidance(tool_id)?;
                     adapters.opencode.set_mcp_enabled(tool_id, true)?;
                     println!("  ✓ Enabled {} for OpenCode CLI", tool_entry.name);
                 } else if let Some(true) = adapters.opencode.is_mcp_enabled(tool_id)? {
+                    adapters.opencode.sync_mcp_guidance(tool_id)?;
                     println!("  • {} is already active for OpenCode CLI", tool_entry.name);
                 } else if let Some(saved) = adapters.opencode.load_receipt(tool_id).or_else(|| {
                     receipt
@@ -322,6 +324,7 @@ fn enable_mcp_server(
             }
             "claude" => {
                 if adapters.claude.read_mcp_entry(tool_id)?.is_some() {
+                    adapters.claude.sync_mcp_guidance(tool_id)?;
                     println!("  • {} is already active for Claude Code", tool_entry.name);
                 } else if let Some(saved) = adapters.claude.load_receipt(tool_id).or_else(|| {
                     receipt

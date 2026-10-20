@@ -305,3 +305,46 @@ async fn authentication_migrates_install_receipt_for_reenable_and_repair() {
     codex.verify_mcp_entry("context7").unwrap();
     assert!(kedvio::integrations::context7::auth::credential_path(&paths).exists());
 }
+
+#[tokio::test]
+async fn authentication_and_recovery_use_credential_launcher_for_all_clients() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let home = temp.path().join("all_clients");
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
+    let opencode = kedvio::clients::OpenCodeAdapter::new(home, paths.receipts.clone());
+    let adapters: [&dyn ClientAdapter; 3] = [&claude, &codex, &opencode];
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let mut receipt = integration.install(&adapters).await.unwrap();
+    for adapter in adapters {
+        let mut legacy = integration.mcp_entry();
+        legacy.args.remove(0);
+        adapter.write_mcp_entry("context7", &legacy).unwrap();
+        receipt.clients.get_mut(adapter.id()).unwrap().entry_content =
+            serde_json::to_value(legacy).unwrap();
+    }
+    receipt.save(&paths.receipts).unwrap();
+    opencode.set_mcp_enabled("context7", false).unwrap();
+    for adapter in adapters {
+        let key = format!("ctx7sk-{}", "synthetic".repeat(5));
+        kedvio::integrations::context7::auth::configure(&paths, adapter, &key).unwrap();
+        let current = Receipt::load(&paths.receipts, "context7", &receipt.version).unwrap();
+        let recorded: kedvio::catalog::schema::McpEntry =
+            serde_json::from_value(current.clients[adapter.id()].entry_content.clone()).unwrap();
+        assert_eq!(recorded, integration.mcp_entry());
+        adapter.verify_mcp_entry("context7").unwrap();
+        assert_eq!(opencode.is_mcp_enabled("context7").unwrap(), Some(false));
+        adapter.remove_mcp_entry("context7").unwrap();
+        adapter.write_mcp_entry("context7", &recorded).unwrap();
+        assert!(adapter.verify_mcp_guidance("context7").unwrap());
+        assert_eq!(adapter.read_mcp_entry("context7").unwrap(), Some(recorded));
+    }
+    let final_receipt = Receipt::load(&paths.receipts, "context7", &receipt.version).unwrap();
+    for adapter in adapters {
+        let entry: kedvio::catalog::schema::McpEntry =
+            serde_json::from_value(final_receipt.clients[adapter.id()].entry_content.clone())
+                .unwrap();
+        assert_eq!(entry, integration.mcp_entry());
+    }
+}

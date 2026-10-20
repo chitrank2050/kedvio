@@ -333,7 +333,7 @@ pub enum McpCommand {
         #[arg(long)]
         online: bool,
     },
-    /// Store a Context7 API key privately for a Kedvio-managed Codex entry.
+    /// Store a Context7 API key privately for a Kedvio-managed client entry.
     Auth {
         /// MCP identifier (currently context7).
         tool: String,

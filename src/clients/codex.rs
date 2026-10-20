@@ -153,7 +153,7 @@ impl ClientAdapter for CodexAdapter {
 
     fn write_mcp_entry(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
         if server_id == "context7" {
-            super::codex_context7::validate(&self.home, &self.receipts_dir)?;
+            super::context7_guidance::validate(&self.home, &self.receipts_dir, self.id())?;
         }
         let previous = self.read_mcp_entry(server_id)?;
         let previous_receipt = self.load_receipt(server_id);
@@ -203,14 +203,14 @@ impl ClientAdapter for CodexAdapter {
 
     fn sync_mcp_guidance(&self, server_id: &str) -> Result<(), KedvioError> {
         if server_id == "context7" {
-            super::codex_context7::sync(&self.home, &self.receipts_dir)?;
+            super::context7_guidance::sync(&self.home, &self.receipts_dir, self.id())?;
         }
         Ok(())
     }
 
     fn verify_mcp_guidance(&self, server_id: &str) -> Result<bool, KedvioError> {
         if server_id == "context7" {
-            super::codex_context7::ready(&self.home)
+            super::context7_guidance::ready(&self.home, self.id())
         } else {
             Ok(true)
         }
@@ -219,7 +219,7 @@ impl ClientAdapter for CodexAdapter {
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
         let live = self.read_mcp_entry(server_id)?;
         if server_id == "context7" {
-            super::codex_context7::remove(&self.home, &self.receipts_dir)?;
+            super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
         let receipt = self.load_receipt(server_id);
         match (live, receipt) {

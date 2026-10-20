@@ -88,3 +88,70 @@ async fn missing_tools_auth_errors_and_unbounded_servers_fail_safely() {
         assert!(!error.contains("xxxxx"));
     }
 }
+
+#[test]
+fn check_command_probes_selected_client_and_refuses_disabled_opencode() {
+    use kedvio::clients::ClientAdapter;
+    use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
+    let temp = tempfile::tempdir().unwrap();
+    let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("state"));
+    paths.ensure_dirs().unwrap();
+    let adapters = McpClientAdapters::with_home(temp.path().join("home"), &paths);
+    let script = temp.path().join("server.py");
+    std::fs::write(&script, SERVER).unwrap();
+    let clients: [&dyn ClientAdapter; 3] = [&adapters.claude, &adapters.codex, &adapters.opencode];
+    for adapter in clients {
+        let calls = temp.path().join(format!("{}-calls", adapter.id()));
+        let pid = temp.path().join(format!("{}-pid", adapter.id()));
+        let entry = McpEntry {
+            command: "/usr/bin/python3".into(),
+            args: vec![
+                script.display().to_string(),
+                "ok".into(),
+                pid.display().to_string(),
+                calls.display().to_string(),
+            ],
+            base_args: vec![],
+            env: BTreeMap::new(),
+            env_var: None,
+        };
+        adapter.write_mcp_entry("context7", &entry).unwrap();
+        for online in [false, true] {
+            run_with_adapters(
+                &paths,
+                McpAction::Check {
+                    tool: "context7".into(),
+                    client: adapter.id().into(),
+                    online,
+                },
+                &adapters,
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(calls)
+                .unwrap()
+                .matches("tools/call")
+                .count(),
+            2
+        );
+    }
+    adapters
+        .opencode
+        .set_mcp_enabled("context7", false)
+        .unwrap();
+    let calls = temp.path().join("opencode-calls");
+    let previous = std::fs::read(&calls).unwrap();
+    let error = run_with_adapters(
+        &paths,
+        McpAction::Check {
+            tool: "context7".into(),
+            client: "opencode".into(),
+            online: true,
+        },
+        &adapters,
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("disabled"));
+    assert_eq!(std::fs::read(calls).unwrap(), previous);
+}

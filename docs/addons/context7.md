@@ -52,13 +52,13 @@ kedvio mcp compact --aggressive
 
 Kedvio registers Context7 as a stdio server in each client's native configuration:
 
-### Claude Code (`~/.claude/settings.json`)
+### Claude Code (`~/.claude.json`)
 ```json
 {
   "mcpServers": {
     "context7": {
       "command": "/path/to/kedvio/runtimes/node/bin/node",
-      "args": ["/path/to/kedvio/tools/context7/node_modules/@upstash/context7-mcp/dist/index.js"]
+      "args": ["--env-file-if-exists=/path/to/kedvio/credentials/context7.env", "/path/to/kedvio/tools/context7/current/node_modules/@upstash/context7-mcp/dist/index.js"]
     }
   }
 }
@@ -68,7 +68,7 @@ Kedvio registers Context7 as a stdio server in each client's native configuratio
 ```toml
 [mcp_servers.context7]
 command = "/path/to/kedvio/runtimes/node/bin/node"
-args = ["/path/to/kedvio/tools/context7/node_modules/@upstash/context7-mcp/dist/index.js"]
+args = ["--env-file-if-exists=/path/to/kedvio/credentials/context7.env", "/path/to/kedvio/tools/context7/current/node_modules/@upstash/context7-mcp/dist/index.js"]
 ```
 
 ---
@@ -86,11 +86,20 @@ kedvio mcp enable context7
 ```
 
 
-## Codex onboarding, authentication and verification
+## Client onboarding, authentication and verification
 
-For Kedvio-managed Codex installations, setup installs a scoped Context7 instruction block and `~/.agents/skills/context7-mcp/SKILL.md`. Existing upstream instructions/skills and customized MCP entries are preserved. This guidance is independent of RTK's managed block; uninstall removes only unchanged receipt-owned guidance. Re-running setup, enabling Context7, or repairing missing guidance is idempotent. Restart/reload Codex if new skills or configuration are not yet visible.
+For Kedvio-managed Claude Code, Codex and OpenCode installations, setup installs a scoped Context7 instruction block and a client-specific skill:
+
+| Client | Global instructions | Skill |
+| --- | --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/skills/context7-mcp/SKILL.md` |
+| Codex | `~/.codex/AGENTS.md` | `~/.agents/skills/context7-mcp/SKILL.md` |
+| OpenCode | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/context7-mcp/SKILL.md` |
+
+Each client has its own ownership receipt, so removing one client's integration leaves the others intact. Existing upstream instructions/skills and customized MCP entries are preserved. This guidance is independent of RTK's managed block; uninstall removes only unchanged receipt-owned guidance. Re-running setup, enabling Context7, or repairing missing guidance is idempotent. Restart/reload the client if new skills or configuration are not yet visible.
 
 ```bash
+# Substitute claude or opencode for codex in every command below.
 kedvio setup --client codex
 # Restore guidance for an existing registration without reinstalling packages
 kedvio mcp enable context7 --client codex
@@ -112,6 +121,10 @@ kedvio mcp auth context7 --client codex
 
 Kedvio does not automate account creation or browser login. It stores the validated key in `<kedvio-root>/credentials/context7.env` (directory 0700, file 0600), separate from client configs/receipts. Managed Node 22.23.2 loads this optional file via --env-file-if-exists; no secret value appears in command arguments. Inherited CONTEXT7_API_KEY takes precedence under Node's dotenv rules. Credentials are plaintext on disk under OS permissions, not encrypted or an OAuth session. Treat the file as sensitive. Disabling MCP retains it; a successful full Kedvio uninstall removes its state root.
 
-Authentication changes require a matching Kedvio-owned Codex entry. External/customized entries are left untouched, including configurations created by `npx ctx7 setup`. Their existing keys and authentication remain their owner's responsibility; the check command can still probe them. Do not delete working user configuration just to make it managed. Guidance onboarding for other clients remains separate work; their existing MCP installation is unchanged.
+Authentication changes require a matching Kedvio-owned entry for the selected client. External/customized entries are left untouched, including configurations created by `npx ctx7 setup`. Their existing keys and authentication remain their owner's responsibility; the check command can still probe them. Do not delete working user configuration just to make it managed. Claude Code, Codex and OpenCode support the same guidance, authentication and verification commands. Client-specific tool permissions and loading the new skill remain the client's responsibility.
 
 References: [Context7 Codex setup](https://context7.com/docs/clients/codex), [Codex skill discovery](https://developers.openai.com/codex/skills), [Node dotenv behavior](https://nodejs.org/docs/latest-v22.x/api/cli.html).
+
+The private key file is shared by Kedvio-managed Context7 launchers. Rotating it affects every managed client using that file after restart; it does not change externally configured servers. Select the client explicitly with `--client claude`, `--client codex` or `--client opencode` for authentication and verification. OpenCode entries marked disabled must be enabled before a connectivity check.
+
+Paths follow the existing adapters' default home locations. Custom client configuration directories are not covered by this change. Instruction/skill presence is a local check, not proof that the agent invoked Context7. The native locations are documented by [Claude Code](https://code.claude.com/docs/en/skills) and [OpenCode](https://opencode.ai/docs/skills).
