@@ -348,3 +348,37 @@ async fn authentication_and_recovery_use_credential_launcher_for_all_clients() {
         assert_eq!(entry, integration.mcp_entry());
     }
 }
+
+#[tokio::test]
+async fn failed_authentication_preserves_previous_or_absent_credential() {
+    use kedvio::integrations::context7::auth;
+    for existing in [false, true] {
+        let temp = TempDir::new().unwrap();
+        let (paths, runtime) = setup_env(&temp);
+        let (_, codex) = setup_client_adapters(&temp, &paths);
+        let integration = Context7Integration::new(paths.clone(), runtime);
+        integration.install(&[&codex]).await.unwrap();
+        let old = format!("ctx7sk-{}", "previous".repeat(5));
+        if existing {
+            auth::store_key(&paths, &old).unwrap();
+        }
+        let credential = auth::credential_path(&paths);
+        let before = fs::read(&credential).ok();
+        let config = temp.path().join("codex_home/.codex/config.toml");
+        let original_config = fs::read(&config).unwrap();
+        let agents = temp.path().join("codex_home/.codex/AGENTS.md");
+        let mut text = fs::read_to_string(&agents).unwrap();
+        text.push_str("\n<!-- BEGIN KEDVIO CONTEXT7 GUIDANCE -->\n");
+        fs::write(&agents, text).unwrap();
+        assert!(
+            auth::configure(
+                &paths,
+                &codex,
+                &format!("ctx7sk-{}", "replacement".repeat(5))
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read(&credential).ok(), before);
+        assert_eq!(fs::read(&config).unwrap(), original_config);
+    }
+}
