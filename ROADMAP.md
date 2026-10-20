@@ -119,17 +119,17 @@ V4 closes the competitive gaps with Repomix, Extra Headroom, RTK, and Aider, est
 
 ### Post-v0.3.0 Experiments: Evidence Before Adoption
 
-Revisit these after `pack` and `map` pass v0.3.0 acceptance. No adoption version is committed; v0.3.0 retains original-format data and lexical outlines. Detailed prerequisites and decision gates are in [PLAN.md](PLAN.md#post-v030-evaluation-lossless-toon-and-ast-outlines-for-pack).
+Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-compaction/decisions.md), not production adoption. Reopen only a specifically scoped proposal under its recorded conditions. No adoption version is committed; v0.3.0 retains original-format data and lexical outlines. Detailed prerequisites and decision gates are in [PLAN.md](PLAN.md#post-v030-evaluation-lossless-toon-and-ast-outlines-for-pack). The [evaluation plan](docs/plans/pack-compaction-evaluation.md) freezes controls first, then evaluates Rust syntax extraction and TOON independently; no adoption version or default change is committed. Explicit [decision closure](docs/evaluations/pack-compaction/decisions.md) is required before continuing v0.4 work, as requested by the user.
 
-- [ ] **Lossless TOON for `pack`**:
-  - Deferred because the current encoder can lose fields, nested data and scalar distinctions.
+- [x] **Initial lossless TOON evaluation — retain original-format data**:
+  - Originally deferred for data-loss risks. The audited hook encoder now rejects unsupported data and preserves escaped scalars; pack still needs a decoder, unambiguous root shape and a verified reversible contract.
   - Require a reversible, versioned contract, round-trip tests for values/types/structure, unchanged fallback for unsupported input, and redaction/budget integration.
   - Measure complete-document token savings with named tokenizers, release-build speed, memory and binary size. Start opt-in; adopt only proven, smaller representations. Default promotion requires agent interpretation checks and an explicit cost/benefit decision.
-- [ ] **AST-based outlines for `pack`**:
+- [x] **Initial syntax-outline evaluation — retain lexical defaults**:
   - Deferred because parser accuracy benefits have not yet justified language integration and dependency costs.
   - Require compatible parsers/grammars, reviewed declaration/span accuracy tests, safe malformed-input handling, deterministic output and full-source fallback.
   - Compare against lexical outlines for accuracy, token footprint, speed, memory and binary size. Start with one language and an explicit option; expand or promote only after recorded evidence supports it.
-- [ ] **Publish an adoption decision for each experiment**:
+- [x] **Publish an adoption decision for each experiment**:
   - Adopt opt-in, promote to default, defer or reject, with supported scope and measured costs. Assign a release target only after evaluation.
 
 ### Phase 4.2: KV Cache Telemetry & Headless MCP Server (`v0.4.0`)

@@ -102,5 +102,5 @@ kedvio dashboard --cost-per-million 15.00
 | `kedvio dashboard` | Launches interactive Ratatui TUI with live gauges | Terminal UI |
 | `kedvio savings` | Prints human-readable summary of local and RTK savings | Reporting |
 | `kedvio savings --include-rtk` | Integrates external RTK command compression metrics | Reporting |
-| `kedvio outline <path>` | Emits AST symbol outline with exact line spans | Core Tool |
+| `kedvio outline <path>` | Emits lexical symbol outlines with approximate line spans | Core Tool |
 | `kedvio expand <id>` | Reverses an artifact handle to inspect raw tool output | Inspection |
