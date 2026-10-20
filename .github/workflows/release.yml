@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       mode:
-        description: "Create a release or recover an existing tag/release"
+        description: "Publish a prepared version or recover an existing tag/release"
         required: true
         default: create
         type: choice
