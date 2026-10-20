@@ -41,7 +41,7 @@ cargo doc --no-deps
 
 ## 3. Architecture Principles
 
-- **Zero Runtime Overhead**: Kedvio is a single-binary CLI tool manager. It installs and configures tools for clients and exits. It never runs background daemons, proxies, or local servers.
+- **Process boundaries**: Ordinary CLI work and hooks exit after completion. The planned opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a detached daemon, HTTP/socket listener or in-path proxy.
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
 - **V2 metrics**: Savings reporting is opt-in, local, aggregate-only, versioned, and fail-open. Never store prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
@@ -56,3 +56,14 @@ When running local models (e.g. Qwen 27B on Apple Silicon / oMLX / OpenCode), me
 - **Concise Reasoning (No Monologue)**: Keep pre-action reasoning to 1–2 bullet points. Do not generate lengthy stream-of-consciousness explanations before tool calls.
 - **Filter Command Outputs**: Never dump hundreds of lines of command or compiler outputs into the chat. Limit search scopes with specific globs and avoid broad root searches.
 - **Fast Execution**: Perform the requested edit, run tests immediately, and stop once verified.
+
+## 5. PR Decision Review
+
+Before creating or updating a PR, challenge the decisions introduced by its final diff:
+
+- What concrete problem does it solve, and is this the smallest sufficient scope? Remove machinery added only to manage our own complexity.
+- Which claims are proven by current source/tests, and which remain assumptions or deferred gates? Distinguish estimates, missing data and compatibility evidence.
+- What happens on malformed/adversarial input, partial failure, retry and concurrent changes? Check privacy, resource bounds, preservation and rollback where applicable.
+- Do focused tests exercise those failure cases, do required quality gates pass, and do docs match the actual behavior?
+
+Record the relevant conclusions, evidence and remaining limitations in the PR description. Scale review to the change; do not add unrelated features, generic checklists or approval stages. Obtain an independent review for substantial behavior changes and fix important findings before requesting merge.

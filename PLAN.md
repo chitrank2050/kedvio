@@ -1,6 +1,6 @@
 # Kedvio — Master Plan & Strategic Roadmap
 
-> **Latest Published Release:** `v0.3.1`
+> **Latest Published Release:** `v0.3.2`
 >
 > **Public Distribution:** ON HOLD until the committed plan is complete and the user explicitly authorizes public launch. GitHub Releases continue.
 >
@@ -11,7 +11,7 @@
 > - [V2 Completed Plan](docs/archive/PLAN-v2-completed.md)
 > - [V3 Completed Plan](docs/archive/PLAN-v3-completed.md)
 
-**Goal:** Transform Kedvio from a local tool manager into the definitive zero-daemon, privacy-first context optimization and workspace intelligence control plane for AI coding agents across macOS Apple Silicon and Linux — delivering superior token savings, zero proxy latency, zero background RAM, and fail-open hook safety and fail-closed explicit validation.
+**Goal:** Transform Kedvio from a local tool manager into the definitive zero-daemon, privacy-first context optimization and workspace intelligence control plane for AI coding agents across macOS Apple Silicon and Linux — measuring context reduction without an in-path proxy or installed background daemon, with fail-open hooks and fail-closed explicit validation.
 
 ---
 
@@ -23,10 +23,10 @@ The repository audit and cleanup is tracked in [the audit plan](docs/plans/repos
 
 ## Architectural Principles & Global Constraints
 
-1. **Zero Always-On Daemons / 0 MB RAM:** Never run an in-path HTTP proxy or background daemon on `localhost` (rejecting the Headroom/Extra Headroom proxy architecture). Kedvio executes commands, mutates configurations, runs transient hooks, and exits immediately.
+1. **No Installed Background Daemons or Network Proxy:** Ordinary commands and transient hooks exit after work. The planned opt-in MCP mode may remain attached as a client-launched stdio process for that session, consuming memory while active. No detached service, HTTP/socket listener or always-on proxy is permitted.
 2. **Sub-5ms Transient Hook Latency:** Hooks (Claude Code `PostToolUse`, OpenCode plugin, shell wrappers) must execute in sub-5ms with strict bounds.
 3. **100% Fail-Open Safety:** Any internal hook timeout, payload corruption, or unexpected exit code must fail open, returning unmodified stdout/stderr so coding agent sessions never crash.
-4. **Zero-Trust Telemetry & Strict Privacy:** Prompts, code snippets, tool arguments, and API keys are never stored or transmitted. Metrics are saved strictly on disk as local aggregate byte counters (`metrics.jsonl`).
+4. **Local Aggregate Telemetry:** Metrics never retain/export prompts, source documents, transcript contents, tool arguments or credentials. Transcript ingestion requires separate explicit consent and private bounded checkpoint/deduplication metadata. Existing content artifacts remain a separate opt-in feature; explicitly authorized context tools may return scoped content over local stdio.
 5. **Reversible & Format-Preserving Operations:** Every mutation must be planned, backed up, and reversible (`kedvio rollback`, `kedvio mcp uncompact`, `kedvio expand`). Configurations preserve comments, formatting, and user-customized keys.
 6. **Rigorous Quality Gates:** All code must pass `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and 100% of the unit/integration test suite. `#![forbid(unsafe_code)]` is strictly enforced.
 
@@ -117,7 +117,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 │       THE IN-PATH PROXY         │                                     │     THE ZERO-DAEMON CONTROL     │
 │   (Headroom, Extra Headroom)    │                                     │         PLANE (Kedvio)          │
 ├─────────────────────────────────┤                                     ├─────────────────────────────────┤
-│ • Long-running HTTP daemon      │                                     │ • 0 MB resident background RAM  │
+│ • Long-running HTTP daemon      │                                     │ • No installed daemon          │
 │   listening on localhost:8787   │                                     │ • 0ms proxy network latency     │
 │ • Intercepts plaintext API keys │                                     │ • Never intercepts API keys     │
 │ • 200–500 MB background RAM     │                                     │ • Transient sub-5ms OS hooks    │
@@ -130,7 +130,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 | Capability / Attribute | **Kedvio (v0.2.0)** | **Headroom / Extra Headroom** | **RTK** | **Repomix** | **Aider Repo Map** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **System Footprint** | **0 MB resident RAM** | 200–500 MB (Electron/Proxy) | 0 MB (transient) | 0 MB (offline) | Integrated in Aider |
+| **System Footprint** | **CLI exits; no installed daemon** (attached MCP uses memory) | 200–500 MB (Electron/Proxy) | 0 MB (transient) | 0 MB (offline) | Integrated in Aider |
 | **Proxy Latency** | **0ms** (Direct HTTPS) | +20–50ms (Local proxy) | 0ms (Process exec) | N/A | 0ms |
 | **API Key Interception** | **Never** (Zero trust) | **Yes** (MITMs API headers) | Never | Never | Never |
 | **Failure Safety** | **100% Fail-Open** | **Fail-Closed** (Session dies) | Fail-Open / Fallback | N/A | In-app |
@@ -164,18 +164,15 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
   - **PageRank:** Rank module nodes by incoming import dependencies; display exported/public declaration summaries.
   - **Architectural Digest:** Approximately 500 tokens, explicitly estimated; no compiler-level call-graph claims.
 
-### Pillar 3: Provider Prompt Cache Telemetry (KV Cache Tracking)
-- **Goal:** Provide exact prompt cache hit/miss tracking without an in-path proxy.
-- **Capabilities:**
-  - **Non-Invasive Log Parsing:** Reads local Claude Code session transcripts (`~/.claude/projects/`) and Codex session records.
-  - **Metric Extraction:** Gathers `cache_read_input_tokens`, `cache_creation_input_tokens`, and standard `input_tokens`.
-  - **Dashboard & Savings Views:** Displays a live **Prompt Cache Hit Rate (%)** gauge and gross dollar savings in `kedvio dashboard` and `kedvio savings --cache`.
+### Pillar 3: Provider Prompt-Cache Telemetry
+- **Goal:** Report provider-reported cache token activity from approved local logs without claiming hardware visibility, complete billing coverage or causal Kedvio savings.
+- **Capabilities:** Separately opt-in Claude/Codex adapters with fixture-backed accounting, unknown/coverage states and transactional bounded ingestion under `KedvioPaths`.
+- **Reporting:** `kedvio savings --cache` and dashboard show covered cache-read token share; dollar estimates require explicit pricing/TTL assumptions and remain separate from compression estimates. See [the v0.4 contract](docs/plans/v0.4/contracts.md).
 
-### Pillar 4: Headless Stdio MCP Server (`kedvio serve --mcp`)
-- **Goal:** Bring Kedvio's tools to Cursor, Windsurf, VS Code, and Claude Desktop with zero proxy setup.
-- **Capabilities:**
-  - **JSON-RPC 2.0 Stdio Server:** Standard Model Context Protocol server exposing `kedvio_outline`, `kedvio_pack`, `kedvio_expand`, and `kedvio_map`.
-  - **Simple Setup:** Single-line addition to `~/.cursor/mcp.json` or `claude_desktop_config.json`.
+### Pillar 4: Headless, Client-Launched Stdio MCP Server (`kedvio serve --mcp`)
+- **Goal:** Expose scoped context tools to Cursor, Windsurf, VS Code and Claude Desktop without a network proxy or background installation.
+- **Capabilities:** A reviewed SDK/protocol, bounded lifecycle and stdout-pure MCP transport; outline, pack and map use approved workspace roots. Expand is advertised only with independent explicit artifact grants.
+- **Setup:** Client-specific `ClientAdapter` configuration, absolute executable and approved roots, with receipts/backups/verification/rollback. Compatibility requires recorded tests for each named client.
 
 ### Pillar 5: Ambient macOS Menu-Bar Companion (`kedvio-bar`)
 - **Goal:** Deliver casual visibility matching Extra Headroom's desktop appeal while keeping Kedvio zero-daemon.
@@ -311,20 +308,15 @@ These are optional experiments, not committed release features. The [initial eva
 
 ---
 
-### Milestone 2: KV Cache Telemetry & Headless MCP Server — Target v0.4.0
-- [ ] **Task 2.1: Transcript Log Parser (`src/metrics/transcripts.rs`)**
-  - Parse Claude Code JSON transcripts (`~/.claude/projects/*/`) for cache token fields.
-  - Parse Codex session metrics (`~/.codex/sessions/`).
-  - Append cache efficiency metrics to `~/.local/state/kedvio/cache_metrics.json`.
-- [ ] **Task 2.2: Dashboard Cache Telemetry View**
-  - Add Prompt Cache Efficiency gauge and estimated cache savings in `src/dashboard/ui.rs`.
-  - Add `kedvio savings --cache` CLI reporting.
-- [ ] **Task 2.3: Headless Stdio MCP Server (`src/commands/serve.rs`)**
-  - Implement JSON-RPC 2.0 over `tokio::io::stdin` / `stdout`.
-  - Expose `kedvio_outline`, `kedvio_pack`, `kedvio_expand`, and `kedvio_map`.
-  - Add setup helper: `kedvio setup --client cursor` and `kedvio setup --client claude-desktop`.
-- [ ] **Task 2.4: MCP Integration Tests**
-  - `tests/mcp_server_test.rs`: Validate JSON-RPC requests, tool dispatch, and error formatting.
+### Milestone 2: Prompt-Cache Telemetry & Headless Stdio MCP — Target v0.4.0
+
+The [phased delivery plan](docs/plans/v0.4/README.md), [proposed contract](docs/plans/v0.4/contracts.md) and [challenged decisions](docs/plans/v0.4/decisions.md) replace the earlier unchecked assumptions. This documentation implements no feature. Each phase gets a focused reviewed implementation plan; phase PRs merge sequentially, with stable v0.4.0 after acceptance. Intermediate prereleases need a separate release-control decision because Prepare Release currently accepts stable versions only.
+
+- [ ] **Task 2.0: Contract approval and evidence gates** — Human review; pin provider envelope evidence and SDK/protocol candidates through the relevant phase probes. Synthetic arithmetic is not live compatibility.
+- [ ] **Task 2.1: Transcript ingestion** — Separate consent, provider-specific normalization, private bounded transactional state under `KedvioPaths`, deduplication and explicit partial/unknown/backlog status. Pass the contract's ingestion/privacy/crash gates.
+- [ ] **Task 2.2: Reports and pricing** — Counts/coverage JSON first, then `savings --cache`, dashboard and qualified fixed-point estimates; preserve existing savings behavior and negative/unknown states.
+- [ ] **Task 2.3: Scoped stdio tools** — Probe SDK/MSRV/costs, then implement bounded protocol/lifecycle and workspace/artifact access. Existing builders require cancellation, redaction and policy enforcement throughout I/O.
+- [ ] **Task 2.4: Client and release acceptance** — Verified Cursor/Windsurf/VS Code/Claude Desktop adapters and versioned handshakes, config rollback, full quality/security gates and official artifact verification. Keep public distribution held.
 
 ---
 
@@ -348,7 +340,7 @@ These are optional experiments, not committed release features. The [initial eva
 ## Part 5: Verification & Acceptance Criteria
 
 Every milestone must satisfy the following test and verification gates:
-1. **Zero Daemons / 0 MB RAM:** No persistent daemon or background process is installed or left running.
+1. **Session-Bound Processes:** No detached daemon/network listener is installed or left running. An explicitly launched MCP child consumes memory only during its client session and must pass bounded-shutdown tests.
 2. **Failure Invariants:** Hooks fail open on corrupt input or missing binaries. Explicit commands such as `pack` fail closed on invalid input or unsatisfied budgets.
 3. **Format Preservation:** Configuration edits to TOML/JSON files must preserve existing user comments, indentation, and custom keys.
 4. **Clean Quality Suite:**
