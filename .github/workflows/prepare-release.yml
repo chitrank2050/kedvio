@@ -10,7 +10,7 @@ on:
 
 permissions: {}
 
-# Serialize all versions so two preparations cannot race to open competing PRs.
+# Serialize preparation runs so branch checks and pushes cannot race.
 concurrency:
   group: release-preparation
   cancel-in-progress: false
@@ -69,7 +69,7 @@ jobs:
           private-key: ${{ secrets.CHITRANK_BOT_PRIVATE_KEY }}
           permission-pull-requests: write
 
-      - name: Create or reuse preparation PR
+      - name: Create preparation PR
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           RELEASE_GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,5 +77,4 @@ jobs:
           RELEASE_BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           GH_TOKEN="$RELEASE_GIT_TOKEN" gh auth setup-git
-          bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md" | tee "$RUNNER_TEMP/preparation-result.txt"
-          cat "$RUNNER_TEMP/preparation-result.txt" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md" | tee -a "$GITHUB_STEP_SUMMARY"

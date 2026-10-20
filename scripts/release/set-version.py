@@ -3,7 +3,6 @@ import argparse
 import pathlib
 import re
 import sys
-import subprocess
 import tomllib
 
 VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', re.ASCII)
@@ -32,7 +31,6 @@ def main():
     parser.add_argument('version', help='stable release version, optionally prefixed by v')
     parser.add_argument('--root', type=pathlib.Path, default=pathlib.Path(__file__).resolve().parents[2])
     parser.add_argument('--validate', action='store_true', help='validate without writing')
-    parser.add_argument('--check-base', help='reject changes other than the version transformation of this git revision')
     args = parser.parse_args()
     version = args.version.removeprefix('v')
     if not VERSION.fullmatch(version):
@@ -42,11 +40,7 @@ def main():
         old_versions = []
         for name in FILES:
             path = args.root / name
-            if args.check_base:
-                source = subprocess.check_output(['git', 'show', f'{args.check_base}:{name}'], cwd=args.root, stderr=subprocess.PIPE)
-            else:
-                source = path.read_bytes()
-            text = source.decode('utf-8')
+            text = path.read_bytes().decode('utf-8')
             tomllib.loads(text)
             old, replacement = replace_package(text, 'package' if name == 'Cargo.toml' else r'\[package\]', version)
             old_versions.append(old)
@@ -61,15 +55,11 @@ def main():
         current_parts = tuple(map(int, core.split('.')))
         if target_parts < current_parts or (target_parts == current_parts and current != version and '-' not in current.split('+', 1)[0]):
             raise ValueError('release version cannot downgrade or replace build metadata')
-        if args.check_base:
-            for path, replacement in edits:
-                if path.read_bytes() != replacement.encode('utf-8'):
-                    raise ValueError(f'preparation branch contains custom changes in {path.name}; preserving it')
-        if not args.validate and not args.check_base:
+        if not args.validate:
             for path, replacement in edits:
                 path.write_bytes(replacement.encode('utf-8'))
-        print(f'Release versions {"validated" if args.validate or args.check_base else "aligned"}: v{version}')
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        print(f'Release versions {"validated" if args.validate else "aligned"}: v{version}')
+    except (OSError, ValueError, KeyError, TypeError) as error:
         print(f'Release preparation failed: {error}', file=sys.stderr)
         return 1
     return 0
