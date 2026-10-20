@@ -4,7 +4,7 @@ Reviewed 2026-10-20 against v0.3.2, current metrics/path/client code, the preser
 
 | Question challenged | Decision and reason | Evidence still needed |
 | --- | --- | --- |
-| Can an attached stdio server satisfy the no-daemon architecture? | Allow only an explicit client-launched process with session lifetime. Remove zero-RAM/no-server wording that contradicts it. | SDK and active-tool shutdown/resource measurements. |
+| Does headless mean a background daemon or zero memory? | No. Headless means no graphical interface; client-launched means an explicit session-bound process. Use both terms and qualify active memory. | SDK and active-tool shutdown/resource measurements. |
 | Can provider fields be counted uniformly? | No. Claude API categories are disjoint; Codex candidate input includes cache reads and its totals can be cumulative/display-adjusted. Use separate adapters and unknown/coverage states. | Pinned on-disk envelopes and production-adapter fixtures, including inherited/reset counters. |
 | Do transcripts prove exact cache hits or Kedvio's savings? | No. Report observed token share and qualified net cache estimates separately from compression estimates. Preserve negative estimates and missing-price states. | Fixture-backed denominators, TTL/tier/rate profiles and output labels. |
 | Is existing metrics consent sufficient? | No. Transcript access gets explicit independent consent. Reuse platform paths; keep private ingestion metadata out of aggregate exports. | Consent/reset, atomic checkpoint/accounting, capacity and privacy-sentinel tests. |

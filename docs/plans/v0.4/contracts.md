@@ -4,6 +4,8 @@ Status: proposed design for human review. No transcript reader, MCP server, clie
 
 ## Intent and scope
 
+The feature names are **Prompt-cache telemetry** and **Headless, client-launched stdio MCP server**. Telemetry reports observed provider usage; it does not inspect internal KV-cache state. Headless means no graphical interface, while client-launched describes process ownership and lifetime.
+
 Observe provider-reported prompt-cache activity from explicitly approved local logs, and expose Kedvio's existing context tools through a client-launched stdio process. These are separate implementation and review units. Provider cache observations do not prove hardware KV-cache behavior, billing completeness or savings caused by Kedvio.
 
 v0.3.2 is the published baseline. Original-format pack data, lexical outlines, approximate module maps and estimated token budgets remain unchanged. TOON/AST adoption is outside this milestone. Existing compression savings remain available and labeled according to their measured/estimated inputs.

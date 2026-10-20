@@ -132,13 +132,13 @@ Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-com
 - [x] **Publish an adoption decision for each experiment**:
   - Adopt opt-in, promote to default, defer or reject, with supported scope and measured costs. Assign a release target only after evaluation.
 
-### Phase 4.2: Observed Cache Telemetry & Client-Launched MCP (`v0.4.0`)
+### Phase 4.2: Prompt-Cache Telemetry & Headless Stdio MCP (`v0.4.0`)
 
 Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approval is pending; no runtime implementation or compatibility gate is complete.
 
 - [ ] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
 - [ ] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
-- [ ] **Scoped stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
+- [ ] **Headless, client-launched stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
 - [ ] **Client acceptance:** Cursor, Windsurf, VS Code and Claude Desktop through verified adapters/configuration rollback and versioned real-client checks.
 - [ ] **Stable release:** Sequential reviewed phase PRs, then Prepare Release for v0.4.0 after all acceptance gates. No speculative alpha/beta/rc tags or public distribution changes.
 

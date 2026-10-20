@@ -164,12 +164,12 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
   - **PageRank:** Rank module nodes by incoming import dependencies; display exported/public declaration summaries.
   - **Architectural Digest:** Approximately 500 tokens, explicitly estimated; no compiler-level call-graph claims.
 
-### Pillar 3: Observed Provider Prompt Cache Telemetry
+### Pillar 3: Provider Prompt-Cache Telemetry
 - **Goal:** Report provider-reported cache token activity from approved local logs without claiming hardware visibility, complete billing coverage or causal Kedvio savings.
 - **Capabilities:** Separately opt-in Claude/Codex adapters with fixture-backed accounting, unknown/coverage states and transactional bounded ingestion under `KedvioPaths`.
 - **Reporting:** `kedvio savings --cache` and dashboard show covered cache-read token share; dollar estimates require explicit pricing/TTL assumptions and remain separate from compression estimates. See [the v0.4 contract](docs/plans/v0.4/contracts.md).
 
-### Pillar 4: Client-Launched Stdio MCP Server (`kedvio serve --mcp`)
+### Pillar 4: Headless, Client-Launched Stdio MCP Server (`kedvio serve --mcp`)
 - **Goal:** Expose scoped context tools to Cursor, Windsurf, VS Code and Claude Desktop without a network proxy or background installation.
 - **Capabilities:** A reviewed SDK/protocol, bounded lifecycle and stdout-pure MCP transport; outline, pack and map use approved workspace roots. Expand is advertised only with independent explicit artifact grants.
 - **Setup:** Client-specific `ClientAdapter` configuration, absolute executable and approved roots, with receipts/backups/verification/rollback. Compatibility requires recorded tests for each named client.
@@ -308,7 +308,7 @@ These are optional experiments, not committed release features. The [initial eva
 
 ---
 
-### Milestone 2: Observed Cache Telemetry & Client-Launched MCP — Target v0.4.0
+### Milestone 2: Prompt-Cache Telemetry & Headless Stdio MCP — Target v0.4.0
 
 The [phased delivery plan](docs/plans/v0.4/README.md), [proposed contract](docs/plans/v0.4/contracts.md) and [challenged decisions](docs/plans/v0.4/decisions.md) replace the earlier unchecked assumptions. This documentation implements no feature. Each phase gets a focused reviewed implementation plan; phase PRs merge sequentially, with stable v0.4.0 after acceptance. Intermediate prereleases need a separate release-control decision because Prepare Release currently accepts stable versions only.
 
