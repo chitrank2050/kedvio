@@ -9,3 +9,5 @@ All IDs, timestamps, counters and content in this directory are invented. No pri
 Native persisted-wire representability is supported by the source; actual writer emission, completeness and installed-client compatibility remain unverified. The cumulative baseline in tests is explicitly hypothetical, never inferred from arbitrary first observations. Source discovery, persistent identity handling and production ingestion require separate evidence.
 
 Run the isolated probe tests with `cargo test --manifest-path tools/transcript-evaluation/Cargo.toml --locked`. Product Cargo files and dependencies are unchanged.
+
+See the [qualification decision](../../../docs/evaluations/transcript-ingestion/qualification.md) for measured outcomes and the remaining adoption gates.

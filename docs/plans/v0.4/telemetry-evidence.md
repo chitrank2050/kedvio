@@ -1,6 +1,6 @@
 # Telemetry planning evidence
 
-Reviewed 2026-10-20. This is source/planning evidence only; no probe or live transcript compatibility test has run. No private session file was read.
+Reviewed 2026-10-20. This records source/planning evidence; the [qualification probe](../../evaluations/transcript-ingestion/qualification.md) has now run on invented inputs. No live transcript compatibility test has run. No private session file was read.
 
 ## Provider findings
 

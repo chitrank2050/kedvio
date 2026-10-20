@@ -1,0 +1,352 @@
+[
+  {
+    "scenario": "claude",
+    "report": {
+      "profile": "claude_candidate",
+      "counts": {
+        "input": 180,
+        "read": 60,
+        "write": 20,
+        "output": 7
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 180,
+      "covered_read": 60,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": true
+    },
+    "reader": {
+      "bytes_read": 207,
+      "lines_completed": 1,
+      "records_returned": 1,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 207
+    },
+    "physical_bytes_read": 207,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 17583
+  },
+  {
+    "scenario": "codex_native",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": 150,
+        "read": 80,
+        "write": 0,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 150,
+      "covered_read": 80,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": true
+    },
+    "reader": {
+      "bytes_read": 496,
+      "lines_completed": 1,
+      "records_returned": 1,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 496
+    },
+    "physical_bytes_read": 496,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 9084
+  },
+  {
+    "scenario": "codex_cumulative",
+    "report": {
+      "profile": "codex_cumulative_a956835",
+      "counts": {
+        "input": 100,
+        "read": 30,
+        "write": null,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 100,
+      "covered_read": 30,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 236,
+      "lines_completed": 1,
+      "records_returned": 1,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 236
+    },
+    "physical_bytes_read": 236,
+    "synthetic_verified_start": true,
+    "elapsed_ns": 3750
+  },
+  {
+    "scenario": "ignored",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": 150,
+        "read": 80,
+        "write": 0,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 150,
+      "covered_read": 80,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": true
+    },
+    "reader": {
+      "bytes_read": 2496,
+      "lines_completed": 101,
+      "records_returned": 101,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 496
+    },
+    "physical_bytes_read": 2496,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 32625
+  },
+  {
+    "scenario": "many_small",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": null,
+        "read": null,
+        "write": null,
+        "output": null
+      },
+      "accepted": 0,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 0,
+      "covered_read": 0,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": true
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 20000,
+      "lines_completed": 1000,
+      "records_returned": 1000,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 20
+    },
+    "physical_bytes_read": 40000,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 162000
+  },
+  {
+    "scenario": "deep",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": null,
+        "read": null,
+        "write": null,
+        "output": null
+      },
+      "accepted": 0,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 0,
+      "covered_read": 0,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 286,
+      "lines_completed": 1,
+      "records_returned": 1,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 286
+    },
+    "physical_bytes_read": 286,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 7666
+  },
+  {
+    "scenario": "partial",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": null,
+        "read": null,
+        "write": null,
+        "output": null
+      },
+      "accepted": 0,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 0,
+      "covered_read": 0,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 0,
+        "partial_tail": true,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 495,
+      "lines_completed": 0,
+      "records_returned": 0,
+      "oversized": 0,
+      "partial_tails": 1,
+      "peak_record_capacity": 495
+    },
+    "physical_bytes_read": 495,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 1000
+  },
+  {
+    "scenario": "large",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": 150,
+        "read": 80,
+        "write": 0,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 150,
+      "covered_read": 80,
+      "coverage": {
+        "rejected": 0,
+        "oversized": 1,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 8389105,
+      "lines_completed": 2,
+      "records_returned": 1,
+      "oversized": 1,
+      "partial_tails": 0,
+      "peak_record_capacity": 1048576
+    },
+    "physical_bytes_read": 8389105,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 2184958
+  },
+  {
+    "scenario": "malformed",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": 150,
+        "read": 80,
+        "write": 0,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 150,
+      "covered_read": 80,
+      "coverage": {
+        "rejected": 1,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 505,
+      "lines_completed": 2,
+      "records_returned": 2,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 496
+    },
+    "physical_bytes_read": 505,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 15417
+  },
+  {
+    "scenario": "unsupported",
+    "report": {
+      "profile": "codex_native_a956835",
+      "counts": {
+        "input": 150,
+        "read": 80,
+        "write": 0,
+        "output": 20
+      },
+      "accepted": 1,
+      "duplicates": 0,
+      "conflicts": 0,
+      "covered_input": 150,
+      "covered_read": 80,
+      "coverage": {
+        "rejected": 1,
+        "oversized": 0,
+        "partial_tail": false,
+        "budget_exhausted": false
+      },
+      "complete": false
+    },
+    "reader": {
+      "bytes_read": 565,
+      "lines_completed": 2,
+      "records_returned": 2,
+      "oversized": 0,
+      "partial_tails": 0,
+      "peak_record_capacity": 496
+    },
+    "physical_bytes_read": 565,
+    "synthetic_verified_start": false,
+    "elapsed_ns": 4625
+  }
+]

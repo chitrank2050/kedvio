@@ -7,7 +7,7 @@ v0.3.2 is published. The TOON/AST evaluation has decision closure and does not b
 | Phase | Reviewable deliverable | Exit gate |
 | --- | --- | --- |
 | Contract review | Align PLAN.md, ROADMAP.md and agent guidance; record privacy, accounting, access and lifecycle requirements. | Approved in PR #14; runtime evidence remains pending. |
-| Telemetry | First execute the reviewed [qualification plan](telemetry-qualification.md) using [source findings](telemetry-evidence.md); then plan opt-in production ingestion and counts/coverage JSON against qualified evidence. | Production tests pass the ingestion evidence gate; unsupported live layouts stay unclaimed. |
+| Telemetry | The [qualification probe and results](../../evaluations/transcript-ingestion/qualification.md) establish synthetic accounting/framing bounds under the [plan](telemetry-qualification.md). Next qualify versioned live-envelope evidence, then plan opt-in production ingestion and counts/coverage JSON. | Production tests pass the ingestion evidence gate; unsupported live layouts stay unclaimed. |
 | Reporting | Separate implementation plan for `savings --cache`, dashboard and explicitly qualified pricing. | Unknown/zero/coverage, money and existing-report compatibility tests pass. |
 | MCP tools | SDK/protocol probe, then a focused server implementation plan and scoped tools. | Protocol, access, cancellation, redaction and bounded-output gates pass. |
 | Client acceptance | Client-specific adapters/setup and real-client verification for the four named targets. | All supported-client acceptance records and rollback tests pass. |
