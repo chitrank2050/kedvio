@@ -24,11 +24,11 @@ pre-commit:
     # Check staged content without rewriting or staging unrelated changes.
     markdown:
       glob: '**/*.md'
-      run: pnpm exec prettier --check {staged_files} && pnpm exec markdownlint {staged_files}
+      run: npm_config_ignore_scripts=true npx --yes prettier@latest --check {staged_files} && npm_config_ignore_scripts=true npx --yes markdownlint-cli@latest {staged_files}
 
     jsonl:
       glob: '**/*.{jsonl,ndjson}'
-      run: node scripts/format/jsonl.mjs --check -- {staged_files}
+      run: python3 scripts/format/jsonl.py --check -- {staged_files}
 
     # 4. GitHub Actions workflow security scan
     workflow-security:
