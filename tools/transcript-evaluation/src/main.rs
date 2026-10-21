@@ -10,7 +10,8 @@ const NATIVE: &[u8] =
     include_bytes!("../../../tests/fixtures/transcripts/codex-native-candidate.jsonl");
 const CUMULATIVE: &[u8] =
     include_bytes!("../../../tests/fixtures/transcripts/codex-cumulative-candidate.jsonl");
-const PROGRESS: &[u8] = b"{\"type\":\"progress\"}\n";
+const PROGRESS: &[u8] =
+    b"{\"type\":\"progress\",\"message\":\"CONTENT_SENTINEL\",\"payload\":17}\n";
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]

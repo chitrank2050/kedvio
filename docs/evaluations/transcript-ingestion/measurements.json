@@ -32,7 +32,7 @@
     },
     "physical_bytes_read": 207,
     "synthetic_verified_start": false,
-    "elapsed_ns": 17583
+    "elapsed_ns": 70625
   },
   {
     "scenario": "codex_native",
@@ -67,7 +67,7 @@
     },
     "physical_bytes_read": 496,
     "synthetic_verified_start": false,
-    "elapsed_ns": 9084
+    "elapsed_ns": 20250
   },
   {
     "scenario": "codex_cumulative",
@@ -102,7 +102,7 @@
     },
     "physical_bytes_read": 236,
     "synthetic_verified_start": true,
-    "elapsed_ns": 3750
+    "elapsed_ns": 8833
   },
   {
     "scenario": "ignored",
@@ -128,16 +128,16 @@
       "complete": true
     },
     "reader": {
-      "bytes_read": 2496,
+      "bytes_read": 6696,
       "lines_completed": 101,
       "records_returned": 101,
       "oversized": 0,
       "partial_tails": 0,
       "peak_record_capacity": 496
     },
-    "physical_bytes_read": 2496,
+    "physical_bytes_read": 6696,
     "synthetic_verified_start": false,
-    "elapsed_ns": 32625
+    "elapsed_ns": 125834
   },
   {
     "scenario": "many_small",
@@ -163,16 +163,16 @@
       "complete": false
     },
     "reader": {
-      "bytes_read": 20000,
+      "bytes_read": 62000,
       "lines_completed": 1000,
       "records_returned": 1000,
       "oversized": 0,
       "partial_tails": 0,
-      "peak_record_capacity": 20
+      "peak_record_capacity": 62
     },
-    "physical_bytes_read": 40000,
+    "physical_bytes_read": 65536,
     "synthetic_verified_start": false,
-    "elapsed_ns": 162000
+    "elapsed_ns": 1095459
   },
   {
     "scenario": "deep",
@@ -207,7 +207,7 @@
     },
     "physical_bytes_read": 286,
     "synthetic_verified_start": false,
-    "elapsed_ns": 7666
+    "elapsed_ns": 66583
   },
   {
     "scenario": "partial",
@@ -242,7 +242,7 @@
     },
     "physical_bytes_read": 495,
     "synthetic_verified_start": false,
-    "elapsed_ns": 1000
+    "elapsed_ns": 1500
   },
   {
     "scenario": "large",
@@ -277,7 +277,7 @@
     },
     "physical_bytes_read": 8389105,
     "synthetic_verified_start": false,
-    "elapsed_ns": 2184958
+    "elapsed_ns": 4014625
   },
   {
     "scenario": "malformed",
@@ -312,7 +312,7 @@
     },
     "physical_bytes_read": 505,
     "synthetic_verified_start": false,
-    "elapsed_ns": 15417
+    "elapsed_ns": 23500
   },
   {
     "scenario": "unsupported",
@@ -347,6 +347,6 @@
     },
     "physical_bytes_read": 565,
     "synthetic_verified_start": false,
-    "elapsed_ns": 4625
+    "elapsed_ns": 7542
   }
 ]

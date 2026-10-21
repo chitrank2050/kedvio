@@ -255,3 +255,42 @@ fn aggregate_overflow_is_explicit_and_reports_never_export_sentinels() {
         }
     }
 }
+
+#[test]
+fn discriminator_routing_ignores_colliding_fields_outside_selected_usage() {
+    for profile in [
+        Profile::Claude,
+        Profile::CodexNative,
+        Profile::CodexCumulative,
+    ] {
+        for progress in [
+            br#"{"type":"progress","message":"CONTENT_SENTINEL","payload":17}"#.as_slice(),
+            br#"{"message":{"usage":"not counters"},"payload":{"usage":false},"type":"progress"}"#,
+        ] {
+            assert!(parse_candidate(profile, progress).unwrap().is_none());
+        }
+    }
+    assert!(parse_candidate(Profile::CodexCumulative,
+        br#"{"type":"event_msg","payload":{"type":"progress","info":"not counters","usage":false}}"#).unwrap().is_none());
+    let native =
+        std::str::from_utf8(NATIVE)
+            .unwrap()
+            .replacen("{", "{\"message\":\"CONTENT_SENTINEL\",", 1);
+    let event = parse_candidate(Profile::CodexNative, native.as_bytes())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        fold_unique(Profile::CodexNative, &[event])
+            .unwrap()
+            .counts
+            .input,
+        Some(150)
+    );
+    // Discriminator routing must not skip whole-document validity checks.
+    for malformed in [
+        br#"{"type":"progress","message":"\uD800"}"#.as_slice(),
+        br#"{"type":"progress","payload":{"duplicate":1,"duplicate":2}}"#,
+    ] {
+        assert!(parse_candidate(Profile::CodexNative, malformed).is_err());
+    }
+}

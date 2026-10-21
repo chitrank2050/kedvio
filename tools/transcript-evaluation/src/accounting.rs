@@ -5,12 +5,26 @@ use crate::{
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-#[derive(Deserialize, Default)]
-struct Envelope {
+#[derive(Deserialize)]
+struct Header {
     #[serde(rename = "type")]
     kind: Option<Kind>,
+}
+#[derive(Deserialize)]
+struct ClaudeEnvelope {
     message: Option<Message>,
-    payload: Option<Payload>,
+}
+#[derive(Deserialize)]
+struct NativeEnvelope {
+    payload: Option<NativePayload>,
+}
+#[derive(Deserialize)]
+struct EventHeader {
+    payload: Option<Header>,
+}
+#[derive(Deserialize)]
+struct CumulativeEnvelope {
+    payload: Option<CumulativePayload>,
 }
 #[derive(Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -28,11 +42,12 @@ struct Message {
     usage: Option<RawUsage>,
 }
 #[derive(Deserialize)]
-struct Payload {
-    #[serde(rename = "type")]
-    kind: Option<Kind>,
+struct NativePayload {
     response_id: Option<String>,
     usage: Option<RawUsage>,
+}
+#[derive(Deserialize)]
+struct CumulativePayload {
     info: Option<Info>,
 }
 #[derive(Deserialize)]
@@ -110,32 +125,42 @@ fn identity(id: Option<String>) -> Option<String> {
     id.filter(|s| !s.is_empty() && s.len() <= 256)
 }
 
+// Called only after whole-document validation has enforced the depth bound.
+fn decode<'de, T: Deserialize<'de>>(line: &'de [u8]) -> Result<T, ProbeError> {
+    let mut d = serde_json::Deserializer::from_slice(line);
+    d.disable_recursion_limit();
+    T::deserialize(&mut d).map_err(|_| ProbeError::InvalidRecord)
+}
+
 /// Select only one explicitly chosen schema; missing identities remain visible as unsupported.
 pub fn parse_candidate(
     profile: Profile,
     line: &[u8],
 ) -> Result<Option<CandidateEvent>, ProbeError> {
     crate::validation::validate(line)?;
-    let mut d = serde_json::Deserializer::from_slice(line);
-    d.disable_recursion_limit();
-    let e = Envelope::deserialize(&mut d).map_err(|_| ProbeError::InvalidRecord)?;
+    let header: Header = decode(line)?;
     let (id, usage) = match profile {
-        Profile::Claude if e.kind == Some(Kind::Assistant) => {
+        Profile::Claude if header.kind == Some(Kind::Assistant) => {
+            let e: ClaudeEnvelope = decode(line)?;
             let m = e.message.ok_or(ProbeError::InvalidRecord)?;
             (identity(m.id), m.usage.ok_or(ProbeError::InvalidRecord)?)
         }
-        Profile::CodexNative if e.kind == Some(Kind::TokenUsageRecord) => {
+        Profile::CodexNative if header.kind == Some(Kind::TokenUsageRecord) => {
+            let e: NativeEnvelope = decode(line)?;
             let p = e.payload.ok_or(ProbeError::InvalidRecord)?;
             (
                 identity(p.response_id),
                 p.usage.ok_or(ProbeError::InvalidRecord)?,
             )
         }
-        Profile::CodexCumulative if e.kind == Some(Kind::EventMsg) => {
+        Profile::CodexCumulative if header.kind == Some(Kind::EventMsg) => {
+            let e: EventHeader = decode(line)?;
             let p = e.payload.ok_or(ProbeError::InvalidRecord)?;
             if p.kind != Some(Kind::TokenCount) {
                 return Ok(None);
             }
+            let e: CumulativeEnvelope = decode(line)?;
+            let p = e.payload.ok_or(ProbeError::InvalidRecord)?;
             let Some(info) = p.info else {
                 return Ok(None);
             };

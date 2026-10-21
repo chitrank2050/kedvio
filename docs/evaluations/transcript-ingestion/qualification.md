@@ -1,6 +1,6 @@
 # Transcript qualification decision
 
-Evaluated 2026-10-20 against the [approved qualification plan](../../plans/v0.4/telemetry-qualification.md) and [pinned source findings](../../plans/v0.4/telemetry-evidence.md). This is an isolated experiment, not a Kedvio runtime feature. All inputs are invented or generated; no private logs, existing metrics or client configurations were read or changed.
+Evaluated 2026-10-20; reviewed correction and refreshed measurements 2026-10-21 against the [approved qualification plan](../../plans/v0.4/telemetry-qualification.md) and [pinned source findings](../../plans/v0.4/telemetry-evidence.md). This is an isolated experiment, not a Kedvio runtime feature. All inputs are invented or generated; no private logs, existing metrics or client configurations were read or changed.
 
 ## Decision
 
@@ -38,22 +38,22 @@ Standalone Rust 2024 workspace, MSRV 1.88; exact serde 1.0.229 and serde_json 1.
 | JSON nesting | 128 containers | 127/128 accepted; 129 rejected, including ignored fields. |
 | Transient identity | 256 decoded UTF-8 bytes, nonempty | Escaped equivalent IDs deduplicate; unsupported IDs do not contribute. |
 
-Release run: rustc 1.93.1 (`01f6ddf75`), arm64 macOS 27.0.1. Rust 1.88.0 (`6b00bc388`) check also passes. `/usr/bin/time -l` reported maximum RSS **3,358,720 bytes** for the whole ten-scenario process, including the runtime/allocator. This is one local run, not incremental overhead, a speed guarantee or a real-client workload estimate. Stress input is streamed, not allocated as one giant fixture. Depth and full-size validity boundary tests run separately from this RSS measurement.
+Release run: rustc 1.93.1 (`01f6ddf75`), arm64 macOS 27.0.1. Rust 1.88.0 (`6b00bc388`) check also passes. `/usr/bin/time -l` reported maximum RSS **3,407,872 bytes** for the whole ten-scenario process, including the runtime/allocator. This is one local run, not incremental overhead, a speed guarantee or a real-client workload estimate. Stress input is streamed, not allocated as one giant fixture. Depth and full-size validity boundary tests run separately from this RSS measurement.
 
-[Measurement JSON](measurements.json) records the exact run. Total synthetic sizes are 207, 496, 236, 2,496, 40,496, 286, 495, 8,389,105, 505 and 565 bytes respectively in the table's order. The many-small scenario stops with backlog before reading its final valid usage record.
+[Measurement JSON](measurements.json) records the exact run. Total synthetic sizes are 207, 496, 236, 6,696, 124,496, 286, 495, 8,389,105, 505 and 565 bytes respectively in the table's order. The many-small scenario stops with backlog before reading its final valid usage record.
 
 | Scenario | Physical bytes | Framed bytes | Complete lines | Peak retained capacity (bytes) | Elapsed (ns) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| claude | 207 | 207 | 1 | 207 | 17583 |
-| codex_native | 496 | 496 | 1 | 496 | 9084 |
-| codex_cumulative | 236 | 236 | 1 | 236 | 3750 |
-| ignored | 2496 | 2496 | 101 | 496 | 32625 |
-| many_small | 40000 | 20000 | 1000 | 20 | 162000 |
-| deep | 286 | 286 | 1 | 286 | 7666 |
-| partial | 495 | 495 | 0 | 495 | 1000 |
-| large | 8389105 | 8389105 | 2 | 1048576 | 2184958 |
-| malformed | 505 | 505 | 2 | 496 | 15417 |
-| unsupported | 565 | 565 | 2 | 496 | 4625 |
+| claude | 207 | 207 | 1 | 207 | 70625 |
+| codex_native | 496 | 496 | 1 | 496 | 20250 |
+| codex_cumulative | 236 | 236 | 1 | 236 | 8833 |
+| ignored | 6696 | 6696 | 101 | 496 | 125834 |
+| many_small | 65536 | 62000 | 1000 | 62 | 1095459 |
+| deep | 286 | 286 | 1 | 286 | 66583 |
+| partial | 495 | 495 | 0 | 495 | 1500 |
+| large | 8389105 | 8389105 | 2 | 1048576 | 4014625 |
+| malformed | 505 | 505 | 2 | 496 | 23500 |
+| unsupported | 565 | 565 | 2 | 496 | 7542 |
 
 Physical prefetch can exceed bytes consumed by framing, as the many-small row demonstrates; both remain within the byte cap. Partial/budget tails must be reopened from the committed offset with a fresh buffer, so rereads can cost additional bounded work. Synthetic discard tests simulate that protocol; no persistent checkpoint implementation exists.
 
@@ -69,7 +69,11 @@ cargo build --release --manifest-path tools/transcript-evaluation/Cargo.toml --l
 /usr/bin/time -l tools/transcript-evaluation/target/release/kedvio-transcript-evaluation --scenario all --json
 ```
 
-17 probe tests pass. Initial missing-implementation failures were observed at the accounting, framing and CLI seams; signed-counter range, exact depth and mixed-input coverage tests also failed before their fixes. Root fmt, warnings-denied Clippy, tests (482 passed, 2 ignored) and rustdoc pass. Existing loopback fixtures and macOS resource measurement require permissions unavailable in the default sandbox; both were rerun successfully with those permissions. Hosted checks are reported separately by the PR, not inferred from local results.
+18 probe tests pass on both toolchains. Initial missing-implementation failures were observed at the accounting, framing and CLI seams; signed-counter range, exact depth and mixed-input coverage tests also failed before their fixes. Root fmt, warnings-denied Clippy, tests (482 passed, 2 ignored) and rustdoc pass. Existing loopback fixtures and macOS resource measurement require permissions unavailable in the default sandbox; both were rerun successfully with those permissions. Hosted checks are reported separately by the PR, not inferred from local results.
+
+## Independent review and correction
+
+The whole-probe review found one important issue: deserializing a shared typed envelope before its discriminator made benign progress fields look like invalid usage. The regression test failed before correction. Extraction now validates the whole JSON document first, then routes by outer/nested discriminator and deserializes only the selected profile's fields. Progress scenarios contain colliding field names as a CLI integration check. All 18 tests pass after the fix, including on Rust 1.88; no Critical or Minor findings were reported. Live compatibility, persistent state and generalized performance remain outside this experiment's evidence.
 
 ## Next gate
 
