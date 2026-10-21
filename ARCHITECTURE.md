@@ -222,8 +222,10 @@ V3 transforms Kedvio into a high-performance context optimization control plane 
 V4 elevates Kedvio from an agent configuration and hook manager into the complete zero-daemon workspace context platform:
 
 ### 1. Whole-Workspace Context Bundler (`kedvio pack`)
+
 - **Objective:** Provide a native Rust alternative to Repomix with intelligent context compaction.
 - **Pipeline:**
+
   ```text
   Directory Scan (.gitignore / .kedvioignore)
       │
@@ -242,6 +244,7 @@ V4 elevates Kedvio from an agent configuration and hook manager into the complet
   ```
 
 ### 2. Global Cross-File Symbol Dependency Graph (`kedvio map`)
+
 - **Objective:** Match Aider's RepoMap without requiring an interactive REPL.
 - **Pipeline:**
   - Fast lexical scanner parses definitions and references across Rust, TS, JS, and Python.
@@ -250,6 +253,7 @@ V4 elevates Kedvio from an agent configuration and hook manager into the complet
   - Formats a compact 500-token architectural skeleton that can be injected into `AGENTS.md` or prompts.
 
 ### 3. Headless Stdio MCP Server (`kedvio serve --mcp`)
+
 - **Objective:** Seamless zero-proxy integration with Cursor, Windsurf, VS Code, and Claude Desktop.
 - **Implementation:**
   - Implements JSON-RPC 2.0 over `tokio::io::stdin` and `stdout`.
@@ -257,6 +261,7 @@ V4 elevates Kedvio from an agent configuration and hook manager into the complet
   - Configured with a single entry in `~/.cursor/mcp.json` or `claude_desktop_config.json`.
 
 ### 4. Non-Invasive Prompt Cache Telemetry
+
 - **Objective:** Track Anthropic and OpenAI KV prompt cache hit/miss rates without proxying HTTP requests.
 - **Implementation:**
   - Local transcript parser monitors `~/.claude/projects/` session logs and Codex session files.
@@ -264,6 +269,7 @@ V4 elevates Kedvio from an agent configuration and hook manager into the complet
   - Visualizes cache hit efficiency and gross dollar savings in `kedvio dashboard` and `kedvio savings --cache`.
 
 ### 5. Ambient macOS Menu-Bar Companion (`kedvio-bar`)
+
 - **Objective:** Provide casual visibility matching Extra Headroom while preserving the zero-daemon architecture.
 - **Implementation:**
   - Decoupled native Swift/SwiftUI menu bar application (`apps/kedvio-bar/`).
@@ -354,11 +360,11 @@ Adapters are the only modules allowed to write to client-owned files. All writes
 
 ### Client config formats
 
-| Client | Config Path | Format | MCP Key |
-|---|---|---|---|
-| Claude Code CLI | `~/.claude.json` | JSON | `mcpServers` |
-| Codex CLI | `~/.codex/config.toml` | TOML | `[mcp_servers]` |
-| OpenCode CLI | `~/.config/opencode/opencode.json` | JSON | `mcp` |
+| Client          | Config Path                        | Format | MCP Key         |
+| --------------- | ---------------------------------- | ------ | --------------- |
+| Claude Code CLI | `~/.claude.json`                   | JSON   | `mcpServers`    |
+| Codex CLI       | `~/.codex/config.toml`             | TOML   | `[mcp_servers]` |
+| OpenCode CLI    | `~/.config/opencode/opencode.json` | JSON   | `mcp`           |
 
 Claude settings (hooks): `~/.claude/settings.json`
 Codex instructions: `~/.codex/AGENTS.md` and `~/.codex/RTK.md`
@@ -367,14 +373,14 @@ Shell profiles: `~/.zshenv`, `~/.zprofile`, `~/.zshrc`
 
 ### Plugin CLI differences
 
-| Operation | Claude Code | Codex |
-|---|---|---|
-| Add marketplace | `claude plugin marketplace add <owner/repo>` | N/A |
-| Install | `claude plugin install <ref>` | `codex plugin add <owner/repo>` |
-| Enable | `claude plugin enable <ref>` | (auto-enabled) |
-| Disable | `claude plugin disable <ref>` | N/A |
-| Uninstall | `claude plugin uninstall <ref>` | `codex plugin remove <name>` |
-| Remove marketplace | `claude plugin marketplace remove <name>` | N/A |
+| Operation          | Claude Code                                  | Codex                           |
+| ------------------ | -------------------------------------------- | ------------------------------- |
+| Add marketplace    | `claude plugin marketplace add <owner/repo>` | N/A                             |
+| Install            | `claude plugin install <ref>`                | `codex plugin add <owner/repo>` |
+| Enable             | `claude plugin enable <ref>`                 | (auto-enabled)                  |
+| Disable            | `claude plugin disable <ref>`                | N/A                             |
+| Uninstall          | `claude plugin uninstall <ref>`              | `codex plugin remove <name>`    |
+| Remove marketplace | `claude plugin marketplace remove <name>`    | N/A                             |
 
 ## Runtimes and isolation
 
@@ -402,14 +408,14 @@ Serena's LSP dependency tree must never collide with MarkItDown's converter depe
 
 Each tool uses the most native mechanism its clients support:
 
-| Tool | Why this mechanism |
-|---|---|
-| RTK | Smart shell wrapper; bypasses unparsed commands (`node`, `sed`, `cat`) to eliminate crashes; intercepts package managers (`pnpm exec vitest`); configures `passthrough_max_chars = 250` for short output compression. |
-| Context7 | Pinned Node package, direct stdio MCP via managed Node. No runtime `npx`. |
-| Serena | Dedicated Python env, stdio MCP with per-client `--context` (claude-code / codex) and `--open-web-dashboard False`. Project-aware via `--project-from-cwd`. |
-| Codebase Memory | Native binary, MCP. `CBM_CACHE_DIR` env var points to `cache/codebase-memory/` so graph data persists across binary updates. |
-| MarkItDown | Hook/skill on Claude (PreToolUse intercepts PDF reads). Managed AGENTS.md instructions on Codex (which lacks hooks). Fast path: non-document files exit in <5 ms p95; documents hit a cache keyed on (path, size, mtime, converter version). Fails open. |
-| Ponytail | Native client plugin support via CLI. Never wrapped in MCP. |
+| Tool            | Why this mechanism                                                                                                                                                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RTK             | Smart shell wrapper; bypasses unparsed commands (`node`, `sed`, `cat`) to eliminate crashes; intercepts package managers (`pnpm exec vitest`); configures `passthrough_max_chars = 250` for short output compression.                                    |
+| Context7        | Pinned Node package, direct stdio MCP via managed Node. No runtime `npx`.                                                                                                                                                                                |
+| Serena          | Dedicated Python env, stdio MCP with per-client `--context` (claude-code / codex) and `--open-web-dashboard False`. Project-aware via `--project-from-cwd`.                                                                                              |
+| Codebase Memory | Native binary, MCP. `CBM_CACHE_DIR` env var points to `cache/codebase-memory/` so graph data persists across binary updates.                                                                                                                             |
+| MarkItDown      | Hook/skill on Claude (PreToolUse intercepts PDF reads). Managed AGENTS.md instructions on Codex (which lacks hooks). Fast path: non-document files exit in <5 ms p95; documents hit a cache keyed on (path, size, mtime, converter version). Fails open. |
+| Ponytail        | Native client plugin support via CLI. Never wrapped in MCP.                                                                                                                                                                                              |
 
 ## macOS platform handling
 
@@ -421,14 +427,14 @@ Each tool uses the most native mechanism its clients support:
 
 Errors are classified for actionable user-facing messages:
 
-| Class | Example | User Message |
-|---|---|---|
-| Network | Download failed | "Check your internet connection" |
-| Permission | Cannot write to config | "Check file permissions for {path}" |
-| DiskFull | No space left | "Not enough disk space" |
-| NonUtf8 | Config file encoding | "Skipped {path}: non-UTF-8 encoding" |
-| Quarantine | xattr failed | "Try: xattr -d com.apple.quarantine {path}" |
-| ConfigRace | Write clobbered | "Client config was modified during write, retrying" |
+| Class      | Example                | User Message                                        |
+| ---------- | ---------------------- | --------------------------------------------------- |
+| Network    | Download failed        | "Check your internet connection"                    |
+| Permission | Cannot write to config | "Check file permissions for {path}"                 |
+| DiskFull   | No space left          | "Not enough disk space"                             |
+| NonUtf8    | Config file encoding   | "Skipped {path}: non-UTF-8 encoding"                |
+| Quarantine | xattr failed           | "Try: xattr -d com.apple.quarantine {path}"         |
+| ConfigRace | Write clobbered        | "Client config was modified during write, retrying" |
 
 ## Updates and rollback
 

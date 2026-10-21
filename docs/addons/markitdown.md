@@ -7,6 +7,7 @@ MarkItDown is Microsoft's open-source document conversion utility (`markitdown`)
 ## Supported Formats
 
 MarkItDown allows your AI coding agent to inspect non-code project assets without external cloud converters:
+
 - **PDF Documents** (`.pdf`)
 - **Office Files** (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx`)
 - **Structured Data** (CSV, JSON, XML, HTML)

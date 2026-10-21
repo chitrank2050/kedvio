@@ -16,6 +16,7 @@ Welcome to the Kedvio documentation. Kedvio is a zero-daemon context optimizatio
 ## 2. Feature Guides
 
 Step-by-step practical guides for Kedvio's core capabilities:
+
 - [Context & Token Optimization](guides/token-optimization.md) — How proactive steering and reactive hooks cut prompt tokens by up to 95%.
 - [Interactive TUI Dashboard](guides/dashboard.md) — Live context savings monitoring, keybindings, and custom pricing models.
 - [Lexical Symbol Outlines](guides/symbol-outlines.md) — Declaration summaries and line ranges from a lexical scanner (`kedvio outline`).
@@ -28,6 +29,7 @@ Step-by-step practical guides for Kedvio's core capabilities:
 ## 3. Core Concepts
 
 Deep-dive explanations of Kedvio's architecture and mental models:
+
 - [Zero-Daemon Architecture](concepts/zero-daemon-architecture.md) — Why 0 background daemons, 0 MB resident RAM, and sub-5ms transient hooks outperform HTTP proxies.
 - [Deterministic Prompt Cache Alignment](concepts/prompt-caching.md) — How byte-identical alphabetical sorting guarantees 90%+ prompt cache hit rates.
 - [Storage Layout & Privacy Guarantees](concepts/storage-and-privacy.md) — Directory layout, zero-trust metrics, and offline data security.
@@ -37,6 +39,7 @@ Deep-dive explanations of Kedvio's architecture and mental models:
 ## 4. Client Integration Guides
 
 Configuration layouts, managed files, and tuning guides per client:
+
 - [Claude Code Integration](clients/claude-code.md) — `PostToolUse` Bash optimizer, TOON array compacting, and `settings.json`.
 - [OpenAI Codex Setup](clients/codex.md) — Proactive instruction steering, `~/.codex/RTK.md`, and format-preserving TOML editing.
 - [OpenCode & Local Models](clients/opencode.md) — JavaScript output-folding plugin and local model tuning.
@@ -46,6 +49,7 @@ Configuration layouts, managed files, and tuning guides per client:
 ## 5. Managed Addons & Tools Catalog
 
 Deep-dive reference manuals for every supported tool and plugin:
+
 - [Addons & Context Economy](addons/overview.md) — Managing MCP tools and schema minification strategies (`kedvio mcp compact`).
 - [RTK (Rust Token Killer)](addons/rtk.md) — Shell command output repetition folding and token reduction.
 - [Serena Code Intelligence](addons/serena.md) — Deep semantic LSP navigation vs. lightweight symbol outlines.
@@ -60,15 +64,15 @@ Deep-dive reference manuals for every supported tool and plugin:
 
 Quick jump to the technical specification in the [CLI Reference Manual](reference/cli.md):
 
-| Category | Commands |
-| :--- | :--- |
-| **Agent Setup & Discovery** | [`kedvio setup`](reference/cli.md#kedvio-setup) • [`kedvio clients`](reference/cli.md#kedvio-clients) • [`kedvio tools`](reference/cli.md#kedvio-tools) • [`kedvio plan`](reference/cli.md#kedvio-plan) |
-| **Diagnostics & Health** | [`kedvio doctor`](reference/cli.md#kedvio-doctor) • [`kedvio status`](reference/cli.md#kedvio-status) • [`kedvio repair`](reference/cli.md#kedvio-repair) • [`kedvio benchmark`](reference/cli.md#kedvio-benchmark) |
-| **Optimization & Outlines** | [`kedvio optimize`](reference/cli.md#kedvio-optimize) • [`kedvio outline`](reference/cli.md#kedvio-outline-path) • [`kedvio learn`](reference/cli.md#kedvio-learn) |
-| **MCP Server Management** | [`kedvio mcp list`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp compact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp uncompact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp enable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp disable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) |
-| **Telemetry & Metrics** | [`kedvio dashboard`](reference/cli.md#kedvio-dashboard) • [`kedvio savings`](reference/cli.md#kedvio-savings) • [`kedvio metrics`](reference/cli.md#kedvio-metrics) |
-| **Output & Artifacts** | [`kedvio expand`](reference/cli.md#kedvio-expand-id) • [`kedvio artifacts list`](reference/cli.md#kedvio-artifacts) • [`kedvio artifacts prune`](reference/cli.md#kedvio-artifacts) |
-| **Maintenance & Lifecycle** | [`kedvio update`](reference/cli.md#kedvio-update) • [`kedvio rollback`](reference/cli.md#kedvio-rollback) • [`kedvio uninstall`](reference/cli.md#kedvio-uninstall) |
+| Category                    | Commands                                                                                                                                                                                                                                                                                                                                                                 |
+| :-------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Agent Setup & Discovery** | [`kedvio setup`](reference/cli.md#kedvio-setup) • [`kedvio clients`](reference/cli.md#kedvio-clients) • [`kedvio tools`](reference/cli.md#kedvio-tools) • [`kedvio plan`](reference/cli.md#kedvio-plan)                                                                                                                                                                  |
+| **Diagnostics & Health**    | [`kedvio doctor`](reference/cli.md#kedvio-doctor) • [`kedvio status`](reference/cli.md#kedvio-status) • [`kedvio repair`](reference/cli.md#kedvio-repair) • [`kedvio benchmark`](reference/cli.md#kedvio-benchmark)                                                                                                                                                      |
+| **Optimization & Outlines** | [`kedvio optimize`](reference/cli.md#kedvio-optimize) • [`kedvio outline`](reference/cli.md#kedvio-outline-path) • [`kedvio learn`](reference/cli.md#kedvio-learn)                                                                                                                                                                                                       |
+| **MCP Server Management**   | [`kedvio mcp list`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp compact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp uncompact`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp enable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) • [`kedvio mcp disable`](reference/cli.md#kedvio-mcp-alias-kedvio-addon) |
+| **Telemetry & Metrics**     | [`kedvio dashboard`](reference/cli.md#kedvio-dashboard) • [`kedvio savings`](reference/cli.md#kedvio-savings) • [`kedvio metrics`](reference/cli.md#kedvio-metrics)                                                                                                                                                                                                      |
+| **Output & Artifacts**      | [`kedvio expand`](reference/cli.md#kedvio-expand-id) • [`kedvio artifacts list`](reference/cli.md#kedvio-artifacts) • [`kedvio artifacts prune`](reference/cli.md#kedvio-artifacts)                                                                                                                                                                                      |
+| **Maintenance & Lifecycle** | [`kedvio update`](reference/cli.md#kedvio-update) • [`kedvio rollback`](reference/cli.md#kedvio-rollback) • [`kedvio uninstall`](reference/cli.md#kedvio-uninstall)                                                                                                                                                                                                      |
 
 ---
 

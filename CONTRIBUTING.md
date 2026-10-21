@@ -9,6 +9,7 @@ Please read this guide and [ARCHITECTURE.md](ARCHITECTURE.md) before submitting 
 ## Prerequisites
 
 - **Rust**: Stable toolchain (1.80+ recommended).
+- **Formatting tools**: Node.js 24+ with npm/npx for Markdown, and Python 3 for the standard-library JSONL helper (development only). No project package manifest or dependency installation is needed.
 - **Target Platform**: macOS on Apple Silicon (`aarch64-apple-darwin`).
 - **Git Hooks**: [Lefthook](https://github.com/evilmartians/lefthook) (optional but recommended for automated local linting).
 - **Dependencies**: The dependency set is intentionally lean (`clap`, `serde`, `reqwest`/`rustls`, etc.). Do not add new external dependencies without prior discussion.
@@ -31,16 +32,27 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo doc --no-deps
 cargo build --release
+python3 -m unittest discover -s scripts/format -p 'test_*.py'
+sh scripts/format/content.sh --check
 ```
 
 When running verbose CLI commands, you can optionally prefix them with `rtk` if installed (e.g. `rtk cargo test`).
 
 ---
 
+## Content formatting
+
+Run `sh scripts/format/content.sh --write` to fix Markdown layout and compact JSONL records, then `sh scripts/format/content.sh --check` to check Markdown formatting/lint and JSONL formatting. Lefthook checks staged Markdown/JSONL without rewriting files; the dedicated `Content Formatting` workflow runs on PRs and main pushes, including private repositories and documentation-only changes.
+
+Markdown uses `npx --yes prettier@latest` and `npx --yes markdownlint-cli@latest`. These intentionally follow the publishers' latest stable tags rather than pinned versions; upstream releases may change formatting or lint results. Packages are cached by npm, not installed as project dependencies. Prose wrapping is preserved and embedded code formatting is disabled. `CHANGELOG.md` remains pipeline-owned; completed plan archives, byte-sensitive test fixtures and the installed skill template are excluded explicitly in the ignore files.
+
+The JSONL formatter changes only insignificant whitespace and line endings. It preserves numeric spelling, duplicate keys, escapes and record order; it does not parse-and-reserialize values. Default discovery checks Git-tracked `.jsonl`/`.ndjson` files. For an individual file, run `python3 scripts/format/jsonl.py --check -- path/to/file.jsonl` (or `--write`). Invalid UTF-8, BOMs, blank records and malformed JSON reject without replacing that file. Intentionally malformed/byte-sensitive fixtures require an exact repository-relative entry and explanation in `.jsonlformatignore`; ordinary valid fixtures stay checked.
+
 ## Quality Gates Checklist
 
 Every pull request must pass the following checks in CI with zero errors and zero warnings:
 
+- [ ] `python3 -m unittest discover -s scripts/format -p 'test_*.py'` and `sh scripts/format/content.sh --check`
 - [ ] `cargo fmt --check`
 - [ ] `cargo clippy --all-targets -- -D warnings`
 - [ ] `cargo test` (all unit, integration, and fixture tests)
@@ -65,12 +77,14 @@ Every pull request must pass the following checks in CI with zero errors and zer
 ## Adding Client Adapters or Tools
 
 ### Adding a Client Adapter
+
 1. Implement the `ClientAdapter` trait in `src/clients/<client>.rs`.
 2. Implement detection, capability discovery, config backup, tool/hook registration, and verification.
 3. Use format-preserving config helpers. Never clobber existing user customizations.
 4. Add comprehensive test fixtures in `tests/fixtures/` and integration tests in `tests/`.
 
 ### Adding a Managed Tool
+
 1. Add an entry to `assets/catalog.toml` with a pinned version, download URL, and SHA-256 checksum (never use `latest`).
 2. Implement installation, removal, health verification, and rollback in `src/integrations/<tool>.rs`.
 3. Register the integration in the catalog loader and doctor/repair diagnostics.
@@ -81,12 +95,14 @@ Every pull request must pass the following checks in CI with zero errors and zer
 ## Commit & Pull Request Workflow
 
 ### Branch Naming
+
 - Features: `feat/<description>`
 - Bug fixes: `fix/<description>`
 - Documentation: `docs/<description>`
 - Maintenance: `chore/<description>`
 
 ### Commit Messages
+
 Kedvio strictly follows [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```text
@@ -99,6 +115,7 @@ chore(deps): update rust dependencies
 Lefthook validates commit messages locally via `git-hygiene`.
 
 ### Submitting a PR
+
 1. Open a PR against the `main` branch.
 2. Fill out the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
 3. Ensure all CI status checks are passing.
@@ -108,5 +125,6 @@ Lefthook validates commit messages locally via `git-hygiene`.
 ## License
 
 By contributing, you agree that your contributions are licensed under Kedvio's dual license:
+
 - [MIT License](LICENSE-MIT)
 - [Apache License 2.0](LICENSE-APACHE)

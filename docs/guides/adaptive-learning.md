@@ -7,6 +7,7 @@
 ## The Problem: Repetitive Error Loops
 
 AI coding agents often make the same mistake repeatedly within a session:
+
 - Re-running test suites without passing necessary environment flags.
 - Forgetting project-specific import conventions or casing rules.
 - Retrying failing commands using identical syntax.

@@ -27,6 +27,7 @@ kedvio optimize status
 ```
 
 ### How Proactive Steering Works
+
 When enabled, Kedvio injects managed steering instructions into `~/.codex/AGENTS.md` and links `@~/.codex/RTK.md`:
 
 ```markdown
@@ -42,6 +43,7 @@ For files over 150 lines, run `kedvio outline <path>` before inspecting explicit
 ```
 
 This instructs Codex to:
+
 1. Route test runners (`vitest`, `cargo test`, `npm test`) through `rtk` filters, saving up to 95% of output tokens.
 2. Inspect symbol outlines with `kedvio outline` instead of dumping hundreds of lines of source code into context.
 

@@ -16,12 +16,12 @@
 
 It is important to understand the complementary roles of Serena and `kedvio outline`:
 
-| Dimension | `kedvio outline <path>` | Serena (`serena-agent`) |
-| :--- | :--- | :--- |
-| **Operational Model** | Native standalone CLI command | Persistent Python virtualenv MCP server |
-| **Execution Latency** | **< 2 ms** (sub-millisecond) | **3 – 10 seconds** (Python startup + LSP server boot) |
-| **Memory Footprint** | **0 MB** (exits immediately) | **500 MB – 2 GB** (Python + language servers) |
-| **Primary Use Case** | Inspect single-file line ranges before calling `read(offset, limit)` | Deep semantic queries across 50+ files ("where is trait implemented?") |
+| Dimension             | `kedvio outline <path>`                                              | Serena (`serena-agent`)                                                |
+| :-------------------- | :------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| **Operational Model** | Native standalone CLI command                                        | Persistent Python virtualenv MCP server                                |
+| **Execution Latency** | **< 2 ms** (sub-millisecond)                                         | **3 – 10 seconds** (Python startup + LSP server boot)                  |
+| **Memory Footprint**  | **0 MB** (exits immediately)                                         | **500 MB – 2 GB** (Python + language servers)                          |
+| **Primary Use Case**  | Inspect single-file line ranges before calling `read(offset, limit)` | Deep semantic queries across 50+ files ("where is trait implemented?") |
 
 Use `kedvio outline` for quick file inspection before reading. Use Serena when doing deep, project-wide semantic refactoring.
 

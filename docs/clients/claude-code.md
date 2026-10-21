@@ -25,14 +25,16 @@ kedvio optimize enable --client claude
 kedvio optimize disable
 ```
 
-### What the Optimizer Hook Does:
+### What the Optimizer Hook Does
 
 1. **Repetition Folding:** Collapses identical consecutive lines (e.g. build logs, progress bars, test runs) into concise indicators (`[repeated N times]`).
 2. **TOON Tabular Compacting:** Transforms uniform JSON arrays emitted by CLI or MCP queries into compact single-header TOON (Token-Oriented Object Notation) tables, slashing output tokens by 40–60%.
 3. **Reversible Breadcrumbs:** Whenever an output is folded or compacted, the full raw output is preserved in the local artifact store (`~/.local/state/kedvio/artifacts/<sha256>.log`). The agent receives a factual breadcrumb:
+
    ```text
    [Kedvio: Folded 142 lines (saved 18 KB). Retrieve full output with 'kedvio expand 7a9f1c2d']
    ```
+
 4. **Sub-5ms Fail-Open Guarantee:** If the hook encounters any error, timeout, or payload exceeding 256 KiB, it immediately exits 0 and passes the original output through unmodified. Claude Code never hangs.
 
 ---

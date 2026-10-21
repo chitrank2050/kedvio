@@ -8,16 +8,16 @@ This document consolidates the v0.3 discussion, current implementation and remai
 
 ## Decisions recovered from the v0.3 discussion
 
-| Topic | Decision retained | Why and current evidence |
-| --- | --- | --- |
-| Automatic TOON in `pack` | Deferred | The initial proposal reused a lossy encoder. The later audit hardened hook conversion, but `pack` still never invokes it. A hook being transient does not excuse lost facts. |
-| Data preservation | Original JSON/YAML/TOML/CSV | Redaction and output-envelope escaping are deliberate transformations; arbitrary data conversion is not part of the released contract. |
-| AST claims | Lexical outlines, explicitly approximate | `outline` uses prefixes and brace/indent tracking. Its API and implementation are not a grammar parser. |
-| Dependency graph | Approximate module imports, module PageRank | Outlining with a syntax tree would not automatically turn `map` into symbol-call analysis. Keep that decision separate. |
-| Budgeting | Approximate final-document estimate, fail closed | Keep ceil(UTF-8 bytes / 4), full envelopes, empty stdout on budget failure and atomic destination replacement. No exact model-window claim. |
-| Credentials | Bounded targeted redaction | Redact before deriving representations and check resulting logical values. Neither experiment may claim zero leaks or full Gitleaks compatibility. |
-| Traversal/determinism | Existing hermetic rules and stable ordering | Hold file selection, exclusions, entrypoint ranking and compaction order constant while comparing representations. |
-| Versions/releases | Adoption version unassigned | Optional evaluations do not silently become v0.4 features. GitHub Releases continue; public distribution still needs committed-plan completion and explicit authorization. Changelog stays pipeline-owned. |
+| Topic                    | Decision retained                                | Why and current evidence                                                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automatic TOON in `pack` | Deferred                                         | The initial proposal reused a lossy encoder. The later audit hardened hook conversion, but `pack` still never invokes it. A hook being transient does not excuse lost facts.                               |
+| Data preservation        | Original JSON/YAML/TOML/CSV                      | Redaction and output-envelope escaping are deliberate transformations; arbitrary data conversion is not part of the released contract.                                                                     |
+| AST claims               | Lexical outlines, explicitly approximate         | `outline` uses prefixes and brace/indent tracking. Its API and implementation are not a grammar parser.                                                                                                    |
+| Dependency graph         | Approximate module imports, module PageRank      | Outlining with a syntax tree would not automatically turn `map` into symbol-call analysis. Keep that decision separate.                                                                                    |
+| Budgeting                | Approximate final-document estimate, fail closed | Keep ceil(UTF-8 bytes / 4), full envelopes, empty stdout on budget failure and atomic destination replacement. No exact model-window claim.                                                                |
+| Credentials              | Bounded targeted redaction                       | Redact before deriving representations and check resulting logical values. Neither experiment may claim zero leaks or full Gitleaks compatibility.                                                         |
+| Traversal/determinism    | Existing hermetic rules and stable ordering      | Hold file selection, exclusions, entrypoint ranking and compaction order constant while comparing representations.                                                                                         |
+| Versions/releases        | Adoption version unassigned                      | Optional evaluations do not silently become v0.4 features. GitHub Releases continue; public distribution still needs committed-plan completion and explicit authorization. Changelog stays pipeline-owned. |
 
 The original discussion first scoped future TOON explicitly and then added AST evaluation at the user's request. Both are now tracked in PLAN.md and ROADMAP.md. Deferral meant “prove prerequisites before deciding,” not “implement automatically in the next release.”
 

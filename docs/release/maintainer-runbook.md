@@ -2,7 +2,6 @@
 
 > GitHub Releases, tags and recovery continue through the normal workflow. The hold covers making the project public and public distribution through Homebrew, crates.io and other registries. Complete the committed PLAN.md and obtain explicit user public-launch authorization before enabling `public_distribution` in `.release-policy.toml`; validate with `python3 scripts/release/verify-release-policy.py --channel public`. GitHub Releases use `--channel github` and do not require plan completion. CHANGELOG.md stays pipeline-owned.
 
-
 This internal document records the procedures for creating, validating, recovering, and rolling back official Kedvio releases.
 
 ## 1. Release Process (GitHub Actions)
@@ -34,6 +33,7 @@ To regenerate the README demo, install VHS and run `cargo build --release --lock
 ## 2. Release Recovery Workflow
 
 If release publication fails after tagging or during upload:
+
 1. Locate the candidate workflow run ID from the failed workflow summary.
 2. Re-run the Release workflow with:
    - Target version: same version tag (e.g. `0.1.0`).

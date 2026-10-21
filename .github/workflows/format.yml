@@ -1,0 +1,53 @@
+name: Content Formatting
+
+# Keep this lightweight check independent of Rust CI's private-repository and
+# documentation-only skip rules, so Markdown changes are actually checked.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  formatting:
+    name: Markdown & JSONL
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # npx needs Node/npm, but no project manifest or dependency install.
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.14.0'
+          package-manager-cache: false
+
+      - name: Report current formatter versions
+        env:
+          npm_config_ignore_scripts: 'true'
+        run: |
+          npx --yes prettier@latest --version
+          npx --yes markdownlint-cli@latest --version
+
+      - name: Verify JSONL preservation
+        run: python3 -m unittest discover -s scripts/format -p 'test_*.py'
+
+      - name: Check Markdown and JSONL
+        run: sh scripts/format/content.sh --check

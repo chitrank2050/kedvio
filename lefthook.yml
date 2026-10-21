@@ -21,6 +21,15 @@ pre-commit:
       glob: '**/*.rs'
       run: cargo clippy --all-targets -- -D warnings
 
+    # Check staged content without rewriting or staging unrelated changes.
+    markdown:
+      glob: '**/*.md'
+      run: npm_config_ignore_scripts=true npx --yes prettier@latest --check {staged_files} && npm_config_ignore_scripts=true npx --yes markdownlint-cli@latest {staged_files}
+
+    jsonl:
+      glob: '**/*.{jsonl,ndjson}'
+      run: python3 scripts/format/jsonl.py --check -- {staged_files}
+
     # 4. GitHub Actions workflow security scan
     workflow-security:
       glob: '.github/workflows/*.{yml,yaml}'

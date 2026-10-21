@@ -4,19 +4,19 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## Threat model
 
-| Threat | Mitigation |
-|---|---|
-| Malicious or tampered download | HTTPS for production sources, pinned versions, SHA-256 checksum from catalog; HTTP is limited to loopback fixtures |
-| Archive traversal (`../` in archive) | Staged extraction, reject paths that escape the staging root |
-| Malicious symlinks in archives | Symlinks validated; links pointing outside the staging root are rejected |
-| Partial/corrupt install left behind | Transactional install with rollback; staging cleaned on exit |
-| Concurrent Kedvio runs corrupting state | File lock (`state/lock`) acquired for all mutating operations |
-| Unbounded download | Size limits and timeouts on all downloads |
-| Remote code execution via installer | Kedvio never executes remote installation scripts |
-| Secrets leaking into logs | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not |
-| Drift detection reading user data | Doctor reads only Kedvio-owned entries and client config metadata, not document contents |
-| Savings ledger retaining user content | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded |
-| Metrics failure blocking agent work | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand |
+| Threat                                                       | Mitigation                                                                                                                                                   |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Malicious or tampered download                               | HTTPS for production sources, pinned versions, SHA-256 checksum from catalog; HTTP is limited to loopback fixtures                                           |
+| Archive traversal (`../` in archive)                         | Staged extraction, reject paths that escape the staging root                                                                                                 |
+| Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                     |
+| Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                                 |
+| Concurrent Kedvio runs corrupting state                      | File lock (`state/lock`) acquired for all mutating operations                                                                                                |
+| Unbounded download                                           | Size limits and timeouts on all downloads                                                                                                                    |
+| Remote code execution via installer                          | Kedvio never executes remote installation scripts                                                                                                            |
+| Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                                |
+| Drift detection reading user data                            | Doctor reads only Kedvio-owned entries and client config metadata, not document contents                                                                     |
+| Savings ledger retaining user content                        | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                    |
+| Metrics failure blocking agent work                          | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand                                                                    |
 | Experimental output optimizer changing client-visible output | Disabled by default; one Claude Code Bash `PostToolUse` hook, bounded input, two-second timeout, no originals retained, and a direct no-replacement fallback |
 
 ## Supply chain

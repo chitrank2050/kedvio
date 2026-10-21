@@ -9,6 +9,7 @@ Context7 is an open-source MCP server developed by Upstash (`@upstash/context7-m
 LLMs frequently hallucinate APIs for fast-moving frameworks (e.g. Next.js App Router, Astro 5, Tailwind v4, Rust 2024 edition). Asking agents to browse public web pages or scrape HTML dumps thousands of useless navigation tokens into context.
 
 Context7 solves this by querying structured, token-optimized documentation schemas on demand:
+
 - **Up-to-date documentation:** Fetches official API signatures directly into the model's context.
 - **Token efficiency:** Emits concise markdown snippets rather than full web pages, saving up to 80% of documentation retrieval tokens.
 - **Explicit authentication:** Stdio runs locally, but documentation retrieval uses Context7's service. Anonymous availability and limits can vary; use a personal key when required. Local installation alone does not prove online access.
@@ -53,6 +54,7 @@ kedvio mcp compact --aggressive
 Kedvio registers Context7 as a stdio server in each client's native configuration:
 
 ### Claude Code (`~/.claude.json`)
+
 ```json
 {
   "mcpServers": {
@@ -65,6 +67,7 @@ Kedvio registers Context7 as a stdio server in each client's native configuratio
 ```
 
 ### OpenAI Codex (`~/.codex/config.toml`)
+
 ```toml
 [mcp_servers.context7]
 command = "/path/to/kedvio/runtimes/node/bin/node"
@@ -85,16 +88,15 @@ kedvio mcp disable context7
 kedvio mcp enable context7
 ```
 
-
 ## Client onboarding, authentication and verification
 
 For Kedvio-managed Claude Code, Codex and OpenCode installations, setup installs a scoped Context7 instruction block and a client-specific skill:
 
-| Client | Global instructions | Skill |
-| --- | --- | --- |
-| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/skills/context7-mcp/SKILL.md` |
-| Codex | `~/.codex/AGENTS.md` | `~/.agents/skills/context7-mcp/SKILL.md` |
-| OpenCode | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/context7-mcp/SKILL.md` |
+| Client      | Global instructions            | Skill                                             |
+| ----------- | ------------------------------ | ------------------------------------------------- |
+| Claude Code | `~/.claude/CLAUDE.md`          | `~/.claude/skills/context7-mcp/SKILL.md`          |
+| Codex       | `~/.codex/AGENTS.md`           | `~/.agents/skills/context7-mcp/SKILL.md`          |
+| OpenCode    | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/context7-mcp/SKILL.md` |
 
 Each client has its own ownership receipt, so removing one client's integration leaves the others intact. Existing upstream instructions/skills and customized MCP entries are preserved. This guidance is independent of RTK's managed block; uninstall removes only unchanged receipt-owned guidance. Re-running setup, enabling Context7, or repairing missing guidance is idempotent. Restart/reload the client if new skills or configuration are not yet visible.
 
