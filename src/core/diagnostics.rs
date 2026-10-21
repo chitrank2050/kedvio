@@ -68,6 +68,12 @@ impl fmt::Display for DiagnosticMessage {
 /// Analyzes a [`KedvioError`] and produces a structured [`DiagnosticMessage`].
 pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
     match err {
+        #[cfg(unix)]
+        KedvioError::Transcript(error) => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: error.to_string(),
+            suggestion: "Check transcript consent and source availability; explicitly reset only if discarding transcript-derived state is intended.".to_string(),
+        },
         KedvioError::Network(req_err) => DiagnosticMessage {
             class: ErrorClass::Network,
             user_message: format!("Network transfer failed: {req_err}"),

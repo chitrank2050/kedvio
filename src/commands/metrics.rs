@@ -24,6 +24,11 @@ pub fn manage_with_interactive(
     is_interactive: bool,
 ) -> Result<(), KedvioError> {
     match action {
+        #[cfg(unix)]
+        crate::cli::MetricsCommand::Transcripts { command } => {
+            return manage_transcripts(paths, command, is_interactive);
+        }
+
         crate::cli::MetricsCommand::Status => {
             let enabled = MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)?;
             let ledger = MetricsLedger::load(&paths.metrics)?;
@@ -146,5 +151,73 @@ pub fn record(
             failed_open,
         },
     )?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn manage_transcripts(
+    paths: &KedvioPaths,
+    command: crate::cli::TranscriptCommand,
+    interactive: bool,
+) -> Result<(), KedvioError> {
+    use crate::{cli::TranscriptCommand as Action, metrics::transcripts};
+    let (report, json) = match command {
+        Action::Enable { root, history } => {
+            // This is the explicit consent operation; ordinary enable never reaches it.
+            println!("Transcript source root: {}", root.display());
+            (
+                transcripts::enable(paths, &root, history).map_err(KedvioError::Transcript)?,
+                false,
+            )
+        }
+        Action::Status { json } => (
+            transcripts::status(paths).map_err(KedvioError::Transcript)?,
+            json,
+        ),
+        Action::Refresh { root, json } => (
+            transcripts::refresh(paths, &root).map_err(KedvioError::Transcript)?,
+            json,
+        ),
+        Action::Disable => (
+            transcripts::disable(paths).map_err(KedvioError::Transcript)?,
+            false,
+        ),
+        Action::Reset { yes } => {
+            if confirm_action(
+                yes,
+                "Delete transcript-derived state only (source logs and ordinary metrics are kept)?",
+                interactive,
+            )? {
+                transcripts::reset(paths).map_err(KedvioError::Transcript)?;
+                println!("Transcript-derived state deleted; consent disabled.");
+            }
+            return Ok(());
+        }
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!(
+            "Transcript ingestion: {}",
+            if report.enabled {
+                "enabled"
+            } else {
+                "disabled"
+            }
+        );
+        println!(
+            "Adapter: {} (best-effort observed records; billing completeness unknown)",
+            report.adapter
+        );
+        println!(
+            "Accepted responses: {}; conflicts: {}",
+            report.accepted, report.conflicts
+        );
+        println!(
+            "Input: {:?}; cache reads: {:?}; cache writes: {:?}; output: {:?}",
+            report.counts.input, report.counts.read, report.counts.write, report.counts.output
+        );
+        println!("Coverage: {}", serde_json::to_string(&report.coverage)?);
+    }
     Ok(())
 }

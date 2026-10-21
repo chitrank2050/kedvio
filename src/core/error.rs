@@ -5,6 +5,10 @@ use std::path::PathBuf;
 /// Errors returned by kedvio operations.
 #[derive(thiserror::Error, Debug)]
 pub enum KedvioError {
+    /// Separately opted-in transcript ingestion failed without exposing source content.
+    #[cfg(unix)]
+    #[error("{0}")]
+    Transcript(#[from] crate::metrics::transcripts::Error),
     /// Network operation failed.
     #[error("Network error: {0}")]
     Network(#[from] reqwest::Error),
