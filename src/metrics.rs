@@ -1,5 +1,9 @@
 //! Optional local savings metrics ledger.
 
+/// Separately opted-in provider transcript accounting.
+#[cfg(unix)]
+pub mod transcripts;
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 

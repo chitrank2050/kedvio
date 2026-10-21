@@ -1,0 +1,317 @@
+//! Owned private state anchored to directory descriptors and atomically replaced.
+use super::{Error, MAX_STATE, Snapshot};
+use crate::core::paths::KedvioPaths;
+use fs2::FileExt;
+use hmac::{Hmac, KeyInit, Mac};
+use rustix::fs::{self, AtFlags, Mode, OFlags};
+use sha2::Sha256;
+use std::{
+    fs::File,
+    io::{Read, Write},
+    os::unix::fs::MetadataExt,
+    path::Path,
+};
+
+pub(super) fn digest(key: &str, domain: &[u8], data: &[u8]) -> Result<String, Error> {
+    let key = hex::decode(key).map_err(|_| Error::State)?;
+    if key.len() != 32 {
+        return Err(Error::State);
+    }
+    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| Error::State)?;
+    mac.update(domain);
+    mac.update(&[0]);
+    mac.update(data);
+    Ok(hex::encode(mac.finalize().into_bytes()))
+}
+/// Descriptor-relative traversal rejects user-controlled symlink components.
+/// Root-owned macOS /var, /tmp and /etc aliases are resolved before traversal.
+pub(super) fn directory(path: &Path, create: bool) -> Result<File, Error> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|_| Error::State)?
+            .join(path)
+    };
+    let mut dir = File::from(
+        fs::open(
+            "/",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|_| Error::State)?,
+    );
+    for (index, component) in absolute.components().enumerate() {
+        let name = match component {
+            std::path::Component::RootDir | std::path::Component::CurDir => continue,
+            std::path::Component::Normal(name) => name,
+            _ => return Err(Error::State),
+        };
+        if index == 1 && ["var", "tmp", "etc"].iter().any(|alias| name == *alias) {
+            let alias = Path::new("/").join(name);
+            let m = std::fs::symlink_metadata(&alias).map_err(|_| Error::State)?;
+            if m.file_type().is_symlink() && m.uid() == 0 {
+                let resolved = alias.canonicalize().map_err(|_| Error::State)?;
+                dir = directory(&resolved, false)?;
+                continue;
+            }
+        }
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        let fd = match fs::openat(&dir, name, flags, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(rustix::io::Errno::NOENT) if create => {
+                match fs::mkdirat(&dir, name, Mode::from_raw_mode(0o700)) {
+                    Ok(()) => (),
+                    Err(rustix::io::Errno::EXIST) => (),
+                    Err(_) => return Err(Error::State),
+                }
+                fs::openat(&dir, name, flags, Mode::empty()).map_err(|_| Error::State)?
+            }
+            Err(_) => return Err(Error::State),
+        };
+        dir = File::from(fd);
+    }
+    Ok(dir)
+}
+fn private(file: &File, dir: bool) -> Result<(), Error> {
+    let m = file.metadata().map_err(|_| Error::State)?;
+    if m.uid() != rustix::process::getuid().as_raw()
+        || m.mode() & 0o077 != 0
+        || if dir {
+            !m.is_dir()
+        } else {
+            !m.is_file() || m.nlink() != 1
+        }
+    {
+        return Err(Error::State);
+    }
+    Ok(())
+}
+fn open_file(dir: &File, name: &str, flags: OFlags) -> Result<File, Error> {
+    let file = File::from(
+        fs::openat(
+            dir,
+            name,
+            flags | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::from_raw_mode(0o600),
+        )
+        .map_err(|_| Error::State)?,
+    );
+    private(&file, false)?;
+    Ok(file)
+}
+pub(super) struct Store {
+    dir: File,
+    _lock: File,
+}
+impl Store {
+    pub(super) fn open(paths: &KedvioPaths) -> Result<Self, Error> {
+        let root = directory(&paths.root, true)?;
+        let m = root.metadata().map_err(|_| Error::State)?;
+        if m.uid() != rustix::process::getuid().as_raw() || m.mode() & 0o022 != 0 {
+            return Err(Error::State);
+        }
+        match fs::mkdirat(&root, "transcripts", Mode::from_raw_mode(0o700)) {
+            Ok(()) => (),
+            Err(rustix::io::Errno::EXIST) => (),
+            Err(_) => return Err(Error::State),
+        }
+        let dir = File::from(
+            fs::openat(
+                &root,
+                "transcripts",
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|_| Error::State)?,
+        );
+        private(&dir, true)?;
+        let lock = open_file(&dir, "writer.lock", OFlags::CREATE | OFlags::RDWR)?;
+        lock.try_lock_exclusive().map_err(|e| {
+            if e.kind() == std::io::ErrorKind::WouldBlock {
+                Error::Busy
+            } else {
+                Error::State
+            }
+        })?;
+        Ok(Self { dir, _lock: lock })
+    }
+    pub(super) fn load(&self) -> Result<Option<Snapshot>, Error> {
+        match fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
+            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(_) => return Err(Error::State),
+            Ok(_) => (),
+        }
+        let f = open_file(&self.dir, "snapshot.json", OFlags::RDONLY)?;
+        if f.metadata().map_err(|_| Error::State)?.len() > MAX_STATE as u64 {
+            return Err(Error::State);
+        }
+        let mut bytes = Vec::new();
+        f.take(MAX_STATE as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Error::State)?;
+        if bytes.len() > MAX_STATE {
+            return Err(Error::State);
+        }
+        super::validation::validate_sized(&bytes, MAX_STATE).map_err(|_| Error::State)?;
+        let s: Snapshot = serde_json::from_slice(&bytes).map_err(|_| Error::State)?;
+        if s.schema != 1
+            || s.events.len() + s.excluded.len() > super::MAX_EVENTS
+            || s.sources.len() > super::MAX_SOURCES
+            || s.root.len() != 64
+        {
+            return Err(Error::State);
+        }
+        digest(&s.key, b"validate", b"")?;
+        if hex::decode(&s.root).is_err()
+            || time::OffsetDateTime::parse(
+                &s.consent_at,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .is_err()
+            || s.refreshed_at.as_ref().is_some_and(|t| {
+                time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339)
+                    .is_err()
+            })
+        {
+            return Err(Error::State);
+        }
+
+        if s.events
+            .keys()
+            .chain(s.excluded.iter())
+            .chain(s.sources.keys())
+            .any(|id| id.len() != 64 || hex::decode(id).is_err())
+            || s.sources.values().any(|c| {
+                c.offset > super::MAX_FILE
+                    || c.prefix.len() != 64
+                    || hex::decode(&c.prefix).is_err()
+            })
+        {
+            return Err(Error::State);
+        }
+        for c in s.events.values().flatten() {
+            native_validate(*c)?;
+        }
+        s.report()?;
+        Ok(Some(s))
+    }
+    pub(super) fn save(&self, s: &Snapshot) -> Result<(), Error> {
+        self.save_checked(s, || Ok(()), || Ok(()))
+    }
+    fn save_checked(
+        &self,
+        s: &Snapshot,
+        before_replace: impl FnOnce() -> Result<(), Error>,
+        after_replace: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let bytes = serde_json::to_vec(s).map_err(|_| Error::State)?;
+        if bytes.len() > MAX_STATE {
+            return Err(Error::Capacity);
+        }
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).map_err(|_| Error::State)?;
+        let name = format!("snapshot-{}.tmp", hex::encode(random));
+        let mut file = open_file(
+            &self.dir,
+            &name,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+        )?;
+        let result = (|| {
+            file.write_all(&bytes).map_err(|_| Error::State)?;
+            file.sync_all().map_err(|_| Error::State)?;
+            // Refuse a substituted destination instead of following or replacing it.
+            if fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW).is_ok() {
+                let _ = open_file(&self.dir, "snapshot.json", OFlags::RDONLY)?;
+            }
+            before_replace()?;
+            fs::renameat(&self.dir, &name, &self.dir, "snapshot.json").map_err(|_| Error::State)?;
+            after_replace().map_err(|_| Error::Durability)?;
+            self.dir.sync_all().map_err(|_| Error::Durability)
+        })();
+        if result.is_err() {
+            let _ = fs::unlinkat(&self.dir, &name, AtFlags::empty());
+        }
+        result
+    }
+    pub(super) fn reset(&self) -> Result<(), Error> {
+        // Unlink only the directory entry; never follow even a corrupt/symlink snapshot.
+        match fs::unlinkat(&self.dir, "snapshot.json", AtFlags::empty()) {
+            Ok(()) => self.dir.sync_all().map_err(|_| Error::Durability),
+            Err(rustix::io::Errno::NOENT) => Ok(()),
+            Err(_) => Err(Error::State),
+        }
+    }
+}
+fn native_validate(c: super::Counts) -> Result<(), Error> {
+    super::native::validate_counts(c).map_err(|_| Error::State)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    #[test]
+    fn replacement_failures_preserve_old_or_reload_committed_state() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        let source = temp.path().join("invented");
+        std::fs::create_dir(&source).unwrap();
+        super::super::enable(&paths, &source, super::super::History::Existing).unwrap();
+        let store = Store::open(&paths).unwrap();
+        let mut s = store.load().unwrap().unwrap();
+        s.observe(
+            "first",
+            super::super::Counts {
+                input: Some(100),
+                output: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let original = std::fs::read(paths.root.join("transcripts/snapshot.json")).unwrap();
+        assert!(
+            store
+                .save_checked(&s, || Err(Error::State), || Ok(()))
+                .is_err()
+        );
+        assert_eq!(
+            std::fs::read(paths.root.join("transcripts/snapshot.json")).unwrap(),
+            original
+        );
+        assert_eq!(
+            std::fs::read_dir(paths.root.join("transcripts"))
+                .unwrap()
+                .count(),
+            2
+        );
+        assert!(matches!(
+            store.save_checked(&s, || Ok(()), || Err(Error::State)),
+            Err(Error::Durability)
+        ));
+        drop(store);
+        let report = super::super::status(&paths).unwrap();
+        assert_eq!(report.accepted, 1);
+        assert_eq!(report.counts.input, Some(100));
+        let store = Store::open(&paths).unwrap();
+        let mut s = store.load().unwrap().unwrap();
+        s.observe(
+            "first",
+            super::super::Counts {
+                input: Some(100),
+                output: Some(1),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        store.save(&s).unwrap();
+        assert_eq!(s.report().unwrap().accepted, 1);
+    }
+    #[test]
+    fn held_lock_returns_busy_without_modifying_snapshot() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        let _store = Store::open(&paths).unwrap();
+        assert!(matches!(super::super::status(&paths), Err(Error::Busy)));
+    }
+}
