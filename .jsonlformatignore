@@ -1,0 +1,3 @@
+# Exact repository-relative paths only (no globs).
+# Add intentionally malformed/byte-sensitive JSONL fixtures here with a reason.
+# Ordinary valid JSONL fixtures must remain checked.
