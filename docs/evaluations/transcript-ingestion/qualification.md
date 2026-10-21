@@ -4,11 +4,11 @@ Evaluated 2026-10-20; reviewed correction and refreshed measurements 2026-10-21 
 
 ## Decision
 
-| Schema | Qualification result | Adoption decision |
-| --- | --- | --- |
-| Claude API-shaped candidate | **Needs evidence.** Synthetic arithmetic, duplicate/conflict handling, unknown counters and extraction pass. | Do not adopt a production transcript adapter. Its invented envelope has no pinned Claude Code version/export provenance. Official docs call raw JSONL internal and changeable. |
-| Codex native `a956835` | **Qualified candidate** for the pinned representable wire shape and tested arithmetic. Only `payload.usage` contributes; response identities deduplicate copies. | Prefer further native-source investigation. Actual writer emission/completeness and installed-client compatibility remain unverified; this result does not authorize production adoption. |
-| Codex cumulative `a956835` | **Needs evidence.** Checked delta comparisons pass for explicitly justified synthetic baselines; unknown origins and regressions remain uncertain. | Keep as a separate comparison, not an automatic fallback. Display counters and baseline inheritance require evidence; never combine them with native observations. |
+| Schema                      | Qualification result                                                                                                                                             | Adoption decision                                                                                                                                                                         |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude API-shaped candidate | **Needs evidence.** Synthetic arithmetic, duplicate/conflict handling, unknown counters and extraction pass.                                                     | Do not adopt a production transcript adapter. Its invented envelope has no pinned Claude Code version/export provenance. Official docs call raw JSONL internal and changeable.            |
+| Codex native `a956835`      | **Qualified candidate** for the pinned representable wire shape and tested arithmetic. Only `payload.usage` contributes; response identities deduplicate copies. | Prefer further native-source investigation. Actual writer emission/completeness and installed-client compatibility remain unverified; this result does not authorize production adoption. |
+| Codex cumulative `a956835`  | **Needs evidence.** Checked delta comparisons pass for explicitly justified synthetic baselines; unknown origins and regressions remain uncertain.               | Keep as a separate comparison, not an automatic fallback. Display counters and baseline inheritance require evidence; never combine them with native observations.                        |
 
 No production reader limits are adopted. The probe establishes bounded behavior on deliberately constructed inputs, not representative client size distributions. Keep the experimental limits below for reproducible evaluation; the production plan must review them against qualified versioned envelope evidence first. No additional private-data access is authorized by this decision.
 
@@ -29,31 +29,31 @@ These tests do not establish durable identities, on-disk privacy, complete histo
 
 Standalone Rust 2024 workspace, MSRV 1.88; exact serde 1.0.229 and serde_json 1.0.151, with its own committed Cargo.lock. The probe enables serde_json's `unbounded_depth` feature solely to replace its default recursion guard with an independently enforced 128-container limit, including ignored subtrees. No product Cargo file changed.
 
-| Parameter | Experimental value | Evidence / limitation |
-| --- | --- | --- |
-| Input buffer | 64 KiB | Underlying physical reader is capped before buffering. |
-| Retained line | 1 MiB including LF | Cap minus one/equal/plus one tested with valid JSON and LF/CRLF; larger records discarded. |
-| Read work | 10 MiB per invocation | Includes prefetch; discard-continuation test uses 2 MiB per call. |
-| Completed lines | 1,000 per invocation | Ignored/malformed lines consume budget; budget termination conservatively marks incomplete, even if a later call may find EOF. |
-| JSON nesting | 128 containers | 127/128 accepted; 129 rejected, including ignored fields. |
-| Transient identity | 256 decoded UTF-8 bytes, nonempty | Escaped equivalent IDs deduplicate; unsupported IDs do not contribute. |
+| Parameter          | Experimental value                | Evidence / limitation                                                                                                          |
+| ------------------ | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Input buffer       | 64 KiB                            | Underlying physical reader is capped before buffering.                                                                         |
+| Retained line      | 1 MiB including LF                | Cap minus one/equal/plus one tested with valid JSON and LF/CRLF; larger records discarded.                                     |
+| Read work          | 10 MiB per invocation             | Includes prefetch; discard-continuation test uses 2 MiB per call.                                                              |
+| Completed lines    | 1,000 per invocation              | Ignored/malformed lines consume budget; budget termination conservatively marks incomplete, even if a later call may find EOF. |
+| JSON nesting       | 128 containers                    | 127/128 accepted; 129 rejected, including ignored fields.                                                                      |
+| Transient identity | 256 decoded UTF-8 bytes, nonempty | Escaped equivalent IDs deduplicate; unsupported IDs do not contribute.                                                         |
 
 Release run: rustc 1.93.1 (`01f6ddf75`), arm64 macOS 27.0.1. Rust 1.88.0 (`6b00bc388`) check also passes. `/usr/bin/time -l` reported maximum RSS **3,407,872 bytes** for the whole ten-scenario process, including the runtime/allocator. This is one local run, not incremental overhead, a speed guarantee or a real-client workload estimate. Stress input is streamed, not allocated as one giant fixture. Depth and full-size validity boundary tests run separately from this RSS measurement.
 
 [Measurement JSON](measurements.json) records the exact run. Total synthetic sizes are 207, 496, 236, 6,696, 124,496, 286, 495, 8,389,105, 505 and 565 bytes respectively in the table's order. The many-small scenario stops with backlog before reading its final valid usage record.
 
-| Scenario | Physical bytes | Framed bytes | Complete lines | Peak retained capacity (bytes) | Elapsed (ns) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| claude | 207 | 207 | 1 | 207 | 70625 |
-| codex_native | 496 | 496 | 1 | 496 | 20250 |
-| codex_cumulative | 236 | 236 | 1 | 236 | 8833 |
-| ignored | 6696 | 6696 | 101 | 496 | 125834 |
-| many_small | 65536 | 62000 | 1000 | 62 | 1095459 |
-| deep | 286 | 286 | 1 | 286 | 66583 |
-| partial | 495 | 495 | 0 | 495 | 1500 |
-| large | 8389105 | 8389105 | 2 | 1048576 | 4014625 |
-| malformed | 505 | 505 | 2 | 496 | 23500 |
-| unsupported | 565 | 565 | 2 | 496 | 7542 |
+| Scenario         | Physical bytes | Framed bytes | Complete lines | Peak retained capacity (bytes) | Elapsed (ns) |
+| ---------------- | -------------: | -----------: | -------------: | -----------------------------: | -----------: |
+| claude           |            207 |          207 |              1 |                            207 |        70625 |
+| codex_native     |            496 |          496 |              1 |                            496 |        20250 |
+| codex_cumulative |            236 |          236 |              1 |                            236 |         8833 |
+| ignored          |           6696 |         6696 |            101 |                            496 |       125834 |
+| many_small       |          65536 |        62000 |           1000 |                             62 |      1095459 |
+| deep             |            286 |          286 |              1 |                            286 |        66583 |
+| partial          |            495 |          495 |              0 |                            495 |         1500 |
+| large            |        8389105 |      8389105 |              2 |                        1048576 |      4014625 |
+| malformed        |            505 |          505 |              2 |                            496 |        23500 |
+| unsupported      |            565 |          565 |              2 |                            496 |         7542 |
 
 Physical prefetch can exceed bytes consumed by framing, as the many-small row demonstrates; both remain within the byte cap. Partial/budget tails must be reopened from the committed offset with a fresh buffer, so rereads can cost additional bounded work. Synthetic discard tests simulate that protocol; no persistent checkpoint implementation exists.
 
