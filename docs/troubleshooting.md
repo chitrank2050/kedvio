@@ -45,6 +45,7 @@ kedvio repair -y
 ### Terminal Window Too Small
 
 The interactive dashboard requires a minimum terminal geometry of **80 columns by 20 rows** to render stat cards, tables, and gauges cleanly.
+
 - If your terminal is too small, resize the window or zoom out (`Cmd -`).
 - Check that your terminal emulator supports truecolor RGB (standard in iTerm2, Ghostty, Alacritty, Kitty, and Apple Terminal).
 
@@ -65,11 +66,14 @@ reset
 When tool output is folded or compacted into TOON format, Kedvio saves the raw output in `~/.local/state/kedvio/artifacts/<sha256>.log`.
 
 If `kedvio expand <id>` reports that the artifact does not exist:
+
 1. Verify the artifact ID from the breadcrumb string.
 2. Check if the artifact was automatically pruned due to age (older than 7 days) or directory size limits:
+
    ```bash
    kedvio artifacts list
    ```
+
 3. Artifact retention limits can be inspected or adjusted via `kedvio artifacts prune --days <N> --max-mb <MB>`.
 
 ---
@@ -94,11 +98,13 @@ kedvio mcp uncompact --client claude
 If `kedvio doctor` reports a client as `(not detected)`:
 
 1. Verify that the client binary is installed and executable in your `PATH`:
+
    ```bash
    which claude     # Claude Code CLI
    which opencode   # OpenCode CLI
    which codex      # OpenAI Codex CLI
    ```
+
 2. Verify that the client's home configuration directory exists:
    - Claude Code: `~/.claude.json` and `~/.claude/`
    - OpenCode: `~/.config/opencode/`
@@ -114,10 +120,13 @@ Before modifying any client configuration file, Kedvio writes a timestamped back
 ```
 
 If a client configuration becomes malformed or you wish to revert to a prior state:
+
 1. List available backups:
+
    ```bash
    ls -la ~/.local/state/kedvio/backups/
    ```
+
 2. Copy the desired backup over your active client configuration (e.g. `cp ~/.local/state/kedvio/backups/claude.json.<timestamp> ~/.claude.json`).
 3. Run `kedvio doctor` to verify system health.
 
@@ -130,22 +139,30 @@ If a client configuration becomes malformed or you wish to revert to a prior sta
 Kedvio places managed symlinks and binaries in `~/.local/bin`. If your terminal cannot find `kedvio` or `rtk`:
 
 1. Check that `~/.local/bin` is in your `PATH`:
+
    ```bash
    echo $PATH | grep -q "$HOME/.local/bin" && echo "OK" || echo "Missing"
    ```
+
 2. If missing, add it to your shell profile:
    - **Zsh (`~/.zshrc`)**:
+
      ```bash
      export PATH="$HOME/.local/bin:$PATH"
      ```
+
    - **Bash (`~/.bashrc` or `~/.bash_profile`)**:
+
      ```bash
      export PATH="$HOME/.local/bin:$PATH"
      ```
+
    - **Fish (`~/.config/fish/config.fish`)**:
+
      ```fish
      fish_add_path ~/.local/bin
      ```
+
 3. Reload your shell: `exec $SHELL -l`.
 
 ---
@@ -157,14 +174,19 @@ Kedvio places managed symlinks and binaries in `~/.local/bin`. If your terminal 
 Kedvio acquires an exclusive advisory file lock (`~/.local/state/kedvio/lock`) to prevent concurrent executions from corrupting configs or install states.
 
 If a previous process was terminated forcefully (e.g. `kill -9` or a power loss) and leaves a lock held:
+
 1. Verify no other `kedvio` process is running:
+
    ```bash
    ps aux | grep kedvio
    ```
+
 2. Once confirmed that no active processes exist, remove the stale lock file:
+
    ```bash
    rm -f ~/.local/state/kedvio/lock
    ```
+
 3. Re-run your command.
 
 ---
@@ -174,18 +196,22 @@ If a previous process was terminated forcefully (e.g. `kill -9` or a power loss)
 ### Repairing or Resetting the Metrics Ledger
 
 Kedvio stores offline metrics in an append-only ledger (`~/.local/state/kedvio/metrics.jsonl`).
-- If you notice ledger corruption or wish to prune historical events:
-   ```bash
-   # Prune events older than a specific date
-   kedvio metrics prune --before 2026-01-01T00:00:00Z --yes
 
-   # Reset and clear all stored metrics events
-   kedvio metrics reset --yes
-   ```
+- If you notice ledger corruption or wish to prune historical events:
+
+  ```bash
+  # Prune events older than a specific date
+  kedvio metrics prune --before 2026-01-01T00:00:00Z --yes
+
+  # Reset and clear all stored metrics events
+  kedvio metrics reset --yes
+  ```
+
 - If you wish to disable metric collection entirely:
-   ```bash
-   kedvio metrics disable
-   ```
+
+  ```bash
+  kedvio metrics disable
+  ```
 
 ---
 

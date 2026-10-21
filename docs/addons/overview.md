@@ -49,6 +49,7 @@ kedvio mcp list
 ```
 
 Example output:
+
 ```text
 Configured MCP Tools:
   • serena:

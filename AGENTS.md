@@ -4,10 +4,10 @@
 
 GitHub Releases, tags and release/recovery workflows continue during development under the normal release process. The hold applies to making the project public and public package distribution (Homebrew, crates.io and other registries): finish the committed PLAN.md and obtain explicit user public-launch authorization first. Optional TOON/AST evaluations are not committed launch requirements. Keep `.release-policy.toml` public distribution disabled until then; passing tests alone does not lift that hold. CHANGELOG.md remains pipeline-owned.
 
-
 Guidelines and rules for AI agents and developers working on the Kedvio codebase.
 
 <!-- BEGIN KEDVIO MANAGED -->
+
 When running verbose CLI commands such as `cargo test`, `cargo clippy`,
 `git status`, or `pytest`, prefix them with `rtk` when the local installation
 supports it (for example, `rtk cargo test`).
@@ -21,7 +21,7 @@ and line number ranges before full file read.
 - **No Milestone or Phase Numbers in Code**:
   - Never mention temporary plan phase numbers (e.g. `//! Phase 7 tests:`, `// Phase 2 implementation`, `Phase 4 linter`) in source code, docstrings, or test module headers.
   - Implementation phases belong solely in PR descriptions and milestone plans.
-  - Source and test comments must be evergreen: explain *what* the module/test does, its responsibilities, and its behavior.
+  - Source and test comments must be evergreen: explain _what_ the module/test does, its responsibilities, and its behavior.
 
 - **Intra-doc and Lint Requirements**:
   - Codebase enforces `#![warn(missing_docs)]` and `#![forbid(unsafe_code)]`.

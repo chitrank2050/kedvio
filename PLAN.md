@@ -7,6 +7,7 @@
 > **Upcoming Milestones:** `v0.4.0` and `v0.5.0` may receive GitHub Releases during development.
 >
 > **Archived Historical Plans:**
+>
 > - [V1 Completed Plan](docs/archive/PLAN-v1-completed.md)
 > - [V2 Completed Plan](docs/archive/PLAN-v2-completed.md)
 > - [V3 Completed Plan](docs/archive/PLAN-v3-completed.md)
@@ -37,6 +38,7 @@ The repository audit and cleanup is tracked in [the audit plan](docs/plans/repos
 The following capabilities are fully implemented, verified, and passing 370+ unit and integration tests in the `v0.2.0` codebase:
 
 ### 1. Multi-Client Control Plane & Tool Discovery
+
 - **Native Client Adapters:**
   - **Claude Code CLI:** Format-preserving edits to `~/.claude.json`, `CLAUDE.md`, and native `PostToolUse` Bash hooks.
   - **OpenAI Codex CLI:** Format-preserving edits to `~/.codex/config.toml`, steering instructions in `~/.codex/RTK.md` and `~/.codex/AGENTS.md`.
@@ -45,31 +47,37 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 - **Core Orchestration Commands:** `kedvio setup`, `kedvio clients`, `kedvio tools`, `kedvio plan --dry-run`, `kedvio status`.
 
 ### 2. Diagnostics, Health & Automated Self-Healing
+
 - **`kedvio doctor`:** Comprehensive offline diagnostic engine verifying runtime installations (Python, Node), managed tool integrity, symlink validity, format-preserving JSON/TOML configs, and configuration drift against installation receipts.
 - **`kedvio repair`:** Self-healing engine that repairs missing symlinks, restores drifted hooks, reconciles outdated wrappers, and synchronizes Codex/Claude/OpenCode instructions while strictly preserving user-modified settings.
 
 ### 3. Smart RTK Execution Wrapper & Fallback Safety
+
 - **Crash Prevention:** Intercepts unparsed and non-filtered commands (`node`, `sed`, `cat`, `python`, `python3`, `sh`, `bash`, `awk`, `agent-browser`, `kedvio`) to bypass RTK directly with `exec "$@"`, permanently eliminating fatal crashes (`error: unrecognized subcommand 'node'`).
 - **Package Manager Interception:** Automatically routes package manager invocations (e.g. `pnpm exec vitest ...` -> `rtk-bin vitest ...`) into RTK's native parsers.
 - **Tuned Passthrough Threshold:** Sets `passthrough_max_chars = 250` (down from 2000) in `config.toml`, enabling 60%+ savings on short outputs (`git status`, `git diff`).
 - **Automated Instruction Sync:** Steers models to use surgical file outline reads (`kedvio outline <path>`) and prefix only test runners and git tools.
 
 ### 4. Lexical Symbol Outlines (`kedvio outline`)
+
 - **Lexical-Structural Scanner:** Extracts symbol skeletons (classes, structs, interfaces, traits, functions, methods, line numbers) for Rust (`.rs`), TypeScript (`.ts`, `.tsx`), JavaScript (`.js`, `.jsx`), and Python (`.py`).
 - **Targeted Code Reading:** Achieves **~95% token reduction** compared to raw file dumps, enabling agents to view symbol spans (`L008-L032`) and read only relevant function bodies.
 - **Flags:** `--types-only` (filters to types/structs/interfaces), `--json` (emits machine-readable symbol records).
 
 ### 5. MCP Schema Compacting & Addon Management (`kedvio mcp`)
+
 - **Schema Minifier:** Strips verbose, redundant parameter descriptions and whitespace from registered MCP tool schemas at configuration time.
 - **Context Reclaim:** Frees **5,000–10,000 base tokens** on every prompt turn without altering tool execution.
 - **Safe & Reversible:** `kedvio mcp uncompact` restores full schemas from local backups.
 - **Addon Toggles:** `kedvio mcp enable/disable <tool>` allows disabling heavy LSP servers (e.g., Serena) when not needed.
 
 ### 6. TOON & Repetition Folding (`kedvio optimize`)
+
 - **Token-Oriented Object Notation (TOON):** Hook optimization accepts only homogeneous flat scalar tables with safe headers, preserves scalar types and string escaping, and declines unsupported input. General lossless TOON and pack adoption remain deferred evaluations; no universal savings claim is made.
 - **Consecutive Line Folding:** Detects repeating polling loops or warnings, collapsing them into `[repeated N times]` while preserving error facts and line numbers.
 
 ### 7. Reversible Breadcrumb Compression (CCR Without Proxy)
+
 - **Artifact Store:** Persists folded tool outputs to `~/.local/state/kedvio/artifacts/<sha256>.log` with metadata envelopes.
 - **Factual Breadcrumbs:** Replaces noisy tool output with:  
   `[Kedvio: Folded X lines (saved Y KB). Retrieve full output with 'kedvio expand <id>' or inspect <path>]`
@@ -77,15 +85,18 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 - **Bounded Retention:** Automated age (7 days) and size (50 MB) pruning via `kedvio artifacts prune`.
 
 ### 8. Real-Time Interactive Ratatui Dashboard (`kedvio dashboard`)
+
 - **Zero-Daemon TUI:** Built with `ratatui` and `crossterm`. Runs in foreground terminal with **0 background RAM** once closed.
 - **Live Stream Filtering:** Intelligently filters out 0 B passthroughs from the live stream to focus on token wins, while preserving `FAIL-OPEN` alerts for full transparency.
 - **Telemetry Views:** Overview stat cards, token reduction percentage, dollar savings (custom `--cost-per-million`), Per-Tool Breakdown, and Client Breakdown.
 
 ### 9. Local Metrics Ledger & Adaptive Failure Learning
+
 - **Zero-Trust Metrics:** Atomic append-only ledger in `~/.local/state/kedvio/metrics.jsonl`.
 - **`kedvio learn`:** Analyzes recent git commit history and compiler error patterns to synthesize actionable rules in `AGENTS.md` and `CLAUDE.md`.
 
 ### 10. Managed Tool Catalog (6 Best-of-Breed Tools)
+
 1. **RTK:** CLI command output compression.
 2. **Serena:** LSP symbol navigation and surgical file reads.
 3. **Context7:** Version-specific library documentation.
@@ -97,7 +108,8 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 ## Part 2: Competitive Audit & Comparative Benchmark
 
-### Competitors Evaluated:
+### Competitors Evaluated
+
 1. **Headroom** (`headroomlabs-ai/headroom` — ~74.1k ★) & **Extra Headroom** (`extraheadroom.com` — Commercial App)
 2. **RTK** (`rtk-ai/rtk` — ~82.2k ★)
 3. **Repomix** (formerly Repopack, `yamadashy/repomix` — ~28.6k ★)
@@ -106,7 +118,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 ### The Architectural Divide
 
-```
+```text
                   ┌─────────────────────────────────────────────────────────────┐
                   │             THE TWO ARCHITECTURAL PHILOSOPHIES             │
                   └─────────────────────────────────────────────────────────────┘
@@ -128,27 +140,28 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 ### Side-by-Side Competitive Matrix
 
-| Capability / Attribute | **Kedvio (v0.2.0)** | **Headroom / Extra Headroom** | **RTK** | **Repomix** | **Aider Repo Map** |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **System Footprint** | **CLI exits; no installed daemon** (attached MCP uses memory) | 200–500 MB (Electron/Proxy) | 0 MB (transient) | 0 MB (offline) | Integrated in Aider |
-| **Proxy Latency** | **0ms** (Direct HTTPS) | +20–50ms (Local proxy) | 0ms (Process exec) | N/A | 0ms |
-| **API Key Interception** | **Never** (Zero trust) | **Yes** (MITMs API headers) | Never | Never | Never |
-| **Failure Safety** | **100% Fail-Open** | **Fail-Closed** (Session dies) | Fail-Open / Fallback | N/A | In-app |
-| **Supported Agent CLIs** | **Claude Code, Codex, OpenCode** | Claude Code, Codex, Cursor | Any via shell prefix | Any (prompt dump) | Aider only |
-| **Terminal Output Folding**| **Yes** (Smart RTK wrap + TOON) | **Yes** (via bundled RTK) | **Yes** (Native parsers) | No | No |
-| **Lexical Symbol Outlining** | **Yes** (`kedvio outline`) | No | No | **Yes** (Tree-sitter) | **Yes** (PageRank graph) |
-| **MCP Schema Compacting** | **Yes** (`kedvio mcp compact`) | No | No | No | No |
-| **Prompt Cache Alignment** | **Yes** (Deterministic ordering)| No | No | No | Partial |
-| **Reversible Artifacts (CCR)**| **Yes** (`kedvio expand`) | **Yes** (`headroom_retrieve`)| No | No | No |
-| **Diagnostics & Auto-Repair**| **Yes** (`doctor` / `repair`) | No | No | No | No |
-| **Observability & TUI** | **Yes** (Ratatui terminal UI) | **Yes** (Electron/Menu bar) | Minimal CLI stats | File token summary | In-terminal chat |
-| **Local Metrics Ledger** | **Yes** (`metrics.jsonl`, local) | Local / Cloud telemetry | SQLite history | None | None |
+| Capability / Attribute         | **Kedvio (v0.2.0)**                                           | **Headroom / Extra Headroom**  | **RTK**                  | **Repomix**           | **Aider Repo Map**       |
+| :----------------------------- | :------------------------------------------------------------ | :----------------------------- | :----------------------- | :-------------------- | :----------------------- |
+| **System Footprint**           | **CLI exits; no installed daemon** (attached MCP uses memory) | 200–500 MB (Electron/Proxy)    | 0 MB (transient)         | 0 MB (offline)        | Integrated in Aider      |
+| **Proxy Latency**              | **0ms** (Direct HTTPS)                                        | +20–50ms (Local proxy)         | 0ms (Process exec)       | N/A                   | 0ms                      |
+| **API Key Interception**       | **Never** (Zero trust)                                        | **Yes** (MITMs API headers)    | Never                    | Never                 | Never                    |
+| **Failure Safety**             | **100% Fail-Open**                                            | **Fail-Closed** (Session dies) | Fail-Open / Fallback     | N/A                   | In-app                   |
+| **Supported Agent CLIs**       | **Claude Code, Codex, OpenCode**                              | Claude Code, Codex, Cursor     | Any via shell prefix     | Any (prompt dump)     | Aider only               |
+| **Terminal Output Folding**    | **Yes** (Smart RTK wrap + TOON)                               | **Yes** (via bundled RTK)      | **Yes** (Native parsers) | No                    | No                       |
+| **Lexical Symbol Outlining**   | **Yes** (`kedvio outline`)                                    | No                             | No                       | **Yes** (Tree-sitter) | **Yes** (PageRank graph) |
+| **MCP Schema Compacting**      | **Yes** (`kedvio mcp compact`)                                | No                             | No                       | No                    | No                       |
+| **Prompt Cache Alignment**     | **Yes** (Deterministic ordering)                              | No                             | No                       | No                    | Partial                  |
+| **Reversible Artifacts (CCR)** | **Yes** (`kedvio expand`)                                     | **Yes** (`headroom_retrieve`)  | No                       | No                    | No                       |
+| **Diagnostics & Auto-Repair**  | **Yes** (`doctor` / `repair`)                                 | No                             | No                       | No                    | No                       |
+| **Observability & TUI**        | **Yes** (Ratatui terminal UI)                                 | **Yes** (Electron/Menu bar)    | Minimal CLI stats        | File token summary    | In-terminal chat         |
+| **Local Metrics Ledger**       | **Yes** (`metrics.jsonl`, local)                              | Local / Cloud telemetry        | SQLite history           | None                  | None                     |
 
 ---
 
 ## Part 3: What We NEED (Kedvio V4 Strategic Roadmap)
 
 ### Pillar 1: Whole-Workspace Context Bundler (`kedvio pack`)
+
 - **Goal:** Deterministic native Rust context packaging without external runtimes.
 - **Capabilities:**
   - **Progressive Compaction:** Full source until constrained; secondary source files become lexical declaration skeletons before entrypoints. JSON/YAML/TOML/CSV retain their original representation, subject to targeted redaction and envelope escaping. Lossless TOON conversion is deferred.
@@ -158,6 +171,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
   - **Ignore Rules:** Workspace-local `.kedvioignore` over `.ignore` over `.gitignore`; no global, parent or `.git/info/exclude` rules.
 
 ### Pillar 2: Approximate Structural Module Map (`kedvio map`)
+
 - **Goal:** Provide a compact, on-demand overview of workspace dependencies.
 - **Capabilities:**
   - **Module Graph:** Rust, TypeScript, JavaScript and Python files linked by unambiguously resolved imports. Ambiguous and dynamic references remain unlinked.
@@ -165,16 +179,19 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
   - **Architectural Digest:** Approximately 500 tokens, explicitly estimated; no compiler-level call-graph claims.
 
 ### Pillar 3: Provider Prompt-Cache Telemetry
+
 - **Goal:** Report provider-reported cache token activity from approved local logs without claiming hardware visibility, complete billing coverage or causal Kedvio savings.
 - **Capabilities:** Separately opt-in Claude/Codex adapters with fixture-backed accounting, unknown/coverage states and transactional bounded ingestion under `KedvioPaths`.
 - **Reporting:** `kedvio savings --cache` and dashboard show covered cache-read token share; dollar estimates require explicit pricing/TTL assumptions and remain separate from compression estimates. See [the v0.4 contract](docs/plans/v0.4/contracts.md).
 
 ### Pillar 4: Headless, Client-Launched Stdio MCP Server (`kedvio serve --mcp`)
+
 - **Goal:** Expose scoped context tools to Cursor, Windsurf, VS Code and Claude Desktop without a network proxy or background installation.
 - **Capabilities:** A reviewed SDK/protocol, bounded lifecycle and stdout-pure MCP transport; outline, pack and map use approved workspace roots. Expand is advertised only with independent explicit artifact grants.
 - **Setup:** Client-specific `ClientAdapter` configuration, absolute executable and approved roots, with receipts/backups/verification/rollback. Compatibility requires recorded tests for each named client.
 
 ### Pillar 5: Ambient macOS Menu-Bar Companion (`kedvio-bar`)
+
 - **Goal:** Deliver casual visibility matching Extra Headroom's desktop appeal while keeping Kedvio zero-daemon.
 - **Capabilities:**
   - **Decoupled Native Swift App:** Tiny (<4 MB) menu bar app reading `~/.local/state/kedvio/metrics.jsonl` via `FSEventStream` in read-only mode.
@@ -187,9 +204,9 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 > [!CRITICAL]
 > **Why Manual Release Notes Fail:** Manually authoring markdown release notes outside the release pipeline is fragile, non-repeatable, and defeats CI/CD automation. Every new release (`v0.2.1`, `v0.3.0`) would revert to an uncurated commit dump unless the **automated pipeline itself** (`cliff.toml` and `.github/workflows/release.yml`) generates competitor-grade output natively.
-
+>
 > **2026-10-19 reconciliation:** v0.3.0 was already published on October 3, but its binary reports 0.1.0 and dependency advisory checks now fail. See [the release audit](docs/release/v0.3.0-audit.md) for verified results and corrective patch-release work. Historical unchecked tasks below are not proof of release readiness; version targets mentioning 0.2.0 are superseded by that corrective plan.
-
+>
 > **Corrective release complete:** 0.3.1 is published, its downloaded artifact and Homebrew formula are verified, and actual candidate recovery preserved all published bytes and notes. The user-authorized same-MacBook rehearsal passed; no clean-install result is claimed. [0.3.1 readiness](docs/release/v0.3.1-readiness.md) records evidence and limitations. Pre-0.4.0 stabilization gates are closed; historical launch polish below is optional.
 
 - [ ] **Task 0.1: Optional Pipeline Changelog Presentation Polish in `cliff.toml`**
@@ -239,13 +256,14 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 ### Milestone 1: Workspace Context Intelligence (`kedvio pack` & `map`) — Target v0.3.0
 
 #### Implementation Contract & Safety Guarantees
+
 1. **Scope & Data Integrity:** Automatic TOON compaction is **deferred** for `v0.3.0`. Retain all JSON, YAML, TOML, and CSV files in their original format to eliminate risks of lost whitespace, collapsed nulls, or altered boolean types. Lossless TOON and AST outlines are evaluated under the post-v0.3.0 prerequisite and adoption gates below.
 2. **Hermetic Traversal & Reproducibility:**
-   - *Unconditional Exclusions (Hard Safety):* `.git/`, all symlinks, and the resolved `--output` destination file.
-   - *Default Overridable Exclusions:* `target/`, `node_modules/`, `dist/`, `build/`, `.DS_Store`.
-   - *Deterministic Discovery:* Read `.kedvioignore` (top precedence), local `.ignore`, then `.gitignore`. Ignore `.git/info/exclude` and disable global/parent gitignores (`git_global(false)`, `parents(false)`, `git_exclude(false)`) to guarantee identical output for identical inputs and settings.
-   - *Canonical Normalization:* Use workspace-relative slash-separated paths and sort lexicographically; no timestamps or absolute paths in bundle metadata. Default excluded directories require explicit parent and child unignore rules to traverse.
-   - *Oversized Cap:* Files > 1 MiB by default (`--max-file-size` in bytes) are skipped with an informational marker.
+   - _Unconditional Exclusions (Hard Safety):_ `.git/`, all symlinks, and the resolved `--output` destination file.
+   - _Default Overridable Exclusions:_ `target/`, `node_modules/`, `dist/`, `build/`, `.DS_Store`.
+   - _Deterministic Discovery:_ Read `.kedvioignore` (top precedence), local `.ignore`, then `.gitignore`. Ignore `.git/info/exclude` and disable global/parent gitignores (`git_global(false)`, `parents(false)`, `git_exclude(false)`) to guarantee identical output for identical inputs and settings.
+   - _Canonical Normalization:_ Use workspace-relative slash-separated paths and sort lexicographically; no timestamps or absolute paths in bundle metadata. Default excluded directories require explicit parent and child unignore rules to traverse.
+   - _Oversized Cap:_ Files > 1 MiB by default (`--max-file-size` in bytes) are skipped with an informational marker.
 3. **Fail-Closed Token Budgeting & Atomic Destination:**
    - Token budget estimates the **entire final serialized document** (header, file envelopes, content, footer) using ceil(UTF-8 bytes / 4), explicitly approximate.
    - If candidate content exceeds `--max-tokens` even after full outline skeleton degradation, **fail closed**: return `KedvioError::TokenBudgetExceeded`, write nothing to stdout, exit nonzero.
@@ -254,7 +272,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
    - Full block masking for PEM private keys (`-----BEGIN ... PRIVATE KEY-----` through `-----END ... PRIVATE KEY-----`), handling unclosed blocks to EOF.
    - Explicit signatures: Anthropic (`sk-ant-*`), OpenAI (`sk-*`, `sk-proj-*`), GitHub (`ghp_*`, `github_pat_*`), and AWS Key ID + Secret Key pairs.
    - Assignment detection covering quoted JSON keys (`"api_key": "..."`, `"password": "..."`) and escaped quotes (`\"`).
-   - Redact source content *before* deriving outline skeletons, and mask generated skeletons again; verify logical output values before escaping them into the serialized envelope.
+   - Redact source content _before_ deriving outline skeletons, and mask generated skeletons again; verify logical output values before escaping them into the serialized envelope.
 5. **Architectural Graph Model for `kedvio map`:**
    - Constructs a **Module Dependency Graph** across Rust, TypeScript, JavaScript, and Python based strictly on verified import declarations (`import ... from`, `use crate::...`, `from x import y`).
    - PageRank ranks module nodes by cross-file import centrality; each module entry displays its top-level exported/public symbols extracted via lexical outlines.
@@ -321,6 +339,7 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [proposed contract](docs/
 ---
 
 ### Milestone 3: Ambient Companion & Distribution Ecosystem — Target v0.5.0
+
 - [ ] **Task 3.1: Cross-Platform Support (Linux)**
   - Enable Linux (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`) release builds in CI.
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
@@ -340,10 +359,12 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [proposed contract](docs/
 ## Part 5: Verification & Acceptance Criteria
 
 Every milestone must satisfy the following test and verification gates:
+
 1. **Session-Bound Processes:** No detached daemon/network listener is installed or left running. An explicitly launched MCP child consumes memory only during its client session and must pass bounded-shutdown tests.
 2. **Failure Invariants:** Hooks fail open on corrupt input or missing binaries. Explicit commands such as `pack` fail closed on invalid input or unsatisfied budgets.
 3. **Format Preservation:** Configuration edits to TOML/JSON files must preserve existing user comments, indentation, and custom keys.
 4. **Clean Quality Suite:**
+
    ```bash
    cargo fmt --check
    cargo clippy --all-targets -- -D warnings

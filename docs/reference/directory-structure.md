@@ -41,7 +41,7 @@ On macOS, Kedvio stores all local data in the standard platform application supp
 
 ## Environment Overrides
 
-| Variable | Description | Default (macOS) |
-| :--- | :--- | :--- |
+| Variable      | Description                              | Default (macOS)                        |
+| :------------ | :--------------------------------------- | :------------------------------------- |
 | `KEDVIO_ROOT` | Overrides the entire root data directory | `~/Library/Application Support/Kedvio` |
-| `NO_COLOR` | Disables colored terminal output | Unset |
+| `NO_COLOR`    | Disables colored terminal output         | Unset                                  |

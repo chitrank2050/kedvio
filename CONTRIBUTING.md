@@ -65,12 +65,14 @@ Every pull request must pass the following checks in CI with zero errors and zer
 ## Adding Client Adapters or Tools
 
 ### Adding a Client Adapter
+
 1. Implement the `ClientAdapter` trait in `src/clients/<client>.rs`.
 2. Implement detection, capability discovery, config backup, tool/hook registration, and verification.
 3. Use format-preserving config helpers. Never clobber existing user customizations.
 4. Add comprehensive test fixtures in `tests/fixtures/` and integration tests in `tests/`.
 
 ### Adding a Managed Tool
+
 1. Add an entry to `assets/catalog.toml` with a pinned version, download URL, and SHA-256 checksum (never use `latest`).
 2. Implement installation, removal, health verification, and rollback in `src/integrations/<tool>.rs`.
 3. Register the integration in the catalog loader and doctor/repair diagnostics.
@@ -81,12 +83,14 @@ Every pull request must pass the following checks in CI with zero errors and zer
 ## Commit & Pull Request Workflow
 
 ### Branch Naming
+
 - Features: `feat/<description>`
 - Bug fixes: `fix/<description>`
 - Documentation: `docs/<description>`
 - Maintenance: `chore/<description>`
 
 ### Commit Messages
+
 Kedvio strictly follows [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```text
@@ -99,6 +103,7 @@ chore(deps): update rust dependencies
 Lefthook validates commit messages locally via `git-hygiene`.
 
 ### Submitting a PR
+
 1. Open a PR against the `main` branch.
 2. Fill out the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
 3. Ensure all CI status checks are passing.
@@ -108,5 +113,6 @@ Lefthook validates commit messages locally via `git-hygiene`.
 ## License
 
 By contributing, you agree that your contributions are licensed under Kedvio's dual license:
+
 - [MIT License](LICENSE-MIT)
 - [Apache License 2.0](LICENSE-APACHE)

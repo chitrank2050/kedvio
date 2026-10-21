@@ -11,9 +11,11 @@ However, prompt caching is fragile: **a single changed byte, reordered key, or s
 Kedvio enforces strict prompt cache alignment across all managed configuration and instruction files:
 
 ### 1. Canonical Alphabetical Ordering
+
 In `config.toml` (Codex) and `settings.json` (Claude Code), tool declarations, MCP servers, and environment variables are sorted in strict canonical alphabetical order. This prevents arbitrary reordering when tools are added, removed, or updated.
 
 ### 2. Stable Instruction Prefix Headers
+
 Kedvio inserts managed instruction blocks (`AGENTS.md`, `CLAUDE.md`) using strict fence markers:
 
 ```markdown
@@ -25,6 +27,7 @@ Kedvio inserts managed instruction blocks (`AGENTS.md`, `CLAUDE.md`) using stric
 Kedvio places these blocks deterministically right after top-level `# Title` headings and preserves user-authored content outside the markers, keeping the prompt cache prefix byte-identical across git commits and work sessions.
 
 ### 3. Schema Pruning (`kedvio mcp compact`)
+
 By minifying bloated tool definitions and stripping redundant whitespace and verbose descriptions, Kedvio keeps the static system prompt compact and immutable, maximizing cache hit stability.
 
 ---

@@ -13,6 +13,7 @@ Many token optimization tools operate as background HTTP proxies (e.g. listening
 ```
 
 While functional, this model introduces severe trade-offs:
+
 1. **Resident Memory Overhead:** A background Node or Python proxy consumes 150 MB to 500 MB of RAM continuously, even when you are not actively coding.
 2. **Added Streaming Latency:** Every token sent and received must make a local TCP network hop, adding 20ms to 50ms of latency per token chunk.
 3. **Session Failure Risk:** If the background proxy crashes, drops a connection, or runs out of memory, your agent session immediately hangs or errors out.

@@ -7,6 +7,7 @@ Ponytail is an automated structural syntax and code-formatting assistant plugin 
 ## Why Ponytail Matters
 
 When AI coding models miss a closing bracket or botch indentation, they enter a frustrating loop:
+
 1. Compiler or test fails.
 2. The agent apologizes and re-reads the entire file (burning thousands of tokens).
 3. The agent rewrites the code with another small mistake.

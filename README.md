@@ -48,7 +48,7 @@
 
 | Spec                     | Detail                                                                              |
 | :----------------------- | :---------------------------------------------------------------------------------- |
-| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                    |
+| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                   |
 | **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                     |
 | **Runtime Memory**       | **0 MB** (runs commands, mutates configuration, exits immediately)                  |
 | **Hook Latency**         | **Sub-5ms** native transient execution (fails open if unavailable)                  |
@@ -156,7 +156,7 @@ Top developer tools are transparent about what runs automatically versus what re
 | **Tool & Client Management**     | **Automatic** | Local-first, zero background processes, format-preserving backups      | `kedvio setup`, `status`  |
 | **Health & Integrity Audits**    | **Automatic** | Read-only checksum validation; never mutates without confirmation      | `kedvio doctor`, `repair` |
 | **Prompt Cache Alignment**       | **Automatic** | Deterministic alphabetical sorting for 90%+ KV cache hit rate          | Handled during `setup`    |
-| **Lexical Symbol Outlines**          | **On Demand** | Foreground surgical file reading; runs and exits immediately           | `kedvio outline <path>`   |
+| **Lexical Symbol Outlines**      | **On Demand** | Foreground surgical file reading; runs and exits immediately           | `kedvio outline <path>`   |
 | **Interactive TUI Dashboard**    | **On Demand** | Foreground Ratatui UI; 0 background RAM after pressing `q`             | `kedvio dashboard`        |
 | **MCP Schema Compacting**        | **Opt-In**    | Strips redundant schema descriptions; 100% reversible via `uncompact`  | `kedvio mcp compact`      |
 | **Client Output Hooks**          | **Opt-In**    | Transient `PostToolUse` Bash hooks and proactive steering              | `kedvio optimize enable`  |
@@ -250,8 +250,8 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 | :-------------------------- | :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
 | **Agent Setup & Discovery** | `kedvio setup` • `kedvio clients` • `kedvio tools` • `kedvio plan`       | [Setup Reference](docs/reference/cli.md#core-management-commands)                        |
 | **Diagnostics & Health**    | `kedvio doctor` • `kedvio status` • `kedvio repair` • `kedvio benchmark` | [Diagnostics Reference](docs/reference/cli.md#core-management-commands)                  |
-| **Module Maps**            | `kedvio map [DIR] --max-tokens 500`                                     | [Module Maps](docs/guides/module-maps.md)                                               |
-| **Workspace Bundles**      | `kedvio pack [DIR] --max-tokens 32000 --format xml`                       | [Workspace Packing](docs/guides/workspace-packing.md)                                  |
+| **Module Maps**             | `kedvio map [DIR] --max-tokens 500`                                      | [Module Maps](docs/guides/module-maps.md)                                                |
+| **Workspace Bundles**       | `kedvio pack [DIR] --max-tokens 32000 --format xml`                      | [Workspace Packing](docs/guides/workspace-packing.md)                                    |
 | **Optimization & Outlines** | `kedvio optimize` • `kedvio outline` • `kedvio learn`                    | [Optimization Reference](docs/reference/cli.md#context-optimization--telemetry-commands) |
 | **MCP Server Management**   | `kedvio mcp list` • `compact` • `uncompact` • `enable` • `disable`       | [MCP Addons Reference](docs/reference/cli.md#addon--mcp-management-commands)             |
 | **Telemetry & Metrics**     | `kedvio dashboard` • `kedvio savings` • `kedvio metrics`                 | [Metrics Reference](docs/reference/cli.md#metrics--savings-commands)                     |
@@ -262,25 +262,25 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 
 ## Architectural Comparison
 
-| Metric                | Kedvio                                       | In-Path HTTP Proxies                    | Manual Config             |
-| :-------------------- | :------------------------------------------- | :-------------------------------------- | :------------------------ |
-| **Resident Memory**   | **0 MB** (exits immediately)                 | 150–500 MB background daemon            | 0 MB                      |
-| **Added Latency**     | **0 ms** (direct HTTPS to LLM)               | 20–50 ms network hop per token          | 0 ms                      |
-| **Crash Risk**        | **Zero** (transient hooks fail open)         | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
-| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/addons/context7.md#client-onboarding-authentication-and-verification)          | Intercepts all keys in local HTTP proxy | Direct                    |
-| **Prompt Caching**    | **Deterministic Alignment** (byte-identical) | Heuristic reordering                    | Uncontrolled drift        |
-| **Reversible Output** | `kedvio expand <id>` via local store         | Proxy retrieval endpoint                | None                      |
-| **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)      | Dedicated desktop app                   | Manual scripts            |
+| Metric                | Kedvio                                                                                                                               | In-Path HTTP Proxies                    | Manual Config             |
+| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------ |
+| **Resident Memory**   | **0 MB** (exits immediately)                                                                                                         | 150–500 MB background daemon            | 0 MB                      |
+| **Added Latency**     | **0 ms** (direct HTTPS to LLM)                                                                                                       | 20–50 ms network hop per token          | 0 ms                      |
+| **Crash Risk**        | **Zero** (transient hooks fail open)                                                                                                 | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
+| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/addons/context7.md#client-onboarding-authentication-and-verification) | Intercepts all keys in local HTTP proxy | Direct                    |
+| **Prompt Caching**    | **Deterministic Alignment** (byte-identical)                                                                                         | Heuristic reordering                    | Uncontrolled drift        |
+| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                 | Proxy retrieval endpoint                | None                      |
+| **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)                                                                                              | Dedicated desktop app                   | Manual scripts            |
 
 ---
 
 ## Client Compatibility
 
-| Client               | Configuration Path                   | Optimization Engine                                      | MCP Tool Support |
-| :------------------- | :----------------------------------- | :------------------------------------------------------- | :--------------- |
+| Client               | Configuration Path                                        | Optimization Engine                                      | MCP Tool Support |
+| :------------------- | :-------------------------------------------------------- | :------------------------------------------------------- | :--------------- |
 | **Claude Code CLI**  | `~/.claude/settings.json` (hooks), `~/.claude.json` (MCP) | `PostToolUse` Bash hook + TOON tabular compacting        | Stdio MCP        |
-| **OpenAI Codex CLI** | `~/.codex/config.toml` + `AGENTS.md` | Proactive `AGENTS.md` steering + RTK command compression | Stdio MCP        |
-| **OpenCode CLI**     | `~/.config/opencode/`                | Native JavaScript output-folding plugin                  | Stdio MCP        |
+| **OpenAI Codex CLI** | `~/.codex/config.toml` + `AGENTS.md`                      | Proactive `AGENTS.md` steering + RTK command compression | Stdio MCP        |
+| **OpenCode CLI**     | `~/.config/opencode/`                                     | Native JavaScript output-folding plugin                  | Stdio MCP        |
 
 ---
 

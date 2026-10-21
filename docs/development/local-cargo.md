@@ -111,7 +111,7 @@ kedvio uninstall --dry-run
 
 `reset-managed` invokes this checkout's uninstaller interactively. It removes
 Kedvio-managed components and application-support state while preserving
-unrelated client configuration. 
+unrelated client configuration.
 
 For a complete end-user removal including the executable binary, run:
 

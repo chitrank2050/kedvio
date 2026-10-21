@@ -25,12 +25,12 @@ v0.3.2 is the published baseline. Original-format pack data, lexical outlines, a
 
 Each production adapter requires a pinned client/schema reference and reviewed fixtures for its on-disk envelope. API documentation and synthetic arithmetic fixtures alone are not evidence of live transcript compatibility. Tests use invented fixtures or explicitly approved sanitized exports; never implicitly inspect private session directories.
 
-| Observation | Normalization contract |
-| --- | --- |
-| Claude API-shaped usage | Total input = ordinary input + cache reads + cache writes. Deduplicate supported completed message usage; conflicting repeated identities are excluded and surfaced as incomplete coverage. The transcript envelope still needs independent evidence. |
+| Observation                      | Normalization contract                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude API-shaped usage          | Total input = ordinary input + cache reads + cache writes. Deduplicate supported completed message usage; conflicting repeated identities are excluded and surfaced as incomplete coverage. The transcript envelope still needs independent evidence.                                                                                                                             |
 | Codex candidate cumulative usage | Input includes cached input. Supported cumulative counters contribute checked monotonic deltas, not repeatedly summed totals or a mixture of total/last usage. Establish the first baseline from a supported original-session start; inherited or regressed counters remain uncertain until safely baselined. Display-oriented `total_tokens` overrides are not a billing source. |
-| Missing/invalid fields | Unknown cache reads/writes remain null, distinct from known zero. Reject negative/overflow/contradictory counts. Reasoning/output subtotals are not added twice. Unsupported records affect coverage instead of inventing counts. |
-| Cache-read share | Known reads divided by corresponding known total input. Mixed coverage uses its own covered denominator and a partial label. Empty/zero-denominator observations are unavailable; positive known input with zero reads is 0%. This is token share, not request hit rate. |
+| Missing/invalid fields           | Unknown cache reads/writes remain null, distinct from known zero. Reject negative/overflow/contradictory counts. Reasoning/output subtotals are not added twice. Unsupported records affect coverage instead of inventing counts.                                                                                                                                                 |
+| Cache-read share                 | Known reads divided by corresponding known total input. Mixed coverage uses its own covered denominator and a partial label. Empty/zero-denominator observations are unavailable; positive known input with zero reads is 0%. This is token share, not request hit rate.                                                                                                          |
 
 Reports identify the observed interval, client/schema coverage, skipped/uncertain segments, backlog and refresh status. Incremental scans report observation windows honestly; they do not promise complete historical or live billing coverage.
 
@@ -61,12 +61,12 @@ Each supported client needs a recorded handshake, tool invocation, lifecycle and
 
 ## Evidence gates before completion
 
-| Review unit | Evidence required before its implementation can be accepted |
-| --- | --- |
-| Transcript ingestion | Pinned envelope provenance; production-adapter arithmetic; replay/copy/rotation/truncation/fork tests; partial/oversized records; bounded/fair scans; concurrent writers and crash-boundary recovery; content sentinels absent from state, exports and errors. |
-| Reports/pricing | Unknown versus zero and mixed denominators; filters/intervals matching stored precision; negative estimates; missing rates/TTL/model handling; existing savings compatibility. |
-| MCP tools | Pinned SDK/protocol and measured costs; malformed/oversized framing; stdout purity; notification/error semantics; cancellation/EOF deadlines; all-tool root escape, symlink/race, redaction, artifact-grant and encoded-response-limit tests. |
-| Client integration/release | Versioned acceptance for all four clients, config conflict/rollback tests, documented limitations, full Rust quality gates, published artifact/version/checksum verification. No public-distribution change. |
+| Review unit                | Evidence required before its implementation can be accepted                                                                                                                                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transcript ingestion       | Pinned envelope provenance; production-adapter arithmetic; replay/copy/rotation/truncation/fork tests; partial/oversized records; bounded/fair scans; concurrent writers and crash-boundary recovery; content sentinels absent from state, exports and errors. |
+| Reports/pricing            | Unknown versus zero and mixed denominators; filters/intervals matching stored precision; negative estimates; missing rates/TTL/model handling; existing savings compatibility.                                                                                 |
+| MCP tools                  | Pinned SDK/protocol and measured costs; malformed/oversized framing; stdout purity; notification/error semantics; cancellation/EOF deadlines; all-tool root escape, symlink/race, redaction, artifact-grant and encoded-response-limit tests.                  |
+| Client integration/release | Versioned acceptance for all four clients, config conflict/rollback tests, documented limitations, full Rust quality gates, published artifact/version/checksum verification. No public-distribution change.                                                   |
 
 ## Reviewed references and limits
 

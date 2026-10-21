@@ -10,7 +10,7 @@ Kedvio optimizes OpenCode for local Apple Silicon inference through five targete
 
 ## 1. AST-Aware Symbol Outlines (`kedvio outline`)
 
-Local models frequently fill their context buffer by reading entire multi-hundred line files just to locate a single method signature. 
+Local models frequently fill their context buffer by reading entire multi-hundred line files just to locate a single method signature.
 
 Kedvio provides `kedvio outline <path>` to extract exact symbol line spans (`L<start>-L<end>`):
 
@@ -38,7 +38,7 @@ Tool names, parameter types, required fields, and enums remain 100% intact for t
 
 ## 3. Serena Tool Profile Pruning
 
-By default, Serena registers over 30 tools, many of which duplicate OpenCode's native primitives (`read_file`, `list_dir`, `bash`). 
+By default, Serena registers over 30 tools, many of which duplicate OpenCode's native primitives (`read_file`, `list_dir`, `bash`).
 
 Kedvio configures Serena with the `--context claude-code` profile, pruning overlapping tools and retaining only code navigation capabilities (`find_symbol`, `get_definition`, `get_references`). This eliminates roughly 3,500 tokens of redundant schemas.
 

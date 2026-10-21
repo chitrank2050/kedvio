@@ -9,6 +9,7 @@
 When an agent needs to locate an error or understand a method signature in a 600-line file, standard tooling reads the whole file into context. This dumps 4,000+ tokens into the conversation history.
 
 With `kedvio outline`:
+
 - The agent reads a **20-line structural outline** (saving ~95% of tokens).
 - The agent uses the emitted line ranges (`L042-L068`) to request surgical line slices (e.g. `read_lines(start=42, end=68)`).
 
@@ -17,11 +18,13 @@ With `kedvio outline`:
 ## Usage Examples
 
 ### 1. Basic Symbol Outline
+
 ```bash
 kedvio outline src/service.rs
 ```
 
 Example output:
+
 ```text
 Outline for src/service.rs (120 lines, 3.4 KB, Rust):
   L005-L005: use std::sync::Arc;
@@ -34,6 +37,7 @@ Outline for src/service.rs (120 lines, 3.4 KB, Rust):
 ```
 
 ### 2. Extract Types Only
+
 Filter out function bodies and implementation details to inspect only data contracts, interfaces, and structs:
 
 ```bash
@@ -41,6 +45,7 @@ kedvio outline --types-only src/api.ts
 ```
 
 ### 3. Machine-Readable JSON for Subagents
+
 ```bash
 kedvio outline --json src/worker.py
 ```
@@ -48,6 +53,7 @@ kedvio outline --json src/worker.py
 ---
 
 ## Supported Languages
+
 - **Rust** (`.rs`)
 - **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`)
 - **Python** (`.py`)

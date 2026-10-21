@@ -14,21 +14,21 @@ Unsupported cases are measured adversarially here, never converted by a producti
 
 The source-only eligible set has 16 cases, including 4 assigned held-out cases. This small authored set is exploratory, not a blind model-quality benchmark. Measured complete single-file envelopes include explicit TOON/4.4 metadata and decoding instructions. Markdown uses a toon fence; original source paths remain .json. Positive values mean savings against minified JSON; negative values mean expansion.
 
-| Format | Held-out median savings, cl100k_base | Held-out median savings, o200k_base |
-| --- | --- | --- |
-| xml | -20.55% | -18.77% |
-| markdown | -75.61% | -70.73% |
-| json | -60.94% | -60.47% |
+| Format   | Held-out median savings, cl100k_base | Held-out median savings, o200k_base |
+| -------- | ------------------------------------ | ----------------------------------- |
+| xml      | -20.55%                              | -18.77%                             |
+| markdown | -75.61%                              | -70.73%                             |
+| json     | -60.94%                              | -60.47%                             |
 
 The proposed >=10% median gate fails independently for both encodings in every format. Selecting only successful files after measuring would conceal eligibility/fallback costs. A future byte/estimated-token runtime guard could decline expansion, but cannot guarantee actual-token improvement on unseen input. We do not add a tokenizer dependency to the production binary.
 
 A single 100-row case demonstrates why this is a scoped decision rather than a blanket rejection of the format:
 
-| Format | Minified JSON tokens | TOON tokens | Savings (cl100k_base) |
-| --- | --- | --- | --- |
-| xml | 3520 | 1054 | 70.06% |
-| markdown | 1424 | 1058 | 25.70% |
-| json | 1635 | 1075 | 34.25% |
+| Format   | Minified JSON tokens | TOON tokens | Savings (cl100k_base) |
+| -------- | -------------------- | ----------- | --------------------- |
+| xml      | 3520                 | 1054        | 70.06%                |
+| markdown | 1424                 | 1058        | 25.70%                |
+| json     | 1635                 | 1075        | 34.25%                |
 
 One large favorable table cannot justify automatic conversion across fixtures/configuration generally. Per-file instructions are intentionally counted here; amortizing a shared bundle instruction could improve a future multi-file design and must be measured rather than inferred. Original pretty JSON is also in raw results so whitespace-removal gains remain visible separately from TOON gains.
 

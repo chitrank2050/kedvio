@@ -9,7 +9,8 @@ Codebase Memory is a native high-performance code intelligence MCP server (`code
 Standard AI coding assistants rely on broad `grep` or file listings to find where functions are called. On medium-to-large codebases, searching across directories dumps thousands of irrelevant search lines into context.
 
 Codebase Memory provides index-backed graph retrieval:
-- **Instant Call-Site Lookup:** Quickly answers *"Where is `MetricsLedger::load` called across the project?"*
+
+- **Instant Call-Site Lookup:** Quickly answers _"Where is `MetricsLedger::load` called across the project?"_
 - **Persistent Local Cache:** Stores the symbol index locally in `~/.kedvio/cache/codebase-memory/` (or macOS Application Support) without external cloud uploads.
 - **Prompt Token Savings:** Replaces 50-file grep explorations with targeted symbol coordinates.
 
@@ -41,6 +42,7 @@ codebase-memory-mcp
 ```
 
 Environment variables configured automatically by Kedvio:
+
 - `CBM_CACHE_DIR`: Directory where repository symbol databases are cached (`~/.kedvio/cache/codebase-memory`).
 
 ---

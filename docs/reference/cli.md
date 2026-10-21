@@ -89,6 +89,7 @@ Launches an interactive terminal dashboard (TUI) displaying live token savings, 
 - `--cost-per-million <USD>`: Pricing per million input tokens used for cost calculations (default: `$3.00`).
 
 Keybindings in dashboard:
+
 - `q` / `Esc`: Exit dashboard cleanly (0 resident RAM).
 - `Tab` / `1-3`: Switch between Overview, Tools Breakdown, and Live Activity tabs.
 - `r`: Force instant metrics refresh.
@@ -336,9 +337,9 @@ kedvio uninstall --purge --yes
 
 ## Environment Variables
 
-| Variable | Description | Default |
-| :--- | :--- | :--- |
-| `KEDVIO_HOME` | Base directory for Kedvio state, tools, and runtimes | `~/.kedvio` |
-| `KEDVIO_INSTALL_DIR` | Target directory for CLI binaries exposed on `$PATH` | `~/.local/bin` |
-| `KEDVIO_METRICS_BIN` | Path to the `kedvio` executable used by asynchronous hook accounting | Auto-detected |
-| `KEDVIO_RTK_BIN` | Path to the active `rtk` binary | `~/.kedvio/tools/rtk/current/rtk` |
+| Variable             | Description                                                          | Default                           |
+| :------------------- | :------------------------------------------------------------------- | :-------------------------------- |
+| `KEDVIO_HOME`        | Base directory for Kedvio state, tools, and runtimes                 | `~/.kedvio`                       |
+| `KEDVIO_INSTALL_DIR` | Target directory for CLI binaries exposed on `$PATH`                 | `~/.local/bin`                    |
+| `KEDVIO_METRICS_BIN` | Path to the `kedvio` executable used by asynchronous hook accounting | Auto-detected                     |
+| `KEDVIO_RTK_BIN`     | Path to the active `rtk` binary                                      | `~/.kedvio/tools/rtk/current/rtk` |

@@ -8,7 +8,7 @@ This document outlines the evolutionary roadmap for Kedvio, balancing zero-daemo
 
 Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to establish a technological advantage over proxy-based solutions on macOS Apple Silicon.
 
-### The 8 Core Capabilities (Zero Daemons, Zero Proxy Latency, 100% Private):
+### The 8 Core Capabilities (Zero Daemons, Zero Proxy Latency, 100% Private)
 
 1. **Reversible Breadcrumb Compression (CCR Without Proxy)**:
    - Claude Code `PostToolUse` and OpenCode hooks persist full tool output to `~/.local/state/kedvio/artifacts/<sha256>.log`.
@@ -104,6 +104,7 @@ v0.3.2 is published in the private repository; its [release preparation record](
 V4 closes the competitive gaps with Repomix, Extra Headroom, RTK, and Aider, establishing Kedvio as the comprehensive zero-daemon context platform.
 
 ### Phase 4.1: Workspace Context Intelligence (`v0.3.0`)
+
 - [x] **Whole-Workspace Context Bundler (`kedvio pack`)**:
   - Native Rust alternative to Repomix with progressive compaction and fail-closed budget limits.
   - Core files in full source; secondary files reduced to lexical outlines (`kedvio outline`) when constrained by `--max-tokens`.
@@ -143,6 +144,7 @@ Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/pl
 - [ ] **Stable release:** Sequential reviewed phase PRs, then Prepare Release for v0.4.0 after all acceptance gates. No speculative alpha/beta/rc tags or public distribution changes.
 
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
+
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
   - Decoupled native Swift/SwiftUI menu bar application reading `~/.local/state/kedvio/metrics.jsonl` via `FSEventStream`.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
