@@ -56,14 +56,15 @@ Implementation tests use invented temporary logs only. They cover replay/copies/
 
 ## Repeat local acceptance
 
-Build the candidate and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
+Create a clean candidate installation and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
 
 ```sh
-cargo build --locked
-python3 tools/transcript-acceptance/run.py --kedvio target/debug/kedvio --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
+install_prefix=$(mktemp -d /private/tmp/kedvio-acceptance-install.XXXXXX)
+cargo install --path . --locked --root "$install_prefix"
+python3 tools/transcript-acceptance/run.py --kedvio "$install_prefix/bin/kedvio" --clean-install-prefix "$install_prefix" --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
 ```
 
-The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. Outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
+The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. It also checks client-separated cache shares, explicitly reported write counts, explicit pricing assumptions, and disabled cache reporting without source access. Ordinary savings and outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
 
 ## Cache reports
 
@@ -104,4 +105,8 @@ A profile applies to **all observations for that selected client**. Kedvio has n
 
 Rates are nonnegative decimal strings with at most 12 integer and 6 fractional digits; scientific notation and floating-point JSON numbers are rejected. Files must be regular, at most 16 KiB, and the final path must not be a symlink. Unknown/duplicate fields, invalid dates, missing assumptions or unsupported currencies are rejected before any requested refresh.
 
-Estimates compare all input at the ordinary rate with ordinary/read/write input at their respective rates. Checked fixed-point arithmetic emits exact decimal USD strings with 12 fractional digits, including negative net estimates. Output costs are outside this comparison. Missing input/read/write counts leave money unavailable. Codex write counts are currently unknown; setting `assume_missing_cache_writes_zero` to `true` is an explicit user assumption, preserved in text and JSON, and never changes the observed counts. No profile means no dollar estimate. Estimates remain separate from compression savings and do not claim invoice savings or savings caused by Kedvio.
+Estimates compare all input at the ordinary rate with ordinary/read/write input at their respective rates. Checked fixed-point arithmetic emits exact decimal USD strings with 12 fractional digits, including negative net estimates. Output costs are outside this comparison. Missing input/read/write counts leave money unavailable. When Codex does not report write counts, setting `assume_missing_cache_writes_zero` to `true` is an explicit user assumption, preserved in text and JSON, and never changes the observed counts. No profile means no dollar estimate. Estimates remain separate from compression savings and do not claim invoice savings or savings caused by Kedvio.
+
+### Dashboard snapshots
+
+`kedvio dashboard` (or `kedvio savings --watch`) shows separate Codex and Claude prompt-cache gauges alongside compression metrics. The gauges read private aggregate snapshots only, never source logs on repaint. Refresh explicitly through transcript controls or `savings --cache --client ... --cache-root ...`. Disabled consent retains prior observations and displays its state. Unavailable/partial denominators, last-scan coverage flags, conflicts and backlog remain visible; the detailed cache report provides each coverage category and collection timestamp. Cache dollar estimates are unavailable in the dashboard; explicit pricing belongs to `savings --cache --cache-pricing`. Dashboard reset affects compression metrics and leaves independently controlled transcript snapshots intact.

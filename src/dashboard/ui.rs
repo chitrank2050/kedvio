@@ -144,13 +144,16 @@ fn render_overview_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .constraints([
             Constraint::Length(5), // 4 Stat Cards
             Constraint::Length(8), // Gauges & Summary
+            Constraint::Length(4), // Provider prompt-cache snapshots
             Constraint::Min(6),    // Recent Activity Table
         ])
         .split(area);
 
     render_stat_cards(frame, rows[0], state);
     render_gauges_row(frame, rows[1], state);
-    render_recent_table(frame, rows[2], state);
+    #[cfg(unix)]
+    render_cache_gauges(frame, rows[2], state);
+    render_recent_table(frame, rows[3], state);
 }
 
 /// Renders 4 high-level stat cards across the top.
@@ -323,6 +326,71 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .label(format!("{token_ratio:.1}% context saved"));
 
     frame.render_widget(token_gauge, cols[1]);
+}
+
+/// Displays client-separated covered token shares without source scans or inferred prices.
+#[cfg(unix)]
+fn render_cache_gauges(frame: &mut Frame, area: Rect, state: &DashboardState) {
+    let columns =
+        Layout::horizontal([Constraint::Percentage(50), Constraint::Percentage(50)]).split(area);
+    if state.cache_reports.is_empty() {
+        frame.render_widget(
+            Paragraph::new("Prompt cache: unavailable (no snapshots)"),
+            area,
+        );
+        return;
+    }
+    for (report, column) in state.cache_reports.iter().zip(columns.iter()) {
+        let rows = Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).split(*column);
+        let label = match report.cache_read_share_percent {
+            Some(_) => format!("{} best effort", report.share_label()),
+            None => "unavailable".into(),
+        };
+        let ratio = report
+            .cache_read_share_percent
+            .unwrap_or(0.0)
+            .clamp(0.0, 100.0)
+            / 100.0;
+        let gauge = Gauge::default()
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_type(BorderType::Rounded)
+                    .title(format!(
+                        " {:?} prompt cache ({}) ",
+                        report.client, report.status
+                    )),
+            )
+            .gauge_style(Style::default().fg(COLOR_EMERALD))
+            .ratio(ratio)
+            .label(label);
+        frame.render_widget(gauge, rows[0]);
+        let status = match &report.observations {
+            Some(observations) => {
+                let c = &observations.coverage;
+                let flags = [
+                    c.rejected,
+                    c.unsupported,
+                    c.oversized,
+                    c.partial,
+                    c.uncertain,
+                    c.skipped,
+                    observations.conflicts as u64,
+                ]
+                .into_iter()
+                .fold(0_u64, u64::saturating_add);
+                format!(
+                    "Snapshot; flags:{flags} backlog:{}; USD unavailable",
+                    c.backlog
+                )
+            }
+            None => "Snapshot unavailable; USD unavailable".into(),
+        };
+        frame.render_widget(
+            Paragraph::new(status).style(Style::default().fg(COLOR_MUTED)),
+            rows[1],
+        );
+    }
 }
 
 /// Renders recent optimization events table on the overview tab.
@@ -608,7 +676,7 @@ fn render_reset_modal(frame: &mut Frame, area: Rect) {
             Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
         )]),
         Line::from(vec![Span::styled(
-            "This will wipe all token reductions, dollar savings, and event logs.",
+            "This resets compression metrics; provider cache snapshots are retained.",
             Style::default().fg(COLOR_MUTED),
         )]),
         Line::from(""),

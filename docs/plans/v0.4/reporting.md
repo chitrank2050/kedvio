@@ -8,3 +8,15 @@ Implement the agreed reporting contract in this feature PR. Source data remains 
 4. Run repository quality gates, independent branch review, clean installation on this Mac and installed-binary acceptance with isolated synthetic client homes and the verified stable artifact. Commit in coherent code steps; no version/changelog edits.
 
 Ruling: observation interval and model identity are unavailable in existing snapshots. Do not reinterpret consent/refresh timestamps as source event times. Reject time filters and require explicit whole-selection pricing assumptions. Cost: model-specific automatic pricing remains unavailable.
+
+## Validation and decisions
+
+- Counts, pricing and dashboard slices passed the required formatting, Clippy, test and documentation gates. Final full suite: 515 passed, 2 ignored. Rust 1.88.0 locked all-target check passed.
+- Independent whole-branch review found no concrete bugs/regressions. It did not rerun local acceptance.
+- Fresh release installation: `cargo install --path . --locked --offline --root <fresh-prefix>`. The installed binary and installation metadata hashes are recorded in `tools/transcript-acceptance/result.json`; the candidate version remains pipeline-owned 0.3.2.
+- Installed Codex 0.160.0 and Claude Code 2.1.285 passed native-envelope and cache-report acceptance using newly created client homes and a non-forwarding loopback fixture. Ordinary savings, outline, map and pack matched the checksum-verified published v0.3.2 artifact. No private sessions or client configurations were used.
+- Interactive installed-binary dashboard smoke test passed in a 140×40 terminal with isolated fixture state/RTK database: separate 53.3% Codex and 33.3% Claude shares, unavailable cache USD, and clean `q` exit. Headless tests verify snapshot preservation after the source directory is removed.
+- Ruling: absent cache writes remain unknown; an explicitly reported zero remains known. Local acceptance corrected a harness expectation that conflated them. User-assumed zero writes are allowed only through a displayed pricing profile and never alter observed counts.
+- Ruling: the local 1Password signing agent failed after all commit hooks passed; implementation commits use per-command unsigned commits, preserving signing configuration. GitHub release/distribution, version and changelog controls are unchanged.
+
+Limitations: source event intervals/model attribution are unavailable in existing snapshots; no filtering or inferred pricing fills that gap. Reports are best-effort observed usage, not a complete billing ledger, request hit rate or savings attributed to Kedvio. Real-provider cache behavior, subscription accounting and broader client/version workflows remain unqualified.
