@@ -33,8 +33,15 @@ struct Usage {
 }
 pub(super) enum Record {
     Meta(bool),
-    Usage(String, Counts, Option<time::OffsetDateTime>),
+    Usage(String, Counts, Option<time::OffsetDateTime>, u64),
     Ignored,
+    Unsupported,
+}
+pub(super) fn parse_for(client: super::Client, line: &[u8]) -> Result<Record, Invalid> {
+    match client {
+        super::Client::Codex => parse(line),
+        super::Client::Claude => super::claude::parse(line),
+    }
 }
 pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     super::validation::validate(line)?;
@@ -70,7 +77,12 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
             if c.input.is_none() || c.output.is_none() {
                 return Err(Invalid);
             }
-            Ok(Record::Usage(r.response_id, c, observed_at))
+            Ok(Record::Usage(
+                r.response_id,
+                c,
+                observed_at,
+                c.input.ok_or(Invalid)?,
+            ))
         }
         Some(_) => Ok(Record::Ignored),
         None => Err(Invalid),

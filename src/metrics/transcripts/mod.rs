@@ -1,7 +1,8 @@
-//! Separately consented, bounded, best-effort native Codex usage accounting.
+//! Separately consented, bounded, best-effort provider usage accounting.
 //!
-//! Only the pinned 0.160.0 JSONL envelope is recognized. No source content or
+//! Only pinned, locally qualified client envelopes are recognized. No source content or
 //! original identities are retained, and provider billing completeness is unknown.
+mod claude;
 mod native;
 mod scan;
 mod store;
@@ -46,6 +47,31 @@ pub enum Error {
     #[error("transcript snapshot replaced but durability uncertain; reload before retrying")]
     Durability,
 }
+/// Explicit provider selection; consent, checkpoints and counts are independent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum Client {
+    /// Native Codex 0.160.0 response usage records.
+    #[default]
+    Codex,
+    /// Final Claude Code 2.1.285 assistant-message usage.
+    Claude,
+}
+impl Client {
+    fn directory(self) -> &'static str {
+        match self {
+            Self::Codex => "transcripts",
+            Self::Claude => "transcripts-claude",
+        }
+    }
+    fn adapter(self) -> &'static str {
+        match self {
+            Self::Codex => "codex_native_0.160.0",
+            Self::Claude => "claude_code_2.1.285",
+        }
+    }
+}
+
 /// Explicit choice about pre-existing history at consent time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
@@ -119,6 +145,8 @@ pub struct Report {
 #[serde(deny_unknown_fields)]
 struct Snapshot {
     schema: u32,
+    #[serde(default)]
+    client: Client,
     key: String,
     root: String,
     enabled: bool,
@@ -126,6 +154,8 @@ struct Snapshot {
     consent_at: String,
     refreshed_at: Option<String>,
     events: BTreeMap<String, Option<Counts>>,
+    #[serde(default)]
+    source_inputs: BTreeMap<String, u64>,
     excluded: BTreeSet<String>,
     sources: BTreeMap<String, Checkpoint>,
     cursor: usize,
@@ -146,7 +176,7 @@ fn now() -> Result<String, Error> {
 }
 impl Snapshot {
     fn report(&self) -> Result<Report, Error> {
-        let mut report = empty_report();
+        let mut report = empty_report(self.client);
         report.enabled = self.enabled;
         report.coverage = self.coverage.clone();
         report.consent_at = Some(self.consent_at.clone());
@@ -186,29 +216,39 @@ impl Snapshot {
         }
         Ok(report)
     }
+    #[cfg(test)]
     fn observe(&mut self, identity: &str, counts: Counts) -> Result<(), Error> {
+        self.observe_input(identity, counts, counts.input.ok_or(Error::State)?)
+    }
+    fn observe_input(
+        &mut self,
+        identity: &str,
+        counts: Counts,
+        source_input: u64,
+    ) -> Result<(), Error> {
         let id = store::digest(&self.key, b"response", identity.as_bytes())?;
         if self.excluded.contains(&id) {
             return Ok(());
         }
         if let Some(prior) = self.events.get_mut(&id) {
-            if *prior != Some(counts) {
+            if *prior != Some(counts) || self.source_inputs.get(&id) != Some(&source_input) {
                 *prior = None;
             }
         } else {
             if self.events.len() + self.excluded.len() >= MAX_EVENTS {
                 return Err(Error::Capacity);
             }
+            self.source_inputs.insert(id.clone(), source_input);
             self.events.insert(id, Some(counts));
         }
         Ok(())
     }
 }
-fn empty_report() -> Report {
+fn empty_report(client: Client) -> Report {
     Report {
         schema: 1,
         enabled: false,
-        adapter: "codex_native_0.160.0",
+        adapter: client.adapter(),
         coverage_kind: "best_effort_observed_records",
         accepted: 0,
         conflicts: 0,
@@ -222,16 +262,29 @@ fn empty_report() -> Report {
 }
 /// Reads only private aggregate state; never opens a transcript source.
 pub fn status(paths: &KedvioPaths) -> Result<Report, Error> {
-    let store = store::Store::open(paths)?;
+    status_for(paths, Client::Codex)
+}
+/// Reads aggregate state for exactly one explicitly selected client.
+pub fn status_for(paths: &KedvioPaths, client: Client) -> Result<Report, Error> {
+    let store = store::Store::open_for(paths, client)?;
     match store.load()? {
         Some(s) => s.report(),
-        None => Ok(empty_report()),
+        None => Ok(empty_report(client)),
     }
 }
 /// Grants separate consent for one explicit root and an explicit history choice.
 /// Re-enabling preserves checkpoints; changing root/history requires explicit reset.
 pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Report, Error> {
-    let store = store::Store::open(paths)?;
+    enable_for(paths, root, history, Client::Codex)
+}
+/// Grants client-specific consent without enabling any other provider.
+pub fn enable_for(
+    paths: &KedvioPaths,
+    root: &Path,
+    history: History,
+    client: Client,
+) -> Result<Report, Error> {
+    let store = store::Store::open_for(paths, client)?;
     let root = scan::Root::open(root)?;
     let mut s = match store.load()? {
         Some(s) => s,
@@ -240,6 +293,7 @@ pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Repo
             getrandom::fill(&mut key).map_err(|_| Error::State)?;
             Snapshot {
                 schema: 1,
+                client,
                 key: hex::encode(key),
                 root: String::new(),
                 enabled: false,
@@ -247,6 +301,7 @@ pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Repo
                 consent_at: now()?,
                 refreshed_at: None,
                 events: BTreeMap::new(),
+                source_inputs: BTreeMap::new(),
                 excluded: BTreeSet::new(),
                 sources: BTreeMap::new(),
                 cursor: 0,
@@ -271,24 +326,36 @@ pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Repo
 }
 /// Stops ingestion without opening sources or deleting aggregates.
 pub fn disable(paths: &KedvioPaths) -> Result<Report, Error> {
-    let store = store::Store::open(paths)?;
+    disable_for(paths, Client::Codex)
+}
+/// Stops reads for the selected client only.
+pub fn disable_for(paths: &KedvioPaths, client: Client) -> Result<Report, Error> {
+    let store = store::Store::open_for(paths, client)?;
     if let Some(mut s) = store.load()? {
         s.enabled = false;
         let r = s.report()?;
         store.save(&s)?;
         Ok(r)
     } else {
-        Ok(empty_report())
+        Ok(empty_report(client))
     }
 }
 /// Deletes only transcript-derived state after caller confirmation, including corrupt snapshots.
 pub fn reset(paths: &KedvioPaths) -> Result<(), Error> {
-    store::Store::open(paths)?.reset()
+    reset_for(paths, Client::Codex)
+}
+/// Deletes only the selected client's transcript-derived state after caller confirmation.
+pub fn reset_for(paths: &KedvioPaths, client: Client) -> Result<(), Error> {
+    store::Store::open_for(paths, client)?.reset()
 }
 /// Refreshes a bounded fair source slice under one atomic writer transaction.
 /// Disabled consent is checked before touching the supplied source root.
 pub fn refresh(paths: &KedvioPaths, root: &Path) -> Result<Report, Error> {
-    let store = store::Store::open(paths)?;
+    refresh_for(paths, root, Client::Codex)
+}
+/// Refreshes only the selected client under its independent consent and writer lock.
+pub fn refresh_for(paths: &KedvioPaths, root: &Path, client: Client) -> Result<Report, Error> {
+    let store = store::Store::open_for(paths, client)?;
     let mut s = store.load()?.ok_or(Error::Disabled)?;
     if !s.enabled {
         return Err(Error::Disabled);

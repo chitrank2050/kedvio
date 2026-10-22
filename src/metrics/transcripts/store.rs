@@ -103,15 +103,20 @@ fn open_file(dir: &File, name: &str, flags: OFlags) -> Result<File, Error> {
 pub(super) struct Store {
     dir: File,
     _lock: File,
+    client: super::Client,
 }
 impl Store {
+    #[cfg(test)]
     pub(super) fn open(paths: &KedvioPaths) -> Result<Self, Error> {
+        Self::open_for(paths, super::Client::Codex)
+    }
+    pub(super) fn open_for(paths: &KedvioPaths, client: super::Client) -> Result<Self, Error> {
         let root = directory(&paths.root, true)?;
         let m = root.metadata().map_err(|_| Error::State)?;
         if m.uid() != rustix::process::getuid().as_raw() || m.mode() & 0o022 != 0 {
             return Err(Error::State);
         }
-        match fs::mkdirat(&root, "transcripts", Mode::from_raw_mode(0o700)) {
+        match fs::mkdirat(&root, client.directory(), Mode::from_raw_mode(0o700)) {
             Ok(()) => (),
             Err(rustix::io::Errno::EXIST) => (),
             Err(_) => return Err(Error::State),
@@ -119,7 +124,7 @@ impl Store {
         let dir = File::from(
             fs::openat(
                 &root,
-                "transcripts",
+                client.directory(),
                 OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
                 Mode::empty(),
             )
@@ -134,7 +139,11 @@ impl Store {
                 Error::State
             }
         })?;
-        Ok(Self { dir, _lock: lock })
+        Ok(Self {
+            dir,
+            _lock: lock,
+            client,
+        })
     }
     pub(super) fn load(&self) -> Result<Option<Snapshot>, Error> {
         match fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
@@ -154,13 +163,44 @@ impl Store {
             return Err(Error::State);
         }
         super::validation::validate_sized(&bytes, MAX_STATE).map_err(|_| Error::State)?;
-        let s: Snapshot = serde_json::from_slice(&bytes).map_err(|_| Error::State)?;
+        let mut s: Snapshot = serde_json::from_slice(&bytes).map_err(|_| Error::State)?;
         if s.schema != 1
+            || s.client != self.client
             || s.events.len() + s.excluded.len() > super::MAX_EVENTS
             || s.sources.len() > super::MAX_SOURCES
             || s.root.len() != 64
         {
             return Err(Error::State);
+        }
+        if s.source_inputs.len() > super::MAX_EVENTS
+            || s.source_inputs
+                .iter()
+                .any(|(id, n)| !s.events.contains_key(id) || *n > i64::MAX as u64)
+        {
+            return Err(Error::State);
+        }
+        for (id, c) in &s.events {
+            if let Some(c) = c {
+                if !s.source_inputs.contains_key(id) {
+                    // Original Codex snapshots already retain the exact source input.
+                    if s.client != super::Client::Codex {
+                        return Err(Error::State);
+                    }
+                    s.source_inputs
+                        .insert(id.clone(), c.input.ok_or(Error::State)?);
+                }
+                let raw = s.source_inputs.get(id).copied().ok_or(Error::State)?;
+                if s.client == super::Client::Codex && c.input != Some(raw) {
+                    return Err(Error::State);
+                }
+                if s.client == super::Client::Claude {
+                    if let (Some(total), Some(read), Some(write)) = (c.input, c.read, c.write) {
+                        if raw.checked_add(read).and_then(|n| n.checked_add(write)) != Some(total) {
+                            return Err(Error::State);
+                        }
+                    }
+                }
+            }
         }
         digest(&s.key, b"validate", b"")?;
         if hex::decode(&s.root).is_err()

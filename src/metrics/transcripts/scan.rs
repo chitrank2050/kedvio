@@ -144,7 +144,7 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 return Err(Error::Capacity);
             }
             if line.ends_with(b"\n") && line.len() <= MAX_RECORD {
-                if let Ok(Record::Usage(identity, _, _)) = native::parse(line) {
+                if let Ok(Record::Usage(identity, _, _, _)) = native::parse_for(s.client, line) {
                     let id = super::store::digest(&s.key, b"response", identity.as_bytes())?;
                     if !s.excluded.contains(&id)
                         && s.excluded.len() + s.events.len() >= super::MAX_EVENTS
@@ -217,9 +217,10 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             .split_inclusive(|b| *b == b'\n')
             .next()
             .unwrap_or_default();
-        let supported = first.ends_with(b"\n")
-            && first.len() <= MAX_RECORD
-            && matches!(native::parse(first), Ok(Record::Meta(true)));
+        let supported = s.client == super::Client::Claude
+            || first.ends_with(b"\n")
+                && first.len() <= MAX_RECORD
+                && matches!(native::parse_for(s.client, first), Ok(Record::Meta(true)));
         if !supported {
             s.coverage.unsupported += 1;
             continue;
@@ -245,8 +246,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 oversized += 1;
                 continue;
             }
-            match native::parse(line) {
-                Ok(Record::Usage(id, counts, observed_at)) => {
+            match native::parse_for(s.client, line) {
+                Ok(Record::Usage(id, counts, observed_at, source_input)) => {
                     if s.history == History::New {
                         let consent = time::OffsetDateTime::parse(
                             &s.consent_at,
@@ -262,8 +263,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             }
                         }
                     }
-                    s.observe(&id, counts)?;
+                    s.observe_input(&id, counts, source_input)?;
                 }
+                Ok(Record::Unsupported) => s.coverage.unsupported += 1,
                 Ok(Record::Meta(false)) => return Err(Error::Source),
                 Ok(Record::Meta(true) | Record::Ignored) => (),
                 Err(_) => rejected += 1,

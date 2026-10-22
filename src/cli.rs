@@ -278,9 +278,12 @@ pub enum Command {
 /// User-facing metrics recording and ledger actions.
 #[derive(Subcommand, Debug)]
 pub enum MetricsCommand {
-    /// Manage separately opted-in native Codex transcript accounting.
+    /// Manage separately opted-in provider transcript accounting.
     #[cfg(unix)]
     Transcripts {
+        /// Client whose independent consent and state will be used.
+        #[arg(long, value_enum, default_value = "codex", global = true)]
+        client: crate::metrics::transcripts::Client,
         /// Explicit transcript action; ordinary metrics consent is unrelated.
         #[command(subcommand)]
         command: TranscriptCommand,
@@ -317,7 +320,7 @@ pub enum MetricsCommand {
 pub enum TranscriptCommand {
     /// Grant consent to one explicit source root and history choice.
     Enable {
-        /// Root containing pinned Codex 0.160.0 JSONL files.
+        /// Root containing the selected client's supported JSONL files.
         #[arg(long)]
         root: PathBuf,
         /// Include existing history or baseline it without importing counts.

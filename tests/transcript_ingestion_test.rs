@@ -329,11 +329,13 @@ fn cli_requires_separate_history_choice_and_reset_confirmation() {
     let (_temp, paths, root) = setup();
     transcripts::enable(&paths, &root, History::Existing).unwrap();
     let command = MetricsCommand::Transcripts {
+        client: transcripts::Client::Codex,
         command: TranscriptCommand::Reset { yes: false },
     };
     assert!(kedvio::commands::metrics::manage_with_interactive(&paths, command, false).is_err());
     assert!(transcripts::status(&paths).unwrap().enabled);
     let command = MetricsCommand::Transcripts {
+        client: transcripts::Client::Codex,
         command: TranscriptCommand::Reset { yes: true },
     };
     kedvio::commands::metrics::manage_with_interactive(&paths, command, false).unwrap();
@@ -416,4 +418,23 @@ fn real_cli_refresh_emits_only_content_free_json_and_disabled_does_not_read_root
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("disabled"));
+}
+
+#[test]
+fn original_codex_snapshot_loads_without_new_client_or_raw_input_metadata() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("a.jsonl"), log("legacy", 100)).unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    transcripts::refresh(&paths, &root).unwrap();
+    let path = paths.root.join("transcripts/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    snapshot.as_object_mut().unwrap().remove("source_inputs");
+    snapshot.as_object_mut().unwrap().remove("client");
+    fs::write(&path, serde_json::to_vec(&snapshot).unwrap()).unwrap();
+    fs::copy(root.join("a.jsonl"), root.join("copy.jsonl")).unwrap();
+    let report = transcripts::refresh(&paths, &root).unwrap();
+    assert_eq!(report.accepted, 1);
+    assert_eq!(report.conflicts, 0);
+    assert_eq!(report.counts.input, Some(100));
 }

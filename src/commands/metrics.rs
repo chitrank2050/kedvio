@@ -25,8 +25,8 @@ pub fn manage_with_interactive(
 ) -> Result<(), KedvioError> {
     match action {
         #[cfg(unix)]
-        crate::cli::MetricsCommand::Transcripts { command } => {
-            return manage_transcripts(paths, command, is_interactive);
+        crate::cli::MetricsCommand::Transcripts { client, command } => {
+            return manage_transcripts(paths, command, client, is_interactive);
         }
 
         crate::cli::MetricsCommand::Status => {
@@ -158,6 +158,7 @@ pub fn record(
 fn manage_transcripts(
     paths: &KedvioPaths,
     command: crate::cli::TranscriptCommand,
+    client: crate::metrics::transcripts::Client,
     interactive: bool,
 ) -> Result<(), KedvioError> {
     use crate::{cli::TranscriptCommand as Action, metrics::transcripts};
@@ -166,20 +167,21 @@ fn manage_transcripts(
             // This is the explicit consent operation; ordinary enable never reaches it.
             println!("Transcript source root: {}", root.display());
             (
-                transcripts::enable(paths, &root, history).map_err(KedvioError::Transcript)?,
+                transcripts::enable_for(paths, &root, history, client)
+                    .map_err(KedvioError::Transcript)?,
                 false,
             )
         }
         Action::Status { json } => (
-            transcripts::status(paths).map_err(KedvioError::Transcript)?,
+            transcripts::status_for(paths, client).map_err(KedvioError::Transcript)?,
             json,
         ),
         Action::Refresh { root, json } => (
-            transcripts::refresh(paths, &root).map_err(KedvioError::Transcript)?,
+            transcripts::refresh_for(paths, &root, client).map_err(KedvioError::Transcript)?,
             json,
         ),
         Action::Disable => (
-            transcripts::disable(paths).map_err(KedvioError::Transcript)?,
+            transcripts::disable_for(paths, client).map_err(KedvioError::Transcript)?,
             false,
         ),
         Action::Reset { yes } => {
@@ -188,7 +190,7 @@ fn manage_transcripts(
                 "Delete transcript-derived state only (source logs and ordinary metrics are kept)?",
                 interactive,
             )? {
-                transcripts::reset(paths).map_err(KedvioError::Transcript)?;
+                transcripts::reset_for(paths, client).map_err(KedvioError::Transcript)?;
                 println!("Transcript-derived state deleted; consent disabled.");
             }
             return Ok(());
@@ -213,9 +215,13 @@ fn manage_transcripts(
             "Accepted responses: {}; conflicts: {}",
             report.accepted, report.conflicts
         );
+        let show = |n: Option<u64>| n.map_or_else(|| "unknown".to_string(), |n| n.to_string());
         println!(
-            "Input: {:?}; cache reads: {:?}; cache writes: {:?}; output: {:?}",
-            report.counts.input, report.counts.read, report.counts.write, report.counts.output
+            "Input: {}; cache reads: {}; cache writes: {}; output: {}",
+            show(report.counts.input),
+            show(report.counts.read),
+            show(report.counts.write),
+            show(report.counts.output)
         );
         println!("Coverage: {}", serde_json::to_string(&report.coverage)?);
     }
