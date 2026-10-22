@@ -1,6 +1,6 @@
-# Native Codex transcript counts
+# Provider transcript counts
 
-Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation recognizes the native Codex `0.160.0` envelope qualified in the [provider evidence](../plans/v0.4/telemetry-evidence.md). Installed-client acceptance remains pending. Claude logs, cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
+Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation recognizes native Codex `0.160.0` response records and final Claude Code `2.1.285` assistant records, qualified in the [provider evidence](../plans/v0.4/telemetry-evidence.md). Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
 
 ## Explicit consent and use
 
@@ -12,6 +12,10 @@ kedvio metrics transcripts refresh --root /approved/codex/sessions --json
 kedvio metrics transcripts status --json
 kedvio metrics transcripts disable
 kedvio metrics transcripts reset --yes
+
+# Independent Claude consent and state; Codex remains the default.
+kedvio metrics transcripts --client claude enable --root /approved/claude/projects --history existing
+kedvio metrics transcripts --client claude refresh --root /approved/claude/projects --json
 ```
 
 Choose `--history existing` to include existing supported records, or `--history new` to baseline the selected tree. New-history consent reads bounded existing files to exclude their response identities and committed bytes. Copies/rotation of that baseline do not re-import it. Subsequently discovered records need valid outer RFC 3339 timestamps at or after consent; missing/invalid timestamps are rejected in this mode. These are recorded timestamps, not proof of trustworthy wall clocks.
@@ -20,11 +24,11 @@ Re-enabling the same root and history choice preserves checkpoints and counts, i
 
 ## Counts and coverage
 
-Only `token_usage_record.payload.usage` contributes. Response IDs deduplicate copies and retries across files; contradictory repeats permanently exclude that identity. Turn/thread summaries overlap and are never summed. Input already includes cached input. Reasoning is a subtotal of output. Missing cache counters remain JSON `null`, distinct from zero. With no accepted records, counts are unavailable rather than zero.
+For Codex, only `token_usage_record.payload.usage` contributes. Response IDs deduplicate copies and retries across files; contradictory repeats permanently exclude that identity. Original input counters are retained privately for comparison, so unknown normalized totals cannot hide contradictory source values. Turn/thread summaries overlap and are never summed. Codex input already includes cached input. Claude uses the disjoint sum of `input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`; missing parts make total input unknown. Final assistant message IDs deduplicate content blocks. Provisional records without a recognized stop reason are rejected instead of being counted as final usage. Reasoning is a subtotal of output. Missing cache counters remain JSON `null`, distinct from zero. With no accepted records, counts are unavailable rather than zero.
 
 JSON exposes aggregate counts, accepted/conflicting response counts, a separate covered-input/cache-read denominator, consent/refresh timestamps and last-refresh coverage. It never exports the identity key, path/checkpoint hashes, raw IDs or source content. Consent and refresh timestamps describe collection activity, not the timestamps of all historical requests. Model attribution and historical interval filters are not available in this slice.
 
-Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Sources must begin with pinned session metadata; unsupported versions remain unsupported. Metadata cannot establish which executable later resumed a file. No installed-version or universal Codex compatibility claim is made.
+Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Codex sources must begin with pinned session metadata; Claude assistant records must carry the pinned version. Unsupported versions remain unsupported. Codex metadata cannot establish which executable later resumed a file. Local acceptance covers installed client versions and generated transcript envelopes, not universal client/provider compatibility.
 
 The coverage counters describe the latest refresh: rejected records, unsupported sources, oversized work, partial tails, uncertain rewrites, skipped non-regular entries and sources not visited in that invocation. Backlog is unvisited-source count for that invocation, including previously scanned files; it is not a count of unread events. Earlier gaps are not silently turned into a completeness claim because completeness is never asserted.
 
@@ -44,8 +48,19 @@ The coverage counters describe the latest refresh: rejected records, unsupported
 
 The reader revalidates the entire committed prefix before interpreting appended complete records. This costs a bounded full-file read on each visit and avoids assuming that an inode or unchanged length proves immutable history. Truncation or prefix changes quarantine the source while preserving earlier observed counts. Partial tails remain uncommitted; a pre-consent partial tail is discarded through its next LF. Arbitrary concurrent rewrites cannot provide exactly-once accounting; observable changes during a read abort the transaction.
 
-Source access and state writes use directory descriptors and reject symlink components; root-owned platform aliases such as macOS `/var` are resolved explicitly. State files also reject hard links, foreign ownership and non-private permissions. One writer lock covers consent, checkpoints, keyed identity exclusions and counts. Busy writers return a retryable error. Source/capacity/validation failures preserve the prior snapshot.
+Source access and state writes use directory descriptors and reject symlink components; root-owned platform aliases such as macOS `/var` are resolved explicitly. State files also reject hard links, foreign ownership and non-private permissions. Each client has independent consent, state and a writer lock (`transcripts/` for Codex, `transcripts-claude/` for Claude). One writer lock covers its consent, checkpoints, keyed identity exclusions and counts. Busy writers return a retryable error. Source/capacity/validation failures preserve the prior snapshot.
 
 Successful replacement writes a private temporary snapshot, syncs it, renames it within the anchored directory and syncs the directory. Pre-replacement failures leave the destination untouched and remove the temporary file. A post-replacement durability error reports uncertainty; every subsequent command reloads actual state under the lock before making changes. This is not a power-loss guarantee for the filesystem or the upstream producer. Unknown/corrupt schema or missing/invalid identity key preserves state and requires explicit recovery/reset.
 
 Implementation tests use invented temporary logs only. They cover replay/copies/conflicts, new-history copy exclusion, partial tails, invalid/deep/duplicate JSON, unsupported versions, source rewrites, bounds, concurrent writers, private-state failures and injected replacement boundaries. No private session or real client configuration is needed to run them.
+
+## Repeat local acceptance
+
+Build the candidate and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
+
+```sh
+cargo build --locked
+python3 tools/transcript-acceptance/run.py --kedvio target/debug/kedvio --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
+```
+
+The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. Outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
