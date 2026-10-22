@@ -39,6 +39,10 @@ cargo test
 cargo doc --no-deps
 ```
 
+### Local phase acceptance
+
+For each implemented phase, run relevant acceptance on this Mac in addition to automated tests. Record exact client/binary versions, commands, outcomes and limitations in the PR. Check relevant behavior against the published stable Kedvio artifact, verified by checksum, without replacing the user's installed binary. Use fresh isolated client homes and sessions by default; existing private conversations require explicit permission. A local fixture API qualifies installed-client serialization and integration, not real-provider cache behavior or billing.
+
 ## 3. Architecture Principles
 
 - **Process boundaries**: Ordinary CLI work and hooks exit after completion. The planned opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a detached daemon, HTTP/socket listener or in-path proxy.

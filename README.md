@@ -258,6 +258,8 @@ Rather than bloating the root guide with every syntax variation, Kedvio maintain
 | **Output & Artifacts**      | `kedvio expand` • `kedvio artifacts list` • `artifacts prune`            | [Artifacts Reference](docs/reference/cli.md#context-optimization--telemetry-commands)    |
 | **Lifecycle & Maintenance** | `kedvio update` • `kedvio rollback` • `kedvio uninstall`                 | [Lifecycle Reference](docs/reference/cli.md#maintenance--lifecycle-commands)             |
 
+Explicitly opted-in Codex and Claude transcript accounting is available through `kedvio metrics transcripts`; see [counts, consent and limitations](docs/reference/transcripts.md). Pinned installed clients passed local fixture-backed acceptance; real-provider billing remains unverified.
+
 ---
 
 ## Architectural Comparison

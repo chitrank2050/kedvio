@@ -278,6 +278,16 @@ pub enum Command {
 /// User-facing metrics recording and ledger actions.
 #[derive(Subcommand, Debug)]
 pub enum MetricsCommand {
+    /// Manage separately opted-in provider transcript accounting.
+    #[cfg(unix)]
+    Transcripts {
+        /// Client whose independent consent and state will be used.
+        #[arg(long, value_enum, default_value = "codex", global = true)]
+        client: crate::metrics::transcripts::Client,
+        /// Explicit transcript action; ordinary metrics consent is unrelated.
+        #[command(subcommand)]
+        command: TranscriptCommand,
+    },
     /// Show whether recording is enabled and the stored event count.
     Status,
     /// Enable local aggregate metrics recording.
@@ -299,6 +309,44 @@ pub enum MetricsCommand {
         #[arg(long)]
         before: String,
         /// Skip the confirmation prompt.
+        #[arg(short, long)]
+        yes: bool,
+    },
+}
+
+/// Separate transcript consent, bounded refresh and aggregate inspection.
+#[cfg(unix)]
+#[derive(Subcommand, Debug)]
+pub enum TranscriptCommand {
+    /// Grant consent to one explicit source root and history choice.
+    Enable {
+        /// Root containing the selected client's supported JSONL files.
+        #[arg(long)]
+        root: PathBuf,
+        /// Include existing history or baseline it without importing counts.
+        #[arg(long, value_enum)]
+        history: crate::metrics::transcripts::History,
+    },
+    /// Read aggregate state without opening sources.
+    Status {
+        /// Emit content-free counts and coverage JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Scan a bounded fair slice while separate consent is enabled.
+    Refresh {
+        /// The same source root explicitly selected at enable time.
+        #[arg(long)]
+        root: PathBuf,
+        /// Emit content-free counts and coverage JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stop source reads while preserving counts and checkpoints.
+    Disable,
+    /// Delete transcript-derived state only; never source logs or RTK metrics.
+    Reset {
+        /// Confirm deletion in non-interactive use.
         #[arg(short, long)]
         yes: bool,
     },
