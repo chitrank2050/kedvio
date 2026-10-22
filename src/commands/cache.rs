@@ -3,6 +3,8 @@ use crate::{
     core::{error::KedvioError, paths::KedvioPaths},
     metrics::transcripts::{self, Client, Report},
 };
+/// Offline pricing assumptions and checked decimal cost calculations.
+pub mod pricing;
 use serde::Serialize;
 use std::path::Path;
 
@@ -29,6 +31,12 @@ pub struct ClientReport {
     pub interval_note: &'static str,
     /// Net input cost estimate, unavailable without explicit assumptions.
     pub estimated_net_usd: Option<String>,
+    /// Baseline input cost under the explicit profile.
+    pub estimated_baseline_usd: Option<String>,
+    /// Ordinary/read/write input cost under the explicit profile.
+    pub estimated_observed_usd: Option<String>,
+    /// Pricing availability; source model/TTL evidence is never inferred.
+    pub pricing_status: &'static str,
 }
 /// Versioned export independent of the compression report schema.
 #[derive(Debug, Serialize)]
@@ -39,6 +47,8 @@ pub struct CacheReport {
     pub metric: &'static str,
     /// Client-specific reports; observations are never summed across clients.
     pub clients: Vec<ClientReport>,
+    /// User-supplied whole-selection assumptions, distinct from observed model facts.
+    pub pricing_assumptions: Option<pricing::Profile>,
 }
 
 /// Reads one private aggregate snapshot; never discovers or opens source logs.
@@ -56,6 +66,9 @@ pub fn snapshot(paths: &KedvioPaths, client: Client) -> ClientReport {
             observation_interval: None,
             interval_note: INTERVAL_NOTE,
             estimated_net_usd: None,
+            estimated_baseline_usd: None,
+            estimated_observed_usd: None,
+            pricing_status: "no_profile",
         },
     }
 }
@@ -83,6 +96,9 @@ fn from_observations(client: Client, report: Report) -> ClientReport {
         observation_interval: None,
         interval_note: INTERVAL_NOTE,
         estimated_net_usd: None,
+        estimated_baseline_usd: None,
+        estimated_observed_usd: None,
+        pricing_status: "no_profile",
     }
 }
 /// Loads client-separated reports; refresh requires an explicit client and root.
@@ -115,6 +131,7 @@ pub fn load(paths: &KedvioPaths, client: Option<Client>, root: Option<&Path>) ->
         schema: 1,
         metric: "covered_cache_read_input_token_share",
         clients,
+        pricing_assumptions: None,
     }
 }
 impl ClientReport {
@@ -162,11 +179,54 @@ impl CacheReport {
                     .as_deref()
                     .unwrap_or("unavailable (no qualified pricing)")
             ));
+            output.push_str(&format!(
+                "    Pricing: {} | baseline USD: {} | observed USD: {}\n",
+                client.pricing_status,
+                client
+                    .estimated_baseline_usd
+                    .as_deref()
+                    .unwrap_or("unavailable"),
+                client
+                    .estimated_observed_usd
+                    .as_deref()
+                    .unwrap_or("unavailable")
+            ));
             if let Some(error) = &client.error {
                 output.push_str(&format!("    Unavailable detail: {error}\n"));
             }
         }
+        if let Some(profile) = &self.pricing_assumptions {
+            if let Ok(json) = serde_json::to_string_pretty(profile) {
+                output.push_str(&format!(
+                    "  Explicit assumptions (not observed model/TTL facts):\n{json}\n"
+                ));
+            }
+        }
+        output.push_str(
+            "  Estimates are input-only, not invoice savings or Kedvio-attributed savings.\n",
+        );
         output
+    }
+    /// Applies one explicitly selected client's whole-selection assumptions.
+    pub fn with_pricing(mut self, profile: pricing::Profile) -> Result<Self, pricing::Error> {
+        if self.clients.len() != 1 {
+            return Err(pricing::Error::Profile);
+        }
+        for client in &mut self.clients {
+            client.pricing_status = "unknown_counts_or_unavailable_snapshot";
+            if let Some(observations) = &client.observations {
+                if observations.accepted > 0 {
+                    if let Some(estimate) = profile.estimate(&observations.counts)? {
+                        client.estimated_net_usd = Some(estimate.net);
+                        client.estimated_baseline_usd = Some(estimate.baseline);
+                        client.estimated_observed_usd = Some(estimate.observed);
+                        client.pricing_status = "explicit_whole_selection_assumptions";
+                    }
+                }
+            }
+        }
+        self.pricing_assumptions = Some(profile);
+        Ok(self)
     }
 }
 fn count(value: Option<u64>) -> String {
@@ -178,6 +238,7 @@ pub fn run(
     json: bool,
     client: Option<&str>,
     root: Option<&Path>,
+    pricing_path: Option<&Path>,
 ) -> Result<(), KedvioError> {
     let client = match client {
         None => None,
@@ -189,7 +250,17 @@ pub fn run(
             ));
         }
     };
-    let report = load(paths, client, root);
+    // Validate explicit assumptions before any requested refresh can mutate state.
+    let profile = pricing_path
+        .map(pricing::Profile::read)
+        .transpose()
+        .map_err(|e| KedvioError::Other(e.to_string()))?;
+    let mut report = load(paths, client, root);
+    if let Some(profile) = profile {
+        report = report
+            .with_pricing(profile)
+            .map_err(|e| KedvioError::Other(e.to_string()))?;
+    }
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {

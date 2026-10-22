@@ -84,6 +84,10 @@ pub enum Command {
         #[cfg(unix)]
         #[arg(long, requires_all = ["cache", "client"])]
         cache_root: Option<PathBuf>,
+        /// Offline USD pricing assumptions for all selected observations (requires --client).
+        #[cfg(unix)]
+        #[arg(long, requires_all = ["cache", "client"])]
+        cache_pricing: Option<PathBuf>,
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
@@ -633,6 +637,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             cache,
             #[cfg(unix)]
             cache_root,
+            #[cfg(unix)]
+            cache_pricing,
             json,
             source,
             client,
@@ -651,6 +657,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                     json,
                     client.as_deref(),
                     cache_root.as_deref(),
+                    cache_pricing.as_deref(),
                 ) {
                     eprintln!("Error reading cache report: {e}");
                     return ExitCode::FAILURE;

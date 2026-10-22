@@ -141,3 +141,96 @@ fn zero_reads_with_positive_input_is_zero_percent_and_bad_state_is_unavailable()
     assert!(report.clients[0].observations.is_none());
     assert!(!report.render_text().contains("PRIVATE_CORRUPT"));
 }
+
+#[test]
+fn explicit_pricing_preserves_negative_net_and_displays_assumptions() {
+    use kedvio::{
+        core::paths::KedvioPaths,
+        metrics::transcripts::{self, Client, History},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = KedvioPaths::from_root(tmp.path().join("state"));
+    let root = tmp.path().join("logs");
+    std::fs::create_dir(&root).unwrap();
+    std::fs::write(root.join("a.jsonl"), claude("priced", Some(60))).unwrap();
+    transcripts::enable_for(&paths, &root, History::Existing, Client::Claude).unwrap();
+    transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
+    let profile = tmp.path().join("pricing.json");
+    std::fs::write(&profile, r#"{
+        "provider":"example", "model":"assumed-model", "currency":"USD",
+        "effective_date":"2026-10-22", "scope":"all_selected_observations",
+        "ordinary_input_usd_per_million":"1", "cache_read_usd_per_million":"0.1",
+        "cache_write_usd_per_million":"10", "cache_write_assumption":"All writes use the declared TTL and tier",
+        "assume_missing_cache_writes_zero":false
+    }"#).unwrap();
+    let out = cli(
+        &paths.root,
+        &[
+            "savings",
+            "--cache",
+            "--client",
+            "claude",
+            "--cache-pricing",
+            profile.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["clients"][0]["estimated_net_usd"], "-0.000126000000");
+    assert_eq!(
+        json["clients"][0]["estimated_baseline_usd"],
+        "0.000180000000"
+    );
+    assert_eq!(
+        json["clients"][0]["estimated_observed_usd"],
+        "0.000306000000"
+    );
+    assert_eq!(json["pricing_assumptions"]["model"], "assumed-model");
+    assert!(json["clients"][0]["observation_interval"].is_null());
+}
+
+#[test]
+fn invalid_pricing_is_rejected_before_a_requested_refresh_changes_state() {
+    use kedvio::{
+        core::paths::KedvioPaths,
+        metrics::transcripts::{self, Client, History},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = KedvioPaths::from_root(tmp.path().join("state"));
+    let root = tmp.path().join("logs");
+    std::fs::create_dir(&root).unwrap();
+    transcripts::enable_for(&paths, &root, History::Existing, Client::Claude).unwrap();
+    std::fs::write(
+        root.join("a.jsonl"),
+        claude("must-not-be-ingested", Some(0)),
+    )
+    .unwrap();
+    let profile = tmp.path().join("invalid.json");
+    std::fs::write(&profile, "PRIVATE_PROFILE_CONTENT").unwrap();
+    let before = std::fs::read(paths.root.join("transcripts-claude/snapshot.json")).unwrap();
+    let out = cli(
+        &paths.root,
+        &[
+            "savings",
+            "--cache",
+            "--client",
+            "claude",
+            "--cache-root",
+            root.to_str().unwrap(),
+            "--cache-pricing",
+            profile.to_str().unwrap(),
+        ],
+    );
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("PRIVATE_PROFILE_CONTENT"));
+    assert_eq!(
+        std::fs::read(paths.root.join("transcripts-claude/snapshot.json")).unwrap(),
+        before
+    );
+}

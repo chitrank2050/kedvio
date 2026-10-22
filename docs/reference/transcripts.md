@@ -78,3 +78,30 @@ Cache reporting stays separate from the ordinary compression savings report. Wit
 Each client has its own counts, adapter, consent state, conflicts, last-scan coverage, backlog and refresh status. Cache-read share divides known reads by their corresponding known input. Partial denominators are labeled; zero reads with positive known input is 0%, while zero or missing input leaves the share unavailable. This is observed token share, not a request hit rate, invoice total or savings caused by Kedvio. Client totals are never combined.
 
 Source event timestamps and model identities are not retained by the current ingestion schema. Reports mark the event interval unavailable; consent and refresh timestamps describe collection only. Cache reports reject time/source/tool/category filters, RTK inclusion and compression pricing instead of silently ignoring them. Ordinary `savings` output and options keep their existing behavior.
+
+### Explicit offline pricing
+
+```bash
+kedvio savings --cache --client claude --cache-pricing /approved/pricing.json --json
+```
+
+A profile applies to **all observations for that selected client**. Kedvio has no stored per-model or TTL evidence and cannot validate those assumptions against the source. Never use a single-model profile for mixed-model observations unless that approximation is intentional. Profiles are not downloaded. Example assumptions, **not current provider prices**:
+
+```json
+{
+  "provider": "example-provider",
+  "model": "explicitly-assumed-model",
+  "currency": "USD",
+  "effective_date": "2026-10-22",
+  "scope": "all_selected_observations",
+  "ordinary_input_usd_per_million": "3",
+  "cache_read_usd_per_million": "0.3",
+  "cache_write_usd_per_million": "3.75",
+  "cache_write_assumption": "All writes use the assumed 5-minute TTL and standard tier",
+  "assume_missing_cache_writes_zero": false
+}
+```
+
+Rates are nonnegative decimal strings with at most 12 integer and 6 fractional digits; scientific notation and floating-point JSON numbers are rejected. Files must be regular, at most 16 KiB, and the final path must not be a symlink. Unknown/duplicate fields, invalid dates, missing assumptions or unsupported currencies are rejected before any requested refresh.
+
+Estimates compare all input at the ordinary rate with ordinary/read/write input at their respective rates. Checked fixed-point arithmetic emits exact decimal USD strings with 12 fractional digits, including negative net estimates. Output costs are outside this comparison. Missing input/read/write counts leave money unavailable. Codex write counts are currently unknown; setting `assume_missing_cache_writes_zero` to `true` is an explicit user assumption, preserved in text and JSON, and never changes the observed counts. No profile means no dollar estimate. Estimates remain separate from compression savings and do not claim invoice savings or savings caused by Kedvio.
