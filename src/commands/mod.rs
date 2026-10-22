@@ -1,6 +1,9 @@
 //! Command implementations for the Kedvio CLI.
 
 pub mod benchmark;
+/// Observed prompt-cache reports, separate from compression estimates.
+#[cfg(unix)]
+pub mod cache;
 pub mod clients;
 pub mod doctor;
 pub mod expand;

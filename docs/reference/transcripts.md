@@ -64,3 +64,17 @@ python3 tools/transcript-acceptance/run.py --kedvio target/debug/kedvio --stable
 ```
 
 The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. Outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
+
+## Cache reports
+
+```bash
+kedvio savings --cache --json
+kedvio savings --cache --client claude
+kedvio savings --cache --client codex --cache-root /approved/codex/sessions --json
+```
+
+Cache reporting stays separate from the ordinary compression savings report. Without `--cache-root` it reads private aggregate snapshots only. An explicit root and client request one bounded refresh, only while that client's consent remains enabled. Failed refreshes expose their error and retain the last available aggregate. Disabled consent permits snapshot inspection but never source reads.
+
+Each client has its own counts, adapter, consent state, conflicts, last-scan coverage, backlog and refresh status. Cache-read share divides known reads by their corresponding known input. Partial denominators are labeled; zero reads with positive known input is 0%, while zero or missing input leaves the share unavailable. This is observed token share, not a request hit rate, invoice total or savings caused by Kedvio. Client totals are never combined.
+
+Source event timestamps and model identities are not retained by the current ingestion schema. Reports mark the event interval unavailable; consent and refresh timestamps describe collection only. Cache reports reject time/source/tool/category filters, RTK inclusion and compression pricing instead of silently ignoring them. Ordinary `savings` output and options keep their existing behavior.
