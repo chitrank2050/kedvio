@@ -199,3 +199,43 @@ fn test_dashboard_reset_all_execution() {
     assert_eq!(state.recent_events.len(), 0);
     assert!(state.flash().unwrap().contains("Metrics reset to 0"));
 }
+
+#[test]
+#[cfg(unix)]
+fn cache_gauges_read_snapshots_without_scanning_sources() {
+    use kedvio::{
+        core::paths::KedvioPaths,
+        metrics::transcripts::{self, Client, History},
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = KedvioPaths::from_root(tmp.path().join("state"));
+    let logs = tmp.path().join("invented");
+    std::fs::create_dir(&logs).unwrap();
+    std::fs::write(logs.join("a.jsonl"), r#"{"type":"assistant","version":"2.1.285","message":{"id":"dashboard-private","stop_reason":"end_turn","usage":{"input_tokens":100,"cache_read_input_tokens":60,"cache_creation_input_tokens":20,"output_tokens":10}}}
+"#).unwrap();
+    transcripts::enable_for(&paths, &logs, History::Existing, Client::Claude).unwrap();
+    transcripts::refresh_for(&paths, &logs, Client::Claude).unwrap();
+    let snapshot = paths.root.join("transcripts-claude/snapshot.json");
+    let before = std::fs::read(&snapshot).unwrap();
+    std::fs::remove_dir_all(&logs).unwrap();
+    let mut state = DashboardState::new(&paths.metrics, 3.0);
+    state.reload();
+    assert_eq!(std::fs::read(snapshot).unwrap(), before);
+    assert_eq!(state.cache_reports.len(), 2);
+    assert_eq!(state.cache_reports[1].share_label(), "33.3%");
+    assert_eq!(state.cache_reports[0].status, "not_enabled");
+    let backend = TestBackend::new(140, 40);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(text.contains("Claude prompt cache"));
+    assert!(text.contains("33.3% best effort"));
+    assert!(text.contains("USD unavailable"));
+    assert!(!text.contains("dashboard-private"));
+}

@@ -33,6 +33,9 @@ pub struct DashboardToolMetrics {
 /// Active data model and view state for the interactive terminal dashboard.
 #[derive(Debug)]
 pub struct DashboardState {
+    /// Separate provider cache snapshots; never refreshed from source logs by the UI.
+    #[cfg(unix)]
+    pub cache_reports: Vec<crate::commands::cache::ClientReport>,
     /// Aggregated overall context savings report.
     pub report: SavingsReport,
     /// Per-tool aggregated breakdown.
@@ -126,6 +129,8 @@ impl DashboardState {
         cost_per_million: f64,
     ) -> Self {
         let mut state = Self {
+            #[cfg(unix)]
+            cache_reports: Vec::new(),
             report: SavingsReport::from_events(&[]),
             tools: Vec::new(),
             recent_events: Vec::new(),
@@ -192,6 +197,8 @@ impl DashboardState {
         let tools = aggregate_tools(&events);
 
         Self {
+            #[cfg(unix)]
+            cache_reports: Vec::new(),
             report,
             tools,
             recent_events: events,
@@ -210,6 +217,11 @@ impl DashboardState {
     /// Reloads metrics data from disk and refreshes aggregate calculations.
     pub fn reload(&mut self) {
         self.tick_count = self.tick_count.wrapping_add(1);
+        #[cfg(unix)]
+        if let Some(root) = self.ledger_path.parent() {
+            let paths = crate::core::paths::KedvioPaths::from_root(root.to_path_buf());
+            self.cache_reports = crate::commands::cache::load(&paths, None, None).clients;
+        }
 
         let rtk_summary = if let Some(ref rtk_bin) = self.rtk_path {
             load_rtk_summary(rtk_bin)

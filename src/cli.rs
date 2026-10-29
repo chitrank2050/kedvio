@@ -76,6 +76,18 @@ pub enum Command {
     },
     /// Show aggregate local token-savings metrics.
     Savings {
+        /// Report observed prompt-cache usage separately from compression savings.
+        #[cfg(unix)]
+        #[arg(long, conflicts_with_all = ["source", "tool", "category", "since", "until", "include_rtk", "cost_per_million", "watch"])]
+        cache: bool,
+        /// Explicit source root for one bounded refresh; otherwise read snapshots only.
+        #[cfg(unix)]
+        #[arg(long, requires_all = ["cache", "client"])]
+        cache_root: Option<PathBuf>,
+        /// Offline USD pricing assumptions for all selected observations (requires --client).
+        #[cfg(unix)]
+        #[arg(long, requires_all = ["cache", "client"])]
+        cache_pricing: Option<PathBuf>,
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
@@ -621,6 +633,12 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             ExitCode::SUCCESS
         }
         Command::Savings {
+            #[cfg(unix)]
+            cache,
+            #[cfg(unix)]
+            cache_root,
+            #[cfg(unix)]
+            cache_pricing,
             json,
             source,
             client,
@@ -632,6 +650,20 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             cost_per_million,
             watch,
         } => {
+            #[cfg(unix)]
+            if cache {
+                if let Err(e) = crate::commands::cache::run(
+                    paths,
+                    json,
+                    client.as_deref(),
+                    cache_root.as_deref(),
+                    cache_pricing.as_deref(),
+                ) {
+                    eprintln!("Error reading cache report: {e}");
+                    return ExitCode::FAILURE;
+                }
+                return ExitCode::SUCCESS;
+            }
             if watch {
                 if let Err(e) = crate::dashboard::run(paths, 1000, cost_per_million) {
                     eprintln!("Error running dashboard: {e}");

@@ -114,11 +114,15 @@ def run(command, work, env, timeout=45, success=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--kedvio', type=pathlib.Path, default=pathlib.Path('target/debug/kedvio'))
+    parser.add_argument('--kedvio', type=pathlib.Path, required=True, help='Binary from the fresh installation prefix')
+    parser.add_argument('--clean-install-prefix', type=pathlib.Path, required=True, help='Fresh cargo install prefix used for this acceptance run')
     parser.add_argument('--report', type=pathlib.Path, required=True)
     parser.add_argument('--stable-kedvio', type=pathlib.Path, required=True, help='Checksum-verified published v0.3.2 binary')
     args = parser.parse_args()
     kedvio = str(args.kedvio.resolve(strict=True))
+    prefix = args.clean_install_prefix.resolve(strict=True)
+    assert pathlib.Path(kedvio) == prefix/'bin'/'kedvio', 'test the freshly installed binary, not target/debug'
+    assert (prefix/'.crates2.json').is_file(), 'expected cargo installation provenance in the fresh prefix'
     stable = str(args.stable_kedvio.resolve(strict=True))
     root = pathlib.Path(tempfile.mkdtemp(prefix='kedvio-client-acceptance-', dir='/private/tmp'))
     base = {k: v for k, v in os.environ.items() if k in ['PATH','HOME','TMPDIR','SHELL','USER','LOGNAME','LANG','TERM']}
@@ -134,6 +138,13 @@ def main():
         # Regression smoke tests run in scratch space, not in the repository or user's state.
         project = root / 'project'; project.mkdir()
         (project / 'main.rs').write_text('pub fn main() { println!("acceptance"); }\n')
+        report['candidate_install'] = {
+            'version': run([kedvio,'--version'],project,base).stdout.decode().strip(),
+            'binary_path': kedvio,
+            'binary_sha256': hashlib.sha256(pathlib.Path(kedvio).read_bytes()).hexdigest(),
+            'installation_metadata_sha256': hashlib.sha256((prefix/'.crates2.json').read_bytes()).hexdigest(),
+            'fresh_state': not state.exists(),
+        }
         stable_version=run([stable,'--version'],project,base).stdout.decode().strip()
         assert stable_version=='kedvio 0.3.2','expected the published v0.3.2 baseline'
         report['stable_baseline']={'version':stable_version,'binary_sha256':hashlib.sha256(pathlib.Path(stable).read_bytes()).hexdigest()}
@@ -153,6 +164,9 @@ def main():
         failed = run([kedvio,'pack',str(project),'--max-tokens','1','--output',str(output)], project, base, success=False)
         assert failed.returncode and not failed.stdout and output.read_text()=='PRESERVE_EXISTING_OUTPUT'
         report['regressions']['pack_fail_closed_output_preserved'] = 'pass'
+        ordinary = run([kedvio,'savings','--json'],project,base)
+        assert ordinary.stdout == run([stable,'savings','--json'],project,base).stdout
+        report['regressions']['ordinary_savings'] = 'pass'
         run([kedvio,'metrics','enable'], project, base)
         for client in ['codex','claude']:
             def cli(action, *extra, success=True):
@@ -192,11 +206,33 @@ def main():
             exported=json.dumps(counts)
             snapshot=state/('transcripts' if client=='codex' else 'transcripts-claude')/'snapshot.json'
             stored=snapshot.read_text()
+            before = snapshot.read_bytes()
+            cache_args = [kedvio,'savings','--cache','--client',client,'--json']
+            cache = json.loads(run(cache_args,project,base).stdout)['clients'][0]
+            assert cache['observations']['counts']==expected
+            assert abs(cache['cache_read_share_percent']-{'codex':53.333333333333336,'claude':33.333333333333336}[client]) < 0.000001
+            assert cache['estimated_net_usd'] is None and cache['observation_interval'] is None
+            assert snapshot.read_bytes()==before, 'snapshot report changed ingestion state'
+            profile = root/f'{client}-pricing.json'
+            assumptions = {'provider':'fixture','model':'explicitly-assumed', 'currency':'USD',
+                'effective_date':'2026-10-22','scope':'all_selected_observations',
+                'ordinary_input_usd_per_million':'3','cache_read_usd_per_million':'0.3',
+                'cache_write_usd_per_million':'3.75','cache_write_assumption':'Fixture-only 5-minute TTL, standard tier',
+                'assume_missing_cache_writes_zero':False}
+            profile.write_text(json.dumps(assumptions))
+            priced = json.loads(run([*cache_args,'--cache-pricing',str(profile)],project,base).stdout)
+            assert priced['pricing_assumptions']==assumptions
+            assert priced['clients'][0]['estimated_net_usd']==('0.000216000000' if client=='codex' else '0.000147000000')
+            assert priced['clients'][0]['observations']['counts']==expected
+            cache_text = run([kedvio,'savings','--cache','--client',client],project,base).stdout.decode()
+            assert 'best effort' in cache_text
             identity=observed[0]['message']['id'] if client=='claude' else observed[0]['payload']['response_id']
             assert identity not in exported+stored and 'KEDVIO_ACCEPTANCE_OK' not in exported+stored
             cli('disable')
             held=home/'held-transcripts';source.rename(held)
             assert cli('status','--json')['counts']==expected, 'disabled status touched source'
+            disabled=json.loads(run([*cache_args,'--cache-root',str(source)],project,base).stdout)['clients'][0]
+            assert disabled['refresh_status']=='skipped_no_consent' and disabled['observations']['counts']==expected
             unavailable=cli('refresh','--root',source,'--json',success=False)
             assert unavailable.returncode and not unavailable.stdout and b'disabled' in unavailable.stderr
             held.rename(source)
@@ -212,7 +248,7 @@ def main():
             with files[0].open('a') as stream:stream.write(json.dumps(fresh)+'\n')
             assert cli('refresh','--root',source,'--json')['counts']==expected, 'new complete record not ingested'
             cli('reset','--yes')
-            report['clients'][client]={'version':version,'binary_sha256':hashlib.sha256(pathlib.Path(shutil.which(client)).resolve().read_bytes()).hexdigest(),'recorded_counts':counts['counts'],'checks':['native_envelope','normalization','replay','copy','content_free_state','disable_without_source','independent_reset','new_history','baseline_copy','new_record_after_consent']}
+            report['clients'][client]={'version':version,'binary_sha256':hashlib.sha256(pathlib.Path(shutil.which(client)).resolve().read_bytes()).hexdigest(),'recorded_counts':counts['counts'],'checks':['native_envelope','normalization','replay','copy','content_free_state','disable_without_source','independent_reset','new_history','baseline_copy','new_record_after_consent','cache_json_share','snapshot_unchanged','explicit_pricing','disabled_cache_report']}
         report['regressions']['ordinary_metrics_consent_isolation']='pass'
         fixture_root=pathlib.Path(__file__).resolve().parents[2]/'tests/fixtures/transcripts/qualified'
         report['qualified_fixture_sha256']={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(fixture_root.glob('*.jsonl'))}
