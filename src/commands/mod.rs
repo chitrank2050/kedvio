@@ -23,3 +23,7 @@ pub mod status;
 pub mod tools;
 pub mod uninstall;
 pub mod update;
+
+/// Explicitly scoped, session-bound stdio MCP tools.
+#[cfg(unix)]
+pub mod serve;
