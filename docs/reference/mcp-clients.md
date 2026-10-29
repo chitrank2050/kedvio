@@ -53,3 +53,9 @@ python3 tools/mcp-client-acceptance/run.py --install-prefix /path/to/fresh/prefi
 ```
 
 The script uses synthetic homes and explicit roots, checks seven configuration round trips and the local handshake, and runs installed Claude Code/OpenCode health checks plus Codex configuration discovery when available. It preserves real client configuration and records binary/install provenance. See the [recorded report](../../tools/mcp-client-acceptance/result.json) for the exact evidence and pending interactive gates. Python 3.11+ is needed only for this development acceptance script.
+
+## Native editor evidence
+
+The [VS Code acceptance record](../../tools/mcp-client-acceptance/vscode-result.json) covers version 1.138.0 using a fresh isolated install and separate user-data, extensions, home and synthetic workspace. Workspace trust was approved through the native UI. A disposable extension invoked the three discovered tools through the global `vscode.lm.invokeTool` API without a provider request. Original nested JSON survived packing. Closing the owned editor stopped its server; restart reconnected. Managed disconnect followed by reload removed the server from the native list.
+
+This establishes the native MCP transport and tool path, not model-driven chat or per-tool approval behavior. Additional native rejection and cancellation checks remain unconfirmed. The isolated editor reported an unavailable OS keyring; no encryption setting was changed. Claude Desktop, Cursor, Windsurf and official release-artifact acceptance remain open. The full editor gate is not complete.
