@@ -8,15 +8,18 @@ use rmcp::{
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, io, sync::Arc, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     net::unix::pipe::{Receiver as PipeReader, Sender as PipeWriter},
     sync::Mutex,
 };
 use tokio_util::sync::CancellationToken;
 
+type Input = Box<dyn AsyncRead + Unpin + Send + Sync>;
+type Output = Box<dyn AsyncWrite + Unpin + Send + Sync>;
+
 struct Reader {
-    read: BufReader<PipeReader>,
-    write: Arc<Mutex<PipeWriter>>,
+    read: BufReader<Input>,
+    write: Arc<Mutex<Output>>,
     active: Arc<Mutex<BTreeSet<String>>>,
     partial: Vec<u8>,
     discarding: bool,
@@ -68,17 +71,17 @@ impl Reader {
     }
 }
 pub(super) struct Bounded {
-    write: Arc<Mutex<PipeWriter>>,
+    write: Arc<Mutex<Output>>,
     active: Arc<Mutex<BTreeSet<String>>>,
     stop: CancellationToken,
     incoming: tokio::sync::mpsc::Receiver<RxJsonRpcMessage<RoleServer>>,
 }
 impl Bounded {
     pub fn new(stop: CancellationToken) -> Result<Self, io::Error> {
-        // Owned nonblocking pipe endpoints avoid Tokio's blocking stdio helpers
-        // and Rust stdout's process-exit lock, including under a full peer pipe.
-        let input = PipeReader::from_owned_fd(rustix::io::dup(std::io::stdin())?)?;
-        let output = PipeWriter::from_owned_fd(rustix::io::dup(std::io::stdout())?)?;
+        // Node/libuv clients use Unix socket pairs for stdio; other launchers use
+        // FIFOs. Both stay owned and nonblocking, without global stdio locks.
+        let input = input(rustix::io::dup(std::io::stdin())?)?;
+        let output = output(rustix::io::dup(std::io::stdout())?)?;
         let write = Arc::new(Mutex::new(output));
         let active = Arc::new(Mutex::new(BTreeSet::new()));
         let (sender, incoming) = tokio::sync::mpsc::channel(8);
@@ -289,7 +292,7 @@ impl Transport<RoleServer> for Bounded {
     }
 }
 async fn write(
-    writer: Arc<Mutex<PipeWriter>>,
+    writer: Arc<Mutex<Output>>,
     mut value: Value,
     stop: CancellationToken,
 ) -> Result<(), io::Error> {
@@ -313,4 +316,40 @@ async fn write(
         stop.cancel();
     }
     result
+}
+
+fn endpoint(
+    fd: std::os::fd::OwnedFd,
+) -> io::Result<Result<std::os::unix::net::UnixStream, std::os::fd::OwnedFd>> {
+    use std::os::unix::fs::FileTypeExt;
+    let file = std::fs::File::from(fd);
+    let kind = file.metadata()?.file_type();
+    let fd = std::os::fd::OwnedFd::from(file);
+    if kind.is_fifo() {
+        return Ok(Err(fd));
+    }
+    if !kind.is_socket() {
+        return Err(io::Error::other(
+            "MCP stdio must be client-owned pipes or Unix streams",
+        ));
+    }
+    if rustix::net::sockopt::socket_type(&fd)? != rustix::net::SocketType::STREAM {
+        return Err(io::Error::other("MCP socket stdio must be a stream"));
+    }
+    let stream = std::os::unix::net::UnixStream::from(fd);
+    stream.peer_addr()?; // Reject non-Unix socket descriptors before registering them.
+    stream.set_nonblocking(true)?;
+    Ok(Ok(stream))
+}
+fn input(fd: std::os::fd::OwnedFd) -> io::Result<Input> {
+    Ok(match endpoint(fd)? {
+        Ok(stream) => Box::new(tokio::net::UnixStream::from_std(stream)?),
+        Err(fd) => Box::new(PipeReader::from_owned_fd(fd)?),
+    })
+}
+fn output(fd: std::os::fd::OwnedFd) -> io::Result<Output> {
+    Ok(match endpoint(fd)? {
+        Ok(stream) => Box::new(tokio::net::UnixStream::from_std(stream)?),
+        Err(fd) => Box::new(PipeWriter::from_owned_fd(fd)?),
+    })
 }
