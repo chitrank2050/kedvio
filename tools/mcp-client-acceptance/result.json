@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "date": "2026-10-29T09:39:28.900314+00:00",
+  "binary": "/private/tmp/kedvio-client-install.t3CeVD/bin/kedvio",
+  "binary_bytes": 6106048,
+  "binary_sha256": "9f0b9157e66ca025b102431217ee6a475941184cb056d22e7cb6fd895ff8ec6b",
+  "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+  "clients": {
+    "cursor": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "windsurf": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "vscode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude-desktop": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "2.1.285 (Claude Code)",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "codex": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_configuration_discovery": "pass",
+      "native_cli_version": "codex-cli 0.160.0",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "opencode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "1.18.34",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    }
+  },
+  "result": "configuration_and_protocol_pass",
+  "editor_availability": {
+    "cursor": {
+      "installed": false,
+      "interactive_acceptance": "pending"
+    },
+    "windsurf": {
+      "installed": false,
+      "interactive_acceptance": "pending"
+    },
+    "vscode": {
+      "installed": true,
+      "version": "1.138.0",
+      "interactive_acceptance": "pending"
+    },
+    "claude-desktop": {
+      "installed": true,
+      "version": "1.40609.0",
+      "interactive_acceptance": "pending"
+    }
+  },
+  "version": "kedvio 0.3.2",
+  "limitations": "Synthetic homes and local handshake probes; Codex native list is configuration discovery only; Claude Code/OpenCode native health is connection/discovery evidence, not model tool invocation. No real-editor reload, trust approval, tool invocation or official release-artifact acceptance is claimed. Cursor/Windsurf are absent on this Mac; Desktop/VS Code isolated interactive acceptance remains pending."
+}

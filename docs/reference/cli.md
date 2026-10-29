@@ -202,6 +202,8 @@ Launch a scoped, client-owned Unix stdio MCP session. Repeat `--root` for additi
 
 ### `kedvio mcp` (alias: `kedvio addon`)
 
+Scoped Kedvio setup: `kedvio mcp connect --client <CLIENT> --root <DIR>...`, `kedvio mcp check kedvio --client <CLIENT>` and `kedvio mcp disconnect --client <CLIENT>`. See [client setup and acceptance](mcp-clients.md); configuration status is separate from actual editor approval.
+
 Context7 onboarding: `kedvio mcp check context7 --client <claude|codex|opencode> [--online]` distinguishes MCP discovery from an explicit public documentation lookup. `kedvio mcp auth context7 --client <claude|codex|opencode> [--api-key-stdin]` configures a private API key for a matching managed entry; external/customized entries are preserved. See the [Context7 guide](../addons/context7.md).
 
 Inspects, toggles, and compacts managed MCP servers across clients.

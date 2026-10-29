@@ -1,6 +1,6 @@
 # Scoped stdio MCP server
 
-`kedvio serve --mcp --root /absolute/workspace` exposes read-only context tools on Unix. The client must launch it with stdin/stdout pipes; terminals and regular-file streams are rejected. It installs no daemon or network listener. The attached session and its short-lived tool worker consume memory while active.
+`kedvio serve --mcp --root /absolute/workspace` exposes read-only context tools on Unix. The client must launch it with stdin/stdout FIFO pipes or Unix stream socket pairs; terminals and regular-file streams are rejected. It installs no daemon or network listener. The attached session and its short-lived tool worker consume memory while active.
 
 Only explicitly supplied roots are accessible (up to eight). Client root notifications cannot widen access. Repeat `--root` to grant another directory; tool arguments select its zero-based `root` index, defaulting to zero. Relative paths cannot escape a grant. Symlinks, hardlinked regular files, special files and the managed artifact cache are excluded, including an existing cache renamed during the session.
 
@@ -22,6 +22,10 @@ Traversal allows 4,096 entries, depth 32, 256 included files, 256 KiB per file a
 Initialization has a five-second deadline, writes one second, tools ten seconds and worker reaping one second. Cancellation kills and reaps the active worker. EOF, signals, broken pipes and blocked output terminate the session within bounded cleanup. A dropped peer cannot leave a detached tool worker.
 
 Token budgets are estimates over serialized output, not tokenizer guarantees, and cannot exceed 16,000. An unsatisfied budget fails closed. Source is redacted before outlines and maps; supported credential checks also apply to returned logical content. This targeted filter does not guarantee removal of every possible secret. No model-controlled output paths or redaction-disable flags are available.
+
+## Client setup
+
+Use [explicit client onboarding](mcp-clients.md) to store the absolute installed executable and approved roots through the client adapters. Setup verifies the local command; editor reload, permissions and real tool invocation are separate acceptance gates.
 
 ## Privacy and acceptance
 
