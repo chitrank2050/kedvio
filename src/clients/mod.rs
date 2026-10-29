@@ -5,6 +5,8 @@ pub mod claude_desktop;
 pub mod codex;
 mod context7_guidance;
 pub mod detection;
+/// Scoped JSON editor MCP adapters.
+pub mod editors;
 pub mod instructions;
 pub mod opencode;
 pub mod shell;

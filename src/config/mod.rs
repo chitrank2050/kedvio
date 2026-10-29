@@ -1,6 +1,8 @@
 //! Client config file helpers (format-preserving JSON/TOML read/write).
 
 pub mod json;
+/// Scoped MCP document operations preserving JSONC/TOML syntax.
+pub mod mcp;
 pub mod toml;
 
 /// Atomically replaces a file using a synced temporary file in the same directory.
