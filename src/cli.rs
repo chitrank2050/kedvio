@@ -400,9 +400,26 @@ pub enum OptimizeCommand {
 /// Actions available under `kedvio mcp`.
 #[derive(Subcommand, Debug)]
 pub enum McpCommand {
-    /// Verify Context7 MCP connectivity, optionally making a public documentation lookup.
+    /// Configure the scoped Kedvio server for one explicitly selected client.
+    #[cfg(unix)]
+    Connect {
+        /// Client: cursor, windsurf (legacy Cascade), vscode, claude-desktop, claude, codex or opencode.
+        #[arg(long)]
+        client: String,
+        /// Explicit workspace roots; no implicit current-directory grant.
+        #[arg(long="root", required=true, action=clap::ArgAction::Append)]
+        roots: Vec<PathBuf>,
+    },
+    /// Remove only an unchanged Kedvio-managed scoped server entry.
+    #[cfg(unix)]
+    Disconnect {
+        /// Target client identifier.
+        #[arg(long)]
+        client: String,
+    },
+    /// Verify a configured MCP command; Context7 optionally supports an online lookup.
     Check {
-        /// MCP identifier (currently context7).
+        /// MCP identifier: context7 or kedvio.
         tool: String,
         /// Configured client (default codex).
         #[arg(short, long, default_value = "codex")]
@@ -485,6 +502,10 @@ pub enum ArtifactsCommand {
 impl From<McpCommand> for crate::commands::mcp::McpAction {
     fn from(cmd: McpCommand) -> Self {
         match cmd {
+            #[cfg(unix)]
+            McpCommand::Connect { client, roots } => Self::Connect { client, roots },
+            #[cfg(unix)]
+            McpCommand::Disconnect { client } => Self::Disconnect { client },
             McpCommand::Check {
                 tool,
                 client,
