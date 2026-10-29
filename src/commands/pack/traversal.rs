@@ -144,7 +144,7 @@ fn collect_filtered(
     Ok(files)
 }
 
-fn is_binary_extension(path: &Path) -> bool {
+pub(crate) fn is_binary_extension(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
         .is_some_and(|ext| {

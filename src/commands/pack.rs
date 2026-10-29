@@ -93,20 +93,30 @@ pub fn build_bundle(options: &PackOptions) -> Result<String, KedvioError> {
         ));
     }
     let output = options.output.as_deref().map(resolve_output).transpose()?;
-    let mut files = traversal::collect(&root, output.as_deref(), options.max_file_size)?;
-    if !options.no_redact {
+    let files = traversal::collect(&root, output.as_deref(), options.max_file_size)?;
+    build_from_files(
+        files,
+        options.max_tokens,
+        options.format,
+        !options.no_redact,
+    )
+}
+
+/// Builds a bundle from already scoped records without filesystem access.
+pub(crate) fn build_from_files(
+    mut files: Vec<PackedFile>,
+    max_tokens: Option<usize>,
+    format: PackFormat,
+    redact: bool,
+) -> Result<String, KedvioError> {
+    if redact {
         for file in &mut files {
             file.content = redact_credentials(&file.content)?;
             file.rel_path = redact_credentials(&file.rel_path)?;
         }
     }
-    let bundle = fit_budget(
-        &mut files,
-        options.max_tokens,
-        options.format,
-        !options.no_redact,
-    )?;
-    if !options.no_redact {
+    let bundle = fit_budget(&mut files, max_tokens, format, redact)?;
+    if redact {
         // Verify logical output values after compaction. Serializers escape these values;
         // matching raw XML entities or JSON backslashes would misread credential boundaries.
         for file in &files {
