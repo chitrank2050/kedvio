@@ -13,7 +13,20 @@ use tracing_subscriber::EnvFilter;
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
-    let filter = if cli.verbose { "debug" } else { "warn" };
+    #[cfg(unix)]
+    let mcp = matches!(
+        &cli.command,
+        cli::Command::Serve { .. } | cli::Command::McpWorker
+    );
+    #[cfg(not(unix))]
+    let mcp = false;
+    let filter = if mcp {
+        "off"
+    } else if cli.verbose {
+        "debug"
+    } else {
+        "warn"
+    };
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::new(filter))
         .init();
@@ -26,10 +39,12 @@ fn main() -> ExitCode {
         }
     };
 
-    if !matches!(
-        &cli.command,
-        cli::Command::OptimizeHook | cli::Command::MetricsRecord { .. }
-    ) {
+    if !mcp
+        && !matches!(
+            &cli.command,
+            cli::Command::OptimizeHook | cli::Command::MetricsRecord { .. }
+        )
+    {
         if let Err(e) = paths.ensure_dirs() {
             tracing::error!("Failed to create kedvio directories: {e}");
             return ExitCode::FAILURE;

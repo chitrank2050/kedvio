@@ -69,6 +69,11 @@ pub fn build_graph(options: &MapOptions) -> Result<ModuleGraph, KedvioError> {
         return Err(KedvioError::Other("Map root must be a directory".into()));
     }
     let files = pack::traversal::collect_sources(&root, options.max_file_size)?;
+    graph_from_files(files)
+}
+
+/// Builds an import graph from already scoped records, without filesystem access.
+pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGraph, KedvioError> {
     let mut sources = Vec::new();
     for file in files {
         let language = SourceLanguage::from_path(Path::new(&file.rel_path));
@@ -120,6 +125,14 @@ pub fn build_graph(options: &MapOptions) -> Result<ModuleGraph, KedvioError> {
 /// Produces a complete bounded digest; overflow errors are returned before any output.
 pub fn build_digest(options: &MapOptions) -> Result<String, KedvioError> {
     render::digest(&build_graph(options)?, options.max_tokens, options.json)
+}
+/// Produces a bounded digest from already scoped source records.
+pub fn digest_from_files(
+    files: Vec<pack::PackedFile>,
+    max_tokens: usize,
+    json: bool,
+) -> Result<String, KedvioError> {
+    render::digest(&graph_from_files(files)?, max_tokens, json)
 }
 /// Writes a validated digest to stdout, then exits without a daemon or configuration edits.
 pub fn run(options: &MapOptions) -> Result<(), KedvioError> {

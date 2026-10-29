@@ -1,0 +1,427 @@
+//! Descriptor-anchored, bounded access to explicit startup grants.
+use super::Error;
+use crate::commands::{
+    outline::SourceLanguage,
+    pack::{self, FileMode, PackedFile},
+};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use rustix::fs::{self, Mode, OFlags};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::File,
+    io::Read,
+    os::unix::fs::MetadataExt,
+    path::{Component, Path, PathBuf},
+};
+
+pub(super) const FILE_BYTES: usize = 256 * 1024;
+const TOTAL_BYTES: usize = 4 * 1024 * 1024;
+const ENTRIES: usize = 4096;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Identity {
+    pub path: PathBuf,
+    pub dev: u64,
+    pub ino: u64,
+}
+pub(super) struct Grant {
+    pub identity: Identity,
+    pub file: File,
+}
+impl Grant {
+    pub fn open(path: &Path) -> Result<Self, Error> {
+        let absolute = absolute(path)?;
+        let file = directory(&absolute)?;
+        let meta = file.metadata().map_err(|_| Error::Access)?;
+        Ok(Self {
+            identity: Identity {
+                path: absolute,
+                dev: meta.dev(),
+                ino: meta.ino(),
+            },
+            file,
+        })
+    }
+    pub fn reopen(identity: &Identity) -> Result<Self, Error> {
+        let grant = Self::open(&identity.path)?;
+        if grant.identity.dev != identity.dev || grant.identity.ino != identity.ino {
+            return Err(Error::Access);
+        }
+        Ok(grant)
+    }
+    pub fn owned_store(&self) -> Result<(), Error> {
+        let m = self.file.metadata().map_err(|_| Error::Access)?;
+        if m.uid() != rustix::process::geteuid().as_raw() || m.mode() & 0o022 != 0 {
+            return Err(Error::Access);
+        }
+        Ok(())
+    }
+    pub fn relative(
+        &self,
+        path: &str,
+        dir: bool,
+        reserved: Option<&Reserved>,
+    ) -> Result<File, Error> {
+        if path.len() > 4096 || path.contains('\\') {
+            return Err(Error::Access);
+        }
+        let mut current = self.file.try_clone().map_err(|_| Error::Access)?;
+        let parts: Vec<_> = Path::new(path)
+            .components()
+            .filter(|c| *c != Component::CurDir)
+            .collect();
+        if parts.iter().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err(Error::Access);
+        }
+        if let Some(reserved) = reserved {
+            if reserved.contains(&self.identity.path.join(path)) || reserved.denies(&current)? {
+                return Err(Error::Access);
+            }
+        }
+        for (i, part) in parts.iter().enumerate() {
+            let Component::Normal(name) = part else {
+                return Err(Error::Access);
+            };
+            let directory = dir || i + 1 < parts.len();
+            let flags = OFlags::RDONLY
+                | OFlags::NOFOLLOW
+                | OFlags::NONBLOCK
+                | OFlags::CLOEXEC
+                | if directory {
+                    OFlags::DIRECTORY
+                } else {
+                    OFlags::empty()
+                };
+            current = File::from(
+                fs::openat(&current, *name, flags, Mode::empty()).map_err(|_| Error::Access)?,
+            );
+            if let Some(reserved) = reserved {
+                if reserved.denies(&current)? {
+                    return Err(Error::Access);
+                }
+            }
+        }
+        let metadata = current.metadata().map_err(|_| Error::Access)?;
+        if (dir && !metadata.is_dir()) || (!dir && (!metadata.is_file() || metadata.nlink() != 1)) {
+            return Err(Error::Access);
+        }
+        Ok(current)
+    }
+}
+fn absolute(path: &Path) -> Result<PathBuf, Error> {
+    let path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .map_err(|_| Error::Access)?
+            .join(path)
+    };
+    if path.as_os_str().len() > 4096
+        || path.to_str().is_none()
+        || path
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+    {
+        return Err(Error::Access);
+    }
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        if component != Component::CurDir {
+            normalized.push(component.as_os_str());
+        }
+    }
+    for alias in ["/tmp", "/var", "/etc"] {
+        let prefix = Path::new(alias);
+        if let Ok(suffix) = normalized.strip_prefix(prefix) {
+            let metadata = std::fs::symlink_metadata(prefix).map_err(|_| Error::Access)?;
+            if metadata.file_type().is_symlink() && metadata.uid() == 0 {
+                normalized = prefix
+                    .canonicalize()
+                    .map_err(|_| Error::Access)?
+                    .join(suffix);
+            }
+            break;
+        }
+    }
+    Ok(normalized)
+}
+/// Workspace authority never includes the independently controlled artifact cache.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Reserved {
+    path: PathBuf,
+    identity: Option<(u64, u64)>,
+}
+impl Reserved {
+    pub fn new(path: &Path, anchor: Option<&Grant>) -> Result<Self, Error> {
+        Ok(Self {
+            path: absolute(path)?,
+            identity: anchor.map(|g| (g.identity.dev, g.identity.ino)),
+        })
+    }
+    fn contains(&self, path: &Path) -> bool {
+        path.starts_with(&self.path)
+    }
+    fn denies(&self, file: &File) -> Result<bool, Error> {
+        let m = file.metadata().map_err(|_| Error::Access)?;
+        Ok(self.identity == Some((m.dev(), m.ino())))
+    }
+}
+
+fn directory(path: &Path) -> Result<File, Error> {
+    let mut current = File::from(
+        fs::open(
+            "/",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|_| Error::Access)?,
+    );
+    for (index, component) in path.components().enumerate() {
+        let name = match component {
+            Component::RootDir | Component::CurDir => continue,
+            Component::Normal(n) => n,
+            _ => return Err(Error::Access),
+        };
+        // Only fixed root-owned macOS platform aliases may be resolved.
+        if index == 1 && ["var", "tmp", "etc"].iter().any(|alias| name == *alias) {
+            let alias = Path::new("/").join(name);
+            let m = std::fs::symlink_metadata(&alias).map_err(|_| Error::Access)?;
+            if m.file_type().is_symlink() && m.uid() == 0 {
+                current = directory(&alias.canonicalize().map_err(|_| Error::Access)?)?;
+                continue;
+            }
+        }
+        current = File::from(
+            fs::openat(
+                &current,
+                name,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|_| Error::Access)?,
+        );
+    }
+    Ok(current)
+}
+fn read(file: File, max: usize, total: &mut usize) -> Result<String, Error> {
+    let meta = file.metadata().map_err(|_| Error::Access)?;
+    if !meta.is_file() || meta.nlink() != 1 {
+        return Err(Error::Access);
+    }
+    if meta.len() > max as u64 {
+        return Err(Error::Limit);
+    }
+    let mut bytes = Vec::new();
+    file.take(max as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Access)?;
+    *total = total.checked_add(bytes.len()).ok_or(Error::Limit)?;
+    if bytes.len() > max || *total > TOTAL_BYTES {
+        return Err(Error::Limit);
+    }
+    String::from_utf8(bytes).map_err(|_| Error::Invalid)
+}
+pub(super) fn text(grant: &Grant, path: &str, reserved: &Reserved) -> Result<String, Error> {
+    let content = read(
+        grant.relative(path, false, Some(reserved))?,
+        FILE_BYTES,
+        &mut 0,
+    )?;
+    pack::redact_credentials(&content).map_err(|_| Error::Invalid)
+}
+pub(super) fn artifact(grant: &Grant, id: &str) -> Result<String, Error> {
+    use sha2::Digest;
+    grant.owned_store()?;
+    let file = grant.relative(&format!("{id}.log"), false, None)?;
+    let meta = file.metadata().map_err(|_| Error::Access)?;
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
+        return Err(Error::Access);
+    }
+    let content = read(file, FILE_BYTES, &mut 0)?;
+    if hex::encode(sha2::Sha256::digest(content.as_bytes())) != id {
+        return Err(Error::Integrity);
+    }
+    pack::redact_credentials(&content).map_err(|_| Error::Invalid)
+}
+struct Scan<'a> {
+    reserved: &'a Reserved,
+    base: PathBuf,
+    entries: usize,
+    bytes: usize,
+    files: Vec<PackedFile>,
+    sources_only: bool,
+}
+pub(super) fn collect(
+    grant: &Grant,
+    path: &str,
+    sources_only: bool,
+    reserved: &Reserved,
+) -> Result<Vec<PackedFile>, Error> {
+    let file = grant.relative(path, true, Some(reserved))?;
+    let mut scan = Scan {
+        reserved,
+        base: grant.identity.path.join(path),
+        entries: 0,
+        bytes: 0,
+        files: Vec::new(),
+        sources_only,
+    };
+    let mut defaults = GitignoreBuilder::new("/workspace");
+    for rule in [
+        "target/",
+        "node_modules/",
+        "dist/",
+        "build/",
+        ".DS_Store",
+        ".venv/",
+        "__pycache__/",
+    ] {
+        defaults.add_line(None, rule).map_err(|_| Error::Invalid)?;
+    }
+    let defaults = defaults.build().map_err(|_| Error::Invalid)?;
+    scan.directory(file, Path::new(""), 0, Vec::new(), &defaults)?;
+    scan.files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    Ok(scan.files)
+}
+impl Scan<'_> {
+    fn directory(
+        &mut self,
+        dir: File,
+        rel: &Path,
+        depth: usize,
+        mut rules: Vec<(usize, Gitignore)>,
+        defaults: &Gitignore,
+    ) -> Result<(), Error> {
+        if depth > 32 {
+            return Err(Error::Limit);
+        }
+        for (priority, name) in [".gitignore", ".ignore", ".kedvioignore"]
+            .into_iter()
+            .enumerate()
+        {
+            let opened = fs::openat(
+                &dir,
+                name,
+                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::empty(),
+            );
+            match opened {
+                Ok(fd) => {
+                    let mut builder = GitignoreBuilder::new(Path::new("/workspace").join(rel));
+                    for line in read(File::from(fd), 16 * 1024, &mut self.bytes)?.lines() {
+                        builder.add_line(None, line).map_err(|_| Error::Invalid)?;
+                    }
+                    rules.push((priority, builder.build().map_err(|_| Error::Invalid)?));
+                }
+                Err(rustix::io::Errno::NOENT | rustix::io::Errno::LOOP) => (),
+                Err(_) => return Err(Error::Access),
+            }
+        }
+        let mut entries = Vec::new();
+        let mut iterator = fs::Dir::read_from(&dir).map_err(|_| Error::Access)?;
+        while let Some(entry) = iterator.read() {
+            let entry = entry.map_err(|_| Error::Access)?;
+            let bytes = entry.file_name().to_bytes();
+            if bytes == b"." || bytes == b".." {
+                continue;
+            }
+            self.entries += 1;
+            if self.entries > ENTRIES {
+                return Err(Error::Limit);
+            }
+            let name = std::str::from_utf8(bytes)
+                .map_err(|_| Error::Invalid)?
+                .to_string();
+            if name.contains('\\') {
+                return Err(Error::Invalid);
+            }
+            entries.push((name, entry.file_type()));
+        }
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, mut kind) in entries {
+            if kind == fs::FileType::Unknown {
+                let stat = fs::statat(&dir, name.as_str(), fs::AtFlags::SYMLINK_NOFOLLOW)
+                    .map_err(|_| Error::Access)?;
+                kind = fs::FileType::from_raw_mode(stat.st_mode);
+            }
+            if name == ".git" || kind == fs::FileType::Symlink {
+                continue;
+            }
+            if kind != fs::FileType::Directory && kind != fs::FileType::RegularFile {
+                continue;
+            }
+            let relative = rel.join(&name);
+            if relative.as_os_str().len() > 4096 {
+                return Err(Error::Limit);
+            }
+            if self.reserved.contains(&self.base.join(&relative)) {
+                continue;
+            }
+            let full = Path::new("/workspace").join(&relative);
+            let directory = kind == fs::FileType::Directory;
+            let matched = (0..3).rev().find_map(|priority| {
+                rules
+                    .iter()
+                    .rev()
+                    .filter(|(p, _)| *p == priority)
+                    .map(|(_, r)| r.matched_path_or_any_parents(&full, directory))
+                    .find(|m| !m.is_none())
+            });
+            if matched.as_ref().is_some_and(|m| m.is_ignore())
+                || (matched.is_none()
+                    && defaults
+                        .matched_path_or_any_parents(&full, directory)
+                        .is_ignore())
+            {
+                continue;
+            }
+            if !directory
+                && (pack::traversal::is_binary_extension(&relative)
+                    || (self.sources_only
+                        && SourceLanguage::from_path(&relative) == SourceLanguage::Generic))
+            {
+                continue;
+            }
+            let flags = OFlags::RDONLY
+                | OFlags::NOFOLLOW
+                | OFlags::NONBLOCK
+                | OFlags::CLOEXEC
+                | if directory {
+                    OFlags::DIRECTORY
+                } else {
+                    OFlags::empty()
+                };
+            let file = match fs::openat(&dir, name.as_str(), flags, Mode::empty()) {
+                Ok(fd) => File::from(fd),
+                Err(rustix::io::Errno::LOOP) => continue,
+                Err(_) => return Err(Error::Access),
+            };
+            if self.reserved.denies(&file)? {
+                continue;
+            }
+            if directory {
+                self.directory(file, &relative, depth + 1, rules.clone(), defaults)?;
+            } else {
+                let content = match read(file, FILE_BYTES, &mut self.bytes) {
+                    Ok(text) => text,
+                    Err(Error::Invalid) => continue,
+                    Err(e) => return Err(e),
+                };
+                if content.contains('\0') {
+                    continue;
+                }
+                if self.files.len() >= 256 {
+                    return Err(Error::Limit);
+                }
+                self.files.push(PackedFile {
+                    rel_path: relative.to_str().ok_or(Error::Invalid)?.replace('\\', "/"),
+                    content: pack::redact_credentials(&content).map_err(|_| Error::Invalid)?,
+                    mode: FileMode::Full,
+                });
+            }
+        }
+        Ok(())
+    }
+}

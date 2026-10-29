@@ -24,6 +24,24 @@ pub struct Cli {
 /// Available subcommands.
 #[derive(Subcommand, Debug)]
 pub enum Command {
+    /// Run an explicitly scoped, client-launched stdio MCP session.
+    #[cfg(unix)]
+    Serve {
+        /// Required acknowledgement of stdio MCP mode.
+        #[arg(long, required = true)]
+        mcp: bool,
+        /// Approved workspace roots, in root-index order. No implicit cwd grant.
+        #[arg(long="root", required=true, action=clap::ArgAction::Append)]
+        roots: Vec<PathBuf>,
+        /// Exact full artifact identifiers separately approved for expansion.
+        #[arg(long="artifact-id", action=clap::ArgAction::Append)]
+        artifact_ids: Vec<String>,
+    },
+    /// Internal session-owned bounded worker; not a client-facing tool.
+    #[cfg(unix)]
+    #[command(hide = true)]
+    McpWorker,
+
     /// Select clients and install supported tools.
     Setup {
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
@@ -508,6 +526,13 @@ pub fn run(cli: Cli) -> ExitCode {
 
 /// Executes a parsed command with explicit Kedvio paths.
 pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> ExitCode {
+    #[cfg(unix)]
+    if matches!(&cli.command, Command::McpWorker) {
+        return match crate::commands::serve::worker() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        };
+    }
     if matches!(&cli.command, Command::OptimizeHook) {
         crate::commands::optimize::hook(paths);
         return ExitCode::SUCCESS;
@@ -539,7 +564,18 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
         };
     }
-    let rt = match tokio::runtime::Runtime::new() {
+    #[cfg(unix)]
+    let mcp_session = matches!(&cli.command, Command::Serve { .. });
+    #[cfg(not(unix))]
+    let mcp_session = false;
+    let runtime = if mcp_session {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+    } else {
+        tokio::runtime::Runtime::new()
+    };
+    let rt = match runtime {
         Ok(r) => r,
         Err(e) => {
             eprintln!("Failed to initialize tokio runtime: {e}");
@@ -548,6 +584,31 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
     };
 
     match cli.command {
+        #[cfg(unix)]
+        Command::Serve {
+            mcp: _,
+            roots,
+            artifact_ids,
+        } => {
+            let result = rt.block_on(crate::commands::serve::run(
+                paths,
+                &roots,
+                &artifact_ids,
+                cli.verbose,
+            ));
+            // Bound teardown of session tasks after active workers are reaped.
+            // Transport uses owned nonblocking pipes rather than stdio helpers.
+            rt.shutdown_timeout(std::time::Duration::from_secs(1));
+            match result {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("MCP session failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        #[cfg(unix)]
+        Command::McpWorker => unreachable!("worker dispatched before runtime creation"),
         Command::Setup {
             client,
             compact,

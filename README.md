@@ -10,7 +10,7 @@
     </a>
     <img src="https://img.shields.io/badge/Platform-macOS%20Apple%20Silicon-black?style=for-the-badge" alt="Platform">
     <img src="https://img.shields.io/badge/Architecture-Zero--Daemon-success?style=for-the-badge" alt="Architecture: Zero-Daemon">
-    <img src="https://img.shields.io/badge/RAM-0%20MB-blue?style=for-the-badge" alt="RAM: 0 MB">
+    <img src="https://img.shields.io/badge/Daemon-None-blue?style=for-the-badge" alt="No installed daemon">
     <img src="https://img.shields.io/badge/Compression-Up%20to%2095%25-blue?style=for-the-badge" alt="Compression: Up to 95%">
     <img src="https://img.shields.io/badge/Security-Gitleaks-success?style=for-the-badge" alt="Security: Gitleaks">
     <img src="https://img.shields.io/badge/Hooks-Lefthook-blueviolet?style=for-the-badge" alt="Hooks: Lefthook">
@@ -37,10 +37,10 @@
 
 ---
 
-**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **0 background daemons, 0 MB resident RAM, and 0 proxy latency**.
+**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **no installed background daemon or proxy**. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached.
 
 > [!IMPORTANT]
-> **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and consumes zero background memory.
+> **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no background process after ordinary commands. The optional stdio MCP session remains attached to its client and uses memory while active.
 
 ---
 
@@ -50,7 +50,7 @@
 | :----------------------- | :---------------------------------------------------------------------------------- |
 | **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                   |
 | **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                     |
-| **Runtime Memory**       | **0 MB** (runs commands, mutates configuration, exits immediately)                  |
+| **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                             |
 | **Hook Latency**         | **Sub-5ms** native transient execution (fails open if unavailable)                  |
 | **Configuration Engine** | Format-preserving JSON and TOML (comments and custom keys retained)                 |
 | **Telemetry & Privacy**  | **Zero external telemetry.** Metrics stay on disk as local aggregate byte counters. |
@@ -74,7 +74,7 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 
 ```text
 +-------------------------------------------------------------------------+
-|                      KEDVIO CONTROL PLANE (0 MB RAM)                     |
+|                      KEDVIO CONTROL PLANE (NO INSTALLED DAEMON)                     |
 |  • Deterministic prompt cache alignment (alphabetical configs & rules)  |
 |  • MCP tool schema minification (kedvio mcp compact: -5k base tokens)   |
 |  • Lexical symbol outline mode (kedvio outline: slice file reads)     |
@@ -103,7 +103,7 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 | **Verbose test runner** (`cargo test`, `vitest`) | 80 KB raw stdout stream             | `rtk` filtered summary (2 KB) | **~97%**                          |
 | **MCP server loading** (4–5 tools)               | 15,000–25,000 schema tokens         | `kedvio mcp compact`          | **-5,000 to -10,000 base tokens** |
 | **Repetitive log loops**                         | Hundreds of duplicate failure lines | TOON tabular folding          | **~80%**                          |
-| **Background overhead**                          | 200–500 MB RAM (HTTP proxy daemon)  | **0 MB resident RAM**         | **100% saved**                    |
+| **Background overhead**                          | 200–500 MB RAM (HTTP proxy daemon)  | **No installed daemon**       | **Attached MCP uses memory**      |
 
 ---
 
@@ -266,7 +266,7 @@ Explicitly opted-in Codex and Claude transcript accounting is available through 
 
 | Metric                | Kedvio                                                                                                                               | In-Path HTTP Proxies                    | Manual Config             |
 | :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------ |
-| **Resident Memory**   | **0 MB** (exits immediately)                                                                                                         | 150–500 MB background daemon            | 0 MB                      |
+| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                              | 150–500 MB background daemon            | 0 MB                      |
 | **Added Latency**     | **0 ms** (direct HTTPS to LLM)                                                                                                       | 20–50 ms network hop per token          | 0 ms                      |
 | **Crash Risk**        | **Zero** (transient hooks fail open)                                                                                                 | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
 | **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/addons/context7.md#client-onboarding-authentication-and-verification) | Intercepts all keys in local HTTP proxy | Direct                    |
