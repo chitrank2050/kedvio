@@ -29,6 +29,7 @@ fn test_mcp_compact_and_uncompact_lifecycle() {
         claude,
         codex,
         opencode,
+        ..McpClientAdapters::with_home(home.clone(), &paths)
     };
 
     // Seed Claude Code config with verbose tool schema

@@ -39,7 +39,7 @@ pub enum Error {
     #[error("MCP service unavailable")]
     Unavailable,
     /// Client-launched MCP uses readable/writable pipes, not terminal/file streams.
-    #[error("MCP stdin and stdout must be client-owned pipes")]
+    #[error("MCP stdin and stdout must be client-owned pipes or Unix streams")]
     Transport,
     /// The existing heuristic token budget could not be met.
     #[error("estimated token budget exceeded")]

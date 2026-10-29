@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 mod context7;
+#[cfg(unix)]
+mod scoped;
 
 use crate::catalog::load_catalog;
 use crate::clients::{
@@ -18,6 +20,20 @@ use crate::state::receipt::Receipt;
 /// MCP subcommand actions.
 #[derive(Debug, Clone)]
 pub enum McpAction {
+    /// Connect the local scoped Kedvio server to one explicitly selected client.
+    #[cfg(unix)]
+    Connect {
+        /// Target client identifier.
+        client: String,
+        /// Explicit workspace grants in index order.
+        roots: Vec<PathBuf>,
+    },
+    /// Remove an unchanged managed Kedvio server entry.
+    #[cfg(unix)]
+    Disconnect {
+        /// Target client identifier.
+        client: String,
+    },
     /// Verify installed Context7 and configured MCP connectivity.
     Check {
         /// Tool identifier.
@@ -81,12 +97,26 @@ pub struct McpStatusItem {
     pub tool: String,
     /// Tool display name.
     pub tool_name: String,
-    /// Active status: `active`, `disabled`, or `not_installed`.
+    /// Catalog status, or scoped `configured`, `external_or_customized`, `invalid_config`.
     pub status: String,
 }
 
 /// Helper struct holding client adapters.
 pub struct McpClientAdapters {
+    /// Claude Desktop scoped MCP adapter.
+    pub desktop: crate::clients::editors::EditorAdapter,
+    /// Strict scoped Claude Code adapter (ordinary catalog behavior is unchanged).
+    pub scoped_claude: crate::clients::editors::EditorAdapter,
+    /// Strict scoped Codex adapter.
+    pub scoped_codex: crate::clients::editors::EditorAdapter,
+    /// Strict scoped OpenCode adapter.
+    pub scoped_opencode: crate::clients::editors::EditorAdapter,
+    /// Cursor scoped MCP adapter.
+    pub cursor: crate::clients::editors::EditorAdapter,
+    /// Legacy Windsurf Cascade scoped MCP adapter.
+    pub windsurf: crate::clients::editors::EditorAdapter,
+    /// VS Code default user-profile scoped MCP adapter.
+    pub vscode: crate::clients::editors::EditorAdapter,
     /// Claude Code adapter.
     pub claude: ClaudeCodeAdapter,
     /// Codex adapter.
@@ -106,7 +136,35 @@ impl McpClientAdapters {
 
     /// Creates adapters with an explicit home directory.
     pub fn with_home(home: PathBuf, paths: &KedvioPaths) -> Self {
+        use crate::clients::editors::{EditorAdapter, EditorKind};
         Self {
+            desktop: EditorAdapter::new(
+                home.clone(),
+                paths.receipts.clone(),
+                EditorKind::ClaudeDesktop,
+            ),
+            scoped_claude: EditorAdapter::new(
+                home.clone(),
+                paths.receipts.clone(),
+                EditorKind::ClaudeCode,
+            ),
+            scoped_codex: EditorAdapter::new(
+                home.clone(),
+                paths.receipts.clone(),
+                EditorKind::Codex,
+            ),
+            scoped_opencode: EditorAdapter::new(
+                home.clone(),
+                paths.receipts.clone(),
+                EditorKind::OpenCode,
+            ),
+            cursor: EditorAdapter::new(home.clone(), paths.receipts.clone(), EditorKind::Cursor),
+            windsurf: EditorAdapter::new(
+                home.clone(),
+                paths.receipts.clone(),
+                EditorKind::Windsurf,
+            ),
+            vscode: EditorAdapter::new(home.clone(), paths.receipts.clone(), EditorKind::VsCode),
             claude: ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone()),
             codex: CodexAdapter::new(home.clone(), paths.receipts.clone()),
             opencode: OpenCodeAdapter::new(home, paths.receipts.clone()),
@@ -137,6 +195,23 @@ pub fn run_with_adapters(
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
 
     match action {
+        #[cfg(unix)]
+        McpAction::Connect { client, roots } => scoped::connect(paths, adapters, &client, &roots),
+        #[cfg(unix)]
+        McpAction::Disconnect { client } => scoped::disconnect(adapters, &client),
+        #[cfg(unix)]
+        McpAction::Check {
+            tool,
+            client,
+            online,
+        } if tool == "kedvio" => {
+            if online {
+                return Err(KedvioError::Other(
+                    "Kedvio checks are local; --online is unsupported".into(),
+                ));
+            }
+            scoped::check(adapters, &client)
+        }
         McpAction::Check {
             tool,
             client,
@@ -190,6 +265,9 @@ fn list_mcp_servers(
             });
         }
     }
+
+    #[cfg(unix)]
+    items.extend(scoped::status(adapters));
 
     if json {
         let output = serde_json::to_string_pretty(&items)

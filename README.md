@@ -37,7 +37,7 @@
 
 ---
 
-**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **no installed background daemon or proxy**. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached.
+**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **no installed background daemon or proxy**. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached; [explicit client setup](docs/reference/mcp-clients.md) preserves existing configuration and separates local connectivity from editor acceptance.
 
 > [!IMPORTANT]
 > **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no background process after ordinary commands. The optional stdio MCP session remains attached to its client and uses memory while active.

@@ -1,5 +1,8 @@
 //! Format-preserving JSON read/write utilities.
 
+/// Comment-preserving edits for editor configuration documents.
+pub mod document;
+
 use std::path::Path;
 
 use crate::core::error::KedvioError;
