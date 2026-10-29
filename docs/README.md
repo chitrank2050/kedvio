@@ -78,6 +78,7 @@ Quick jump to the technical specification in the [CLI Reference Manual](referenc
 
 ## 7. Technical Reference
 
+- [Scoped stdio MCP server](reference/mcp-server.md) — Read-only workspace tools, explicit grants and bounded session lifecycle.
 - [CLI Reference Manual](reference/cli.md) — Complete specification of all subcommands, options, and exit codes.
 - [Directory Layout Reference](reference/directory-structure.md) — macOS Application Support filesystem paths and environment variables.
 - [Architecture & Design Invariants](../ARCHITECTURE.md) — System boundaries, design invariants, and module structure.

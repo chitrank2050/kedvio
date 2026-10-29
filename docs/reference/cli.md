@@ -194,6 +194,10 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ---
 
+### `kedvio serve --mcp --root <DIR>`
+
+Launch a scoped, client-owned Unix stdio MCP session. Repeat `--root` for additional workspace grants and `--artifact-id <ID>` for independent exact-artifact access. See [Scoped stdio MCP server](mcp-server.md) for tools, protocol, limits and acceptance status.
+
 ## Addon & MCP Management Commands
 
 ### `kedvio mcp` (alias: `kedvio addon`)
