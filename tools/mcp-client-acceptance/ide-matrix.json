@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "recorded_utc": "2026-11-01T15:56:08.658066+00:00",
+  "recorded_utc": "2026-11-01T17:01:45.979893+00:00",
   "source_base": "fa9bb413e49a8f1b6b7ff9cfc7983289f4b65f0d",
-  "source_patch_sha256": "1a46d3f8c054f7becf12167e949ac404a20aae6abe08e665c6c4902a8e1070fa",
+  "source_patch_sha256": "108199c9e0d615460a4cf621f6fbfa7bd347c2f2687bf7b0a52892d38a1d05ee",
   "installation": {
     "version": "kedvio 0.3.2",
-    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "binary_sha256": "494b9b5b216da6c05bca4f25622e7c0b84ec06ac8822359b411c2fc7ca9bac04",
     "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
-    "binary_bytes": 6106048
+    "binary_bytes": 6106064
   },
   "local_configuration_protocol": {
     "cursor": {
@@ -116,7 +116,8 @@
         "owned_session_termination_requested": true,
         "server_count_before_stop": 1,
         "observed_servers_exited": true
-      }
+      },
+      "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4"
     },
     "windsurf": {
       "installed": false,
@@ -126,14 +127,15 @@
       "version": "3.11.238",
       "bundle_id": "com.exafunction.windsurf",
       "configuration_path": ".config/devin/mcp_config.json",
-      "native_acceptance": "blocked: fresh onboarding requires login",
-      "onboarding_observed": "Welcome to Devin; Sign up; Log in; optional terminal command declined and no settings imported",
+      "native_acceptance": "blocked: native Devin Local panel requires sign-in; global extension registry exposes no Kedvio tools",
+      "onboarding_observed": "Supported Open editor option used without login; native trust approved only for the generated workspace; Devin Local panel says Sign in to Devin to continue",
       "lifecycle": {
         "managed_disconnect": true,
         "owned_session_termination_requested": true,
         "server_count_before_stop": 0,
         "observed_servers_exited": null
-      }
+      },
+      "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4"
     },
     "claude-desktop": {
       "version": "1.40609.0",
@@ -165,7 +167,7 @@
     "https://www.electronjs.org/docs/latest/api/safe-storage"
   ],
   "installed_server_regression": {
-    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "binary_sha256": "494b9b5b216da6c05bca4f25622e7c0b84ec06ac8822359b411c2fc7ca9bac04",
     "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
     "checks": {
       "stable_outline": "pass",
@@ -183,10 +185,44 @@
     "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees"
   },
   "quality_gates": {
-    "rust_tests_passed": 547,
+    "rust_tests_passed": 548,
     "rust_tests_ignored": 2,
     "harness_tests_passed": 9,
     "scope": "Local formatting, Clippy, tests and docs; not hosted CI results"
   },
-  "source_commit": "0b6a7be55c6ba92f7de3c6358af2174ab79c0265"
+  "source_commit": "fc9ddccc28a20116bab3e5e521fc51036ab8d351",
+  "retry_followup": {
+    "recorded_utc": "2026-11-01T16:53:41.020245+00:00",
+    "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "devin": {
+      "workspace_trust": "Only generated workspace with spaces approved through native UI",
+      "global_extension_probe": {
+        "nonce": "c2c8518ebaa50a9f7409489fed1024cb",
+        "clientVersion": "1.126.0",
+        "runtimeHome": "/private/tmp/kedvio-ide-devin-vbwbvq3k/home",
+        "checks": {},
+        "status": "no_kedvio_tools",
+        "tools": []
+      },
+      "native_agent_panel": "Sign in to Devin to continue; Sign in button; Send disabled",
+      "native_tool_invocation": "not_verified"
+    },
+    "cursor": {
+      "debugger_attachment": "timed_out_on_reopened_test_endpoint",
+      "native_tool_invocation": "not_retested; prior discovery evidence retained"
+    },
+    "claude_desktop": "Not relaunched; separate OS-session isolation requirement unchanged",
+    "provider_requests": false
+  },
+  "native_candidate_installation": {
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "binary_bytes": 6106048
+  },
+  "validation_followup": {
+    "store_lock_regression": "Duplicated file handle kept writer lease alive after Store drop. Regression failed before explicit unlock and passes after; closing an old duplicate cannot unlock a new writer.",
+    "initial_failure": "One full-suite run returned Busy after Store drop; exact historical subprocess timing is not proven.",
+    "fresh_installed_candidate": "All eight configuration/protocol routes and installed-server regressions repeated after lock fix; historical native editor evidence retains earlier binary provenance."
+  }
 }

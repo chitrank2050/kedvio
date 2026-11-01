@@ -63,7 +63,7 @@ The follow-up fresh-install run also exercised native per-tool confirmation dial
 
 ## Consolidated IDE acceptance
 
-The [matrix](../../tools/mcp-client-acceptance/ide-matrix.json) separates current candidate configuration/protocol checks from historical native evidence and blocked editor gates. Cursor 3.27.22 discovered three Kedvio tools and connected over stdio; its global extension API exposed no Kedvio tools, and model-driven invocation requires login. Devin 3.11.238 requires login during fresh onboarding. Legacy Windsurf is not installed. Claude Desktop requires a separate macOS user or VM for strict isolation: its profile flag does not isolate every OS home, log and Keychain surface. None of these gates is marked passed by a successful local handshake.
+The [matrix](../../tools/mcp-client-acceptance/ide-matrix.json) separates current candidate configuration/protocol checks from historical native evidence and blocked editor gates. Cursor 3.27.22 discovered three Kedvio tools and connected over stdio; its global extension API exposed no Kedvio tools, and model-driven invocation requires login. Devin 3.11.238 exposes an **Open editor** route without login. The retry approved only the synthetic workspace, confirmed its isolated runtime home and found no Kedvio tools in the global extension registry; the native Devin Local panel still requires sign-in. Legacy Windsurf is not installed. Claude Desktop requires a separate macOS user or VM for strict isolation: its profile flag does not isolate every OS home, log and Keychain surface. None of these gates is marked passed by a successful local handshake.
 
 Use the shared helper for a freshly installed candidate and one selected editor (`cursor`, `windsurf`, `devin` or `vscode`):
 
