@@ -66,6 +66,7 @@ jobs:
               - 'src/**'
               - 'tests/**'
               - 'tools/pack-evaluation/**'
+              - 'tools/mcp-client-acceptance/**'
               - 'assets/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -116,6 +117,9 @@ jobs:
           cargo clippy --manifest-path tools/pack-evaluation/Cargo.toml --all-targets --all-features --locked -- -D warnings
           cargo test --manifest-path tools/pack-evaluation/Cargo.toml --all-features --locked
           python3 -m unittest discover -s tools/pack-evaluation -p 'test_*.py'
+
+      - name: Validate IDE acceptance harness
+        run: python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
 
       - name: Run test suite
         run: cargo test --all-features
