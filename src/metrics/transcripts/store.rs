@@ -102,7 +102,7 @@ fn open_file(dir: &File, name: &str, flags: OFlags) -> Result<File, Error> {
 }
 pub(super) struct Store {
     dir: File,
-    _lock: File,
+    lock: File,
     client: super::Client,
 }
 impl Store {
@@ -139,11 +139,7 @@ impl Store {
                 Error::State
             }
         })?;
-        Ok(Self {
-            dir,
-            _lock: lock,
-            client,
-        })
+        Ok(Self { dir, lock, client })
     }
     pub(super) fn load(&self) -> Result<Option<Snapshot>, Error> {
         match fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
@@ -283,6 +279,14 @@ impl Store {
         }
     }
 }
+impl Drop for Store {
+    fn drop(&mut self) {
+        // A child may inherit a duplicate until exec; it must not extend this writer lease.
+        // Closing the owned descriptor remains the fallback if explicit unlock fails.
+        let _ = FileExt::unlock(&self.lock);
+    }
+}
+
 fn native_validate(c: super::Counts) -> Result<(), Error> {
     super::native::validate_counts(c).map_err(|_| Error::State)
 }
@@ -291,6 +295,20 @@ fn native_validate(c: super::Counts) -> Result<(), Error> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    #[test]
+    fn duplicated_handle_does_not_extend_the_store_writer_lease() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        let store = Store::open(&paths).unwrap();
+        let duplicate = store.lock.try_clone().unwrap();
+        assert!(matches!(Store::open(&paths), Err(Error::Busy)));
+        drop(store);
+        let replacement = Store::open(&paths).unwrap();
+        drop(duplicate);
+        assert!(matches!(Store::open(&paths), Err(Error::Busy)));
+        drop(replacement);
+        assert!(Store::open(&paths).is_ok());
+    }
     #[test]
     fn replacement_failures_preserve_old_or_reload_committed_state() {
         let temp = tempfile::tempdir().unwrap();
