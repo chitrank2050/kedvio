@@ -115,6 +115,8 @@ pub struct McpClientAdapters {
     pub cursor: crate::clients::editors::EditorAdapter,
     /// Legacy Windsurf Cascade scoped MCP adapter.
     pub windsurf: crate::clients::editors::EditorAdapter,
+    /// Current Devin Local scoped MCP adapter.
+    pub devin: crate::clients::editors::EditorAdapter,
     /// VS Code default user-profile scoped MCP adapter.
     pub vscode: crate::clients::editors::EditorAdapter,
     /// Claude Code adapter.
@@ -164,6 +166,7 @@ impl McpClientAdapters {
                 paths.receipts.clone(),
                 EditorKind::Windsurf,
             ),
+            devin: EditorAdapter::new(home.clone(), paths.receipts.clone(), EditorKind::Devin),
             vscode: EditorAdapter::new(home.clone(), paths.receipts.clone(), EditorKind::VsCode),
             claude: ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone()),
             codex: CodexAdapter::new(home.clone(), paths.receipts.clone()),

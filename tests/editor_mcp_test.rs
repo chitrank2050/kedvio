@@ -26,7 +26,12 @@ fn entry() -> McpEntry {
 
 #[test]
 fn editors_preserve_comments_and_unrelated_settings_and_remove_only_owned_entry() {
-    for kind in [EditorKind::Cursor, EditorKind::Windsurf, EditorKind::VsCode] {
+    for kind in [
+        EditorKind::Cursor,
+        EditorKind::Windsurf,
+        EditorKind::Devin,
+        EditorKind::VsCode,
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let adapter =
             EditorAdapter::new(temp.path().join("home"), temp.path().join("receipts"), kind);

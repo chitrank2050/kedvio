@@ -16,6 +16,7 @@ fn connect_check_disconnect_all_clients_without_metrics_consent() {
     for client in [
         "cursor",
         "windsurf",
+        "devin",
         "vscode",
         "claude-desktop",
         "codex",
@@ -152,6 +153,7 @@ fn scoped_setup_rejects_raw_drift_and_malformed_shapes_across_clients() {
             "Library/Application Support/Claude/claude_desktop_config.json",
             "mcpServers",
         ),
+        ("devin", ".config/devin/mcp_config.json", "mcpServers"),
         ("claude", ".claude.json", "mcpServers"),
         ("codex", ".codex/config.toml", "mcp_servers"),
         ("opencode", ".config/opencode/opencode.json", "mcp"),
@@ -258,4 +260,62 @@ fn broken_desktop_receipt_does_not_install_an_unmanaged_entry() {
     );
     assert!(!result.status.success());
     assert_eq!(std::fs::read_to_string(path).unwrap(), original);
+}
+
+#[test]
+fn devin_setup_does_not_migrate_or_share_legacy_windsurf_authority() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let state = temp.path().join("state");
+    let legacy = home.join(".codeium/windsurf/mcp_config.json");
+    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    let original = "{\"mcpServers\":{\"custom\":{\"command\":\"never-execute\"}}}\n";
+    std::fs::write(&legacy, original).unwrap();
+    let result = run(
+        &home,
+        &state,
+        &[
+            "mcp",
+            "connect",
+            "--client",
+            "devin",
+            "--root",
+            temp.path().to_str().unwrap(),
+        ],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let current = home.join(".config/devin/mcp_config.json");
+    let value: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&current).unwrap()).unwrap();
+    assert!(value["mcpServers"]["kedvio"].is_object());
+    assert!(value["mcpServers"].get("custom").is_none());
+    assert_eq!(std::fs::read_to_string(&legacy).unwrap(), original);
+    assert!(
+        !run(
+            &home,
+            &state,
+            &["mcp", "check", "kedvio", "--client", "windsurf"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        run(
+            &home,
+            &state,
+            &["mcp", "check", "kedvio", "--client", "devin"]
+        )
+        .status
+        .success()
+    );
+    assert!(
+        run(&home, &state, &["mcp", "disconnect", "--client", "devin"])
+            .status
+            .success()
+    );
+    assert_eq!(std::fs::read_to_string(&legacy).unwrap(), original);
 }

@@ -15,6 +15,7 @@ fn adapter<'a>(
     Ok(match normalize_client_id(client).as_str() {
         "cursor" => &adapters.cursor,
         "windsurf" => &adapters.windsurf,
+        "devin" => &adapters.devin,
         "vscode" | "vs_code" => &adapters.vscode,
         "claude_desktop" => &adapters.desktop,
         "claude" => &adapters.scoped_claude,
@@ -120,6 +121,7 @@ pub(super) fn status(adapters: &McpClientAdapters) -> Vec<super::McpStatusItem> 
     for client in [
         "cursor",
         "windsurf",
+        "devin",
         "vscode",
         "claude_desktop",
         "claude",
