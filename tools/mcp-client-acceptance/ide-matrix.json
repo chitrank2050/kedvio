@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "recorded_utc": "2026-11-01T15:56:08.658066+00:00",
+  "source_base": "fa9bb413e49a8f1b6b7ff9cfc7983289f4b65f0d",
+  "source_patch_sha256": "1a46d3f8c054f7becf12167e949ac404a20aae6abe08e665c6c4902a8e1070fa",
+  "installation": {
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "binary_bytes": 6106048
+  },
+  "local_configuration_protocol": {
+    "cursor": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "windsurf": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "devin": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "vscode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude-desktop": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "2.1.285 (Claude Code)",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "codex": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_configuration_discovery": "pass",
+      "native_cli_version": "codex-cli 0.160.0",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "opencode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "1.18.34",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    }
+  },
+  "editors": {
+    "vscode": {
+      "version": "1.138.0",
+      "native_evidence": "vscode-result.json",
+      "native_evidence_scope": "Historical native discovery, global API tool calls, confirmations, active cancellation, recovery and removal. Its source and binary hashes remain in that record.",
+      "current_batch": "Fresh helper profile staged and cleaned; new native retry could not attach to its debugging endpoint. Historical native result is not relabelled as a new candidate run.",
+      "model_driven_invocation": "pending_authenticated_session"
+    },
+    "cursor": {
+      "version": "3.27.22",
+      "native_discovery": "pass",
+      "native_ui_observed": "Connected: kedvio, User, 3 tools enabled",
+      "native_stdio_log": "Successfully connected to stdio server; connection:connect_success: conn=connecting,auth=unknown -> conn=connected,auth=unknown",
+      "global_extension_probe": {
+        "nonce": "03063107f2e2966a676b5472f7acd07c",
+        "clientVersion": "1.128.0",
+        "checks": {},
+        "status": "failed",
+        "tools": [],
+        "error": "Error: Expected exactly one tool: kedvio_outline"
+      },
+      "native_tool_invocation": "blocked: chat login required; public lm.tools exposed no Kedvio tools",
+      "lifecycle": {
+        "managed_disconnect": true,
+        "owned_session_termination_requested": true,
+        "server_count_before_stop": 1,
+        "observed_servers_exited": true
+      }
+    },
+    "windsurf": {
+      "installed": false,
+      "native_acceptance": "blocked: legacy Windsurf not installed; Devin is a distinct configuration target"
+    },
+    "devin": {
+      "version": "3.11.238",
+      "bundle_id": "com.exafunction.windsurf",
+      "configuration_path": ".config/devin/mcp_config.json",
+      "native_acceptance": "blocked: fresh onboarding requires login",
+      "onboarding_observed": "Welcome to Devin; Sign up; Log in; optional terminal command declined and no settings imported",
+      "lifecycle": {
+        "managed_disconnect": true,
+        "owned_session_termination_requested": true,
+        "server_count_before_stop": 0,
+        "observed_servers_exited": null
+      }
+    },
+    "claude-desktop": {
+      "version": "1.40609.0",
+      "native_acceptance": "blocked: strict isolation requires separate macOS user or VM",
+      "launch_performed": false,
+      "isolation_evidence": {
+        "config": "claude_desktop_config.json derives from app.getPath(userData)",
+        "packaged_override": "CLAUDE_USER_DATA_DIR is removed without vendor-signed CLAUDE_CDP_AUTH",
+        "other_state": "OS userInfo().homedir, app logs, updater cache and safeStorage Keychain surfaces remain outside a profile-directory guarantee"
+      },
+      "source": "Installed public app.asar static inspection; no private profile reads"
+    }
+  },
+  "normal_client_configuration_modified": false,
+  "provider_requests": false,
+  "result": "partial_native_matrix; not_release_qualified",
+  "remaining": [
+    "Authenticated native Cursor and Devin tool invocation",
+    "Legacy Windsurf native acceptance when that build is available",
+    "Claude Desktop acceptance in separate OS test session",
+    "Model-driven VS Code invocation",
+    "Official release-artifact acceptance"
+  ],
+  "references": [
+    "https://docs.devin.ai/windsurf/plugins/cascade/mcp",
+    "https://docs.devin.ai/cli/extensibility/mcp/configuration",
+    "https://code.visualstudio.com/api/references/vscode-api",
+    "https://www.electronjs.org/docs/latest/api/app",
+    "https://www.electronjs.org/docs/latest/api/safe-storage"
+  ],
+  "installed_server_regression": {
+    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "result": "pass",
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees"
+  },
+  "quality_gates": {
+    "rust_tests_passed": 547,
+    "rust_tests_ignored": 2,
+    "harness_tests_passed": 9,
+    "scope": "Local formatting, Clippy, tests and docs; not hosted CI results"
+  },
+  "source_commit": "0b6a7be55c6ba92f7de3c6358af2174ab79c0265"
+}

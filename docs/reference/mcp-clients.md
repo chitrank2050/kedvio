@@ -19,13 +19,14 @@ These are default local configuration locations on macOS. Custom profiles, remot
 | ---------------- | --------------------------------------------------------------- | ------------------------------ |
 | `cursor`         | `.cursor/mcp.json`                                              | `mcpServers`, stdio            |
 | `windsurf`       | `.codeium/windsurf/mcp_config.json`                             | Legacy Cascade `mcpServers`    |
+| `devin`          | `.config/devin/mcp_config.json`                                 | Current native `mcpServers`    |
 | `vscode`         | `Library/Application Support/Code/User/mcp.json`                | `servers`, explicit stdio type |
 | `claude-desktop` | `Library/Application Support/Claude/claude_desktop_config.json` | `mcpServers`                   |
 | `claude`         | `.claude.json`                                                  | User-level `mcpServers`        |
 | `codex`          | `.codex/config.toml`                                            | TOML `mcp_servers`             |
 | `opencode`       | `.config/opencode/opencode.json`                                | Local `mcp` entries            |
 
-[Cursor](https://cursor.com/docs/mcp), [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) and [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) describe distinct configuration and permission flows. Windsurf's [current vendor guide](https://docs.devin.ai/desktop/cascade/mcp) now distinguishes legacy Cascade from Devin Local. The `windsurf` adapter targets the historical Cascade location only; it does not configure Devin Local or certify current rebranded clients. Confirm the configuration location in your installed client before using that target.
+[Cursor](https://cursor.com/docs/mcp), [VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) and [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) describe distinct configuration and permission flows. Windsurf's [current vendor guide](https://docs.devin.ai/desktop/cascade/mcp) now distinguishes legacy Cascade from Devin Local. The `windsurf` adapter targets the historical Cascade location only; it does not configure Devin Local or certify current rebranded clients. Use the separate `devin` target for the current native `~/.config/devin/mcp_config.json` location. The installed Devin 3.11.238 bundle and [vendor configuration guide](https://docs.devin.ai/cli/extensibility/mcp/configuration) confirm that path. Neither target migrates, adopts or shares receipt authority with the other. These adapters target default home-relative paths; alternate XDG directories are not inferred. Confirm the configuration location in your installed client before using either target.
 
 ## Preservation and recovery
 
@@ -52,10 +53,28 @@ python3 tools/mcp-client-acceptance/run.py --install-prefix /path/to/fresh/prefi
   --report /private/tmp/kedvio-client-acceptance.json
 ```
 
-The script uses synthetic homes and explicit roots, checks seven configuration round trips and the local handshake, and runs installed Claude Code/OpenCode health checks plus Codex configuration discovery when available. It preserves real client configuration and records binary/install provenance. See the [recorded report](../../tools/mcp-client-acceptance/result.json) for the exact evidence and pending interactive gates. Python 3.11+ is needed only for this development acceptance script.
+The script uses synthetic homes and explicit roots, checks eight configuration round trips and the local handshake, and runs installed Claude Code/OpenCode health checks plus Codex configuration discovery when available. It preserves real client configuration and records binary/install provenance. See the [recorded report](../../tools/mcp-client-acceptance/result.json) for the exact evidence and pending interactive gates. Python 3.11+ is needed only for this development acceptance script.
 
 ## Native editor evidence
 
 The [VS Code acceptance record](../../tools/mcp-client-acceptance/vscode-result.json) covers version 1.138.0 using a fresh isolated install and separate user-data, extensions, home and synthetic workspace. Workspace trust was approved through the native UI. A disposable extension invoked the three discovered tools through the global `vscode.lm.invokeTool` API without a provider request. Original nested JSON survived packing. Closing the owned editor stopped its server; restart reconnected. Managed disconnect followed by reload removed the server from the native list.
 
 The follow-up fresh-install run also exercised native per-tool confirmation dialogs. Parent-path and symlink access were denied, a one-token budget was rejected, and a synthetic credential was redacted. A process observer triggered cancellation only after a real worker appeared; that worker exited, the server stayed alive, and a subsequent outline succeeded. The follow-up exposed a native confirmation outside the browser snapshot, so the earlier timeout was insufficient evidence of a server failure. Operators must inspect native prompts as well as the editor workbench. This establishes the global tool API and its confirmations; model-driven chat remains unverified. The isolated editor reported an unavailable OS keyring; no encryption setting was changed. Claude Desktop, Cursor, Windsurf and official release-artifact acceptance remain open. The full editor gate is not complete.
+
+## Consolidated IDE acceptance
+
+The [matrix](../../tools/mcp-client-acceptance/ide-matrix.json) separates current candidate configuration/protocol checks from historical native evidence and blocked editor gates. Cursor 3.27.22 discovered three Kedvio tools and connected over stdio; its global extension API exposed no Kedvio tools, and model-driven invocation requires login. Devin 3.11.238 requires login during fresh onboarding. Legacy Windsurf is not installed. Claude Desktop requires a separate macOS user or VM for strict isolation: its profile flag does not isolate every OS home, log and Keychain surface. None of these gates is marked passed by a successful local handshake.
+
+Use the shared helper for a freshly installed candidate and one selected editor (`cursor`, `windsurf`, `devin` or `vscode`):
+
+```sh
+python3 tools/mcp-client-acceptance/ide.py prepare --client cursor --install-prefix /path/to/fresh/prefix
+python3 tools/mcp-client-acceptance/ide.py launch --case /private/tmp/kedvio-ide-EXAMPLE
+python3 tools/mcp-client-acceptance/ide.py collect --case /private/tmp/kedvio-ide-EXAMPLE
+python3 tools/mcp-client-acceptance/ide.py stop --case /private/tmp/kedvio-ide-EXAMPLE
+python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
+```
+
+Use the case path printed by `prepare`. Launch preserves normal profiles, strips inherited provider credentials, uses separate home/data/extensions directories and a short profile alias for Unix sockets. In the editor, review workspace/server trust through its normal UI, start the server if needed, then run **Kedvio Acceptance: Run Checks**. Inspect native confirmation dialogs as well as the workbench. The disposable probe uses the editor's own extension runtime; no Node project dependencies are added. Do not bypass login, import private settings or weaken encryption to complete a test.
+
+`collect` accepts only a complete current-nonce probe with the expected synthetic home, original data/source, redaction and explicit normally returned rejection results. Missing API tools, exceptions and timeouts remain failed or blocked probes. It certifies the global API route only; native UI, model-driven chat, cancellation and release-artifact checks require their own evidence. `stop` removes only the receipt-owned entry and requests termination only when the recorded start time and full launch command still match; it does not guarantee that every descendant has exited. Cases can be relaunched after their recorded PID exits; each launch rotates the nonce and removes stale probe results.
