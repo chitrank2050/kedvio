@@ -192,11 +192,11 @@ The matrix below is historical v0.2.0 planning material. Use [the dated companio
 - **Capabilities:** A reviewed SDK/protocol, bounded lifecycle and stdout-pure MCP transport; outline, pack and map use approved workspace roots. Expand is advertised only with independent explicit artifact grants.
 - **Setup:** Client-specific `ClientAdapter` configuration, absolute executable and approved roots, with receipts/backups/verification/rollback. Native compatibility requires recorded tests for each release-qualified client. Cursor, Devin/Windsurf and Claude Desktop native acceptance is deferred; existing adapters remain configuration-tested only.
 
-### Pillar 5: Ambient macOS Menu-Bar Companion (`kedvio-bar`)
+### Pillar 5: Optional macOS Control Center (`kedvio-bar`, v0.4.0)
 
 - **Goal:** Deliver casual visibility matching Extra Headroom's desktop appeal while keeping Kedvio zero-daemon.
 - **Capabilities:**
-  - **Decoupled Native Swift App:** Optional Swift/SwiftUI menu-bar view of CLI aggregate reports. Review [the scope and metrics contract](docs/plans/v0.5/mac-companion-readiness.md) and the repository comparison before freezing the design; measure footprint rather than claiming an unverified size target.
+  - **Decoupled Native Swift App:** Optional Swift/SwiftUI Dashboard and integration controls over the independent Rust core, included in v0.4.0. Review [the scope and metrics contract](docs/plans/v0.4/mac-companion-readiness.md) and the repository comparison before freezing the design; measure footprint rather than claiming an unverified size target.
 
 ---
 
@@ -328,7 +328,7 @@ These are optional experiments, not committed release features. The [initial eva
 
 ---
 
-### Milestone 2: Prompt-Cache Telemetry & Headless Stdio MCP — Target v0.4.0
+### Milestone 2: Prompt-Cache Telemetry, Stdio MCP & Optional Mac App — Target v0.4.0
 
 The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/plans/v0.4/contracts.md) and [challenged decisions](docs/plans/v0.4/decisions.md) replace the earlier unchecked assumptions. The implementation phase PRs are merged and their scoped acceptance evidence is recorded below. The full closeout review and release acceptance remain open; interim releases stay on 0.3.x. Prepare v0.4.0 only after the complete milestone is verified and explicitly approved. Intermediate prereleases need a separate release-control decision because Prepare Release currently accepts stable versions only.
 
@@ -338,18 +338,19 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/
 - [x] **Task 2.3: Scoped stdio tools** — Official RMCP 3.8.0 on Rust 1.88, bounded Unix pipe transport, session-owned cancellable workers, explicit workspace roots and independent exact-artifact grants. Twenty adversarial process tests and a fresh-install Mac acceptance pass; ordinary context commands match the verified v0.3.2 binary. See [implementation decisions](docs/plans/v0.4/mcp-implementation.md), [server contract](docs/reference/mcp-server.md) and [acceptance report](tools/mcp-acceptance/result.json). Editor-specific acceptance remains Task 2.4.
 - [ ] **Task 2.4: Client and release acceptance** — Scoped connect/check/disconnect adapters and complete-entry ownership are implemented for the four planned configuration targets plus explicit current Devin and Claude Code/Codex/OpenCode. Local protocol and configuration round trips are covered; [setup and acceptance](docs/reference/mcp-clients.md) distinguishes that evidence from actual-client compatibility. The v0.4.0 native acceptance scope is VS Code and Antigravity only: record exact-version discovery, permission/tool invocation, cancellation/recovery, lifecycle and configuration removal. Antigravity IDE 2.5.5 passed signed-in isolated native discovery, invocation, one-time permissions, rejection/redaction, cancellation/recovery and shutdown; see the [native record](tools/mcp-client-acceptance/antigravity-result.json). VS Code 1.144.0 passed final-candidate native API invocation, confirmations, rejection/redaction, cancellation/recovery and removal through a macOS new-instance launch; see the [current record](tools/mcp-client-acceptance/vscode-candidate-result.json). Earlier evidence retains its original provenance. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is deferred to the [roadmap](ROADMAP.md#deferred-native-ide-acceptance-after-v040), not a v0.4.0 blocker. Retain automated coverage for existing adapters. [Packaged-candidate readiness](docs/release/mac-app-readiness.md) exercises exact extracted bytes; official published release-artifact verification remains required after publication is explicitly approved. Keep public distribution held.
 
+- [ ] **Task 2.5: Native macOS Menu-Bar Companion (`apps/kedvio-bar`)**
+  - Lightweight Swift/SwiftUI menu bar application.
+  - Report boundaries are in [the metrics review](docs/plans/v0.4/mac-companion-readiness.md). Following [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md), the user selected priorities 1–4: optional native UI, workspace packing, comparative benchmarks, reporting clarity and targeted AST/TOON evaluations. The implemented candidate exposed onboarding/status gaps. The user selected a native Dashboard and integration controls over the independently usable Rust core; [the revised written design](docs/plans/v0.4/mac-companion-design.md) is approved and [the reconciled implementation plan](docs/plans/v0.4/mac-companion-implementation.md) awaits review. Workspace selection is optional outside packing; app removal must preserve the durable core and configured integrations. Production AST/TOON adoption and broader integration expansion remain separate/parked.
+  - Display qualified counts/estimates, per-client consent/coverage and freshness, with an explicit terminal-dashboard action. Stored client labels do not establish liveness.
+  - Keep raw/private state parsing, implicit transcript ingestion, background installation and public distribution out of scope. Proposed native management requires explicit reviewed core plans, shared CLI operations and ownership-preserving verification.
+
 ---
 
-### Milestone 3: Ambient Companion & Distribution Ecosystem — Target v0.5.0
+### Milestone 3: Cross-Platform & Distribution Ecosystem — Target v0.5.0
 
 - [ ] **Task 3.1: Cross-Platform Support (Linux)**
   - Enable Linux (`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`) release builds in CI.
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
-- [ ] **Task 3.2: Native macOS Menu-Bar Companion (`apps/kedvio-bar`)**
-  - Lightweight Swift/SwiftUI menu bar application.
-  - Report boundaries are in [the metrics review](docs/plans/v0.5/mac-companion-readiness.md). Following [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md), the user selected priorities 1–4: optional native UI, workspace packing, comparative benchmarks, reporting clarity and targeted AST/TOON evaluations. The implemented candidate exposed onboarding/status gaps. The user selected a native Dashboard and integration controls over the independently usable Rust core; [the revised written design](docs/plans/v0.5/mac-companion-design.md) is approved and [the reconciled implementation plan](docs/plans/v0.5/mac-companion-implementation.md) awaits review. Workspace selection is optional outside packing; app removal must preserve the durable core and configured integrations. Production AST/TOON adoption and broader integration expansion remain separate/parked.
-  - Display qualified counts/estimates, per-client consent/coverage and freshness, with an explicit terminal-dashboard action. Stored client labels do not establish liveness.
-  - Keep raw/private state parsing, implicit transcript ingestion, background installation and public distribution out of scope. Proposed native management requires explicit reviewed core plans, shared CLI operations and ownership-preserving verification.
 - [ ] **Task 3.3: CI Token Budget Action (`actions/kedvio-action/`)**
   - GitHub Action to run `kedvio pack --check-tokens <limit>` on pull requests.
   - Posts context footprint reports as PR comments.

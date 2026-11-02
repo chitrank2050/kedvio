@@ -4,7 +4,7 @@ Reviewed 2026-11-02 against Kedvio main `d7624a38ba5c44589f1aa53ffb7db68146bf3db
 
 ## Verdict
 
-Kedvio should offer a native companion for its context workflows and managed integrations, with trustworthy local reporting. A small metrics-only panel is the quickest delivery, but the comparison gives it a weak differentiator. The more useful proposed first release adds one explicit workspace-pack workflow to the overview, manual diagnostics and terminal-dashboard action. The user selected that expanded scope after the comparison. The [written app design](../../plans/v0.5/mac-companion-design.md) now awaits review; filesystem access, process ownership and export/cancellation acceptance remain implementation requirements.
+Kedvio should offer a native companion for its context workflows and managed integrations, with trustworthy local reporting. A small metrics-only panel is the quickest delivery, but the comparison gives it a weak differentiator. The more useful proposed first release adds one explicit workspace-pack workflow to the overview, manual diagnostics and terminal-dashboard action. The user selected that expanded scope after the comparison. The [written app design](../../plans/v0.4/mac-companion-design.md) now awaits review; filesystem access, process ownership and export/cancellation acceptance remain implementation requirements.
 
 Local operation, usage charts and reversible configuration changes already exist elsewhere. Kedvio should earn trust through bounded access, honest estimates, inspectable context and reliable integration. Those qualities are not claimed as unique. No comparative speed, accuracy, memory or savings superiority was established by this review.
 
@@ -89,7 +89,7 @@ For the proposed workspace sheet, ask for a directory and an output destination,
 
 ## What must pass before a native app is called stable
 
-1. Review and approve [the written design](../../plans/v0.5/mac-companion-design.md) for the selected scope; then review one implementation plan covering the complete first user workflow. This research alone does not start app code.
+1. Review and approve [the written design](../../plans/v0.4/mac-companion-design.md) for the selected scope; then review one implementation plan covering the complete first user workflow. This research alone does not start app code.
 2. Qualify decoder compatibility, integer/null/unknown-schema handling, bounded child output/timeouts, cancellation, non-overlapping refresh and root/executable selection. Use synthetic exported reports and a fresh isolated CLI installation.
 3. If workspace packing is selected, test explicit root grants, redaction boundaries, large files, symlinks/ignores, budget overflow, output preservation and export permissions through the native UI.
 4. On this Mac, test first launch, menu/popup, keyboard/VoiceOver, appearance/reduced motion, sleep/wake, stale/error states, dashboard launch and quit with no owned child left. Measure installed disk, idle/refresh memory, energy and latency before adopting numeric promises. Minimum-OS claims need evidence beyond this newer Mac.
@@ -97,7 +97,7 @@ For the proposed workspace sheet, ask for a directory and an output destination,
 
 Kedvio currently pins RTK 0.49.0; the observed upstream release is 1.1.0. Upstream documentation is not evidence that the managed pin has every current feature, and this review does not upgrade it or enable its optional provider proxy. Qualify dependency changes separately.
 
-The [existing readiness review](../../plans/v0.5/mac-companion-readiness.md) remains the technical input contract. AST/TOON experiments and broader IDE qualification retain their existing decisions; competitive breadth alone is not a reason to reopen them.
+The [existing readiness review](../../plans/v0.4/mac-companion-readiness.md) remains the technical input contract. AST/TOON experiments and broader IDE qualification retain their existing decisions; competitive breadth alone is not a reason to reopen them.
 
 ## Kedvio wording correction found during review
 

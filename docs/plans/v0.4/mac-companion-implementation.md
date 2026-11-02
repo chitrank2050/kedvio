@@ -4,6 +4,8 @@
 
 **Status:** Revised design approved by the user's instruction to continue on 2026-11-02. This reconciled plan awaits review before new runtime implementation. Earlier reporting/packing code and evaluation evidence are retained; this is the next working increment of the same delivery, not another planning-only PR.
 
+**Release scope:** v0.4.0, including optional Kedvio Bar. Interim releases remain 0.3.x; no version bump or release is authorized here.
+
 **Goal:** Make the optional native app a workspace-independent Dashboard and integration manager over the same independently usable Rust core as the CLI.
 
 **Architecture:** Rust exposes versioned, content-free inspection plus reviewed management operations. Swift presents those contracts and owns UI/job lifetime. A durable executable outside the app bundle serves both routes; the bundle is only a bootstrap source. Keep the existing tested report, process and workspace/export services.

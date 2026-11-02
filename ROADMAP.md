@@ -133,7 +133,7 @@ Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-com
 - [x] **Publish an adoption decision for each experiment**:
   - Adopt opt-in, promote to default, defer or reject, with supported scope and measured costs. Assign a release target only after evaluation.
 
-### Phase 4.2: Prompt-Cache Telemetry & Headless Stdio MCP (`v0.4.0`)
+### Phase 4.2: Prompt-Cache Telemetry, Stdio MCP & Optional Mac App (`v0.4.0`)
 
 Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approved in PR #14. The qualification, ingestion, reporting, server and selected native-client implementations are merged. Their scoped evidence is linked from the delivery plan; closeout review and release-artifact verification remain open. Interim releases remain 0.3.x; no milestone release is authorized by these checkboxes.
 
@@ -141,6 +141,9 @@ Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/pl
 - [x] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
 - [x] **Headless, client-launched stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
 - [x] **Client acceptance:** VS Code 1.144.0 native API and Antigravity IDE 2.5.5 native agent routes passed fresh-candidate discovery, one-time permissions, invocation, cancellation/recovery and removal/shutdown checks on this Mac. See the [current matrix](tools/mcp-client-acceptance/ide-matrix.json) for exact provenance and limitations; model-driven Copilot chat is unclaimed. Keep automated configuration/protocol coverage for existing adapters; other IDE native tests are deferred below. Official release-artifact verification remains separate.
+- [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
+  - Optional native Swift/SwiftUI Dashboard and integration controls over the independent Rust core; workspace packing is optional and CLI-only onboarding remains complete. See [scope and metrics readiness](docs/plans/v0.4/mac-companion-readiness.md).
+  - The earlier passive candidate is implemented; the user selected a Dashboard/integration-manager revision. [The revised written design](docs/plans/v0.4/mac-companion-design.md) is approved; [the reconciled implementation plan](docs/plans/v0.4/mac-companion-implementation.md) awaits review before new installation/management work. Preserve priorities 1–4, unknown/partial/stale states and independent app/core lifetimes. Stored client labels are not active-session telemetry; research does not imply production AST/TOON adoption.
 - [ ] **Stable release:** Finish and review the full milestone before explicitly authorizing v0.4.0 preparation. Interim GitHub releases remain 0.3.x. No speculative alpha/beta/rc tags or public distribution changes.
 
 ### Deferred native IDE acceptance (after v0.4.0)
@@ -153,10 +156,7 @@ Limit v0.4.0 to VS Code and Antigravity so unavailable apps, account requirement
 
 These are non-blocking follow-ups with no committed release version. Promote each client to native-qualified support only after its evidence passes. The user explicitly parked broader integration expansion on 2026-11-02 while prioritizing the optional app, comparative benchmarks, reporting clarity and targeted AST/TOON evaluation. Provider/account management and persistent-memory/proxy expansion are also outside that delivery.
 
-### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
+### Phase 4.3: Cross-Platform & Distribution Ecosystem (`v0.5.0`)
 
-- [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
-  - Optional native Swift/SwiftUI Dashboard and integration controls over the independent Rust core; workspace packing is optional and CLI-only onboarding remains complete. See [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
-  - The earlier passive candidate is implemented; the user selected a Dashboard/integration-manager revision. [The revised written design](docs/plans/v0.5/mac-companion-design.md) is approved; [the reconciled implementation plan](docs/plans/v0.5/mac-companion-implementation.md) awaits review before new installation/management work. Preserve priorities 1–4, unknown/partial/stale states and independent app/core lifetimes. Stored client labels are not active-session telemetry; research does not imply production AST/TOON adoption.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
   - Pre-packaged GitHub Action to enforce PR context budgets.

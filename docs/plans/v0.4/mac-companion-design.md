@@ -2,6 +2,8 @@
 
 Status: revised written design approved by the user’s instruction to continue on 2026-11-02. The user approved the native dashboard/integration-manager direction and confirmed that the app is optional, both onboarding routes use the Rust core, and the CLI remains independently usable. This revision supersedes the earlier passive-companion scope; the reconciled implementation plan now awaits review. Existing candidate code and [acceptance evidence](../../evaluations/mac-companion/native-acceptance.md) remain useful, but do not establish completion of this revision.
 
+Release scope: optional Kedvio Bar is part of v0.4.0. Interim GitHub releases remain 0.3.x; this design makes no version bump or release decision.
+
 ## Product goal
 
 Give users one native place to answer: what has Kedvio configured, what evidence shows it working, and what should I do next? The first useful screen requires no workspace, measurement consent or provider account. Workspace tools are optional actions, not an onboarding prerequisite.

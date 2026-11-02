@@ -35,7 +35,9 @@ The cargo-install mode remains available. The archive mode requires a trusted in
 
 ## Scope review and remaining gates
 
-The [Mac companion review](../plans/v0.5/mac-companion-readiness.md) documents current report meanings, compatibility gaps, privacy boundaries and required native tests. PLAN.md and ROADMAP.md link to it and leave app implementation unchecked.
+The raw acceptance receipt retains its historical `scope_review.document` path under v0.5. The companion documents have since moved to v0.4 following the user’s scope correction; the current link below is authoritative. Historical test results are unchanged.
+
+The [Mac companion review](../plans/v0.4/mac-companion-readiness.md) documents current report meanings, compatibility gaps, privacy boundaries and required native tests. PLAN.md and ROADMAP.md link to it and leave app implementation unchecked.
 
 Next, compare verified ExtraHeadroom and Headroom repositories plus at least ten other distinct relevant projects, with dated primary-source evidence distinguishing popularity from actual trending activity. Use that review to approve the app design, features and implementation plan. No app scaffold, UI or Swift dependency is included here.
 
