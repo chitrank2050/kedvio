@@ -151,12 +151,12 @@ Limit v0.4.0 to VS Code and Antigravity so unavailable apps, account requirement
 - [ ] **Devin / legacy Windsurf:** Test each distinct configuration target with its matching installed client and isolated profile; authenticate where required. Do not substitute Devin evidence for legacy Windsurf.
 - [ ] **Claude Desktop:** Use a separate macOS user or VM for native discovery, invocation, permissions and lifecycle/removal acceptance.
 
-These are non-blocking follow-ups with no committed release version. Promote each client to native-qualified support only after its evidence passes.
+These are non-blocking follow-ups with no committed release version. Promote each client to native-qualified support only after its evidence passes. The user explicitly parked broader integration expansion on 2026-11-02 while prioritizing the optional app, comparative benchmarks, reporting clarity and targeted AST/TOON evaluation. Provider/account management and persistent-memory/proxy expansion are also outside that delivery.
 
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
 
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
   - Proposed native Swift/SwiftUI menu-bar view of CLI aggregate reports; see [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
-  - Review [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md) before approving the app design; workspace packing is selected, with [the written design](docs/plans/v0.5/mac-companion-design.md) awaiting review. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry.
+  - The user approved [the written design](docs/plans/v0.5/mac-companion-design.md), including workspace packing. Execute priorities 1–4 through [the consolidated plan](docs/plans/v0.5/mac-companion-implementation.md): optional UI, comparative evidence, reporting clarity and scoped AST/TOON research. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry. Evaluation does not imply production adoption.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
   - Pre-packaged GitHub Action to enforce PR context budgets.

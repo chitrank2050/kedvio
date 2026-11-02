@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "date": "2026-11-02",
+  "app_identity": "com.kedvio.companion.test.nativefinal02",
+  "app_binary_sha256": "e7567d4e56148f2020e25d391387f1f578bee123dd30dd8163fa19f3c205759b",
+  "cli_sha256": "904d369eac7c693aba58811d9663db1dfafb36ba0e58cabe8cc17ba3636eee45",
+  "native_source": "Computer Use accessibility trees and window screenshots; user confirmation for Terminal only",
+  "passed": [
+    "isolated first-run CLI/root selection",
+    "manual aggregate refresh with unknown/consent-off states",
+    "manual diagnostics",
+    "synthetic XML preview and export on earlier candidate",
+    "JSON/Markdown preview on regression-fixed candidate",
+    "keyboard Cmd+Return",
+    "budget failure shows exit1 and no exportable artifact",
+    "budget/format invalidation clears stale preview/status",
+    "Markdown export and overwrite Cancel",
+    "controlled slow fixture Cancel and real-CLI recovery",
+    "workspace dismissal removes artifact",
+    "native Quit observed; subsequent state read restarted app"
+  ],
+  "user_observed": [
+    "Dashboard visible in Terminal after explicit handoff"
+  ],
+  "export": {
+    "bytes": 227,
+    "mode": "0o600",
+    "sha256": "8d37adbd47959516f6d30eca1a9858ba3e4454d765052ba4a65c9859dca0c8fb",
+    "original_json_retained": true
+  },
+  "unqualified": [
+    "quiet menu-bar popover interaction",
+    "VoiceOver narration",
+    "light appearance/reduced motion variations",
+    "actual OS sleep/wake",
+    "macOS14 runtime",
+    "destination-filesystem diversity",
+    "energy/idle performance",
+    "adversarial paths through actual Terminal"
+  ],
+  "notes": [
+    "Direct Terminal inspection blocked by computer-use safety policy; no workaround attempted.",
+    "Native fault-injected cancellation used task-owned sleep fixture; restored the freshly installed real CLI afterward.",
+    "A state read following Quit appears to relaunch the app; recorded launch metadata and cleaned only task-owned temporary bundles."
+  ]
+}

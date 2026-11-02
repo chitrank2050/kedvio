@@ -1,6 +1,6 @@
 # Mac companion scope and metrics review
 
-This review establishes what the existing CLI can safely tell a future companion. It does not approve an app design or start app implementation. First review the packaged-candidate evidence in [the readiness record](../../release/mac-app-readiness.md), then review [the 14-repository comparison](../../evaluations/mac-companion/competitive-review.md) before selecting the app's feature set. The user selected workspace packing in addition to this initial passive brief; [the written design](mac-companion-design.md) remains subject to review before implementation.
+This review establishes the existing CLI's safe input boundary for the companion. The user subsequently approved [the written design](mac-companion-design.md) and [execution plan](mac-companion-implementation.md), including workspace packing, after [the 14-repository comparison](../../evaluations/mac-companion/competitive-review.md). The optional app is implemented as a candidate; [native acceptance](../../evaluations/mac-companion/native-acceptance.md) distinguishes passed service checks from exercised graphical flows and outstanding native qualification. Earlier packaged-CLI evidence remains in [the readiness record](../../release/mac-app-readiness.md).
 
 ## Purpose and proposed boundary
 

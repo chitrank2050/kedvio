@@ -347,7 +347,7 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
 - [ ] **Task 3.2: Native macOS Menu-Bar Companion (`apps/kedvio-bar`)**
   - Lightweight Swift/SwiftUI menu bar application.
-  - Proposed report boundary and prerequisites are in [the scope and metrics review](docs/plans/v0.5/mac-companion-readiness.md); review [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md) before design approval. Workspace packing is selected; review [the written design](docs/plans/v0.5/mac-companion-design.md) before implementation.
+  - Report boundaries are in [the metrics review](docs/plans/v0.5/mac-companion-readiness.md). Following [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md), the user approved [the written design](docs/plans/v0.5/mac-companion-design.md) and selected priorities 1–4: optional native UI with workspace packing, comparative benchmarks, reporting clarity and targeted AST/TOON evaluations. The [consolidated implementation plan](docs/plans/v0.5/mac-companion-implementation.md) keeps production adoption separate; broader integration expansion is parked in ROADMAP.md.
   - Display qualified counts/estimates, per-client consent/coverage and freshness, with an explicit terminal-dashboard action. Stored client labels do not establish liveness.
   - Keep raw/private state parsing, automatic transcript ingestion, background installation and public distribution out of the passive companion scope.
 - [ ] **Task 3.3: CI Token Budget Action (`actions/kedvio-action/`)**

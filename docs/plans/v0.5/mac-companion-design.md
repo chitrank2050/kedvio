@@ -1,6 +1,6 @@
 # Native Mac companion design
 
-Status: written design for user review. The user selected workspace packing alongside overview, manual diagnostics and dashboard launch. That scope choice authorizes this design draft; it does not approve this design, an implementation plan or app code.
+Status: written app design approved by the user on 2026-11-02. The user subsequently selected priorities 1–4 from the competitive review: optional native UI, comparative evidence, honest reporting and targeted AST/TOON evaluations. Broader integrations remain parked. The execution plan is [the approved execution plan](mac-companion-implementation.md).
 
 ## Goal and first complete workflow
 
@@ -92,4 +92,6 @@ Test workspace grants, state/staging exclusion, redaction and original-format fi
 
 Use a fresh isolated CLI install and app identity on this Mac for native menu/popover, keyboard/VoiceOver, light/dark/reduced-motion, dialogs, terminal launch, fresh-state behavior and quit with no owned CLI child left. Do not import the normal profiles or private transcripts to make empty states look populated.
 
-User review of this written design comes next. Once approved, create and review one implementation plan covering the complete workflow, then implement in coherent commits within one app PR. No new prototype, dependencies or app source are created by this design draft.
+The UI is separately built and explicitly launched; ordinary CLI installation and commands must remain usable without it. Opening it changes neither metrics nor transcript consent. Experimental AST/TOON evaluation is not permission to convert production bundles or add production dependencies.
+
+The written design is approved. Review the linked implementation plan before implementing the complete workflow in coherent commits within one app PR. No prototype, dependencies or app source are created by this design draft.
