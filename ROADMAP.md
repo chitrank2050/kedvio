@@ -157,6 +157,6 @@ These are non-blocking follow-ups with no committed release version. Promote eac
 
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
   - Proposed native Swift/SwiftUI menu-bar view of CLI aggregate reports; see [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
-  - Compare ExtraHeadroom, Headroom and at least ten other relevant repositories before approving the app design. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry.
+  - Review [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md) before approving the app design; workspace packing is selected, with [the written design](docs/plans/v0.5/mac-companion-design.md) awaiting review. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
   - Pre-packaged GitHub Action to enforce PR context budgets.

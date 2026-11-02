@@ -140,6 +140,8 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 ### Side-by-Side Competitive Matrix
 
+The matrix below is historical v0.2.0 planning material. Use [the dated companion comparison](docs/evaluations/mac-companion/competitive-review.md) for current repository identities, metadata and scoped app recommendations.
+
 | Capability / Attribute         | **Kedvio (v0.2.0)**                                           | **Headroom / Extra Headroom**  | **RTK**                  | **Repomix**           | **Aider Repo Map**       |
 | :----------------------------- | :------------------------------------------------------------ | :----------------------------- | :----------------------- | :-------------------- | :----------------------- |
 | **System Footprint**           | **CLI exits; no installed daemon** (attached MCP uses memory) | 200–500 MB (Electron/Proxy)    | 0 MB (transient)         | 0 MB (offline)        | Integrated in Aider      |
@@ -345,7 +347,7 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
 - [ ] **Task 3.2: Native macOS Menu-Bar Companion (`apps/kedvio-bar`)**
   - Lightweight Swift/SwiftUI menu bar application.
-  - Proposed report boundary and prerequisites are in [the scope and metrics review](docs/plans/v0.5/mac-companion-readiness.md); compare ExtraHeadroom, Headroom and at least ten other relevant repositories before design approval.
+  - Proposed report boundary and prerequisites are in [the scope and metrics review](docs/plans/v0.5/mac-companion-readiness.md); review [the 14-repository comparison](docs/evaluations/mac-companion/competitive-review.md) before design approval. Workspace packing is selected; review [the written design](docs/plans/v0.5/mac-companion-design.md) before implementation.
   - Display qualified counts/estimates, per-client consent/coverage and freshness, with an explicit terminal-dashboard action. Stored client labels do not establish liveness.
   - Keep raw/private state parsing, automatic transcript ingestion, background installation and public distribution out of the passive companion scope.
 - [ ] **Task 3.3: CI Token Budget Action (`actions/kedvio-action/`)**

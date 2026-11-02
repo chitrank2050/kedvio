@@ -1,6 +1,6 @@
 # Mac companion scope and metrics review
 
-This review establishes what the existing CLI can safely tell a future companion. It does not approve an app design or start app implementation. First review the packaged-candidate evidence in [the readiness record](../../release/mac-app-readiness.md), then compare ExtraHeadroom, Headroom and at least ten other relevant GitHub projects before selecting the app's feature set.
+This review establishes what the existing CLI can safely tell a future companion. It does not approve an app design or start app implementation. First review the packaged-candidate evidence in [the readiness record](../../release/mac-app-readiness.md), then review [the 14-repository comparison](../../evaluations/mac-companion/competitive-review.md) before selecting the app's feature set. The user selected workspace packing in addition to this initial passive brief; [the written design](mac-companion-design.md) remains subject to review before implementation.
 
 ## Purpose and proposed boundary
 

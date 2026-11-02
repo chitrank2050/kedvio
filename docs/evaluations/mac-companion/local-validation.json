@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-02T06:40:34.369543+00:00",
+  "runtime_source_commit": "f47698d8d82ee5b644269dff51fca359c69c24f6",
+  "install": {
+    "kind": "fresh_cargo_install_locked_offline",
+    "prefix": "/private/tmp/kedvio-review-install.BiLmp0",
+    "binary_sha256": "904d369eac7c693aba58811d9663db1dfafb36ba0e58cabe8cc17ba3636eee45",
+    "installation_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "version": "kedvio 0.3.2"
+  },
+  "checks": {
+    "compiled_library_generated_guidance": "lexical-structural, no AST/96% claim; pure factory output, no client-profile write",
+    "pack_redaction_and_original_json": "pass",
+    "snapshot_contract": {
+      "result": "pass",
+      "checks": [
+        "missing_is_not_zero",
+        "cache_schema_and_metric",
+        "independent_consent_defaults",
+        "legacy_reports_preserve_bytes_and_estimate_labels",
+        "empty_corrupt_and_future_ledger_are_distinct",
+        "zero_share_has_known_denominator",
+        "partial_share_uses_only_paired_counts",
+        "counts_are_client_separated_and_identity_free",
+        "pricing_and_event_interval_remain_unknown",
+        "snapshot_only_without_source_or_mutation",
+        "disable_preserves_counts",
+        "bad_snapshot_is_unavailable_not_zero"
+      ],
+      "scope": "invented local state; no native app, filesystem watcher or real-provider billing acceptance"
+    }
+  },
+  "quality": {
+    "rust_tests_passed": 552,
+    "rust_tests_ignored": 2,
+    "rustfmt": "pass",
+    "clippy_warnings_denied": "pass",
+    "rustdoc": "pass"
+  },
+  "scope": "same Mac, synthetic fixtures and separate install/state only; no competitor execution, real transcripts or normal client-profile writes; no app implementation or release"
+}
