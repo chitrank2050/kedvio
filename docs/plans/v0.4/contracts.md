@@ -1,6 +1,6 @@
 # v0.4.0 contract review
 
-Status: approved through PR #14 (merge `1e84fe8`); runtime and compatibility gates remain pending. No transcript reader, MCP server, client compatibility or SDK adoption is implemented by this document. This consolidates and supersedes the earlier unmerged `codex/v0.4-contracts` proposal; that branch is preserved as research history.
+Status: approved through PR #14 (merge `1e84fe8`); the original contract itself implements no runtime feature. Current scoped implementation and acceptance evidence is indexed in [the delivery status](README.md); closeout/release gates remain open. No transcript reader, MCP server, client compatibility or SDK adoption is implemented by this document. This consolidates and supersedes the earlier unmerged `codex/v0.4-contracts` proposal; that branch is preserved as research history.
 
 ## Intent and scope
 
