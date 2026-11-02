@@ -5,6 +5,7 @@ import pathlib
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -21,7 +22,18 @@ if args[:2] == ['pr', 'list']:
         existing = [pr for pr in existing if pr.get('baseRefName') == args[args.index('--base')+1]]
     print(json.dumps(existing))
 elif args[:2] == ['pr', 'create']:
-    body = pathlib.Path(args[args.index('--body-file')+1]).read_text()
+    print('GraphQL: Resource not accessible by integration (repository.defaultBranchRef)', file=sys.stderr)
+    sys.exit(1)
+elif args[:3] == ['api', '--method', 'POST']:
+    assert 'repos/{owner}/{repo}/pulls' in args
+    if data.get('deny_create'):
+        print('fixture PR permission failure', file=sys.stderr)
+        sys.exit(23)
+    fields = [args[i+1] for i, arg in enumerate(args[:-1]) if arg == '-f']
+    assert 'base=main' in fields and 'head=chore/release-v0.3.2' in fields
+    body_arg = args[args.index('-F')+1]
+    assert body_arg.startswith('body=@')
+    body = pathlib.Path(body_arg[len('body=@'):]).read_text()
     data['bodies'].append(body)
     data['existing'] = [{'url':'https://example.test/pr/1', 'state':'OPEN'}]
     state.write_text(json.dumps(data))
@@ -91,6 +103,18 @@ class PreparePrTests(unittest.TestCase):
         self.assertEqual(len(json.loads(self.state.read_text())['bodies']), 1)
         self.assertEqual(self.git('tag'), '')
 
+    def test_rest_failure_is_reported_without_losing_the_prepared_branch(self):
+        data = json.loads(self.state.read_text())
+        data['deny_create'] = True
+        self.state.write_text(json.dumps(data))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 23, result.stderr)
+        self.assertIn('fixture PR permission failure', result.stderr)
+        head = self.git('rev-parse', 'HEAD').strip()
+        self.assertEqual(self.git('ls-remote', 'origin', 'refs/heads/chore/release-v0.3.2').split()[0], head)
+        self.assertEqual(json.loads(self.state.read_text())['bodies'], [])
+        self.assertEqual(self.git('tag'), '')
+
     def test_existing_pr_or_published_tag_aborts_before_branch_creation(self):
         data = json.loads(self.state.read_text())
         data['existing'] = [{'url': 'https://example.test/pr/1', 'baseRefName': 'maintenance'}]
@@ -103,6 +127,18 @@ class PreparePrTests(unittest.TestCase):
         self.git('push', 'origin', 'v0.3.2')
         self.assertNotEqual(self.prepare().returncode, 0)
         self.assertEqual(json.loads(self.state.read_text())['bodies'], [])
+
+    def test_workflow_preserves_preparation_failure_through_summary_tee(self):
+        workflow = (ROOT / '.github/workflows/prepare-release.yml').read_text()
+        step = workflow.split('      - name: Create preparation PR\n', 1)[1]
+        script = textwrap.dedent(step.split('        run: |\n', 1)[1])
+        script = script.replace('GH_TOKEN="$RELEASE_GIT_TOKEN" gh auth setup-git', ':')
+        command = 'bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md"'
+        self.assertIn(command, script)
+        script = script.replace(command, 'bash -c "exit 7"')
+        env = dict(self.env, GITHUB_STEP_SUMMARY=str(self.directory / 'summary'))
+        result = subprocess.run(['bash', '-e', '-c', script], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 7, result.stderr)
 
     def test_already_aligned_source_does_not_open_a_pr_or_tag(self):
         for name in ['Cargo.toml', 'Cargo.lock', 'tools/pack-evaluation/Cargo.lock']:
