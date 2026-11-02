@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "recorded_utc": "2026-11-02T05:01:46.299486+00:00",
+  "source_commit": "673bc720bc7452f0f00536d828681b1fd7dfee4e",
+  "source_note": "Pipeline-created version-only preparation commit; automation/doc changes do not change binary source.",
+  "version": "0.4.0",
+  "installation": {
+    "version": "kedvio 0.4.0",
+    "binary_sha256": "fb2a68fb05647b326eaaa541003f37f383888ae4a4059d7746eb9c2cb7e72c9c",
+    "installation_metadata_sha256": "8d5d8bfcf317ad3f755ec1613cf2eb37c3cc443467330aa8a94658f7a26ae098",
+    "fresh_state": true
+  },
+  "stable_baseline": {
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0"
+  },
+  "telemetry": {
+    "result": "pass",
+    "backend": "loopback_synthetic_usage_no_forwarding",
+    "clients": {
+      "codex": {
+        "version": "codex-cli 0.160.0",
+        "checks": [
+          "native_envelope",
+          "normalization",
+          "replay",
+          "copy",
+          "content_free_state",
+          "disable_without_source",
+          "independent_reset",
+          "new_history",
+          "baseline_copy",
+          "new_record_after_consent",
+          "cache_json_share",
+          "snapshot_unchanged",
+          "explicit_pricing",
+          "disabled_cache_report"
+        ],
+        "recorded_counts": {
+          "input": 150,
+          "read": 80,
+          "write": 0,
+          "output": 10
+        }
+      },
+      "claude": {
+        "version": "2.1.285 (Claude Code)",
+        "checks": [
+          "native_envelope",
+          "normalization",
+          "replay",
+          "copy",
+          "content_free_state",
+          "disable_without_source",
+          "independent_reset",
+          "new_history",
+          "baseline_copy",
+          "new_record_after_consent",
+          "cache_json_share",
+          "snapshot_unchanged",
+          "explicit_pricing",
+          "disabled_cache_report"
+        ],
+        "recorded_counts": {
+          "input": 180,
+          "read": 60,
+          "write": 20,
+          "output": 10
+        }
+      }
+    },
+    "regressions": {
+      "outline": "pass",
+      "map": "pass",
+      "pack": "pass",
+      "pack_fail_closed_output_preserved": "pass",
+      "ordinary_savings": "pass",
+      "ordinary_metrics_consent_isolation": "pass"
+    }
+  },
+  "client_configuration_protocol": {
+    "result": "configuration_and_protocol_pass",
+    "targets": [
+      "cursor",
+      "windsurf",
+      "devin",
+      "antigravity",
+      "vscode",
+      "claude-desktop",
+      "claude",
+      "codex",
+      "opencode"
+    ],
+    "native_editor_invocation_rerun": false
+  },
+  "server": {
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "result": "pass",
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees"
+  },
+  "quality": {
+    "rust_tests_passed": 549,
+    "rust_tests_ignored": 2,
+    "format_clippy_docs": "pass",
+    "rust_1_88_all_targets": "pass",
+    "ide_harness_guard_tests": 9,
+    "release_helper_suites": "pass; final prepare-pr regression suite 5 tests",
+    "content_actionlint_offline_zizmor": "pass; existing zizmor suppressions unchanged",
+    "dependency_audit": "advisories, bans, licenses and sources pass; configured unused-license/duplicate warnings remain"
+  },
+  "preparation_recovery": {
+    "run": "https://github.com/chitrank2050/kedvio/actions/runs/41390943486",
+    "observed": "Version branch pushed; PR-only App token failed gh pr create defaultBranchRef discovery. Workflow tee hid the failure.",
+    "regressions": "Restricted-token CLI fixture and actual workflow pipeline both failed before fix and pass after; REST errors preserve prepared branch and return failure.",
+    "fix": "Explicit REST pull creation without broader token permissions; workflow pipefail.",
+    "live_app_token_rest_validation": "Not performed; tested request shape and failure propagation locally. Current PR recovered with user GitHub authentication."
+  },
+  "limitations": [
+    "Local source-built preparation candidate, not a published or attested release artifact.",
+    "Telemetry uses pinned installed clients with a non-forwarding synthetic backend; broader workflows and real-provider billing remain unclaimed.",
+    "Native IDE and dashboard TTY evidence retain their original committed binary hashes; not relabelled as this versioned build."
+  ],
+  "remaining": [
+    "Review and merge preparation PR",
+    "Publish through the existing GitHub Release workflow when authorized",
+    "Verify published version, checksums and installed release artifact on this Mac"
+  ],
+  "public_distribution": false,
+  "result": "preparation acceptance passed; official release-artifact acceptance pending"
+}
