@@ -11,6 +11,10 @@ kedvio mcp disconnect --client vscode
 
 Repeat `--root` for up to eight approved directories. Roots are bound in argument order; no current-directory or editor-root grant is inferred. Setup performs a local initialize/tools-list/EOF check before changing configuration. It grants no historical artifacts and never enables transcript ingestion or metrics. Exact artifact expansion remains an independently granted manual server-launch option.
 
+## Release qualification scope
+
+v0.4.0 native IDE acceptance is limited to **VS Code and Antigravity**. Antigravity configuration and native acceptance are still pending; it is not yet a supported `--client` value. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is [deferred](../../ROADMAP.md#deferred-native-ide-acceptance-after-v040) and does not block v0.4.0. Their existing adapters retain automated configuration/protocol coverage, without a native compatibility claim. Existing CLI-client behavior is unchanged.
+
 ## Configuration targets
 
 These are default local configuration locations on macOS. Custom profiles, remote workspaces, Insiders builds, alternate config directories and organization-managed configurations are not auto-detected or rewritten.
@@ -42,7 +46,7 @@ Kedvio checks for document changes before write and verifies after write with on
 
 `mcp list` labels an unchanged owned entry **configured**, an altered/unowned entry **external_or_customized**, and a malformed document **invalid_config**. These labels do not imply that a running editor has loaded or trusted the server.
 
-Reload the client, approve the server/workspace through its normal UI, discover tools and invoke one on synthetic data to establish actual-client compatibility. Setup does not edit trust stores or bypass approvals. The server accepts both FIFO pipes and Unix stream socket-pair stdio used by native clients. The four planned editor targets still require pinned-version reload, permission, invocation and lifecycle acceptance; local configuration/protocol tests alone do not close that gate.
+Reload the client, approve the server/workspace through its normal UI, discover tools and invoke one on synthetic data to establish actual-client compatibility. Setup does not edit trust stores or bypass approvals. The server accepts both FIFO pipes and Unix stream socket-pair stdio used by native clients. The VS Code and Antigravity release targets require pinned-version reload, permission, invocation, cancellation/recovery and lifecycle acceptance; local configuration/protocol tests alone do not close that gate.
 
 ## Repeat local acceptance
 
@@ -59,7 +63,7 @@ The script uses synthetic homes and explicit roots, checks eight configuration r
 
 The [VS Code acceptance record](../../tools/mcp-client-acceptance/vscode-result.json) covers version 1.138.0 using a fresh isolated install and separate user-data, extensions, home and synthetic workspace. Workspace trust was approved through the native UI. A disposable extension invoked the three discovered tools through the global `vscode.lm.invokeTool` API without a provider request. Original nested JSON survived packing. Closing the owned editor stopped its server; restart reconnected. Managed disconnect followed by reload removed the server from the native list.
 
-The follow-up fresh-install run also exercised native per-tool confirmation dialogs. Parent-path and symlink access were denied, a one-token budget was rejected, and a synthetic credential was redacted. A process observer triggered cancellation only after a real worker appeared; that worker exited, the server stayed alive, and a subsequent outline succeeded. The follow-up exposed a native confirmation outside the browser snapshot, so the earlier timeout was insufficient evidence of a server failure. Operators must inspect native prompts as well as the editor workbench. This establishes the global tool API and its confirmations; model-driven chat remains unverified. The isolated editor reported an unavailable OS keyring; no encryption setting was changed. Claude Desktop, Cursor, Windsurf and official release-artifact acceptance remain open. The full editor gate is not complete.
+The follow-up fresh-install run also exercised native per-tool confirmation dialogs. Parent-path and symlink access were denied, a one-token budget was rejected, and a synthetic credential was redacted. A process observer triggered cancellation only after a real worker appeared; that worker exited, the server stayed alive, and a subsequent outline succeeded. The follow-up exposed a native confirmation outside the browser snapshot, so the earlier timeout was insufficient evidence of a server failure. Operators must inspect native prompts as well as the editor workbench. This establishes the global tool API and its confirmations; model-driven chat remains unverified. The isolated editor reported an unavailable OS keyring; no encryption setting was changed. Cursor, Devin, legacy Windsurf and Claude Desktop native checks are deferred. Antigravity and official release-artifact acceptance remain open; the narrowed release gate is not complete.
 
 ## Consolidated IDE acceptance
 
@@ -68,7 +72,7 @@ The [matrix](../../tools/mcp-client-acceptance/ide-matrix.json) separates curren
 Use the shared helper for a freshly installed candidate and one selected editor (`cursor`, `windsurf`, `devin` or `vscode`):
 
 ```sh
-python3 tools/mcp-client-acceptance/ide.py prepare --client cursor --install-prefix /path/to/fresh/prefix
+python3 tools/mcp-client-acceptance/ide.py prepare --client vscode --install-prefix /path/to/fresh/prefix
 python3 tools/mcp-client-acceptance/ide.py launch --case /private/tmp/kedvio-ide-EXAMPLE
 python3 tools/mcp-client-acceptance/ide.py collect --case /private/tmp/kedvio-ide-EXAMPLE
 python3 tools/mcp-client-acceptance/ide.py stop --case /private/tmp/kedvio-ide-EXAMPLE

@@ -147,16 +147,18 @@
         "other_state": "OS userInfo().homedir, app logs, updater cache and safeStorage Keychain surfaces remain outside a profile-directory guarantee"
       },
       "source": "Installed public app.asar static inspection; no private profile reads"
+    },
+    "antigravity": {
+      "native_acceptance": "pending; no configuration or native qualification claimed",
+      "release_target": true
     }
   },
   "normal_client_configuration_modified": false,
   "provider_requests": false,
   "result": "partial_native_matrix; not_release_qualified",
   "remaining": [
-    "Authenticated native Cursor and Devin tool invocation",
-    "Legacy Windsurf native acceptance when that build is available",
-    "Claude Desktop acceptance in separate OS test session",
-    "Model-driven VS Code invocation",
+    "VS Code current-candidate native qualification with documented invocation scope",
+    "Antigravity configuration/schema verification and isolated native acceptance",
     "Official release-artifact acceptance"
   ],
   "references": [
@@ -224,5 +226,19 @@
     "store_lock_regression": "Duplicated file handle kept writer lease alive after Store drop. Regression failed before explicit unlock and passes after; closing an old duplicate cannot unlock a new writer.",
     "initial_failure": "One full-suite run returned Busy after Store drop; exact historical subprocess timing is not proven.",
     "fresh_installed_candidate": "All eight configuration/protocol routes and installed-server regressions repeated after lock fix; historical native editor evidence retains earlier binary provenance."
+  },
+  "release_scope": {
+    "version": "0.4.0",
+    "native_targets": [
+      "vscode",
+      "antigravity"
+    ],
+    "deferred_native_targets": [
+      "cursor",
+      "devin",
+      "windsurf",
+      "claude-desktop"
+    ],
+    "policy": "Existing adapters retain automated configuration/protocol coverage; deferred native checks do not block v0.4.0. Historical evidence remains unchanged."
   }
 }
