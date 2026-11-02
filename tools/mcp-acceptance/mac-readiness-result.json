@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-02T05:49:20.351332+00:00",
+  "source": {
+    "source_commit": "82c5cbf5a9277beee1a9d9e2320986c7b29733bc",
+    "source_dirty": false,
+    "artifact_kind": "local_candidate_official_archive_layout",
+    "target": "aarch64-apple-darwin",
+    "version": "0.3.2"
+  },
+  "environment": {
+    "os": "macOS",
+    "os_version": "27.0.1",
+    "architecture": "arm64",
+    "rust": "rustc 1.93.1 (01f6ddf75 2026-02-11)"
+  },
+  "published_baseline": {
+    "tag": "v0.3.2",
+    "published_at": "2026-10-20T12:57:40Z",
+    "source": "https://github.com/chitrank2050/kedvio/releases/tag/v0.3.2",
+    "download_method": "authenticated gh release download",
+    "kind": "checksum_verified_archive",
+    "archive": "kedvio-aarch64-apple-darwin.tar.gz",
+    "archive_sha256": "b19eb1c9b81d88519d735140b20f4385b0fe39161d19d582c09e90bce00c1484",
+    "binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "publisher_authenticity": "not_established_by_checksum"
+  },
+  "candidate_acceptance": {
+    "schema": 1,
+    "date": "2026-11-02T05:48:55.914136+00:00",
+    "binary": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-archive-install-4kkcxt6a/bin/kedvio",
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "211f6b6911b55872279ed68f15f46da321d6a66858a473b843a76a6d498fd81f",
+    "installation": {
+      "kind": "checksum_verified_archive",
+      "archive": "kedvio-aarch64-apple-darwin.tar.gz",
+      "archive_sha256": "fdf1ac6c6d8f6aa88ac7a4db81e62e57736aca38e1ffa27413337031b7101d73",
+      "binary_sha256": "211f6b6911b55872279ed68f15f46da321d6a66858a473b843a76a6d498fd81f",
+      "publisher_authenticity": "not_established_by_checksum"
+    },
+    "installation_metadata_sha256": null,
+    "binary_bytes": 6106032,
+    "stable_binary_bytes": 5157040,
+    "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "limits": {
+      "input_bytes": 65536,
+      "encoded_output_bytes": 2097152,
+      "pending_requests": 8,
+      "active_workers": 1
+    },
+    "companion_snapshot_contract": {
+      "result": "pass",
+      "checks": [
+        "missing_is_not_zero",
+        "cache_schema_and_metric",
+        "independent_consent_defaults",
+        "legacy_reports_preserve_bytes_and_estimate_labels",
+        "empty_corrupt_and_future_ledger_are_distinct",
+        "zero_share_has_known_denominator",
+        "partial_share_uses_only_paired_counts",
+        "counts_are_client_separated_and_identity_free",
+        "pricing_and_event_interval_remain_unknown",
+        "snapshot_only_without_source_or_mutation",
+        "disable_preserves_counts",
+        "bad_snapshot_is_unavailable_not_zero"
+      ],
+      "scope": "invented local state; no native app, filesystem watcher or real-provider billing acceptance"
+    },
+    "initialize_seconds": {
+      "samples": [
+        0.002764333039522171,
+        0.0026876669726334512,
+        0.0029776659794151783,
+        0.002902999985963106,
+        0.002480833965819329
+      ],
+      "median": 0.002764333039522171
+    },
+    "parent_idle_rss_bytes": {
+      "samples": [
+        9273344,
+        9289728,
+        9322496,
+        9322496,
+        9273344
+      ],
+      "maximum": 9322496
+    },
+    "worker_start_rss_bytes": {
+      "samples": [
+        9142272,
+        5095424,
+        5160960
+      ],
+      "maximum": 9142272,
+      "scope": "startup samples, not peak-memory bounds"
+    },
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees",
+    "result": "pass"
+  },
+  "quality": {
+    "rust_tests_passed": 552,
+    "rust_tests_ignored": 2,
+    "rustfmt": "pass",
+    "clippy_warnings_denied": "pass",
+    "rustdoc": "pass",
+    "archive_guard_tests": 8,
+    "actionlint": "pass",
+    "zizmor_offline": "pass_with_existing_suppression",
+    "content_checks": "pass",
+    "release_helpers": "pass",
+    "initial_test_run": "One pre-existing RTK 2s timing test failed during concurrent build; focused run and two subsequent complete suites passed. Cause not established; no speculative timeout change.",
+    "local_candidate_builder": "pass"
+  },
+  "scope_review": {
+    "document": "docs/plans/v0.5/mac-companion-readiness.md",
+    "status": "preliminary_reviewed",
+    "app_implemented": false,
+    "competitive_comparison": "next: verify ExtraHeadroom/Headroom identities and compare at least ten additional distinct relevant repositories before final app design approval"
+  },
+  "release_actions": {
+    "version_changed": false,
+    "changelog_changed": false,
+    "release_workflow_dispatched": false,
+    "tag_created": false,
+    "release_published": false,
+    "public_distribution": false,
+    "official_future_release_artifact_verification": "pending_explicit_release_approval_and_publication"
+  },
+  "limitations": [
+    "Local candidate, not an official GitHub-hosted or published build; checksum integrity is not publisher attestation.",
+    "Fresh archive install on the existing Mac, not a clean machine or a new native IDE qualification.",
+    "No real transcripts, user client profile changes, model requests or invoice/billing validation.",
+    "Native Swift decoder, UI, accessibility, lifecycle, performance and signed distribution acceptance belong to future app implementation."
+  ]
+}

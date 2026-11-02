@@ -156,6 +156,7 @@ These are non-blocking follow-ups with no committed release version. Promote eac
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
 
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
-  - Decoupled native Swift/SwiftUI menu bar application reading `~/.local/state/kedvio/metrics.jsonl` via `FSEventStream`.
+  - Proposed native Swift/SwiftUI menu-bar view of CLI aggregate reports; see [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
+  - Compare ExtraHeadroom, Headroom and at least ten other relevant repositories before approving the app design. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
   - Pre-packaged GitHub Action to enforce PR context budgets.

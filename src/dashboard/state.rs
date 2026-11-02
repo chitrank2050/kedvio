@@ -238,7 +238,7 @@ impl DashboardState {
             Vec::new()
         };
 
-        match MetricsLedger::load(&self.ledger_path) {
+        match MetricsLedger::load_snapshot(&self.ledger_path) {
             Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
                 self.report = SavingsReport::from_events(&[])
                     .with_rtk_summary(rtk_summary)

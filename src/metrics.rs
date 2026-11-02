@@ -109,6 +109,13 @@ impl MetricsLedger {
         Self::load_single_file(path)
     }
 
+    /// Reads a writer-serialized snapshot without migrating or deleting legacy data.
+    /// May create the ledger's lock file, but leaves all ledger contents unchanged.
+    pub fn load_snapshot(path: &Path) -> Result<Self, io::Error> {
+        let _lock = acquire_metrics_lock(path)?;
+        Self::read_single_file(path, false)
+    }
+
     /// Reads a combined snapshot of two explicitly selected ledgers.
     /// Both files remain unchanged; callers must not persist the snapshot as an import.
     /// Locks are acquired in path order to serialize with writers without lock inversion.

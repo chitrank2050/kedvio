@@ -198,6 +198,7 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test --all-features
           cargo doc --no-deps
+          python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
 
       - name: Build release binary
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
@@ -213,7 +214,7 @@ jobs:
           binary="target/aarch64-apple-darwin/release/kedvio"
           python3 scripts/release/verify-version.py "$TAG_NAME" --binary "$binary"
           archive="dist/kedvio-aarch64-apple-darwin.tar.gz"
-          tar -czf "$archive" -C "$(dirname "$binary")" "$(basename "$binary")"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$binary")" "$(basename "$binary")"
           (cd dist && shasum -a 256 "$(basename "$archive")") > "$archive.sha256"
 
       # TODO(release): remove the visibility guard and make this required once

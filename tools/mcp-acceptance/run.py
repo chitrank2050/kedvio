@@ -13,6 +13,9 @@ import subprocess
 import tempfile
 import time
 
+from archive_install import install_archive
+from snapshot_contract import check_snapshot_contract
+
 
 class Session:
     def __init__(self, binary, root, state, artifact=None):
@@ -97,13 +100,27 @@ def alive(pid):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--install-prefix', type=pathlib.Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--install-prefix', type=pathlib.Path)
+    source.add_argument('--archive', type=pathlib.Path, help='Trusted release archive; installs into a fresh temporary prefix')
+    parser.add_argument('--archive-checksum', type=pathlib.Path)
+    parser.add_argument('--expected-version', help='Required for archives, for example 0.3.2')
     parser.add_argument('--stable-kedvio', type=pathlib.Path, required=True)
     parser.add_argument('--report', type=pathlib.Path, required=True)
     args = parser.parse_args()
-    prefix = args.install_prefix.resolve(strict=True)
+    if args.archive:
+        if not args.archive_checksum or not args.expected_version:
+            parser.error('--archive requires --archive-checksum and --expected-version')
+        prefix, installation = install_archive(args.archive, args.archive_checksum)
+    else:
+        if args.archive_checksum or args.expected_version:
+            parser.error('Archive verification flags require --archive')
+        prefix = args.install_prefix.resolve(strict=True)
+        assert (prefix / '.crates2.json').is_file()
+        installation = {'kind': 'cargo_install', 'metadata_sha256': hashlib.sha256(
+            (prefix / '.crates2.json').read_bytes()).hexdigest()}
     binary = prefix / 'bin' / 'kedvio'
-    assert binary.is_file() and (prefix / '.crates2.json').is_file()
+    assert binary.is_file()
     stable = args.stable_kedvio.resolve(strict=True)
     capture = pathlib.Path(tempfile.mkdtemp(prefix='kedvio-mcp-acceptance-', dir='/private/tmp'))
     root = capture / 'workspace'
@@ -117,11 +134,15 @@ def main():
     report = {'schema': 1, 'date': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'binary': str(binary), 'version': run(binary, ['--version'], env).decode().strip(),
               'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
-              'installation_metadata_sha256': hashlib.sha256((prefix / '.crates2.json').read_bytes()).hexdigest(),
+              'installation': installation,
+              'installation_metadata_sha256': installation.get('metadata_sha256'),
               'binary_bytes': binary.stat().st_size, 'stable_binary_bytes': stable.stat().st_size,
               'stable_binary_sha256': hashlib.sha256(stable.read_bytes()).hexdigest(),
               'checks': {}, 'limits': {'input_bytes': 65536, 'encoded_output_bytes': 2097152,
                                       'pending_requests': 8, 'active_workers': 1}}
+    if args.expected_version:
+        assert report['version'] == 'kedvio ' + args.expected_version, 'packaged executable version mismatch'
+    report['companion_snapshot_contract'] = check_snapshot_contract(binary, capture / 'snapshot-contract')
     for name, command in [
         ('outline', ['outline', str(root / 'main.rs')]),
         ('pack', ['pack', str(root), '--format', 'json']),

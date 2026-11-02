@@ -92,7 +92,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 ### 9. Local Metrics Ledger & Adaptive Failure Learning
 
-- **Zero-Trust Metrics:** Atomic append-only ledger in `~/.local/state/kedvio/metrics.jsonl`.
+- **Zero-Trust Metrics:** Local versioned ledger at `<Kedvio root>/metrics.jsonl`; macOS defaults to `~/Library/Application Support/Kedvio`.
 - **`kedvio learn`:** Analyzes recent git commit history and compiler error patterns to synthesize actionable rules in `AGENTS.md` and `CLAUDE.md`.
 
 ### 10. Managed Tool Catalog (6 Best-of-Breed Tools)
@@ -194,7 +194,7 @@ The following capabilities are fully implemented, verified, and passing 370+ uni
 
 - **Goal:** Deliver casual visibility matching Extra Headroom's desktop appeal while keeping Kedvio zero-daemon.
 - **Capabilities:**
-  - **Decoupled Native Swift App:** Tiny (<4 MB) menu bar app reading `~/.local/state/kedvio/metrics.jsonl` via `FSEventStream` in read-only mode.
+  - **Decoupled Native Swift App:** Optional Swift/SwiftUI menu-bar view of CLI aggregate reports. Review [the scope and metrics contract](docs/plans/v0.5/mac-companion-readiness.md) and the repository comparison before freezing the design; measure footprint rather than claiming an unverified size target.
 
 ---
 
@@ -334,7 +334,7 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/
 - [x] **Task 2.1: Transcript ingestion** — Codex 0.160.0 and Claude Code 2.1.285 implementations include separate consent, private atomic state, keyed deduplication/exclusions, bounded fair scans and counts/coverage JSON; see [usage and limits](docs/reference/transcripts.md). Production tests use invented logs and replacement-boundary injection. Both installed clients passed local acceptance against a synthetic loopback backend, with stable v0.3.2 regression comparison. Real-provider behavior and broader client workflows/versions remain explicitly unclaimed.
 - [x] **Task 2.2: Reports and pricing** — Implemented client-separated `savings --cache` counts/coverage, snapshot-only dashboard gauges and explicit offline fixed-point estimates with negative/unknown states; see [reporting plan](docs/plans/v0.4/reporting.md) and [usage](docs/reference/transcripts.md#cache-reports). Source event intervals/model attribution remain unavailable and pricing requires displayed whole-selection assumptions. Independent review found no concrete regressions; clean-installed release-binary acceptance passed on this Mac for both pinned clients against the loopback fixture and published v0.3.2, including an interactive dashboard smoke test. Real-provider billing remains unclaimed.
 - [x] **Task 2.3: Scoped stdio tools** — Official RMCP 3.8.0 on Rust 1.88, bounded Unix pipe transport, session-owned cancellable workers, explicit workspace roots and independent exact-artifact grants. Twenty adversarial process tests and a fresh-install Mac acceptance pass; ordinary context commands match the verified v0.3.2 binary. See [implementation decisions](docs/plans/v0.4/mcp-implementation.md), [server contract](docs/reference/mcp-server.md) and [acceptance report](tools/mcp-acceptance/result.json). Editor-specific acceptance remains Task 2.4.
-- [ ] **Task 2.4: Client and release acceptance** — Scoped connect/check/disconnect adapters and complete-entry ownership are implemented for the four planned configuration targets plus explicit current Devin and Claude Code/Codex/OpenCode. Local protocol and configuration round trips are covered; [setup and acceptance](docs/reference/mcp-clients.md) distinguishes that evidence from actual-client compatibility. The v0.4.0 native acceptance scope is VS Code and Antigravity only: record exact-version discovery, permission/tool invocation, cancellation/recovery, lifecycle and configuration removal. Antigravity IDE 2.5.5 passed signed-in isolated native discovery, invocation, one-time permissions, rejection/redaction, cancellation/recovery and shutdown; see the [native record](tools/mcp-client-acceptance/antigravity-result.json). VS Code 1.144.0 passed final-candidate native API invocation, confirmations, rejection/redaction, cancellation/recovery and removal through a macOS new-instance launch; see the [current record](tools/mcp-client-acceptance/vscode-candidate-result.json). Earlier evidence retains its original provenance. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is deferred to the [roadmap](ROADMAP.md#deferred-native-ide-acceptance-after-v040), not a v0.4.0 blocker. Retain automated coverage for existing adapters. Official release-artifact verification remains required. Keep public distribution held.
+- [ ] **Task 2.4: Client and release acceptance** — Scoped connect/check/disconnect adapters and complete-entry ownership are implemented for the four planned configuration targets plus explicit current Devin and Claude Code/Codex/OpenCode. Local protocol and configuration round trips are covered; [setup and acceptance](docs/reference/mcp-clients.md) distinguishes that evidence from actual-client compatibility. The v0.4.0 native acceptance scope is VS Code and Antigravity only: record exact-version discovery, permission/tool invocation, cancellation/recovery, lifecycle and configuration removal. Antigravity IDE 2.5.5 passed signed-in isolated native discovery, invocation, one-time permissions, rejection/redaction, cancellation/recovery and shutdown; see the [native record](tools/mcp-client-acceptance/antigravity-result.json). VS Code 1.144.0 passed final-candidate native API invocation, confirmations, rejection/redaction, cancellation/recovery and removal through a macOS new-instance launch; see the [current record](tools/mcp-client-acceptance/vscode-candidate-result.json). Earlier evidence retains its original provenance. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is deferred to the [roadmap](ROADMAP.md#deferred-native-ide-acceptance-after-v040), not a v0.4.0 blocker. Retain automated coverage for existing adapters. [Packaged-candidate readiness](docs/release/mac-app-readiness.md) exercises exact extracted bytes; official published release-artifact verification remains required after publication is explicitly approved. Keep public distribution held.
 
 ---
 
@@ -345,8 +345,9 @@ The [phased delivery plan](docs/plans/v0.4/README.md), [approved contract](docs/
   - Expand client adapter path resolution for Linux standard desktop/CLI environments.
 - [ ] **Task 3.2: Native macOS Menu-Bar Companion (`apps/kedvio-bar`)**
   - Lightweight Swift/SwiftUI menu bar application.
-  - Reads `~/.local/state/kedvio/metrics.jsonl` via `FSEventStream`.
-  - Displays live token count, active clients, and launches terminal dashboard.
+  - Proposed report boundary and prerequisites are in [the scope and metrics review](docs/plans/v0.5/mac-companion-readiness.md); compare ExtraHeadroom, Headroom and at least ten other relevant repositories before design approval.
+  - Display qualified counts/estimates, per-client consent/coverage and freshness, with an explicit terminal-dashboard action. Stored client labels do not establish liveness.
+  - Keep raw/private state parsing, automatic transcript ingestion, background installation and public distribution out of the passive companion scope.
 - [ ] **Task 3.3: CI Token Budget Action (`actions/kedvio-action/`)**
   - GitHub Action to run `kedvio pack --check-tokens <limit>` on pull requests.
   - Posts context footprint reports as PR comments.
