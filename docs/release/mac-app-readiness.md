@@ -23,7 +23,12 @@ Run from the repository checkout, substituting trusted archive/receipt paths and
 
 ```sh
 python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
-python3 tools/mcp-acceptance/run.py   --archive /path/to/kedvio-aarch64-apple-darwin.tar.gz   --archive-checksum /path/to/kedvio-aarch64-apple-darwin.tar.gz.sha256   --expected-version 0.3.2   --stable-kedvio /path/to/verified-v0.3.2/kedvio   --report /path/to/new-acceptance-report.json
+python3 tools/mcp-acceptance/run.py \
+  --archive /path/to/kedvio-aarch64-apple-darwin.tar.gz \
+  --archive-checksum /path/to/kedvio-aarch64-apple-darwin.tar.gz.sha256 \
+  --expected-version 0.3.2 \
+  --stable-kedvio /path/to/verified-v0.3.2/kedvio \
+  --report /path/to/new-acceptance-report.json
 ```
 
 The cargo-install mode remains available. The archive mode requires a trusted input source: an attacker can replace both an executable and its checksum. The expected version is an additional consistency check, not authentication or sufficient feature detection.
@@ -34,6 +39,6 @@ The [Mac companion review](../plans/v0.5/mac-companion-readiness.md) documents c
 
 Next, compare verified ExtraHeadroom and Headroom repositories plus at least ten other distinct relevant projects, with dated primary-source evidence distinguishing popularity from actual trending activity. Use that review to approve the app design, features and implementation plan. No app scaffold, UI or Swift dependency is included here.
 
-The selected native IDE records retain their earlier exact-version/source provenance. These CLI/stdin checks do not requalify an IDE or resolve the inconclusive fresh VS Code workbench startups. No real transcripts, normal client configuration or model sessions are used.
+The selected native IDE records retain their earlier exact-version/source provenance. These CLI/stdio checks do not requalify an IDE or resolve the inconclusive fresh VS Code workbench startups. No real transcripts, normal client configuration or model sessions are used.
 
 Official published-artifact acceptance is still pending for a future explicitly approved release: verify its exact downloaded archive, receipt, executable/version and applicable behavior after publication. The current Release workflow publishes when dispatched, so it is not run to obtain a non-publishing candidate. Interim releases remain 0.3.x; v0.4.0 requires full milestone review and explicit approval. No tag, release, manifest/lockfile/CHANGELOG change, Homebrew or crates.io publication is included.
