@@ -26,6 +26,8 @@ pub enum EditorKind {
     Windsurf,
     /// Devin Local current native MCP configuration (not the legacy Windsurf path).
     Devin,
+    /// Antigravity IDE current global MCP configuration.
+    Antigravity,
     /// VS Code default local user-profile MCP configuration.
     VsCode,
 }
@@ -55,6 +57,7 @@ impl EditorAdapter {
             EditorKind::Cursor => ".cursor/mcp.json",
             EditorKind::Windsurf => ".codeium/windsurf/mcp_config.json",
             EditorKind::Devin => ".config/devin/mcp_config.json",
+            EditorKind::Antigravity => ".gemini/config/mcp_config.json",
             #[cfg(target_os = "macos")]
             EditorKind::VsCode => "Library/Application Support/Code/User/mcp.json",
             #[cfg(not(target_os = "macos"))]
@@ -215,6 +218,7 @@ impl ClientAdapter for EditorAdapter {
             EditorKind::Cursor => "cursor",
             EditorKind::Windsurf => "windsurf",
             EditorKind::Devin => "devin",
+            EditorKind::Antigravity => "antigravity",
             EditorKind::VsCode => "vscode",
         }
     }
@@ -227,6 +231,7 @@ impl ClientAdapter for EditorAdapter {
             EditorKind::Cursor => "Cursor",
             EditorKind::Windsurf => "Windsurf Cascade (legacy)",
             EditorKind::Devin => "Devin Local",
+            EditorKind::Antigravity => "Antigravity IDE",
             EditorKind::VsCode => "VS Code",
         }
     }

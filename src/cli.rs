@@ -403,7 +403,7 @@ pub enum McpCommand {
     /// Configure the scoped Kedvio server for one explicitly selected client.
     #[cfg(unix)]
     Connect {
-        /// Client: cursor, windsurf (legacy Cascade), devin, vscode, claude-desktop, claude, codex or opencode.
+        /// Client: cursor, windsurf (legacy Cascade), devin, antigravity, vscode, claude-desktop, claude, codex or opencode.
         #[arg(long)]
         client: String,
         /// Explicit workspace roots; no implicit current-directory grant.
