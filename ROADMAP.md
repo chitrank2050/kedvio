@@ -140,8 +140,18 @@ Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/pl
 - [ ] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
 - [ ] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
 - [ ] **Headless, client-launched stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
-- [ ] **Client acceptance:** Cursor, Windsurf, VS Code and Claude Desktop through verified adapters/configuration rollback and versioned real-client checks.
+- [x] **Client acceptance:** VS Code 1.144.0 native API and Antigravity IDE 2.5.5 native agent routes passed fresh-candidate discovery, one-time permissions, invocation, cancellation/recovery and removal/shutdown checks on this Mac. See the [current matrix](tools/mcp-client-acceptance/ide-matrix.json) for exact provenance and limitations; model-driven Copilot chat is unclaimed. Keep automated configuration/protocol coverage for existing adapters; other IDE native tests are deferred below. Official release-artifact verification remains separate.
 - [ ] **Stable release:** Sequential reviewed phase PRs, then Prepare Release for v0.4.0 after all acceptance gates. No speculative alpha/beta/rc tags or public distribution changes.
+
+### Deferred native IDE acceptance (after v0.4.0)
+
+Limit v0.4.0 to VS Code and Antigravity so unavailable apps, account requirements and OS isolation work do not delay delivery. Existing configuration adapters and automated safety tests remain; configuration checks do not certify native invocation.
+
+- [ ] **Cursor:** Resume exact-version native invocation, permissions, cancellation/recovery, reload and removal using an authenticated isolated test profile. Retain the earlier discovery evidence with its original provenance.
+- [ ] **Devin / legacy Windsurf:** Test each distinct configuration target with its matching installed client and isolated profile; authenticate where required. Do not substitute Devin evidence for legacy Windsurf.
+- [ ] **Claude Desktop:** Use a separate macOS user or VM for native discovery, invocation, permissions and lifecycle/removal acceptance.
+
+These are non-blocking follow-ups with no committed release version. Promote each client to native-qualified support only after its evidence passes.
 
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
 

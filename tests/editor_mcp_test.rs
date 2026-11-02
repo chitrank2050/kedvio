@@ -26,7 +26,13 @@ fn entry() -> McpEntry {
 
 #[test]
 fn editors_preserve_comments_and_unrelated_settings_and_remove_only_owned_entry() {
-    for kind in [EditorKind::Cursor, EditorKind::Windsurf, EditorKind::VsCode] {
+    for kind in [
+        EditorKind::Cursor,
+        EditorKind::Windsurf,
+        EditorKind::Devin,
+        EditorKind::VsCode,
+        EditorKind::Antigravity,
+    ] {
         let temp = tempfile::tempdir().unwrap();
         let adapter =
             EditorAdapter::new(temp.path().join("home"), temp.path().join("receipts"), kind);
@@ -160,4 +166,27 @@ fn verified_execution_uses_the_receipt_matched_snapshot() {
     std::fs::write(path, altered).unwrap();
     assert_eq!(approved, entry());
     assert!(adapter.verified_entry("kedvio").is_err());
+}
+
+#[test]
+fn antigravity_uses_current_global_config_without_adopting_legacy_entries() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let legacy = home.join(".gemini/antigravity/mcp_config.json");
+    std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+    let original = r#"{"mcpServers":{"kedvio":{"command":"custom-command"}}}"#;
+    std::fs::write(&legacy, original).unwrap();
+    let adapter = EditorAdapter::new(
+        home.clone(),
+        temp.path().join("receipts"),
+        EditorKind::Antigravity,
+    );
+    assert_eq!(
+        adapter.managed_files(),
+        vec![home.join(".gemini/config/mcp_config.json")]
+    );
+    adapter.write_mcp_entry("kedvio", &entry()).unwrap();
+    adapter.verify_mcp_entry("kedvio").unwrap();
+    adapter.remove_mcp_entry("kedvio").unwrap();
+    assert_eq!(std::fs::read_to_string(legacy).unwrap(), original);
 }

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "recorded_utc": "2026-11-02T04:33:29.429221+00:00",
+  "source_commit": "3a60bcc78991081cdbbfe612407bf73657b77d05",
+  "client": {
+    "name": "Antigravity IDE",
+    "version": "2.5.5",
+    "extension_api_version": "1.107.0",
+    "model_selected": "Gemini 3.8 Flash High"
+  },
+  "installation": {
+    "binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
+    "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "version": "0.3.2; pipeline-owned"
+  },
+  "isolation": {
+    "fresh_install": true,
+    "synthetic_home_verified_by_extension": true,
+    "workspace_trust": "Only generated workspace approved through native UI",
+    "operator_sign_in": true,
+    "provider_requests": "Explicitly authorized by user for synthetic acceptance fixtures only",
+    "normal_profile_modified": false
+  },
+  "native_discovery": {
+    "status": "pass",
+    "ui": "kedvio 3 / 3",
+    "raw_config_breadcrumb": ".gemini/config/mcp_config.json under synthetic home",
+    "reload_after_sign_in": true
+  },
+  "invocation": {
+    "route": "Native agent call_mcp_tool; not global vscode.lm API",
+    "permission": "Each call approved this time only through native UI",
+    "outline": "pass; pub fn acceptance_core() -> usize",
+    "map": "pass; lib.rs rank=1.000000",
+    "pack": "pass; original nested JSON/null/string preserved and synthetic credential replaced with [REDACTED_SECRET]",
+    "parent_escape": "access denied by workspace/artifact policy",
+    "symlink": "access denied by workspace/artifact policy",
+    "budget": "estimated token budget exceeded",
+    "rejection_evidence": "Native calls and final UI report; exact rejection strings independently present in isolated ls-main.log. No transcript or authenticated log content copied into this record."
+  },
+  "global_extension_probe": {
+    "status": "no_kedvio_tools",
+    "scope": "Does not expose native Antigravity MCP tools, even after sign-in; not used to certify invocation."
+  },
+  "cancellation": {
+    "worker": 31920,
+    "server": 26417,
+    "worker_observed_before_cancel": true,
+    "worker_paused_for_determinism": true,
+    "native_cancel_clicked": true,
+    "worker_reaped": true,
+    "elapsed_seconds": 0.12240637501236051,
+    "server_still_alive": true
+  },
+  "cancellation_first_attempt": "Inconclusive; small pack completed before an active worker could be observed. Retried using 3,446,700 bytes of generated source below server read bounds.",
+  "recovery": "pass; subsequent native outline returned acceptance_core declaration",
+  "lifecycle": {
+    "managed_disconnect": "pass; receipt-owned entry removed",
+    "native_removal": "pass; Refresh removed kedvio entry before reconnect",
+    "reconnect": "pass; native discovery and subsequent tool calls succeeded",
+    "reload_observation": "Reload retired the current server session; one older client-owned session remained until the owned editor exited. No claim that reload reaps every client descendant.",
+    "owned_editor_shutdown": true,
+    "servers_remaining_after_shutdown": 0
+  },
+  "limitations": [
+    "Single Mac and exact installed version; no universal IDE/version claim.",
+    "Worker was briefly SIGSTOP-paused by an identity-checked test observer to make native cancellation deterministic; failsafe resume was armed.",
+    "Official release-artifact verification remains a release gate."
+  ],
+  "result": "native acceptance passed within recorded scope"
+}

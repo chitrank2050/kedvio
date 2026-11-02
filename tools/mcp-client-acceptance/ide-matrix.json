@@ -1,0 +1,268 @@
+{
+  "schema": 1,
+  "recorded_utc": "2026-11-02T04:15:36.634948+00:00",
+  "source_base": "fa9bb413e49a8f1b6b7ff9cfc7983289f4b65f0d",
+  "source_patch_sha256": "4a4261b828236d3a1b6f9fbe3acd27491b71a5e2d771a79efc3f807479cd34c1",
+  "installation": {
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
+    "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "binary_bytes": 6106064
+  },
+  "local_configuration_protocol": {
+    "cursor": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "windsurf": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "devin": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "antigravity": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "vscode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude-desktop": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "claude": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "2.1.285 (Claude Code)",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "codex": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_configuration_discovery": "pass",
+      "native_cli_version": "codex-cli 0.160.0",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "opencode": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "native_cli_mcp_health": "pass",
+      "native_cli_version": "1.18.34",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    }
+  },
+  "editors": {
+    "vscode": {
+      "version": "1.144.0",
+      "native_evidence": "vscode-result.json",
+      "native_evidence_scope": "Historical native discovery, global API tool calls, confirmations, active cancellation, recovery and removal. Its source and binary hashes remain in that record.",
+      "current_batch": "Final candidate passed via macOS new-instance launch with synthetic environment; see vscode-candidate-result.json. Earlier direct-launch stalls remain historical, not server failures.",
+      "model_driven_invocation": "unclaimed; native API route qualified",
+      "current_native_evidence": "vscode-candidate-result.json"
+    },
+    "cursor": {
+      "version": "3.27.22",
+      "native_discovery": "pass",
+      "native_ui_observed": "Connected: kedvio, User, 3 tools enabled",
+      "native_stdio_log": "Successfully connected to stdio server; connection:connect_success: conn=connecting,auth=unknown -> conn=connected,auth=unknown",
+      "global_extension_probe": {
+        "nonce": "03063107f2e2966a676b5472f7acd07c",
+        "clientVersion": "1.128.0",
+        "checks": {},
+        "status": "failed",
+        "tools": [],
+        "error": "Error: Expected exactly one tool: kedvio_outline"
+      },
+      "native_tool_invocation": "blocked: chat login required; public lm.tools exposed no Kedvio tools",
+      "lifecycle": {
+        "managed_disconnect": true,
+        "owned_session_termination_requested": true,
+        "server_count_before_stop": 1,
+        "observed_servers_exited": true
+      },
+      "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4"
+    },
+    "windsurf": {
+      "installed": false,
+      "native_acceptance": "blocked: legacy Windsurf not installed; Devin is a distinct configuration target"
+    },
+    "devin": {
+      "version": "3.11.238",
+      "bundle_id": "com.exafunction.windsurf",
+      "configuration_path": ".config/devin/mcp_config.json",
+      "native_acceptance": "blocked: native Devin Local panel requires sign-in; global extension registry exposes no Kedvio tools",
+      "onboarding_observed": "Supported Open editor option used without login; native trust approved only for the generated workspace; Devin Local panel says Sign in to Devin to continue",
+      "lifecycle": {
+        "managed_disconnect": true,
+        "owned_session_termination_requested": true,
+        "server_count_before_stop": 0,
+        "observed_servers_exited": null
+      },
+      "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4"
+    },
+    "claude-desktop": {
+      "version": "1.40609.0",
+      "native_acceptance": "blocked: strict isolation requires separate macOS user or VM",
+      "launch_performed": false,
+      "isolation_evidence": {
+        "config": "claude_desktop_config.json derives from app.getPath(userData)",
+        "packaged_override": "CLAUDE_USER_DATA_DIR is removed without vendor-signed CLAUDE_CDP_AUTH",
+        "other_state": "OS userInfo().homedir, app logs, updater cache and safeStorage Keychain surfaces remain outside a profile-directory guarantee"
+      },
+      "source": "Installed public app.asar static inspection; no private profile reads"
+    },
+    "antigravity": {
+      "version": "2.5.5",
+      "candidate_binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
+      "configuration_path": ".gemini/config/mcp_config.json",
+      "release_target": true,
+      "native_acceptance": "pass within antigravity-result.json scope",
+      "global_extension_probe": {
+        "nonce": "aa4072191a42a10fd5ad2bed2c6c3487",
+        "clientVersion": "1.107.0",
+        "runtimeHome": "/private/tmp/kedvio-ide-antigravity-_28rdqsf/home",
+        "checks": {},
+        "status": "no_kedvio_tools",
+        "tools": []
+      },
+      "native_ui": "Operator signed into isolated profile; normal reload discovered three tools. Native agent invocation, one-time permissions, rejection/redaction, cancellation/recovery and final shutdown passed.",
+      "reference": "https://antigravity.google/docs/mcp",
+      "native_evidence": "antigravity-result.json",
+      "prior_global_probe_scope": "Historical pre-login probe retained; post-login global registry also remained empty. Native agent evidence is separate."
+    }
+  },
+  "normal_client_configuration_modified": false,
+  "provider_requests": true,
+  "result": "selected VS Code and Antigravity native scopes passed; release artifact acceptance pending",
+  "remaining": [
+    "Official release-artifact acceptance"
+  ],
+  "references": [
+    "https://docs.devin.ai/windsurf/plugins/cascade/mcp",
+    "https://docs.devin.ai/cli/extensibility/mcp/configuration",
+    "https://code.visualstudio.com/api/references/vscode-api",
+    "https://www.electronjs.org/docs/latest/api/app",
+    "https://www.electronjs.org/docs/latest/api/safe-storage"
+  ],
+  "installed_server_regression": {
+    "binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
+    "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "result": "pass",
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees"
+  },
+  "quality_gates": {
+    "rust_tests_passed": 549,
+    "rust_tests_ignored": 2,
+    "harness_tests_passed": 9,
+    "scope": "Local formatting, Clippy, tests and docs; not hosted CI results"
+  },
+  "source_commit": "3a60bcc78991081cdbbfe612407bf73657b77d05",
+  "retry_followup": {
+    "recorded_utc": "2026-11-01T16:53:41.020245+00:00",
+    "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "devin": {
+      "workspace_trust": "Only generated workspace with spaces approved through native UI",
+      "global_extension_probe": {
+        "nonce": "c2c8518ebaa50a9f7409489fed1024cb",
+        "clientVersion": "1.126.0",
+        "runtimeHome": "/private/tmp/kedvio-ide-devin-vbwbvq3k/home",
+        "checks": {},
+        "status": "no_kedvio_tools",
+        "tools": []
+      },
+      "native_agent_panel": "Sign in to Devin to continue; Sign in button; Send disabled",
+      "native_tool_invocation": "not_verified"
+    },
+    "cursor": {
+      "debugger_attachment": "timed_out_on_reopened_test_endpoint",
+      "native_tool_invocation": "not_retested; prior discovery evidence retained"
+    },
+    "claude_desktop": "Not relaunched; separate OS-session isolation requirement unchanged",
+    "provider_requests": false
+  },
+  "native_candidate_installation": {
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
+    "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "binary_bytes": 6106048
+  },
+  "validation_followup": {
+    "store_lock_regression": "Duplicated file handle kept writer lease alive after Store drop. Regression failed before explicit unlock and passes after; closing an old duplicate cannot unlock a new writer.",
+    "initial_failure": "One full-suite run returned Busy after Store drop; exact historical subprocess timing is not proven.",
+    "fresh_installed_candidate": "All eight configuration/protocol routes and installed-server regressions repeated after lock fix; historical native editor evidence retains earlier binary provenance."
+  },
+  "release_scope": {
+    "version": "0.4.0",
+    "native_targets": [
+      "vscode",
+      "antigravity"
+    ],
+    "deferred_native_targets": [
+      "cursor",
+      "devin",
+      "windsurf",
+      "claude-desktop"
+    ],
+    "policy": "Existing adapters retain automated configuration/protocol coverage; deferred native checks do not block v0.4.0. Historical evidence remains unchanged."
+  },
+  "provider_request_scope": "Explicit user approval; signed-in isolated Antigravity session with synthetic fixtures only"
+}
