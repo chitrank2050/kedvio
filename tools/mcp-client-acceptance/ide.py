@@ -14,8 +14,8 @@ import tempfile
 
 from ide_probe import PROBE
 
-APPS = {'cursor': 'Cursor', 'windsurf': 'Windsurf', 'devin': 'Devin', 'vscode': 'Visual Studio Code'}
-PROFILES = {'cursor': 'Cursor', 'windsurf': 'Windsurf', 'devin': 'Devin', 'vscode': 'Code'}
+APPS = {'cursor': 'Cursor', 'windsurf': 'Windsurf', 'devin': 'Devin', 'vscode': 'Visual Studio Code', 'antigravity': 'Antigravity IDE'}
+PROFILES = {'cursor': 'Cursor', 'windsurf': 'Windsurf', 'devin': 'Devin', 'vscode': 'Code', 'antigravity': 'Antigravity IDE'}
 SOURCE = 'pub fn acceptance_core() -> usize { 42 }\n'
 DATA = '[{"nested":{"value":null},"text":"true"}]\n'
 SECRET = 'sk-ant-' + 'x' * 80

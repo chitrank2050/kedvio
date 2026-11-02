@@ -37,6 +37,7 @@ def main():
     locations = {
         'cursor': '.cursor/mcp.json', 'windsurf': '.codeium/windsurf/mcp_config.json',
         'devin': '.config/devin/mcp_config.json',
+        'antigravity': '.gemini/config/mcp_config.json',
         'vscode': 'Library/Application Support/Code/User/mcp.json',
         'claude-desktop': 'Library/Application Support/Claude/claude_desktop_config.json',
         'claude': '.claude.json', 'codex': '.codex/config.toml',
@@ -44,7 +45,7 @@ def main():
     }
     report['editor_availability'] = {}
     for name, bundle in [('cursor', 'Cursor'), ('windsurf', 'Windsurf'),
-                         ('devin', 'Devin'), ('vscode', 'Visual Studio Code'), ('claude-desktop', 'Claude')]:
+                         ('devin', 'Devin'), ('antigravity', 'Antigravity IDE'), ('vscode', 'Visual Studio Code'), ('claude-desktop', 'Claude')]:
         info = pathlib.Path('/Applications') / (bundle + '.app') / 'Contents/Info.plist'
         if info.is_file():
             with info.open('rb') as stream:
