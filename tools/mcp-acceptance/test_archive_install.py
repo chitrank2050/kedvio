@@ -2,7 +2,11 @@
 import hashlib
 import io
 import pathlib
+import os
+import re
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -91,6 +95,19 @@ class ArchiveTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Decompressed archive'):
                     install_archive(self.archive, self.checksum)
                 parse.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'AppleDouble packaging is macOS-specific')
+    def test_release_packaging_excludes_host_extended_attributes(self):
+        binary = self.root / 'kedvio'
+        binary.write_bytes(b'invented executable')
+        subprocess.run(['xattr', '-w', 'com.kedvio.acceptance', 'invented', str(binary)], check=True)
+        workflow = pathlib.Path(__file__).resolve().parents[2] / '.github/workflows/release.yml'
+        command = re.search(r'^          (.*tar -czf .*\n)', workflow.read_text(), re.M)
+        self.assertIsNotNone(command, 'Release archive command must remain covered')
+        subprocess.run(['bash', '-c', command[1]], check=True,
+                       env={**os.environ, 'binary': str(binary), 'archive': str(self.archive)})
+        with tarfile.open(self.archive) as package:
+            self.assertEqual(package.getnames(), ['kedvio'])
 
 
 if __name__ == '__main__':
