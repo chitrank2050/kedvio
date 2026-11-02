@@ -135,13 +135,13 @@ Initial evaluation is closed with [recorded decisions](docs/evaluations/pack-com
 
 ### Phase 4.2: Prompt-Cache Telemetry & Headless Stdio MCP (`v0.4.0`)
 
-Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approved in PR #14. The [telemetry qualification plan](docs/plans/v0.4/telemetry-qualification.md) is the first implementation unit; no runtime implementation or compatibility gate is complete.
+Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/plans/v0.4/contracts.md) and [decision review](docs/plans/v0.4/decisions.md). Contract approved in PR #14. The qualification, ingestion, reporting, server and selected native-client implementations are merged. Their scoped evidence is linked from the delivery plan; closeout review and release-artifact verification remain open. Interim releases remain 0.3.x; no milestone release is authorized by these checkboxes.
 
-- [ ] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
-- [ ] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
-- [ ] **Headless, client-launched stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
+- [x] **Opt-in transcript ingestion:** Provider-specific Claude/Codex accounting, bounded private state, atomic checkpoints/deduplication and explicit unknown/partial coverage. Source logs remain unchanged.
+- [x] **Cache reporting:** Covered cache-read token share in `savings --cache`/dashboard; dollar estimates require explicit pricing assumptions and do not measure causal Kedvio or invoice savings.
+- [x] **Headless, client-launched stdio MCP:** Client-attached lifecycle; outline/pack/map with explicit workspace roots, expand only with explicit artifact grants; SDK/protocol, resource and cancellation gates before adoption.
 - [x] **Client acceptance:** VS Code 1.144.0 native API and Antigravity IDE 2.5.5 native agent routes passed fresh-candidate discovery, one-time permissions, invocation, cancellation/recovery and removal/shutdown checks on this Mac. See the [current matrix](tools/mcp-client-acceptance/ide-matrix.json) for exact provenance and limitations; model-driven Copilot chat is unclaimed. Keep automated configuration/protocol coverage for existing adapters; other IDE native tests are deferred below. Official release-artifact verification remains separate.
-- [ ] **Stable release:** Sequential reviewed phase PRs, then Prepare Release for v0.4.0 after all acceptance gates. No speculative alpha/beta/rc tags or public distribution changes.
+- [ ] **Stable release:** Finish and review the full milestone before explicitly authorizing v0.4.0 preparation. Interim GitHub releases remain 0.3.x. No speculative alpha/beta/rc tags or public distribution changes.
 
 ### Deferred native IDE acceptance (after v0.4.0)
 

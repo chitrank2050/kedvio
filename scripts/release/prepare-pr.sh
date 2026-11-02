@@ -57,4 +57,7 @@ trap 'rm -f "$body"' EXIT
   echo "## Generated release notes preview"
   cat "$notes_preview"
 } > "$body"
-gh pr create --base "$base_branch" --head "$branch" --title "chore(release): prepare $tag" --body-file "$body"
+# The PR-only App token cannot read repository contents for gh pr create discovery.
+gh api --method POST 'repos/{owner}/{repo}/pulls' \
+  -f "base=$base_branch" -f "head=$branch" -f "title=chore(release): prepare $tag" \
+  -F "body=@$body" --jq .html_url

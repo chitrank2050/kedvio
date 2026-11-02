@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import tempfile
+import time
 
 from ide_probe import PROBE
 
@@ -154,12 +155,63 @@ def process_identity(pid):
     return fields[5], ' '.join(fields[:5])
 
 
+def matching_processes(argv):
+    """Find only exact complete command matches, never a profile-path substring."""
+    result = subprocess.run(['ps', '-ww', '-axo', 'pid=,command='],
+                            capture_output=True, text=True, check=True,
+                            env={**os.environ, 'LC_ALL': 'C'})
+    expected = ' '.join(argv)
+    matches = []
+    for line in result.stdout.splitlines():
+        fields = line.strip().split(None, 1)
+        if len(fields) == 2 and fields[0].isdigit() and fields[1] == expected:
+            matches.append(int(fields[0]))
+    return matches
+
+
+def launch_editor(case, record, argv, method='direct'):
+    """Launch an explicitly selected isolated route without claiming workbench readiness."""
+    env = environment(case)
+    if method == 'direct':
+        with (case / 'editor.log').open('w') as log:
+            return subprocess.Popen(argv, env=env, stdout=log, stderr=log,
+                                    start_new_session=True).pid
+    if method != 'macos-new-instance' or record['client'] != 'vscode':
+        raise ValueError('The macOS new-instance option currently supports only VS Code')
+    app = Path(record['executable']).parents[2]
+    command = ['open', '-n', '-a', str(app), '--stdout', str(case / 'editor.log'),
+               '--stderr', str(case / 'editor-stderr.log')]
+    # LaunchServices does not inherit the subprocess environment like direct exec.
+    # Clear parent variables and common provider variables rather than forwarding secrets.
+    provider_keys = {'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY',
+                     'GEMINI_API_KEY', 'GH_TOKEN', 'GITHUB_TOKEN'}
+    for key in sorted(set(os.environ) | set(env) | provider_keys):
+        command.extend(['--env', key + '=' + env.get(key, '')])
+    command.extend(['--args', *argv[1:]])
+    # Keep the native opener in the OS user context; --env isolates the editor itself.
+    opener_keys = ('PATH', 'HOME', 'SHELL', 'TMPDIR', 'LANG', 'USER', 'LOGNAME',
+                   '__CF_USER_TEXT_ENCODING', '__CFBundleIdentifier', 'COMMAND_MODE', 'SECURITYSESSIONID')
+    opener_env = {key: os.environ[key] for key in opener_keys if key in os.environ}
+    subprocess.run(command, env=opener_env, check=True, capture_output=True, text=True, timeout=15)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        matches = matching_processes(argv)
+        if len(matches) > 1:
+            raise ValueError('Ambiguous editor process identity; refusing to claim a PID')
+        if matches:
+            return matches[0]
+        time.sleep(0.05)
+    raise ValueError('Cannot establish the newly launched editor process identity')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['prepare', 'launch', 'collect', 'stop'])
     parser.add_argument('--client', choices=list(APPS))
     parser.add_argument('--install-prefix', type=Path)
     parser.add_argument('--case', type=Path)
+    parser.add_argument('--launch-method', choices=['direct', 'macos-new-instance'], default='direct',
+                        help='Explicit launch route; neither route certifies workbench readiness')
     args = parser.parse_args()
     if args.action == 'prepare':
         if not args.client or not args.install_prefix:
@@ -183,15 +235,15 @@ def main():
                 '--remote-debugging-port=' + str(record['port']), str(case / 'workspace with spaces')]
         if record['client'] == 'devin':
             argv[1:1] = ['--shared-data-dir', str(case / 'shared-data')]
-        with (case / 'editor.log').open('w') as log:
-            proc = subprocess.Popen(argv, env=environment(case), stdout=log, stderr=log, start_new_session=True)
-        record['pid'] = proc.pid
-        identity = process_identity(proc.pid)
-        if identity is None:
+        pid = launch_editor(case, record, argv, args.launch_method)
+        record['pid'] = pid
+        record['launch_method'] = args.launch_method
+        identity = process_identity(pid)
+        if identity is None or identity[0] != ' '.join(argv):
             raise ValueError('Editor exited before process identity could be recorded')
         record['argv'], record['started'] = argv, identity[1]
         (case / 'case.json').write_text(json.dumps(record, indent=2))
-        print(json.dumps({'pid': proc.pid, 'cdp_port': record['port'], 'case': str(case)}))
+        print(json.dumps({'pid': pid, 'cdp_port': record['port'], 'case': str(case)}))
     elif args.action == 'collect':
         result = json.loads((case / 'probe.json').read_text())
         validate_probe(result, record['nonce'], case / 'home')

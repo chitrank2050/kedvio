@@ -76,5 +76,6 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           RELEASE_BASE_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
+          set -euo pipefail
           GH_TOKEN="$RELEASE_GIT_TOKEN" gh auth setup-git
           bash scripts/release/prepare-pr.sh "$INPUT_VERSION" "$RUNNER_TEMP/release-preview.md" | tee -a "$GITHUB_STEP_SUMMARY"
