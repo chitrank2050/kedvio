@@ -100,11 +100,12 @@
   },
   "editors": {
     "vscode": {
-      "version": "1.138.0",
+      "version": "1.144.0",
       "native_evidence": "vscode-result.json",
       "native_evidence_scope": "Historical native discovery, global API tool calls, confirmations, active cancellation, recovery and removal. Its source and binary hashes remain in that record.",
-      "current_batch": "Fresh final candidate staged; initial test startup stalled before a workbench target became available. Graceful stop did not exit; exact process ownership rechecked before force termination; one controlled retry. Historical native evidence retains original provenance. Controlled retry also timed out; test configuration disconnected and exact identity-verified test process stopped. Normal VS Code was not modified.",
-      "model_driven_invocation": "pending_authenticated_session"
+      "current_batch": "Final candidate passed via macOS new-instance launch with synthetic environment; see vscode-candidate-result.json. Earlier direct-launch stalls remain historical, not server failures.",
+      "model_driven_invocation": "unclaimed; native API route qualified",
+      "current_native_evidence": "vscode-candidate-result.json"
     },
     "cursor": {
       "version": "3.27.22",
@@ -162,7 +163,7 @@
       "candidate_binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
       "configuration_path": ".gemini/config/mcp_config.json",
       "release_target": true,
-      "native_acceptance": "blocked_by_login; not qualified",
+      "native_acceptance": "pass within antigravity-result.json scope",
       "global_extension_probe": {
         "nonce": "aa4072191a42a10fd5ad2bed2c6c3487",
         "clientVersion": "1.107.0",
@@ -171,16 +172,16 @@
         "status": "no_kedvio_tools",
         "tools": []
       },
-      "native_ui": "Trusted only generated workspace; Continue with Google onboarding covers Manage MCPs controls. No credentials imported and no provider requests.",
-      "reference": "https://antigravity.google/docs/mcp"
+      "native_ui": "Operator signed into isolated profile; normal reload discovered three tools. Native agent invocation, one-time permissions, rejection/redaction, cancellation/recovery and final shutdown passed.",
+      "reference": "https://antigravity.google/docs/mcp",
+      "native_evidence": "antigravity-result.json",
+      "prior_global_probe_scope": "Historical pre-login probe retained; post-login global registry also remained empty. Native agent evidence is separate."
     }
   },
   "normal_client_configuration_modified": false,
-  "provider_requests": false,
-  "result": "partial_native_matrix; not_release_qualified",
+  "provider_requests": true,
+  "result": "selected VS Code and Antigravity native scopes passed; release artifact acceptance pending",
   "remaining": [
-    "VS Code current-candidate native qualification with documented invocation scope",
-    "Antigravity configuration/schema verification and isolated native acceptance",
     "Official release-artifact acceptance"
   ],
   "references": [
@@ -262,5 +263,6 @@
       "claude-desktop"
     ],
     "policy": "Existing adapters retain automated configuration/protocol coverage; deferred native checks do not block v0.4.0. Historical evidence remains unchanged."
-  }
+  },
+  "provider_request_scope": "Explicit user approval; signed-in isolated Antigravity session with synthetic fixtures only"
 }
