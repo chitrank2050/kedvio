@@ -1,95 +1,112 @@
-# Optional Mac companion and context evidence implementation plan
+# Optional Mac control center implementation plan
 
-Status: this plan records the earlier passive-companion delivery. The user has since approved a native dashboard/integration-manager direction with an optional UI over the independent core. The [revised written design](mac-companion-design.md) awaits review; this plan must be reconciled before implementing its new installation and management boundaries. Earlier design and execution approved on 2026-11-02; implementation candidate built and tested. Comparative controls and targeted research have recorded results; core native flows were exercised after recovering automation; accessibility, appearance and system qualification remain pending. See [acceptance](../../evaluations/mac-companion/native-acceptance.md). This is one delivery, not another planning-only PR.
+> **For agentic workers:** Use executing-plans to implement this plan inline, task by task, with one independent final review. Keep all commits in PR #31; do not merge or publish automatically.
 
-**Execution:** Native execution in this chat, task by task, with coherent commits and a final independent review. Read this plan and the approved design before implementation.
+**Status:** Revised design approved by the user's instruction to continue on 2026-11-02. This reconciled plan awaits review before new runtime implementation. Earlier reporting/packing code and evaluation evidence are retained; this is the next working increment of the same delivery, not another planning-only PR.
 
-**Goal:** Deliver an optional native workspace/reporting workflow and reproducible evidence for context quality and targeted compaction decisions.
+**Goal:** Make the optional native app a workspace-independent Dashboard and integration manager over the same independently usable Rust core as the CLI.
 
-**Architecture:** SwiftUI/AppKit views consume qualified CLI reports through a bounded process runner. Workspace artifacts stay in private staging until explicit copy/export. Comparative and parser/codec experiments remain isolated research tooling and cannot change production defaults.
+**Architecture:** Rust exposes versioned, content-free inspection plus reviewed management operations. Swift presents those contracts and owns UI/job lifetime. A durable executable outside the app bundle serves both routes; the bundle is only a bootstrap source. Keep the existing tested report, process and workspace/export services.
 
-**Tech stack:** Swift system frameworks for the app; existing Rust CLI and isolated Rust/Python evaluation tooling. No Node app project or new production parser/codec dependency.
+**Tech stack:** Existing Rust dependencies, SwiftUI/AppKit/Foundation and existing standalone native checks. No Node app dependencies, service/proxy, new production parser/codec or version changes.
 
-**Spec:** [App design (now revised for review)](mac-companion-design.md), [report contract](mac-companion-readiness.md), [comparison](../../evaluations/mac-companion/competitive-review.md), [prior evaluation decisions](../../evaluations/pack-compaction/decisions.md).
-
-**Execution adjustments:** The existing checkout preference was preserved on `codex/mac-companion`. The skill's task workspace scripts were absent, so progress was recorded explicitly. The installed CLT SDK has no XCTest/Swift Testing; `KEDVIO_TEST_CLI=<fresh-prefix>/bin/kedvio sh scripts/mac/test.sh` compiles the same model/services with enumerated checks instead of claiming a `swift test` pass. The app uses direct `swiftc` to avoid missing full-Xcode paths or the deprecated SwiftPM native backend. Reporting and packing were committed together as one working, tested app slice. Headroom/Aider/ExtraHeadroom remain different-workflow references rather than invented bundler scores. Research adoption gates that remain unqualified are closed as no-adoption decisions, not marked passed.
+**Spec:** [Revised app design](mac-companion-design.md). Earlier evidence: [native acceptance](../../evaluations/mac-companion/native-acceptance.md), [comparison](../../evaluations/context-comparison/verdict.md), [research decisions](../../evaluations/pack-compaction/followup/decisions.md).
 
 ## Global constraints
 
-- App is opt-in: separately built/launched, no automatic startup, CLI installation unchanged, no consent enabled by opening it.
-- Proposed deployment target is macOS 14+ Apple Silicon; this newer Mac alone cannot qualify minimum-OS support.
-- Reports: 10 seconds each, 2 MiB stdout; diagnostics: 30 seconds, 2 MiB stdout; stderr: 32 KiB. Pack: 60 seconds, 2 MiB artifact. Shutdown grace: two seconds, proven-owned jobs only.
-- Initial pack selection: XML, editable positive 32,000 estimated tokens; redaction enabled. Estimates are not exact tokenizer guarantees.
-- No provider credentials, private transcript reads, proxy, daemon, auto-ingestion or background benchmark/model requests.
-- Preserve original-format production data and lexical defaults. AST/TOON adoption, default promotion and additional languages require separate evidence-backed decisions.
-- No manual version/CHANGELOG edits, release dispatch or public distribution. One delivery PR with multiple coherent commits; no new IDE qualification.
+- CLI installation/onboarding remains independently complete; app installation is opt-in. App removal preserves the durable CLI and its integrations.
+- No workspace is required for Dashboard, global integrations or diagnostics. Opening the app enables no collection, configuration change, download or provider request.
+- Versioned JSON stdout; controlled typed failures on stderr/nonzero exit. Unknown required schemas fail visibly. No raw transcripts, prompts, configuration secrets or command arguments in metrics/logs.
+- Mutations use ClientAdapter, format-preserving utilities, backups, receipts, lock/revalidation and verify-after-write. Preserve intervening user edits.
+- Apple Silicon/macOS 14 deployment target; actual minimum-OS behavior remains unqualified until tested there. Pipeline owns versions/CHANGELOG. Public distribution stays held.
+- Manual refresh default; optional 60 seconds paused during sleep. Report 10 seconds/2 MiB, diagnostics and terminal launch 30 seconds, pack 60 seconds/2 MiB, stderr 32 KiB, preview 64 KiB. Management uses its own contract below.
+- Keep original-format production data and lexical outlines; AST/TOON research does not authorize adoption. Broader clients/accounts/routing remain parked.
 
 ## Review focus
 
-1. A wide integer, null or unknown schema must not become plausible zero usage (task 2).
-2. A noisy, hanging or obsolete process result must not block the UI or overwrite a newer job (task 2).
-3. Cancellation or export failure must preserve an existing destination, including hostile paths (task 3).
-4. A smaller context output must not count as a win when required declarations/data are missing (tasks 1 and 4).
-5. Empty first launch must remain useful without consent, private logs or an inherited provider credential (tasks 2 and 5).
+1. An old cargo/Homebrew CLI and bundled seed coexist: no silent overwrite or execution of an untrusted PATH candidate; both interfaces identify their exact selected core/root.
+2. User edits config after preview, or CLI and app apply together: reject stale plans under the lock and never overwrite the new edits.
+3. Disable one client while another is configured: remove only the selected owned mechanism; preserve unrelated integrations and shared dependencies.
+4. App disappears or cancellation arrives during a commit: report committed/partial/unknown state truthfully and recover from receipts without repeating effects.
+5. A fresh identity or app replacement leaves extra icons: enforce same-identity UI exclusivity and verify test-process cleanup using canonical paths.
 
-## Task 1: Reproducible comparison controls and fixtures
+## Task 1: Stable core inspection and truthful integration state
 
-**Files:** Create `tools/context-comparison/{README.md,run.py,test_run.py,manifest.json}` and `docs/evaluations/context-comparison/{method.md,results.json,verdict.md}`; reuse public synthetic fixtures from `docs/evaluations/pack-compaction/` by hash.
+**Files:** Create `src/management/{mod.rs,models.rs,inspect.rs}`, `src/commands/inspect.rs`, `tests/management_inspect_test.rs`. Modify `src/lib.rs`, `src/commands/mod.rs`, `src/cli.rs`; reuse client adapters, `KedvioPaths` and receipt readers. Extend `src/clients/mod.rs` only where a mechanism cannot be inspected safely through an existing read interface.
 
-**Interfaces:** `run.py --manifest PATH --output PATH` emits schema-1 per-case records: tool/version/artifact hash, fixture hash, mode, status, resource measurements, retained/omitted required facts and complete-output token counts. Unavailable/unsupported measurements are null with a reason, never zero.
+**Interfaces:** `management::inspect::inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioError>`; `kedvio inspect --json` emits schema 1. `Inspection` contains core version/executable/root, advertised management/report schemas, supported actions, independent integration items and consent availability. Each integration has client, mechanism, configuration status, reason and supported actions; activity remains nullable unless a qualified core source exists. No client-version subprocess or doctor/tool probe during passive inspection.
 
-- [ ] Write failing comparator tests for changed types, omitted declarations, malformed outputs, unsupported modes and missing tools; source-formatting differences must not imply semantic equality without a defined comparator.
-- [ ] Run `python3 -m unittest discover -s tools/context-comparison -p 'test_*.py'`; confirm those failures before implementing the runner.
-- [ ] Freeze identical inputs and explicit full-source versus structural modes. Start executable comparisons with Kedvio and Repomix; include Aider map and Headroom offline processing only where pinned documented interfaces provide comparable tasks. ExtraHeadroom desktop remains a packaging/UX reference, not a fabricated bundler benchmark. Record unsupported comparisons honestly.
-- [ ] Pin versions/artifacts and license/runtime requirements before installing competitor tools into disposable prefixes. Do not alter normal client configs or invoke paid/authenticated/model routes. Capture warm/cold policy, repetitions, median/range, wall time, peak RSS, complete runtime footprint and two named/versioned tokenizers. Separate tokenizer counts from the runtime estimator.
-- [ ] Check task-specific goldens for declaration/signature retention, exact data values/types, redaction exclusions and relevant map dependencies. Publish omissions alongside savings; no single global winner score. Rerun tests and commit harness plus controls.
+- [ ] Write `inspection_is_read_only`, `receipt_without_registration_is_drifted`, `changed_registration_is_not_verified`, `missing_consent_is_not_disabled_optimization`, `independent_inspection_failure_is_preserved`, and `global_counts_are_not_client_activity`. Assert no filesystem changes, process/provider invocation or secret values in JSON; known absence and inspection errors differ.
+- [ ] Run `cargo test --test management_inspect_test`; observe missing-command/contract failures before implementing.
+- [ ] Implement the typed schema and bounded actual-configuration comparisons. Reuse supported mechanism identifiers: Claude hook, OpenCode plugin, Codex managed guidance and existing scoped MCP configuration. Do not infer authentication or invocation from configuration. Retain existing human status commands; replace misleading active labels with verified/unknown configuration language using this core inspection.
+- [ ] Run the new tests, affected optimizer/MCP tests and Rust formatting/Clippy. Commit the independently usable CLI inspection feature.
 
-## Task 2: Native foundation and honest reporting
+## Task 2: Reviewed shared management and scoped integration changes
 
-**Files:** Create `apps/kedvio-bar/Package.swift`, `Sources/KedvioBar/{App.swift,Models/Reports.swift,Services/CLIProcessRunner.swift,Services/ReportService.swift,Services/Preferences.swift,Views/OverviewView.swift,Views/SettingsView.swift}` and matching `Tests/KedvioBarTests/` files. Add `scripts/mac/build-app.sh` without changing ordinary CLI installation.
+**Files:** Create `src/management/{plan.rs,apply.rs,operation.rs}`, `src/commands/manage.rs`, `tests/management_plan_test.rs`, `tests/management_apply_test.rs`. Modify `src/commands/{setup.rs,optimize.rs}`, existing scoped MCP dispatch, `src/cli.rs` and adapter ownership helpers as required; keep their existing human routes.
 
-**Interfaces:** `CLIProcessRunner.run(_ request: CLIRequest) async throws -> CLIResult` accepts an absolute executable, literal argument array, explicit root, output caps and deadline. `ReportService.refresh() async -> ReportSnapshot` preserves independent ordinary/cache results and collection freshness. `Reports.swift` owns typed decoding and display semantics; views never read private state.
+**Interfaces:** `ManagementRequest` is a serde tagged enum, never arbitrary file operations: `SetupClient { client }`, `EnableOptimizer { client }`, `DisableOptimizer { client }`, `ConnectMcp { client, workspace_roots: Vec<PathBuf>, artifact_roots: Vec<PathBuf>, scope: ClientScope }`, `DisconnectMcp { client, scope: ClientScope }`, `InstallCore { seed: PathBuf, expected_sha256: String }`, `LinkTerminal { destination: PathBuf }`. `ClientScope` is `Global` or `Workspace { root: PathBuf }`; client is a validated supported enum. MCP actions in this enum target Kedvio’s existing stdio server and grants, not arbitrary server JSON. `plan(paths: &KedvioPaths, home: &Path, request: ManagementRequest) -> Result<PlanPreview, KedvioError>` returns schema 1 with a random opaque plan ID, sanitized effects, prerequisites, engine/root fingerprints and expiry (15 minutes). Private plans live under `root/management/plans` with owner-only permissions. `apply(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationResult, KedvioError>` regenerates the exact reviewed action and validates preconditions under `StateLock`. CLI: `kedvio manage plan --action ACTION [--client CLIENT] --json`, `apply --id ID --json`, `operation --id ID --json`, `cancel --id ID --json`.
 
-- [ ] Add failing decoder tests for missing/zero/partial/consent-off/corrupt/unknown schemas, unsigned counts through UInt64.max, signed decimal estimates, extra optional fields and one-source failure. Add fake-child tests for stderr saturation, timeout, cancellation, replaced refresh and credential-free environment.
-- [ ] Run `swift test --package-path apps/kedvio-bar`; observe failures, then implement the runner, validated legacy ordinary report and schema-1 cache decoders, preferences and single-generation refresh state. Qualify `doctor --json` before using it; never scrape human `status` output.
-- [ ] Build the menu/popover, executable/root selection, manual-only option and optional 60-second report refresh paused during sleep. Show estimated reduction separately from observed covered cache-read share; explain source/coverage/assumptions and collection freshness. No live quota, causal billing or event timeline claims.
-- [ ] Add manual diagnostics and safe terminal dashboard handoff tests, including quoted/newline/metacharacter paths. Terminal-owned interactive dashboards survive app quit; app-owned pending jobs do not. Rerun tests, build an isolated development app and commit this working reporting slice.
+Supported action tags for this delivery: `setup-client`, `enable-optimizer`, `disable-optimizer`, `connect-mcp`, `disconnect-mcp`, `install-core`, `link-terminal`. Setup uses existing catalog/SetupPlan but adds exact config/ownership/network effects; its old dry-run is not approval of an unconstrained later setup. MCP uses existing scoped root/grant contracts, with no new client qualification claims. Consent remains through existing explicit core routes; no setup action enables it.
 
-## Task 3: Complete workspace packing
+- [ ] Write tests for plan tampering/unknown actions, wrong home/root/engine, expired plans, symlinked plan paths, config/receipt/catalog drift after preview, lock contention, replay, partial completion, cancellation, sanitized diffs and ownership-preserving recovery. Assert a completed replay returns its recorded result and applies no second mutation.
+- [ ] Add `disable_selected_client_preserves_other_mechanisms` and `global_disable_remains_explicit`; extend `optimize disable --client CLIENT` while preserving the existing explicit global-disable route. Removing one client must not disable the marker/dependencies still needed by others. Verify actual managed content before removal.
+- [ ] Observe failures with the new test targets and affected optimizer tests, then implement shared operations. Both old CLI wrappers and management apply delegate to the same mutation functions; no Swift-only behavior. Refactor existing setup confirmation from execution so the reviewed plan can pin execution effects.
+- [ ] Persist private operation state: pending/running/completed/cancelled/partial/failed; report committed step IDs, safe recovery and verification separately. Cancel requests create a validated core-owned cancellation marker without blocking behind the mutation lock. Check it before each uncommitted step; do not implicitly undo committed work. Interrupted running operations require reconciliation before replay, not blind reexecution.
+- [ ] Set a 600-second management operation deadline; request cancellation at expiry and expose finishing/recovery state rather than applying the generic report runner's two-second force-kill to a commit. Structured progress comes from bounded operation snapshots, not config-bearing subprocess output. Test cancellation acknowledgement around the commit boundary and all install child ownership.
+- [ ] Run both management test targets, optimizer/MCP/setup/transaction regressions and Rust gates. Commit core planning/execution and scoped-disable changes as coherent commits.
 
-**Files:** Create `Sources/KedvioBar/{Models/WorkspaceJob.swift,Services/WorkspacePackService.swift,Services/ArtifactStore.swift,Views/WorkspaceView.swift}` under the app and corresponding tests.
+## Task 3: Durable engine bootstrap and terminal installation consistency
 
-**Interfaces:** `WorkspacePackService.pack(_ request: PackRequest) async throws -> StagedArtifact` returns only a completed, bounded artifact owned by its job. `ArtifactStore.export(_ artifact: StagedArtifact, to destination: URL) throws` commits on the destination filesystem after explicit overwrite choice. Copy/export consumes the full artifact, never the bounded preview.
+**Files:** Create `src/management/bootstrap.rs`, `tests/core_bootstrap_test.rs`; modify core path/install helpers, `src/management/{plan.rs,apply.rs}`, `scripts/mac/build-app.sh` and `apps/kedvio-bar/README.md`.
 
-- [ ] Add failing tests for state/staging inside a selected workspace, symlinks, hostile paths, all formats, output overflow, deadline, budget failure, redaction and original JSON preservation. Cover cancel-before-commit, failure-during-replacement, completed commit, stale jobs and foreign-directory cleanup protection.
-- [ ] Run Swift tests, then implement explicit workspace selection, private staging, CLI pack invocation, plain-text bounded preview, full copy and atomic export. No app-side data conversion or redaction-disable switch.
-- [ ] Exercise empty-state packing without metrics consent. Validate full artifact content versus preview, file permissions, discarded-stage cleanup and destination preservation. Rerun tests and commit the complete packing workflow.
+**Interfaces:** `bootstrap::inspect_install(paths: &KedvioPaths, seed: &Path) -> Result<CoreInstallState, KedvioError>` and `bootstrap::install_reviewed(paths: &KedvioPaths, plan: &ValidatedPlan) -> Result<OperationResult, KedvioError>` implement Task 2 install-core; advertise it only after this task passes. Managed destination is the real executable `root/bin/kedvio`; seed is bundled under `Contents/Helpers/kedvio`. Terminal link uses explicit `link-terminal` with a reviewed absolute destination; it never silently changes PATH or overwrites an unmanaged file. `ValidatedPlan` is constructed only by the locked Task 2 validator, not deserialized directly from user JSON.
 
-## Task 4: Close specific AST/TOON evidence gaps
+- [ ] Write tests for fresh app-first install, reused compatible CLI, incompatible cargo copy, seed changed after preview, failed copy/validation preserving old binary, symlinked/root-inside-app/temp-staging destinations, explicit terminal-link conflict and removal of the app bundle while the installed core still works.
+- [ ] Observe failures, then implement private destination staging, artifact/capability validation and atomic activation with retained rollback evidence. No network is needed for copying a packaged seed. Replacing a managed executable is an explicit reviewed action; unmanaged installations are never overwritten. Preserve an existing usable destination on failure.
+- [ ] Accept an explicit trusted engine artifact when building the development bundle; verify and record its identity/capabilities, copy it as seed and sign only after staging is complete. Do not silently bundle the shell's old PATH binary. All newly configured executable references target the durable core, not seed/app/temporary paths; test hook/MCP behavior after app removal.
+- [ ] Run bootstrap/management tests, build a fresh isolated bundle and verify signature, seed and executable hashes. Commit bootstrap, packaging and its evidence together.
 
-**Files:** Extend `tools/pack-evaluation/` and add `docs/evaluations/pack-compaction/followup/{manifest.json,results.json,decisions.md}`. Preserve historical evidence unchanged.
+## Task 4: Native connection, Dashboard and typed management gateway
 
-**Interfaces:** New experiments emit independent fidelity, eligibility, complete-envelope tokens and resource results keyed by fixture hash and candidate version. Research outputs never feed the app or production pack automatically.
+**Files:** Add `Models/Management.swift`, `Services/{CoreConnection.swift,ManagementService.swift}`, `Views/{DashboardView.swift,MainView.swift}` under `apps/kedvio-bar/Sources/KedvioBar`; modify App.swift, AppModel.swift, Preferences.swift and OverviewView.swift. Add `ManagementTests.swift` and connection/state checks to CheckMain.swift.
 
-- [ ] Add failing Rust nested/signature goldens for attributes/docs, trait/impl items, generics, macros, malformed and already-redacted input. Extend the existing syntax research adapter and prove deterministic fallback before measuring it. Other source languages remain unqualified.
-- [ ] Add independently checked TOON round trips for large homogeneous tables, escaped strings, null/bool/string distinctions, root shape, duplicate keys, numeric precision and member ordering. Reject unqualified cases. Compare complete encoding plus format/decoder instructions against original and minified JSON with both pinned tokenizers.
-- [ ] Test malformed/fuzz-generated cases and publish eligibility/fallback totals. Measure integrated costs only using an isolated experimental executable; separate those results from production binary and microprobe costs. Document workload representativeness and any unperformed model reconstruction test.
-- [ ] Record adopt-opt-in/defer/reject decisions with reasons and unpassed gates. Without full proof, retain defaults and no app switch. Any proposed product option requires its own concrete contract/review; evaluation failure is a valid completed outcome. Commit evidence and decisions.
+**Interfaces:** `CoreConnection.inspect() async -> ConnectionSnapshot` uses Task 1 schema; `ManagementService.plan(_ request: ManagementRequest) async throws -> PlanPreview`, `apply(_ id: String) async throws -> OperationResult`, `operation(_ id: String) async throws -> OperationResult`, `cancel(_ id: String) async throws`. Swift DTO names/required fields match Task 1/2 JSON fixtures exactly. MainView owns Dashboard/Integrations/Workspace tools/Diagnostics/Settings navigation; the popover is only summary plus Open Kedvio/refresh/quit.
 
-## Task 5: Fresh Mac acceptance and delivery
+- [ ] Write native checks for missing/unknown schemas, wide/null counters, incompatible engine, conflicting installation candidates, stale root/engine generations, unavailable versus configured versus observed activity, and a Dashboard with `workspace == nil` and consent off. Assert no management/download action on launch/refresh.
+- [ ] Run `KEDVIO_TEST_CLI=<fresh-cli> sh scripts/mac/test.sh` and observe the new checks fail, then implement typed inspection and connection states. Known executable locations are inspected/displayed without executing every PATH candidate. User selects a trusted compatible durable engine; offer explicit bootstrap when needed.
+- [ ] Implement native Dashboard and separate compact popover. Show the four state dimensions and one relevant next action. Rename terminal handoff Open terminal dashboard, using the same selected durable executable/root. Settings retain advanced external-core/root selection; app changes invalidate all stale operations/previews.
+- [ ] Preserve existing report/stale/cancellation behavior and pack services. Run native checks, Swift formatting and a fresh direct build. Commit the useful workspace-independent reporting/navigation slice.
 
-**Files:** Add `tools/mac-companion-acceptance/` harness/fixtures, `docs/evaluations/mac-companion/native-acceptance.md` and app usage documentation; update PLAN/ROADMAP completion only from observed evidence.
+## Task 5: Native reviewed onboarding and integration controls
 
-- [ ] Test application state/process/export integration with synthetic reports and workspaces. Run all Swift tests and `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo doc --no-deps`; run both evaluation harness suites and repository content checks.
-- [ ] Clean-install the candidate CLI into a new disposable prefix and the app with a separate development identity/preferences root. Record exact hashes/toolchains; do not reuse a normal installation or import private profiles.
-- [ ] Exercise first launch, executable incompatibility, menu/popover, keyboard/VoiceOver, appearance/reduced motion, sleep/wake, diagnostics, dashboard handoff, packing/preview/copy/export and quit cleanup on this Mac. Report native tests not performed rather than infer them from unit tests.
-- [ ] Measure idle/refresh memory, latency and installed footprint; compare only workloads actually exercised. Record minimum-OS, signing/notarization and published-artifact gates still open.
-- [ ] Perform final independent review, resolve findings, commit acceptance/docs and create or update one delivery PR. Do not merge/release automatically. Park broader integrations as requested.
+**Files:** Add `Views/{IntegrationsView.swift,PlanReviewView.swift,OnboardingView.swift}`, extend AppModel.swift and ManagementService.swift; add `ManagementLifecycleTests.swift` and CheckMain entries.
 
-## Completion boundary
+**Interfaces:** AppModel exposes independent inspection, selected plan, active operation and recovery state. Only the currently displayed plan ID can be applied; client/root/engine changes discard it. No UI toggle writes a config directly. Task 2 operation states drive progress/cancel/recovery; generic CLIProcessRunner must not force-kill a mutating operation at a commit boundary.
 
-Completion means a tested optional app, repeatable comparison evidence, honest reporting, and explicit AST/TOON decisions. It does not mean every competitor feature is reproduced, a codec/parser is adopted, ten current trending projects were verified, or public distribution is authorized.
+- [ ] Write checks for connect-existing and explicit-bootstrap onboarding without workspace/consent, preview cancellation/no writes, plan invalidation after edits, unsupported actions, per-client disable preserving others, external CLI changes appearing on refresh, and app/CLI lock contention.
+- [ ] Write cancel/quit checks with an operation paused before commit and after commit: pending effects are prevented, committed effects reported, existing exports preserved, and UI cannot claim rollback from merely cancelling a task. Recovery of an interrupted operation requires core reconciliation; no opaque success spinner or unverified success label.
+- [ ] Observe failures, then implement explicit review/apply/verify flows for advertised supported actions. Show exact files/effects/downloads without secret values. Native controls retain CLI-equivalent operations and independent consent choices; no provider sign-in or extra IDE expansion.
+- [ ] Run all native checks plus real fresh-CLI management integration in invented HOME/root fixtures. Apply via CLI and observe native state, then apply through the native service and inspect/disable via CLI. Commit onboarding/controls and fixtures.
 
-## Execution results
+## Task 6: Single-instance lifecycle and clean local acceptance
 
-The comparison runner, optional native app, workspace workflow and research probes are implemented in separate commits in one delivery branch. The checklist above is the original test-first sequence, not a declaration that every qualification gate passed. Native checks use the documented standalone harness because this CLT SDK lacks XCTest/Swift Testing. Twenty-one check groups and the root Rust gates passed; independent review findings were reproduced and fixed. Core graphical paths were exercised on isolated test identities, and the user confirmed the Dashboard handoff. See the exact evidence and outstanding accessibility/system gates in [native acceptance](../../evaluations/mac-companion/native-acceptance.md). No production AST/TOON adoption, release, version change or public distribution is included.
+**Files:** Add `Services/AppInstance.swift` and `Tests/KedvioBarTests/InstanceTests.swift`; modify App.swift, `tools/mac-companion-acceptance/run.py`, scripts/mac as needed and native acceptance docs/receipts. Keep generated bundles/caches/archive/user settings ignored by `.gitignore`; source fixtures and evidence stay trackable.
+
+**Interfaces:** `AppInstance.acquire(identity: String, directory: URL) throws -> AppInstance?` holds a per-identity lifetime lock before initializing AppModel or exposing the menu bar; duplicate launch activates the existing app and exits without initializing a second model. Use lock ownership rather than racing process enumeration. Development identities remain isolated; the harness owns and reaps only the processes it launches and checks canonical expected/observed paths for explicit stale-test cleanup.
+
+- [ ] Reproduce direct/concurrent same-identity launch before the guard; add lock contention/release/crash recovery tests and a native receipt proving one menu item/instance after repeated ordinary launches and bundle replacement. Do not infer UI exclusivity from the staging lock.
+- [ ] Implement the guard without terminating another identity or a process selected by name. App quit awaits owned management jobs according to their commit contract; Terminal remains independent. Cleanup verification requires real user-session visibility, not a sandboxed empty application list.
+- [ ] Clean-install both artifacts into new isolated state on this Mac. Exercise CLI-first/app-first onboarding, incompatible/conflicting installs, workspace-free Dashboard, native plan review/apply/disable and shared-state changes, pack/export/cancel, app removal/core survival and relaunch. Do not import real transcripts or mutate normal client profiles.
+- [ ] Exercise native keyboard/VoiceOver, light/dark/reduced motion, sleep/wake, diagnostics, allowed terminal handoff and quit. Record exact hashes, user-observed versus tool-observed evidence and every unperformed gate; never bypass native inspection restrictions. Measure idle/refresh resources before performance claims; newer host is not minimum-OS proof.
+- [ ] Update acceptance, app README and scope completion from evidence only; commit the lifecycle fixes and clean-install results. Keep PR draft while material acceptance or implementation remains incomplete.
+
+## Task 7: Whole-delivery verification and review
+
+- [ ] Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, `cargo doc --no-deps`, native checks/Swift formatting and repository content checks. Run research/comparison regressions only if touched; preserve their historical no-adoption decisions.
+- [ ] Request one fresh whole-branch review of contracts, bootstrap ownership, config races, partial recovery, duplicate instances, consent and workspace independence. Resolve material findings with failing-before/fixed-after tests; record remaining limitations.
+- [ ] Push coherent commits to PR #31, update its description around the actual implemented result, and report readiness to the user. Do not merge, change versions/CHANGELOG or release. User decides when Kedvio Bar is satisfactory.
+
+## Existing evidence and execution choices
+
+Earlier commits implement comparison controls, report/pack services, atomic export and isolated AST/TOON probes; do not redo them. Native checks use the same service/model sources through standalone CheckMain because this CLT SDK lacks XCTest/Swift Testing. Direct swiftc avoids SDK search-path/deprecated-backend warnings. The earlier test run passed 21 native groups and the Rust gates; these results do not prove the new management/bootstrap paths. Continue in the existing feature checkout as requested, with an ignored local ledger and coherent commits in PR #31.

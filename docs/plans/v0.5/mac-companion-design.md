@@ -1,6 +1,6 @@
 # Native Mac companion design
 
-Status: revised written design awaiting review. The user approved the native dashboard/integration-manager direction and confirmed that the app is optional, both onboarding routes use the Rust core, and the CLI remains independently usable. This revision supersedes the earlier passive-companion scope; its implementation plan must be reconciled after written-design review. Existing candidate code and [acceptance evidence](../../evaluations/mac-companion/native-acceptance.md) remain useful, but do not establish completion of this revision.
+Status: revised written design approved by the user’s instruction to continue on 2026-11-02. The user approved the native dashboard/integration-manager direction and confirmed that the app is optional, both onboarding routes use the Rust core, and the CLI remains independently usable. This revision supersedes the earlier passive-companion scope; the reconciled implementation plan now awaits review. Existing candidate code and [acceptance evidence](../../evaluations/mac-companion/native-acceptance.md) remain useful, but do not establish completion of this revision.
 
 ## Product goal
 
