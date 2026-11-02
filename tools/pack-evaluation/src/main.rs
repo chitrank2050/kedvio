@@ -6,6 +6,8 @@ use kedvio::commands::outline;
 use kedvio::commands::pack;
 use serde_json::{Value, json};
 use std::{error::Error, fs};
+#[cfg(feature = "syntax-syn")]
+mod followup;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args().collect();
@@ -27,6 +29,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             result
         }
         "data" => data_probe(&source)?,
+        #[cfg(feature = "syntax-syn")]
+        "nested-source" => followup::extract(&source),
         _ => return Err("unknown probe".into()),
     };
     println!("{}", serde_json::to_string(&result)?);
