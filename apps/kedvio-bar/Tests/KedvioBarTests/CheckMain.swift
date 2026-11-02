@@ -1,0 +1,95 @@
+import Foundation
+
+private var failures = 0
+func checkFailure(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
+  failures += 1
+  print("FAIL \(file):\(line): \(message)")
+}
+func checkEqual<T: Equatable>(_ a: T, _ b: T, file: StaticString = #filePath, line: UInt = #line) {
+  if a != b { checkFailure("Expected \(a) == \(b)", file: file, line: line) }
+}
+func checkNil<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) {
+  if value != nil { checkFailure("Expected nil", file: file, line: line) }
+}
+func checkTrue(_ value: Bool, file: StaticString = #filePath, line: UInt = #line) {
+  if !value { checkFailure("Expected true", file: file, line: line) }
+}
+func checkLess<T: Comparable>(_ a: T, _ b: T, file: StaticString = #filePath, line: UInt = #line) {
+  if a >= b { checkFailure("Expected \(a) < \(b)", file: file, line: line) }
+}
+func checkThrows<T>(
+  _ value: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line
+) {
+  do {
+    _ = try value()
+    checkFailure("Expected error", file: file, line: line)
+  } catch {}
+}
+func checkNoThrow<T>(
+  _ value: @autoclosure () throws -> T, file: StaticString = #filePath, line: UInt = #line
+) {
+  do { _ = try value() } catch {
+    checkFailure("Unexpected error: \(error)", file: file, line: line)
+  }
+}
+
+@main
+struct CheckMain {
+  static func run(_ name: String, _ body: () async throws -> Void) async {
+    let before = failures
+    do { try await body() } catch { checkFailure("\(name): unexpected error: \(error)") }
+    if before == failures { print("PASS \(name)") }
+  }
+  static func main() async {
+    let reports = ReportsTests()
+    let processes = ProcessTests()
+    let artifacts = ArtifactTests()
+    await run("artifact caps/write failure preserve destination") {
+      try artifacts.testArtifactCapsAndWriteFailurePreserveExistingFile()
+    }
+    await run("export excludes owned staging and aliases") {
+      try artifacts.testExportCannotBeDeletedWithStaging()
+    }
+    await run("wide counts/nulls") { try reports.testWideCountsAndNulls() }
+    await run("unknown schemas/types") { reports.testUnknownAndWrongTypesFail() }
+    await run("known zero") { try reports.testKnownZeroIsDifferentFromUnavailable() }
+    await run("signed decimal") { try reports.testDecimalNegativeEstimate() }
+    await run("literal args/environment") {
+      try await processes.testLiteralArgumentsAndCredentialFreeEnvironment()
+    }
+    await run("pipe cap") { await processes.testBothPipesAreBounded() }
+    await run("deadline/cancellation") { await processes.testDeadlineAndCancellation() }
+    await run("descendant cleanup") {
+      try await processes.testDescendantPipeDoesNotHangAfterLeaderExit()
+    }
+    await run("nonzero/missing executable") { await processes.testNonzeroAndInvalidExecutable() }
+    await run("atomic export/foreign cleanup") {
+      try artifacts.testAtomicExportAndForeignCleanupProtection()
+    }
+    await run("symlink/missing preservation") {
+      try artifacts.testExportRejectsSymlinkAndMissingArtifactPreservesDestination()
+    }
+    await run("partial preview/full artifact") {
+      try artifacts.testPreviewIsBoundedButExportIsComplete()
+    }
+    await run("protected workspace") { try artifacts.testWorkspaceCannotContainState() }
+    await run("recognized crash cleanup/instance lock") {
+      try artifacts.testCrashCleanupOnlyRecognizedEntries()
+    }
+    await run("export commit cancellation boundary") {
+      try artifacts.testCancellationBeforeCommitPreservesDestination()
+    }
+    let integration = IntegrationTests()
+    await run("cache contract/stale retention") {
+      try integration.testCacheContractAndStaleRetention()
+    }
+    await run("fresh CLI packing/reports") {
+      try await integration.testFreshCLIPackFormatsAndFailure()
+    }
+    await run("obsolete generations/queued wake refresh") {
+      try await LifecycleTests().testObsoleteResultsAndQueuedWakeRefresh()
+    }
+    print("Native checks: \(failures) failure(s)")
+    exit(failures == 0 ? 0 : 1)
+  }
+}

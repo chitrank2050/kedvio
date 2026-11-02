@@ -1,0 +1,274 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class AppModel: ObservableObject {
+  static let shared = AppModel()
+  @Published var executable: String {
+    didSet {
+      preferences.executable = executable
+      invalidate()
+    }
+  }
+  @Published var root: String {
+    didSet {
+      preferences.root = root
+      invalidate()
+    }
+  }
+  @Published var automaticRefresh: Bool {
+    didSet { preferences.automaticRefresh = automaticRefresh }
+  }
+  @Published var ordinary = ReportOutcome<OrdinaryReport>()
+  @Published var cache = ReportOutcome<CacheReport>()
+  @Published var version: String?
+  @Published var refreshing = false
+  @Published var diagnostics: String?
+  @Published var diagnosticBusy = false
+  @Published var workspace: URL?
+  @Published var format: PackFormat = .xml
+  @Published var budget = "32000"
+  @Published var artifact: StagedArtifact?
+  @Published var packing = false
+  @Published var exporting = false
+  @Published var workspaceStatus: String?
+  @Published var actionError: String?
+  var asleep = false
+  private let preferences: Preferences
+  private(set) var store: ArtifactStore?
+  private var generation = UUID()
+  private var reportJob: Task<Void, Never>?
+  private var packJob: Task<Void, Never>?
+  private var diagnosticJob: Task<Void, Never>?
+  private var terminalJob: Task<Void, Never>?
+  private var exportJob: Task<Void, Never>?
+  private var exportControl: ExportControl?
+  private var discardAfterExport = false
+  private var refreshOnCompletion = false
+  private var refreshTimer: Timer?
+  private let reportLoader: (URL, URL) async -> ReportSnapshot
+
+  init(
+    preferences: Preferences = Preferences(), stagingBase: URL? = nil,
+    reportLoader: @escaping (URL, URL) async -> ReportSnapshot = { executable, root in
+      await ReportService(executable: executable, root: root).refresh()
+    }
+  ) {
+    self.preferences = preferences
+    self.reportLoader = reportLoader
+    executable = preferences.executable
+    root = preferences.root
+    automaticRefresh = preferences.automaticRefresh
+    let staging =
+      stagingBase
+      ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.kedvio.companion.dev")
+      .appendingPathComponent("staging")
+    store = try? ArtifactStore(base: staging)
+    refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+      Task { @MainActor [weak self] in
+        if self?.automaticRefresh == true { self?.refresh() }
+      }
+    }
+    if automaticRefresh { refresh() }
+  }
+
+  var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
+  var busy: Bool { packing || exporting }
+  private var executableURL: URL { URL(fileURLWithPath: executable) }
+  private var rootURL: URL { URL(fileURLWithPath: root) }
+
+  func invalidate() {
+    generation = UUID()
+    reportJob?.cancel()
+    packJob?.cancel()
+    diagnosticJob?.cancel()
+    terminalJob?.cancel()
+    ordinary = ReportOutcome()
+    cache = ReportOutcome()
+    version = nil
+    diagnostics = nil
+    if exporting {
+      exportControl?.cancel()
+      discardAfterExport = true
+    } else {
+      discardArtifact()
+    }
+  }
+
+  func refresh() {
+    guard configured, !refreshing, !asleep else { return }
+    refreshing = true
+    let current = generation
+    let executable = executableURL
+    let root = rootURL
+    reportJob = Task {
+      let snapshot = await reportLoader(executable, root)
+      if current == generation && !Task.isCancelled {
+        ordinary.update(snapshot.ordinary)
+        cache.update(snapshot.cache)
+        version = snapshot.version
+      }
+      refreshing = false
+      if refreshOnCompletion {
+        refreshOnCompletion = false
+        if automaticRefresh && !asleep { refresh() }
+      }
+    }
+  }
+
+  func sleep() {
+    asleep = true
+    reportJob?.cancel()
+  }
+  func wake() {
+    asleep = false
+    if automaticRefresh {
+      if refreshing { refreshOnCompletion = true } else { refresh() }
+    }
+  }
+
+  func runDiagnostics() {
+    guard configured, !diagnosticBusy else { return }
+    diagnosticBusy = true
+    let current = generation
+    let request = CLIRequest(
+      executable: executableURL, arguments: ["doctor", "--json"], root: rootURL, deadline: 30)
+    diagnosticJob = Task {
+      do {
+        let result = try await CLIProcessRunner().run(request)
+        let report = try JSONDecoder().decode(DoctorReport.self, from: result.stdout)
+        if current == generation && !Task.isCancelled { diagnostics = report.summary }
+      } catch {
+        if current == generation && !Task.isCancelled {
+          diagnostics = "Diagnostics unavailable. Check the selected CLI and root."
+        }
+      }
+      diagnosticBusy = false
+    }
+  }
+
+  func openDashboard() {
+    guard configured, terminalJob == nil else { return }
+    let request = CLIRequest(
+      executable: URL(fileURLWithPath: "/usr/bin/osascript"),
+      arguments: ["-e", TerminalLaunch.script, "--", executable, root], root: rootURL, deadline: 30)
+    terminalJob = Task {
+      do { _ = try await CLIProcessRunner().run(request) } catch {
+        if !Task.isCancelled {
+          actionError =
+            "Terminal could not be opened. macOS may require permission for this action."
+        }
+      }
+      terminalJob = nil
+    }
+  }
+
+  func pack() {
+    guard let store else {
+      workspaceStatus =
+        "Private staging is unavailable. Close other companion instances and relaunch."
+      return
+    }
+    guard configured, !busy, let workspace, let budget = Int(budget) else {
+      workspaceStatus = "Choose a workspace and CLI, and enter a positive budget (up to 524,288)."
+      return
+    }
+    discardArtifact()
+    packing = true
+    workspaceStatus = "Packing workspace…"
+    let request = PackRequest(
+      executable: executableURL, root: rootURL, workspace: workspace, format: format, budget: budget
+    )
+    let current = generation
+    packJob = Task {
+      do {
+        let result = try await WorkspacePackService(store: store).pack(request)
+        if current == generation && !Task.isCancelled {
+          artifact = result
+          workspaceStatus = "Bundle ready · \(result.size.formatted()) bytes · redaction enabled"
+        } else {
+          try? store.discard(result.directory)
+        }
+      } catch {
+        if current == generation {
+          workspaceStatus =
+            Task.isCancelled
+            ? "Cancelled. No destination changed."
+            : (error as? LocalizedError)?.errorDescription
+              ?? "Packing failed. No destination changed."
+        }
+      }
+      packing = false
+    }
+  }
+
+  func cancelPacking() {
+    packJob?.cancel()
+    discardArtifact()
+  }
+  func cancelExport() { exportControl?.cancel() }
+  func dismissWorkspace() {
+    if exporting {
+      discardAfterExport = true
+      cancelExport()
+    } else {
+      cancelPacking()
+    }
+  }
+  func discardArtifact() {
+    if let artifact { try? store?.discard(artifact.directory) }
+    artifact = nil
+  }
+
+  func copyBundle() {
+    guard !busy, let artifact else { return }
+    do {
+      let data = try artifact.read()
+      guard let text = String(data: data, encoding: .utf8) else { throw ArtifactError.invalid }
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+      workspaceStatus = "Complete bundle copied."
+    } catch { workspaceStatus = "Bundle unavailable. Pack again before copying." }
+  }
+
+  func export(to destination: URL) {
+    guard !busy, let artifact, let store else { return }
+    exporting = true
+    let control = ExportControl()
+    exportControl = control
+    exportJob = Task {
+      do {
+        try await Task.detached { try store.export(artifact, to: destination, control: control) }
+          .value
+        workspaceStatus = "Complete bundle exported."
+      } catch {
+        workspaceStatus =
+          (error as? ArtifactError)?.errorDescription
+          ?? "Export failed. The destination was not replaced."
+      }
+      exporting = false
+      exportControl = nil
+      if discardAfterExport {
+        discardArtifact()
+        discardAfterExport = false
+      }
+    }
+  }
+
+  func shutdown() async {
+    refreshTimer?.invalidate()
+    refreshOnCompletion = false
+    reportJob?.cancel()
+    packJob?.cancel()
+    diagnosticJob?.cancel()
+    terminalJob?.cancel()
+    exportControl?.cancel()
+    await reportJob?.value
+    await packJob?.value
+    await diagnosticJob?.value
+    await terminalJob?.value
+    await exportJob?.value
+    store?.discardAll()
+  }
+}

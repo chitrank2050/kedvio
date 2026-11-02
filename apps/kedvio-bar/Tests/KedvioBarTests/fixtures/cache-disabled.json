@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "metric": "covered_cache_read_input_token_share",
+  "clients": [
+    {
+      "client": "codex",
+      "status": "not_enabled",
+      "refresh_status": "not_requested",
+      "error": null,
+      "observations": {
+        "schema": 1,
+        "enabled": false,
+        "adapter": "codex_native_0.160.0",
+        "coverage_kind": "best_effort_observed_records",
+        "accepted": 0,
+        "conflicts": 0,
+        "counts": {
+          "input": null,
+          "read": null,
+          "write": null,
+          "output": null
+        },
+        "covered_input": 0,
+        "covered_read": 0,
+        "coverage": {
+          "rejected": 0,
+          "unsupported": 0,
+          "oversized": 0,
+          "partial": 0,
+          "uncertain": 0,
+          "skipped": 0,
+          "backlog": 0
+        },
+        "consent_at": null,
+        "refreshed_at": null
+      },
+      "cache_read_share_percent": null,
+      "partial_denominator": false,
+      "observation_interval": null,
+      "interval_note": "source event times unavailable; consent_at/refreshed_at are collection timestamps",
+      "estimated_net_usd": null,
+      "estimated_baseline_usd": null,
+      "estimated_observed_usd": null,
+      "pricing_status": "no_profile"
+    },
+    {
+      "client": "claude",
+      "status": "not_enabled",
+      "refresh_status": "not_requested",
+      "error": null,
+      "observations": {
+        "schema": 1,
+        "enabled": false,
+        "adapter": "claude_code_2.1.285",
+        "coverage_kind": "best_effort_observed_records",
+        "accepted": 0,
+        "conflicts": 0,
+        "counts": {
+          "input": null,
+          "read": null,
+          "write": null,
+          "output": null
+        },
+        "covered_input": 0,
+        "covered_read": 0,
+        "coverage": {
+          "rejected": 0,
+          "unsupported": 0,
+          "oversized": 0,
+          "partial": 0,
+          "uncertain": 0,
+          "skipped": 0,
+          "backlog": 0
+        },
+        "consent_at": null,
+        "refreshed_at": null
+      },
+      "cache_read_share_percent": null,
+      "partial_denominator": false,
+      "observation_interval": null,
+      "interval_note": "source event times unavailable; consent_at/refreshed_at are collection timestamps",
+      "estimated_net_usd": null,
+      "estimated_baseline_usd": null,
+      "estimated_observed_usd": null,
+      "pricing_status": "no_profile"
+    }
+  ],
+  "pricing_assumptions": null
+}
