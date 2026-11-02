@@ -1,6 +1,6 @@
 # Optional Mac companion and context evidence implementation plan
 
-Status: design and execution approved on 2026-11-02; implementation candidate built and tested. Comparative controls and targeted research have recorded results; core native flows were exercised after recovering automation; accessibility, appearance and system qualification remain pending. See [acceptance](../../evaluations/mac-companion/native-acceptance.md). This is one delivery, not another planning-only PR.
+Status: this plan records the earlier passive-companion delivery. The user has since approved a native dashboard/integration-manager direction with an optional UI over the independent core. The [revised written design](mac-companion-design.md) awaits review; this plan must be reconciled before implementing its new installation and management boundaries. Earlier design and execution approved on 2026-11-02; implementation candidate built and tested. Comparative controls and targeted research have recorded results; core native flows were exercised after recovering automation; accessibility, appearance and system qualification remain pending. See [acceptance](../../evaluations/mac-companion/native-acceptance.md). This is one delivery, not another planning-only PR.
 
 **Execution:** Native execution in this chat, task by task, with coherent commits and a final independent review. Read this plan and the approved design before implementation.
 
@@ -10,7 +10,7 @@ Status: design and execution approved on 2026-11-02; implementation candidate bu
 
 **Tech stack:** Swift system frameworks for the app; existing Rust CLI and isolated Rust/Python evaluation tooling. No Node app project or new production parser/codec dependency.
 
-**Spec:** [Approved app design](mac-companion-design.md), [report contract](mac-companion-readiness.md), [comparison](../../evaluations/mac-companion/competitive-review.md), [prior evaluation decisions](../../evaluations/pack-compaction/decisions.md).
+**Spec:** [App design (now revised for review)](mac-companion-design.md), [report contract](mac-companion-readiness.md), [comparison](../../evaluations/mac-companion/competitive-review.md), [prior evaluation decisions](../../evaluations/pack-compaction/decisions.md).
 
 **Execution adjustments:** The existing checkout preference was preserved on `codex/mac-companion`. The skill's task workspace scripts were absent, so progress was recorded explicitly. The installed CLT SDK has no XCTest/Swift Testing; `KEDVIO_TEST_CLI=<fresh-prefix>/bin/kedvio sh scripts/mac/test.sh` compiles the same model/services with enumerated checks instead of claiming a `swift test` pass. The app uses direct `swiftc` to avoid missing full-Xcode paths or the deprecated SwiftPM native backend. Reporting and packing were committed together as one working, tested app slice. Headroom/Aider/ExtraHeadroom remain different-workflow references rather than invented bundler scores. Research adoption gates that remain unqualified are closed as no-adoption decisions, not marked passed.
 

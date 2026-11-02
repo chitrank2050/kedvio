@@ -156,7 +156,7 @@ These are non-blocking follow-ups with no committed release version. Promote eac
 ### Phase 4.3: Ambient Companion & Distribution Ecosystem (`v0.5.0`)
 
 - [ ] **Native macOS Menu-Bar Companion (`apps/kedvio-bar/`)**:
-  - Proposed native Swift/SwiftUI menu-bar view of CLI aggregate reports; see [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
-  - The user approved [the written design](docs/plans/v0.5/mac-companion-design.md), including workspace packing. Execute priorities 1–4 through [the consolidated plan](docs/plans/v0.5/mac-companion-implementation.md): optional UI, comparative evidence, reporting clarity and scoped AST/TOON research. Preserve unknown/partial/stale states; stored client labels are not active-session telemetry. Evaluation does not imply production adoption.
+  - Optional native Swift/SwiftUI Dashboard and integration controls over the independent Rust core; workspace packing is optional and CLI-only onboarding remains complete. See [scope and metrics readiness](docs/plans/v0.5/mac-companion-readiness.md).
+  - The earlier passive candidate is implemented; the user selected a Dashboard/integration-manager revision. [The revised written design](docs/plans/v0.5/mac-companion-design.md) awaits review; reconcile [the existing implementation plan](docs/plans/v0.5/mac-companion-implementation.md) before new installation/management work. Preserve priorities 1–4, unknown/partial/stale states and independent app/core lifetimes. Stored client labels are not active-session telemetry; research does not imply production AST/TOON adoption.
 - [ ] **CI Token Budget Action (`actions/kedvio-action/`)**:
   - Pre-packaged GitHub Action to enforce PR context budgets.
