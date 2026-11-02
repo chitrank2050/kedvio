@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "scope": "small synthetic full-source screening controls, not representative repository performance",
+  "fixtures": [
+    {
+      "source": "tests/fixtures/pack-evaluation/source/24-impl.rs",
+      "sha256": "50930d52785fb57a76878cb92e0a34d176651ddc4664d6afab7835badb2f41a4",
+      "path": "24-impl.rs",
+      "required": [
+        "pub fn value"
+      ]
+    },
+    {
+      "source": "tests/fixtures/pack-evaluation/source/29-opaque-return.rs",
+      "sha256": "3e6e9765b697f77032d7aa425834654ff37a3235adf8b965535ad2dcc16e8cd8",
+      "path": "29-opaque-return.rs",
+      "required": []
+    },
+    {
+      "source": "tests/fixtures/pack-evaluation/data/00-strings.json",
+      "sha256": "d3ad57ee9d45464deb2f1b165c7c207b092d5ed0ad46a541d72c27a62aa0353c",
+      "path": "00-strings.json",
+      "required": []
+    },
+    {
+      "source": "tests/fixtures/pack-evaluation/data/01-null.json",
+      "sha256": "b789b26c5a4ca57c32d5c2ceba320db493f24fba2b3ef9f9388dae95069de059",
+      "path": "01-null.json",
+      "required": []
+    },
+    {
+      "source": "tests/fixtures/pack-evaluation/data/03-numeric-string.json",
+      "sha256": "da3e06e69ab3c8d741c37908aad0cf6389e6913fd8e44a6499c5ab33d6852865",
+      "path": "03-numeric-string.json",
+      "required": []
+    },
+    {
+      "source": "tests/fixtures/pack-evaluation/data/21-large-table.json",
+      "sha256": "6e128da68fb73df3cf5f66b3b2c11ce9b7ca3da07396b5bc2d49d91a6d1f68cf",
+      "path": "21-large-table.json",
+      "required": []
+    }
+  ]
+}
