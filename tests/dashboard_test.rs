@@ -10,6 +10,24 @@ use kedvio::dashboard::state::DashboardState;
 use kedvio::dashboard::ui;
 
 #[test]
+fn dashboard_refresh_preserves_legacy_ledger_contents() {
+    let temp = TempDir::new().unwrap();
+    let legacy = temp.path().join("metrics.json");
+    let ledger = kedvio::metrics::MetricsLedger {
+        events: DashboardState::mock_sample().recent_events,
+        ..Default::default()
+    };
+    let original = serde_json::to_vec(&ledger).unwrap();
+    std::fs::write(&legacy, &original).unwrap();
+    let jsonl = temp.path().join("metrics.jsonl");
+    let mut state = DashboardState::new(&jsonl, 3.0);
+    state.reload();
+    assert_eq!(state.report.event_count, ledger.events.len());
+    assert_eq!(std::fs::read(&legacy).unwrap(), original);
+    assert!(!jsonl.exists());
+}
+
+#[test]
 fn test_dashboard_state_mock_and_metrics_calculation() {
     let state = DashboardState::mock_sample();
 

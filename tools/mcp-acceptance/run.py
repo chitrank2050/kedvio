@@ -14,6 +14,7 @@ import tempfile
 import time
 
 from archive_install import install_archive
+from snapshot_contract import check_snapshot_contract
 
 
 class Session:
@@ -141,6 +142,7 @@ def main():
                                       'pending_requests': 8, 'active_workers': 1}}
     if args.expected_version:
         assert report['version'] == 'kedvio ' + args.expected_version, 'packaged executable version mismatch'
+    report['companion_snapshot_contract'] = check_snapshot_contract(binary, capture / 'snapshot-contract')
     for name, command in [
         ('outline', ['outline', str(root / 'main.rs')]),
         ('pack', ['pack', str(root), '--format', 'json']),
