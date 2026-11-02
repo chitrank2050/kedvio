@@ -157,7 +157,9 @@ struct CLIProcessRunner {
         drain(outFD, into: &stdout, limit: request.stdoutLimit)
         drain(errFD, into: &stderr, limit: request.stderrLimit)
         if let stop { throw stop }
-        guard status == 0 else { throw CLIError.exit(status) }
+        let signal = status & 0x7f
+        let exitCode = signal == 0 ? (status >> 8) & 0xff : 128 + signal
+        guard exitCode == 0 else { throw CLIError.exit(exitCode) }
         return CLIResult(stdout: stdout, stderr: stderr)
       }
       if waited < 0 && errno != EINTR { throw CLIError.spawn }

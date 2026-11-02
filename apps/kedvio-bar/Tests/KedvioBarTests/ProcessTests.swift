@@ -50,7 +50,9 @@ final class ProcessTests {
     do {
       _ = try await CLIProcessRunner().run(request("exit 7"))
       checkFailure("expected nonzero")
-    } catch {}
+    } catch CLIError.exit(let code) { checkEqual(code, 7) } catch {
+      checkFailure("Expected decoded CLI exit code: \(error)")
+    }
     do {
       _ = try await CLIProcessRunner().run(
         CLIRequest(

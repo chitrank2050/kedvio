@@ -17,6 +17,32 @@ private final class ReportGate {
 
 @MainActor
 final class LifecycleTests {
+  func testPackSettingsInvalidateWithoutViewCallbacks() async throws {
+    let suite = "com.kedvio.companion.test.settings.\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else {
+      checkFailure("Missing preferences")
+      return
+    }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let model = AppModel(preferences: Preferences(defaults: defaults), stagingBase: base)
+    guard let store = model.store else {
+      checkFailure("Missing private staging")
+      return
+    }
+    model.artifact = try store.stage(Data("old".utf8))
+    model.workspaceStatus = "ready"
+    model.format = .json
+    checkNil(model.artifact)
+    checkNil(model.workspaceStatus)
+    model.artifact = try store.stage(Data("old".utf8))
+    model.workspaceStatus = "ready"
+    model.budget = "12345"
+    checkNil(model.artifact)
+    checkNil(model.workspaceStatus)
+    await model.shutdown()
+  }
   private func eventually(_ predicate: () -> Bool) async throws {
     let deadline = Date().addingTimeInterval(3)
     while !predicate() && Date() < deadline { try await Task.sleep(nanoseconds: 1_000_000) }

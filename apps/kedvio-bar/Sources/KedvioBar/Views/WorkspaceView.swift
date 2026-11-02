@@ -90,8 +90,6 @@ struct WorkspaceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }.padding(24).frame(minWidth: 720, minHeight: 550)
-      .onChange(of: model.format) { _, _ in model.discardArtifact() }
-      .onChange(of: model.budget) { _, _ in model.discardArtifact() }
       .onDisappear { model.dismissWorkspace() }
   }
 }

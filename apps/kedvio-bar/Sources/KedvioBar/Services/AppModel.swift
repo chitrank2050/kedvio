@@ -25,9 +25,11 @@ final class AppModel: ObservableObject {
   @Published var refreshing = false
   @Published var diagnostics: String?
   @Published var diagnosticBusy = false
-  @Published var workspace: URL?
-  @Published var format: PackFormat = .xml
-  @Published var budget = "32000"
+  @Published var workspace: URL? { didSet { if workspace != oldValue { packSettingsChanged() } } }
+  @Published var format: PackFormat = .xml {
+    didSet { if format != oldValue { packSettingsChanged() } }
+  }
+  @Published var budget = "32000" { didSet { if budget != oldValue { packSettingsChanged() } } }
   @Published var artifact: StagedArtifact?
   @Published var packing = false
   @Published var exporting = false
@@ -37,6 +39,7 @@ final class AppModel: ObservableObject {
   private let preferences: Preferences
   private(set) var store: ArtifactStore?
   private var generation = UUID()
+  private var packGeneration = UUID()
   private var reportJob: Task<Void, Never>?
   private var packJob: Task<Void, Never>?
   private var diagnosticJob: Task<Void, Never>?
@@ -80,6 +83,7 @@ final class AppModel: ObservableObject {
 
   func invalidate() {
     generation = UUID()
+    packGeneration = UUID()
     reportJob?.cancel()
     packJob?.cancel()
     diagnosticJob?.cancel()
@@ -170,7 +174,8 @@ final class AppModel: ObservableObject {
         "Private staging is unavailable. Close other companion instances and relaunch."
       return
     }
-    guard configured, !busy, let workspace, let budget = Int(budget) else {
+    guard configured, !busy, let workspace, let budget = Int(budget), (1...524288).contains(budget)
+    else {
       workspaceStatus = "Choose a workspace and CLI, and enter a positive budget (up to 524,288)."
       return
     }
@@ -180,18 +185,18 @@ final class AppModel: ObservableObject {
     let request = PackRequest(
       executable: executableURL, root: rootURL, workspace: workspace, format: format, budget: budget
     )
-    let current = generation
+    let current = packGeneration
     packJob = Task {
       do {
         let result = try await WorkspacePackService(store: store).pack(request)
-        if current == generation && !Task.isCancelled {
+        if current == packGeneration && !Task.isCancelled {
           artifact = result
           workspaceStatus = "Bundle ready · \(result.size.formatted()) bytes · redaction enabled"
         } else {
           try? store.discard(result.directory)
         }
       } catch {
-        if current == generation {
+        if current == packGeneration {
           workspaceStatus =
             Task.isCancelled
             ? "Cancelled. No destination changed."
@@ -206,6 +211,17 @@ final class AppModel: ObservableObject {
   func cancelPacking() {
     packJob?.cancel()
     discardArtifact()
+  }
+  private func packSettingsChanged() {
+    packGeneration = UUID()
+    packJob?.cancel()
+    workspaceStatus = nil
+    if exporting {
+      exportControl?.cancel()
+      discardAfterExport = true
+    } else {
+      discardArtifact()
+    }
   }
   func cancelExport() { exportControl?.cancel() }
   func dismissWorkspace() {

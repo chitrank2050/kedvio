@@ -89,6 +89,9 @@ struct CheckMain {
     await run("obsolete generations/queued wake refresh") {
       try await LifecycleTests().testObsoleteResultsAndQueuedWakeRefresh()
     }
+    await run("pack settings invalidate synchronously") {
+      try await LifecycleTests().testPackSettingsInvalidateWithoutViewCallbacks()
+    }
     print("Native checks: \(failures) failure(s)")
     exit(failures == 0 ? 0 : 1)
   }

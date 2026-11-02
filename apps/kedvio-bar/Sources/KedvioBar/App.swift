@@ -52,6 +52,8 @@ struct KedvioBarApp: App {
       OverviewView(model: model)
     }.menuBarExtraStyle(.window)
     Window("Workspace context", id: "workspace") { WorkspaceView(model: model) }
+    Window("Kedvio overview", id: "overview") { OverviewView(model: model) }
+      .windowResizability(.contentSize)
     Window("Kedvio settings", id: "settings") { SettingsView(model: model) }.windowResizability(
       .contentSize)
     Window("Kedvio diagnostics", id: "diagnostics") {
