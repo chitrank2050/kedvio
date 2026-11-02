@@ -9,6 +9,14 @@ rust_out
 /dist/
 apps/kedvio-bar/.build/
 apps/kedvio-bar/.swiftpm/
+apps/kedvio-bar/DerivedData/
+*.app/
+*.dSYM/
+*.xcarchive/
+*.xcresult/
+xcuserdata/
+*.dmg
+*.pkg
 *.o
 *.so
 *.dylib
@@ -45,6 +53,7 @@ tarpaulin-report.html
 
 # Staging, Temp & Logs
 /staging/
+/.superpowers/
 *.tmp
 *.log
 
