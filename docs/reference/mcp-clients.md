@@ -13,7 +13,7 @@ Repeat `--root` for up to eight approved directories. Roots are bound in argumen
 
 ## Release qualification scope
 
-v0.4.0 native IDE acceptance is limited to **VS Code and Antigravity**. Antigravity configuration and native acceptance are still pending; it is not yet a supported `--client` value. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is [deferred](../../ROADMAP.md#deferred-native-ide-acceptance-after-v040) and does not block v0.4.0. Their existing adapters retain automated configuration/protocol coverage, without a native compatibility claim. Existing CLI-client behavior is unchanged.
+v0.4.0 native IDE acceptance is limited to **VS Code and Antigravity**. Antigravity IDE 2.5.5 has an explicit `--client antigravity` adapter at `~/.gemini/config/mcp_config.json`, using `mcpServers`, verified against the [official configuration guide](https://antigravity.google/docs/mcp). Automated configuration/protocol tests pass; native invocation remains blocked by Google sign-in in the isolated test profile. Legacy `~/.gemini/antigravity/` configuration is not migrated or adopted. Cursor, Devin, legacy Windsurf and Claude Desktop native acceptance is [deferred](../../ROADMAP.md#deferred-native-ide-acceptance-after-v040) and does not block v0.4.0. Their existing adapters retain automated configuration/protocol coverage, without a native compatibility claim. Existing CLI-client behavior is unchanged.
 
 ## Configuration targets
 
@@ -21,6 +21,7 @@ These are default local configuration locations on macOS. Custom profiles, remot
 
 | `--client`       | Default path under the user's home                              | Dialect                        |
 | ---------------- | --------------------------------------------------------------- | ------------------------------ |
+| `antigravity`    | `.gemini/config/mcp_config.json`                                | Current global `mcpServers`    |
 | `cursor`         | `.cursor/mcp.json`                                              | `mcpServers`, stdio            |
 | `windsurf`       | `.codeium/windsurf/mcp_config.json`                             | Legacy Cascade `mcpServers`    |
 | `devin`          | `.config/devin/mcp_config.json`                                 | Current native `mcpServers`    |
@@ -57,7 +58,7 @@ python3 tools/mcp-client-acceptance/run.py --install-prefix /path/to/fresh/prefi
   --report /private/tmp/kedvio-client-acceptance.json
 ```
 
-The script uses synthetic homes and explicit roots, checks eight configuration round trips and the local handshake, and runs installed Claude Code/OpenCode health checks plus Codex configuration discovery when available. It preserves real client configuration and records binary/install provenance. See the [recorded report](../../tools/mcp-client-acceptance/result.json) for the exact evidence and pending interactive gates. Python 3.11+ is needed only for this development acceptance script.
+The script uses synthetic homes and explicit roots, checks nine configuration round trips and the local handshake, and runs installed Claude Code/OpenCode health checks plus Codex configuration discovery when available. It preserves real client configuration and records binary/install provenance. See the [current nine-target matrix](../../tools/mcp-client-acceptance/ide-matrix.json) and [historical report](../../tools/mcp-client-acceptance/result.json) for exact provenance and pending interactive gates. Python 3.11+ is needed only for this development acceptance script.
 
 ## Native editor evidence
 
@@ -69,7 +70,7 @@ The follow-up fresh-install run also exercised native per-tool confirmation dial
 
 The [matrix](../../tools/mcp-client-acceptance/ide-matrix.json) separates current candidate configuration/protocol checks from historical native evidence and blocked editor gates. Cursor 3.27.22 discovered three Kedvio tools and connected over stdio; its global extension API exposed no Kedvio tools, and model-driven invocation requires login. Devin 3.11.238 exposes an **Open editor** route without login. The retry approved only the synthetic workspace, confirmed its isolated runtime home and found no Kedvio tools in the global extension registry; the native Devin Local panel still requires sign-in. Legacy Windsurf is not installed. Claude Desktop requires a separate macOS user or VM for strict isolation: its profile flag does not isolate every OS home, log and Keychain surface. None of these gates is marked passed by a successful local handshake.
 
-Use the shared helper for a freshly installed candidate and one selected editor (`cursor`, `windsurf`, `devin` or `vscode`):
+Use the shared helper for a freshly installed candidate and one selected editor (`vscode` or `antigravity`; deferred clients remain available for later tests):
 
 ```sh
 python3 tools/mcp-client-acceptance/ide.py prepare --client vscode --install-prefix /path/to/fresh/prefix

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "recorded_utc": "2026-11-01T17:01:45.979893+00:00",
+  "recorded_utc": "2026-11-02T04:15:36.634948+00:00",
   "source_base": "fa9bb413e49a8f1b6b7ff9cfc7983289f4b65f0d",
-  "source_patch_sha256": "108199c9e0d615460a4cf621f6fbfa7bd347c2f2687bf7b0a52892d38a1d05ee",
+  "source_patch_sha256": "4a4261b828236d3a1b6f9fbe3acd27491b71a5e2d771a79efc3f807479cd34c1",
   "installation": {
     "version": "kedvio 0.3.2",
-    "binary_sha256": "494b9b5b216da6c05bca4f25622e7c0b84ec06ac8822359b411c2fc7ca9bac04",
+    "binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
     "install_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
     "binary_bytes": 6106064
   },
@@ -29,6 +29,15 @@
       "no_metrics_consent_or_observations": "pass"
     },
     "devin": {
+      "configuration": "pass",
+      "absolute_executable_explicit_roots": "pass",
+      "idempotence": "pass",
+      "local_initialize_tools_eof": "pass",
+      "actual_editor_tool_invocation": "pending",
+      "safe_disconnect": "pass",
+      "no_metrics_consent_or_observations": "pass"
+    },
+    "antigravity": {
       "configuration": "pass",
       "absolute_executable_explicit_roots": "pass",
       "idempotence": "pass",
@@ -94,7 +103,7 @@
       "version": "1.138.0",
       "native_evidence": "vscode-result.json",
       "native_evidence_scope": "Historical native discovery, global API tool calls, confirmations, active cancellation, recovery and removal. Its source and binary hashes remain in that record.",
-      "current_batch": "Fresh helper profile staged and cleaned; new native retry could not attach to its debugging endpoint. Historical native result is not relabelled as a new candidate run.",
+      "current_batch": "Fresh final candidate staged; initial test startup stalled before a workbench target became available. Graceful stop did not exit; exact process ownership rechecked before force termination; one controlled retry. Historical native evidence retains original provenance. Controlled retry also timed out; test configuration disconnected and exact identity-verified test process stopped. Normal VS Code was not modified.",
       "model_driven_invocation": "pending_authenticated_session"
     },
     "cursor": {
@@ -149,8 +158,21 @@
       "source": "Installed public app.asar static inspection; no private profile reads"
     },
     "antigravity": {
-      "native_acceptance": "pending; no configuration or native qualification claimed",
-      "release_target": true
+      "version": "2.5.5",
+      "candidate_binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
+      "configuration_path": ".gemini/config/mcp_config.json",
+      "release_target": true,
+      "native_acceptance": "blocked_by_login; not qualified",
+      "global_extension_probe": {
+        "nonce": "aa4072191a42a10fd5ad2bed2c6c3487",
+        "clientVersion": "1.107.0",
+        "runtimeHome": "/private/tmp/kedvio-ide-antigravity-_28rdqsf/home",
+        "checks": {},
+        "status": "no_kedvio_tools",
+        "tools": []
+      },
+      "native_ui": "Trusted only generated workspace; Continue with Google onboarding covers Manage MCPs controls. No credentials imported and no provider requests.",
+      "reference": "https://antigravity.google/docs/mcp"
     }
   },
   "normal_client_configuration_modified": false,
@@ -169,7 +191,7 @@
     "https://www.electronjs.org/docs/latest/api/safe-storage"
   ],
   "installed_server_regression": {
-    "binary_sha256": "494b9b5b216da6c05bca4f25622e7c0b84ec06ac8822359b411c2fc7ca9bac04",
+    "binary_sha256": "2a17c1773dced2cbf8b5a432272adc1fabb6ca4ce0e8eca62f91149fae49fdf7",
     "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
     "checks": {
       "stable_outline": "pass",
@@ -187,12 +209,12 @@
     "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees"
   },
   "quality_gates": {
-    "rust_tests_passed": 548,
+    "rust_tests_passed": 549,
     "rust_tests_ignored": 2,
     "harness_tests_passed": 9,
     "scope": "Local formatting, Clippy, tests and docs; not hosted CI results"
   },
-  "source_commit": "fc9ddccc28a20116bab3e5e521fc51036ab8d351",
+  "source_commit": "3a60bcc78991081cdbbfe612407bf73657b77d05",
   "retry_followup": {
     "recorded_utc": "2026-11-01T16:53:41.020245+00:00",
     "candidate_binary_sha256": "97ab12cee7439b9142023951b0c29fec82d27e3849ce9711b2aad2441c1f52e4",
