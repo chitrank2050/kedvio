@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Use executing-plans to implement this plan inline, task by task, with one independent final review. Keep all commits in PR #31; do not merge or publish automatically.
 
-**Status:** Revised design approved by the user's instruction to continue on 2026-11-02. This reconciled plan awaits review before new runtime implementation. Earlier reporting/packing code and evaluation evidence are retained; this is the next working increment of the same delivery, not another planning-only PR.
+**Status:** Revised design approved by the user's instruction to continue on 2026-11-02. The user approved inline implementation with “do it”; runtime implementation is in progress. Earlier reporting/packing code and evaluation evidence are retained; this is the next working increment of the same delivery, not another planning-only PR.
 
 **Release scope:** v0.4.0, including optional Kedvio Bar. Interim releases remain 0.3.x; no version bump or release is authorized here.
 
@@ -38,10 +38,10 @@
 
 **Interfaces:** `management::inspect::inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioError>`; `kedvio inspect --json` emits schema 1. `Inspection` contains core version/executable/root, advertised management/report schemas, supported actions, independent integration items and consent availability. Each integration has client, mechanism, configuration status, reason and supported actions; activity remains nullable unless a qualified core source exists. No client-version subprocess or doctor/tool probe during passive inspection.
 
-- [ ] Write `inspection_is_read_only`, `receipt_without_registration_is_drifted`, `changed_registration_is_not_verified`, `missing_consent_is_not_disabled_optimization`, `independent_inspection_failure_is_preserved`, and `global_counts_are_not_client_activity`. Assert no filesystem changes, process/provider invocation or secret values in JSON; known absence and inspection errors differ.
-- [ ] Run `cargo test --test management_inspect_test`; observe missing-command/contract failures before implementing.
-- [ ] Implement the typed schema and bounded actual-configuration comparisons. Reuse supported mechanism identifiers: Claude hook, OpenCode plugin, Codex managed guidance and existing scoped MCP configuration. Do not infer authentication or invocation from configuration. Retain existing human status commands; replace misleading active labels with verified/unknown configuration language using this core inspection.
-- [ ] Run the new tests, affected optimizer/MCP tests and Rust formatting/Clippy. Commit the independently usable CLI inspection feature.
+- [x] Write `inspection_is_read_only`, `receipt_without_registration_is_drifted`, `changed_registration_is_not_verified`, `missing_consent_is_not_disabled_optimization`, `independent_inspection_failure_is_preserved`, and `global_counts_are_not_client_activity`. Assert no filesystem changes, process/provider invocation or secret values in JSON; known absence and inspection errors differ.
+- [x] Run `cargo test --test management_inspect_test`; observe missing-command/contract failures before implementing.
+- [x] Implement the typed schema and bounded actual-configuration comparisons. Reuse supported mechanism identifiers: Claude hook, OpenCode plugin and Codex managed guidance. Scoped MCP inspection joins management in Task 2 because its workspace/artifact grants must remain explicit. Do not infer authentication or invocation from configuration. Retain existing human status commands; replace misleading active labels with verified/unknown configuration language using this core inspection.
+- [x] Run the new tests, affected optimizer/MCP tests and Rust formatting/Clippy. Commit the independently usable CLI inspection feature.
 
 ## Task 2: Reviewed shared management and scoped integration changes
 

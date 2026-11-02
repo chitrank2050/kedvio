@@ -2,7 +2,7 @@
 
 v0.3.2 is published. The TOON/AST evaluation has decision closure and does not block this milestone. The [contract review](contracts.md) records the design approved in PR #14; it implements no runtime feature. [Decisions and challenged assumptions](decisions.md) distinguish accepted direction from evidence still required.
 
-The optional Kedvio Bar Dashboard and integration manager is also part of v0.4.0, as clarified by the user on 2026-11-02. Its [design](mac-companion-design.md) is approved; [the reconciled implementation plan](mac-companion-implementation.md) awaits review. Keep that delivery in PR #31 until implementation and native acceptance are satisfactory. This does not authorize a milestone release, version bump or public distribution.
+The optional Kedvio Bar Dashboard and integration manager is also part of v0.4.0, as clarified by the user on 2026-11-02. Its [design](mac-companion-design.md) is approved; [the reconciled implementation plan](mac-companion-implementation.md) is approved for inline implementation. Keep that delivery in PR #31 until implementation and native acceptance are satisfactory. This does not authorize a milestone release, version bump or public distribution.
 
 ## Sequence
 

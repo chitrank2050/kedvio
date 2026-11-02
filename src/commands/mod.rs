@@ -7,6 +7,7 @@ pub mod cache;
 pub mod clients;
 pub mod doctor;
 pub mod expand;
+pub mod inspect;
 pub mod learn;
 pub mod map;
 pub mod mcp;

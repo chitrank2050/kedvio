@@ -45,6 +45,15 @@ Restores missing symlinks, fixes drifted client configurations, re-aligns prompt
 kedvio repair --yes
 ```
 
+### `kedvio inspect`
+
+Inspect core identity, schemas, client mechanism configuration and independent collection consent without launching clients or creating state directories. Configuration is not proof of execution. See [the machine contract](management.md).
+
+```bash
+kedvio inspect
+kedvio inspect --json
+```
+
 ### `kedvio status`
 
 Displays the current status of installed tools, client configurations, active hooks, and metrics state.

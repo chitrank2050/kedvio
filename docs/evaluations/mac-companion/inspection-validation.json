@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "date": "2026-11-02",
+  "scope": "shared core inspection only; native management/bootstrap not implemented by this receipt",
+  "cli_version": "0.3.2",
+  "cli_sha256": "e8985043dc4dc55f1ea461cbdda202eb44703ab583faae9ec5a18dc1ebf63bc7",
+  "fresh_install": true,
+  "isolated_home_and_root": true,
+  "tests": [
+    "JSON inspection without state creation",
+    "three separate configuration mechanisms",
+    "no fabricated activity",
+    "consent independent of configuration",
+    "human optimizer status uses same inspection",
+    "no stderr or provider calls"
+  ],
+  "limitations": [
+    "No native app acceptance for the revised Dashboard yet",
+    "No management apply/bootstrap claim"
+  ]
+}

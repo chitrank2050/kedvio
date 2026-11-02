@@ -1,0 +1,119 @@
+//! Passive inspection; never invokes clients, providers or mutation paths.
+
+use super::models::{ConfigurationStatus, Consent, Inspection, Integration};
+use crate::core::{error::KedvioError, paths::KedvioPaths};
+use std::path::Path;
+
+/// Inspects managed state without creating directories or launching clients.
+///
+/// # Errors
+/// Returns an error when the running executable cannot be identified.
+pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioError> {
+    let mut integrations: Vec<Integration> = [
+        ("claude", "output_hook"),
+        ("codex", "managed_guidance"),
+        ("opencode", "output_plugin"),
+    ]
+    .into_iter()
+    .map(|(client, mechanism)| Integration {
+        client: client.into(),
+        mechanism: mechanism.into(),
+        status: ConfigurationStatus::NotConfigured,
+        enabled: None,
+        reason: "No managed configuration found".into(),
+        activity: None,
+        supported_actions: vec![],
+    })
+    .collect();
+    let enabled = match super::read::bounded(&paths.root, Path::new("optimizer.enabled")) {
+        Ok(None) => Some(false),
+        Ok(Some(bytes)) if bytes == b"enabled\n" => Some(true),
+        _ => None,
+    };
+    for integration in &mut integrations {
+        integration.enabled = enabled;
+    }
+    let (status, reason) = super::mechanisms::claude(paths, home);
+    integrations[0].status = status;
+    integrations[0].reason = reason.into();
+    let (status, reason) = super::mechanisms::opencode(paths, home);
+    integrations[2].status = status;
+    integrations[2].reason = reason.into();
+    let (status, reason) = guidance(home);
+    integrations[1].status = status;
+    integrations[1].reason = reason.into();
+    Ok(Inspection {
+        schema: 1,
+        core_version: env!("CARGO_PKG_VERSION").into(),
+        executable: std::env::current_exe()?,
+        root: paths.root.clone(),
+        management_schema: None,
+        cache_schema: 1,
+        integrations,
+        consent: Consent {
+            ordinary: ordinary_consent(paths).into(),
+            claude: transcript_consent(paths, "transcripts-claude/snapshot.json", "claude").into(),
+            codex: transcript_consent(paths, "transcripts/snapshot.json", "codex").into(),
+        },
+    })
+}
+
+fn guidance(home: &Path) -> (ConfigurationStatus, &'static str) {
+    use ConfigurationStatus::*;
+    let bytes = match super::read::bounded(home, Path::new(".codex/AGENTS.md")) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return (NotConfigured, "No managed guidance found"),
+        Err(_) => return (Unavailable, "Guidance could not be safely inspected"),
+    };
+    let Ok(text) = std::str::from_utf8(&bytes) else {
+        return (Unavailable, "Guidance encoding is unavailable");
+    };
+    match crate::clients::instructions::read_managed_instructions(text) {
+        Some(body)
+            if body.trim() == crate::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS.trim() =>
+        {
+            (
+                Configured,
+                "Managed guidance matches; agent use is not observed",
+            )
+        }
+        Some(_) => (Drifted, "Managed guidance differs; user content preserved"),
+        None if text.contains(crate::clients::instructions::MANAGED_BEGIN_PREFIX) => {
+            (Drifted, "Managed guidance block is incomplete")
+        }
+        None => (NotConfigured, "No managed guidance found"),
+    }
+}
+
+fn ordinary_consent(paths: &KedvioPaths) -> &'static str {
+    match super::read::bounded(&paths.root, Path::new("metrics.enabled")) {
+        Ok(None) => "not_enabled",
+        Ok(Some(bytes)) if bytes == b"enabled\n" => "enabled",
+        _ => "unavailable",
+    }
+}
+
+fn transcript_consent(paths: &KedvioPaths, relative: &str, client: &str) -> &'static str {
+    let bytes = match super::read::bounded(&paths.root, Path::new(relative)) {
+        Ok(None) => return "not_enabled",
+        Ok(Some(bytes)) => bytes,
+        Err(_) => return "unavailable",
+    };
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return "unavailable";
+    };
+    if value.get("schema").and_then(serde_json::Value::as_u64) != Some(1)
+        || value
+            .get("client")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("codex")
+            != client
+    {
+        return "unavailable";
+    }
+    match value.get("enabled").and_then(serde_json::Value::as_bool) {
+        Some(true) => "enabled",
+        Some(false) => "disabled",
+        None => "unavailable",
+    }
+}

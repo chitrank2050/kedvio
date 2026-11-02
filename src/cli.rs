@@ -62,6 +62,12 @@ pub enum Command {
     },
     /// Show status of installed tools and client configs.
     Status,
+    /// Inspect core capabilities and managed integration configuration without probing clients.
+    Inspect {
+        /// Emit versioned content-free JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Run opt-in local performance benchmarks.
     Benchmark,
     /// Diagnose environment issues.
@@ -605,6 +611,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
     };
 
     match cli.command {
+        Command::Inspect { json } => match crate::commands::inspect::run(paths, json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Inspection unavailable: {error}");
+                ExitCode::FAILURE
+            }
+        },
         #[cfg(unix)]
         Command::Serve {
             mcp: _,

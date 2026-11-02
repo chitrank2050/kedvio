@@ -34,43 +34,7 @@ pub fn opencode_optimizer_plugin_addon() -> PluginAddon {
 /// Applies a user-selected optimizer action.
 pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
     match action {
-        crate::cli::OptimizeCommand::Status => {
-            println!(
-                "Output optimizer opt-in marker: {}",
-                if paths.optimizer_enabled.is_file() {
-                    "present (experimental)"
-                } else {
-                    "absent (disabled)"
-                }
-            );
-            if let Some(base_dirs) = directories::BaseDirs::new() {
-                let home = base_dirs.home_dir().to_path_buf();
-                let claude_receipt = paths
-                    .receipts
-                    .join("claude_code_hook_kedvio-output-optimizer.json");
-                let claude_status = if claude_receipt.exists() {
-                    "active (PostToolUse Bash hook)"
-                } else {
-                    "inactive"
-                };
-                let opencode_plugin_path =
-                    home.join(".config/opencode/plugins/kedvio-output-optimizer.js");
-                let opencode_status = if opencode_plugin_path.exists() {
-                    "active (output plugin)"
-                } else {
-                    "inactive"
-                };
-                let codex_adapter = CodexAdapter::new(home, paths.receipts.clone());
-                let codex_status = if codex_adapter.read_managed_instructions().is_some() {
-                    "active (AGENTS.md steering + RTK)"
-                } else {
-                    "inactive"
-                };
-                println!("  Claude Code: {claude_status}");
-                println!("  OpenCode:    {opencode_status}");
-                println!("  Codex CLI:   {codex_status}");
-            }
-        }
+        crate::cli::OptimizeCommand::Status => crate::commands::inspect::run(paths, false)?,
         crate::cli::OptimizeCommand::Enable { client } => {
             if client.eq_ignore_ascii_case("claude") || client.eq_ignore_ascii_case("claude-code") {
                 enable_claude(paths)?;

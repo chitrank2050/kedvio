@@ -42,7 +42,12 @@ fn main() -> ExitCode {
     if !mcp
         && !matches!(
             &cli.command,
-            cli::Command::OptimizeHook | cli::Command::MetricsRecord { .. }
+            cli::Command::OptimizeHook
+                | cli::Command::MetricsRecord { .. }
+                | cli::Command::Inspect { .. }
+                | cli::Command::Optimize {
+                    command: cli::OptimizeCommand::Status
+                }
         )
     {
         if let Err(e) = paths.ensure_dirs() {
