@@ -101,14 +101,15 @@ def main():
                     match = re.search(rb"(\d+)\s+maximum resident set size", run.stderr)
                     if match:
                         rss.append(int(match[1]))
-            document = output.read_text()
+            document = output.read_bytes().decode("utf-8")
             files = decode_bundle(document, "xml")
             facts = []
             for record in manifest["fixtures"]:
                 content = files.get(record["path"])
-                source = (workspace / record["path"]).read_text()
+                source_bytes = (workspace / record["path"]).read_bytes()
+                source = source_bytes.decode("utf-8")
                 facts.append({"path": record["path"], "included": content is not None,
-                              "byte_preserved": content == source,
+                              "byte_preserved": content.encode("utf-8") == source_bytes if content is not None else False,
                               "data_preserved": (strict_json(content) == strict_json(source))
                               if content is not None and record["path"].endswith(".json") else None,
                               **check_facts(content or "", record.get("required", []))})
