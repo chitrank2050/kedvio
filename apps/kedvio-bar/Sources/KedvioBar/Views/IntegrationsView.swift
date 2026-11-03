@@ -2,36 +2,45 @@ import SwiftUI
 
 struct IntegrationsView: View {
   @ObservedObject var model: AppModel
+  var focusedClient: String? = nil
+  let requestID: UUID
   var body: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: 24) {
-        PageHeading(
-          title: "Integrations", subtitle: "Choose a client to manage its tools and connections.")
-        if let core = model.inspection.value {
-          if model.inspection.isStale {
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          PageHeading(
+            title: "Integrations", subtitle: "Choose a client to manage its tools and connections.")
+          if let core = model.inspection.value {
+            if model.inspection.isStale {
+              InlineNotice(
+                message: "Inspection is stale. Refresh before reviewing changes.",
+                symbol: "exclamationmark.circle")
+            }
+            VStack(spacing: 12) {
+              ForEach(ClientGroup.group(core.integrations)) { group in
+                ClientIntegrationView(
+                  model: model, group: group, core: core, focused: focusedClient == group.client,
+                  requestID: requestID
+                ).id(group.client)
+              }
+            }
             InlineNotice(
-              message: "Inspection is stale. Refresh before reviewing changes.",
-              symbol: "exclamationmark.circle")
-          }
-          VStack(spacing: 12) {
-            ForEach(ClientGroup.group(core.integrations)) { group in
-              ClientIntegrationView(model: model, group: group, core: core)
+              message:
+                "Every change opens a review first. Configuration verifies setup; it does not establish live activity. Measurement consent stays separate.",
+              symbol: "lock.shield")
+          } else {
+            KedvioPanel {
+              EmptyState(
+                title: "Connect your core first",
+                message:
+                  "Use Settings to install the bundled core or select a trusted existing CLI. You can manage integrations without a workspace.",
+                symbol: "point.3.connected.trianglepath.dotted")
             }
           }
-          InlineNotice(
-            message:
-              "Every change opens a review first. Configuration verifies setup; it does not establish live activity. Measurement consent stays separate.",
-            symbol: "lock.shield")
-        } else {
-          KedvioPanel {
-            EmptyState(
-              title: "Connect your core first",
-              message:
-                "Use Settings to install the bundled core or select a trusted existing CLI. You can manage integrations without a workspace.",
-              symbol: "point.3.connected.trianglepath.dotted")
-          }
-        }
-      }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+        }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+      }.onChange(of: requestID, initial: true) { _, _ in
+        if let client = focusedClient { proxy.scrollTo(client, anchor: .top) }
+      }
     }
   }
 }
@@ -40,6 +49,8 @@ private struct ClientIntegrationView: View {
   @ObservedObject var model: AppModel
   let group: ClientGroup
   let core: CoreInspection
+  let focused: Bool
+  let requestID: UUID
   @StateObject private var disclosure = DisclosureState()
   var body: some View {
     KedvioPanel {
@@ -80,6 +91,8 @@ private struct ClientIntegrationView: View {
               ? .warning : group.configuredCount > 0 ? .verified : .neutral)
         }.padding(.trailing, 8)
       }
+    }.onChange(of: requestID, initial: true) { _, _ in
+      if focused { disclosure.expanded = true }
     }
   }
   private var unavailable: Bool {

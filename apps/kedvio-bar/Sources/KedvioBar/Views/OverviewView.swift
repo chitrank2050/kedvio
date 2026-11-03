@@ -4,7 +4,6 @@ struct OverviewView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("Recorded results").font(.headline)
       ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: 16) {
           outputCard.frame(minWidth: 280)
@@ -18,12 +17,12 @@ struct OverviewView: View {
     }
   }
   private var outputCard: some View {
-    KedvioPanel {
+    Group {
       VStack(alignment: .leading, spacing: 16) {
         Label("Output reduction", systemImage: "line.3.horizontal.decrease").font(.headline)
         VStack(alignment: .leading, spacing: 5) {
           Text(model.ordinary.value?.estimatedTokens.map { $0.formatted() } ?? "—")
-            .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+            .font(.system(size: 34, weight: .semibold, design: .default)).monospacedDigit()
           Text("Estimated tokens reduced").font(.callout).foregroundStyle(.secondary)
         }
         if let state = model.inspection.value?.consent.ordinary {
@@ -65,7 +64,7 @@ struct OverviewView: View {
     }
   }
   private var cacheCard: some View {
-    KedvioPanel {
+    Group {
       VStack(alignment: .leading, spacing: 16) {
         Label("Prompt cache", systemImage: "square.stack.3d.up").font(.headline)
         Text("Covered cache-read input share").font(.callout).foregroundStyle(.secondary)

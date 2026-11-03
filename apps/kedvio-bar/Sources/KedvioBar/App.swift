@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   static weak var current: AppDelegate?
+  private let navigation = AppNavigation()
   private var entryWindow: NSWindow?
   private var observers: [NSObjectProtocol] = []
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,9 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let initial: AppSection =
       arguments.contains("--workspace")
       ? .workspace : arguments.contains("--settings") ? .settings : .dashboard
+    navigation.select(initial)
     let window = NSWindow(
       contentViewController: NSHostingController(
-        rootView: MainView(model: AppModel.shared, section: initial)))
+        rootView: MainView(model: AppModel.shared, navigation: navigation)))
     window.title = "Kedvio"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     window.titlebarAppearsTransparent = true
@@ -36,7 +38,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.activate(ignoringOtherApps: true)
     entryWindow = window
   }
-  func showMain() {
+  func showMain(section: AppSection? = nil, client: String? = nil) {
+    if let section { navigation.select(section, client: client) }
     entryWindow?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }

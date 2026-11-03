@@ -1,6 +1,23 @@
 import Foundation
 
 struct PresentationTests {
+  func testMenuRoutesSelectDestinationAndClearClient() {
+    let navigation = AppNavigation()
+    navigation.select(.integrations, client: "codex")
+    checkEqual(navigation.section, .integrations)
+    checkEqual(navigation.client, "codex")
+    let first = navigation.requestID
+    navigation.select(.integrations, client: "codex")
+    checkTrue(first != navigation.requestID)
+    checkEqual(navigation.client, "codex")
+    navigation.select(.workspace)
+    checkEqual(navigation.section, .workspace)
+    checkNil(navigation.client)
+    navigation.select(.integrations, client: "claude")
+    navigation.select(.settings)
+    checkNil(navigation.client)
+  }
+
   func testClientGroupingPreservesMechanismsAndUncertainty() {
     func item(_ client: String, _ mechanism: String, _ state: ConfigurationState) -> CoreIntegration
     {

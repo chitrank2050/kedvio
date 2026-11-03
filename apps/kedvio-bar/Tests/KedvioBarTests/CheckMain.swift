@@ -45,6 +45,9 @@ struct CheckMain {
     await run("client presentation preserves mechanisms and uncertainty") {
       PresentationTests().testClientGroupingPreservesMechanismsAndUncertainty()
     }
+    await run("menu routes select destination without stale client") {
+      PresentationTests().testMenuRoutesSelectDestinationAndClearClient()
+    }
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()

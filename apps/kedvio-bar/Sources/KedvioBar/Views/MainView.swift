@@ -1,35 +1,12 @@
 import SwiftUI
 
-enum AppSection: String, CaseIterable, Identifiable {
-  case dashboard = "Overview"
-  case integrations = "Integrations"
-  case workspace = "Workspace"
-  case diagnostics = "Diagnostics"
-  case settings = "Settings"
-  var id: String { rawValue }
-  var symbol: String {
-    switch self {
-    case .dashboard: return "square.grid.2x2"
-    case .integrations: return "point.3.connected.trianglepath.dotted"
-    case .workspace: return "shippingbox"
-    case .diagnostics: return "stethoscope"
-    case .settings: return "gearshape"
-    }
-  }
-}
-
-final class AppNavigation: ObservableObject {
-  @Published var section: AppSection?
-  init(section: AppSection) { self.section = section }
-}
-
 struct MainView: View {
   @ObservedObject var model: AppModel
   @StateObject private var navigation: AppNavigation
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  init(model: AppModel, section: AppSection = .dashboard) {
+  init(model: AppModel, navigation: AppNavigation) {
     self.model = model
-    _navigation = StateObject(wrappedValue: AppNavigation(section: section))
+    _navigation = StateObject(wrappedValue: navigation)
   }
   var body: some View {
     NavigationSplitView {
@@ -52,8 +29,8 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 5) {
           Label(
             model.inspection.value == nil
-              ? "Core not connected"
-              : model.inspection.isStale ? "Connection is stale" : "Core connected",
+              ? "CLI unavailable"
+              : model.inspection.isStale ? "Inspection is stale" : "CLI available",
             systemImage: "cpu"
           )
           .font(.caption.weight(.medium))
@@ -63,7 +40,7 @@ struct MainView: View {
           Text("Local by design").font(.caption).foregroundStyle(.secondary)
         }.padding(20)
       }
-      .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 250)
+      .navigationSplitViewColumnWidth(min: 190, ideal: 190, max: 230)
       .background {
         if reduceTransparency {
           Color(nsColor: .windowBackgroundColor)
@@ -77,8 +54,11 @@ struct MainView: View {
         case .dashboard:
           DashboardView(
             model: model, showSettings: { navigation.section = .settings },
-            showIntegrations: { navigation.section = .integrations })
-        case .integrations: IntegrationsView(model: model)
+            showIntegrations: { navigation.select(.integrations, client: $0) },
+            showWorkspace: { navigation.select(.workspace) })
+        case .integrations:
+          IntegrationsView(
+            model: model, focusedClient: navigation.client, requestID: navigation.requestID)
         case .workspace: WorkspaceView(model: model)
         case .diagnostics: DiagnosticsView(model: model)
         case .settings: SettingsView(model: model)
@@ -92,6 +72,7 @@ struct MainView: View {
         }
     }
     .frame(minWidth: 820, minHeight: 600)
+    .tint(.mint)
     .toolbar {
       Button {
         model.refresh()
