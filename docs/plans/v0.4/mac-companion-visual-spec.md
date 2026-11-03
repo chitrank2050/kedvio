@@ -1,0 +1,120 @@
+# Kedvio native UI refinement proposal
+
+Status: visual reference approved by the user with “go on then” on 2026-11-03; native implementation is complete for review; final user visual acceptance remains open. This proposal changes presentation and interaction detail over existing flows, not the Rust/app boundary or committed feature scope. The user has authorized implementation in the existing PR #31.
+
+Open [the visual review pack](visual-review/index.html). It is a standalone, CSS-only design artifact: no JavaScript, package manifest, external fonts, network calls or real actions. It is not the installed app or evidence of native acceptance. Its external screen/state controls are review aids, not proposed app preferences.
+
+## Intent and trade-offs
+
+Make a coherent, calm Mac utility that feels deliberately designed in both appearances. “2027 ready” means clear hierarchy, accessible controls, truthful states, dependable navigation and efficient rendering. It does not require novelty effects or continuous motion. Preserve the chosen mint/material direction while replacing arbitrary sizing and default component combinations with a consistent system.
+
+Choose a useful menu panel plus a detail window. A compact panel serves quick checks and shortcuts; the window serves configuration review, diagnostics and packing. The cost is designing two densities from shared data and components. Avoid shrinking the whole dashboard into the menu or forcing a dashboard launch for every action.
+
+## Audit of the current candidate
+
+The existing native test app was inspected directly. These are observed design deficiencies, not new security findings:
+
+| Problem                                                                                | Required correction                                                                                  |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Settings surrounds even a collapsed disclosure with a large card                       | Use compact, grouped setting rows; retain space for explanations only where needed                   |
+| Client expansion produces a long nested stack of repeated status labels and paragraphs | Give each mechanism a concise row with its own action and one explicit explanation/recovery location |
+| “Review connect mcp…” exposes a mechanically generated action label                    | Use “Review connection…” after an access editor, with “Workspace tools · MCP” as the feature label   |
+| Mint selection, symbols and materials vary across surfaces                             | Define shared semantic tokens and component states before changing views                             |
+| The menu previously collapsed despite a populated accessibility tree                   | Measure actual window fitting and inspect the visible popover, not only model state                  |
+| Sample-data previews look unlike real empty states                                     | Design no-data, consent-off, disconnected and failure presentations explicitly                       |
+| Model/service passes were treated as visual readiness                                  | Require comparison of final native screenshots and interaction checks against the accepted design    |
+
+## Research and confidence
+
+This focused review builds on the [14-repository comparison](../../evaluations/mac-companion/competitive-review.md). It uses published UI/screens and official workflow documentation, not a claim of hands-on qualification of competitor installations.
+
+| Reference                                                                                                                                                                                                                                               | Evidence used                                                                                  | Kedvio decision                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| [Apple materials](https://developer.apple.com/design/human-interface-guidelines/materials) and [Liquid Glass](https://www.apple.com/newsroom/2025/06/apple-introduces-a-delightful-and-elegant-new-software-design/)                                    | Content/chrome separation and native material direction                                        | Reserve material for navigation/chrome; keep reading surfaces stable and opaque; support reduced transparency                   |
+| [CodexBar UI](https://github.com/steipete/CodexBar/blob/main/docs/ui.md) and [refresh behavior](https://github.com/steipete/CodexBar/blob/main/docs/refresh-loop.md)                                                                                    | Menu/settings composition, consistent state projections, manual refresh and stale presentation | Share presentation rules; keep last good values with freshness; retain Kedvio's manual default and local aggregate boundary     |
+| [CC Switch interface](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/1-getting-started/1.3-interface.md) and [settings](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/1-getting-started/1.5-settings.md) | Client/global navigation, grouped preferences, contextual actions                              | Separate client configuration from app preferences; put actions beside their mechanism; do not adopt its provider/routing scope |
+| [ExtraHeadroom Desktop](https://github.com/gglucass/headroom-desktop) and [published product](https://extraheadroom.com/)                                                                                                                               | Results hierarchy, setup-effect disclosure and published dashboard/add-on screens              | Explain what changed and what follows; do not import proxy controls, unsupported timelines or causal savings claims             |
+| [Raycast changelog](https://www.raycast.com/changelog)                                                                                                                                                                                                  | Published attention to focus order, sticky table context and progressive detail                | Treat keyboard behavior, scrolling and resource use as part of polish, without importing its feature set                        |
+
+The generic design-system search returned web landing-page patterns and unrelated font/palette choices; these were rejected. Targeted skill guidance informed consistent typography and navigation. Platform-specific decisions follow native design references and the existing SwiftUI/AppKit stack. Research does not certify performance, accuracy or current native compatibility of another product.
+
+## Canonical visual system
+
+All dimensions below are points for the eventual native implementation. The HTML uses CSS pixels only as a review approximation. Keep system typography and SF Symbols; the prototype's generic vector/text glyphs are placeholders for a consistent native symbol treatment, not new brand assets.
+
+| Token          | Proposal                                                                                                                                      |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Main window    | Default 1040 × 700 including native chrome; qualify at 820 × 600 and a larger window                                                          |
+| Sidebar        | 190 wide by default; primary rows 36 high, inset 12; Diagnostics/Settings anchored below                                                      |
+| Content rhythm | 32 horizontal, 28 top; section separation 22–24; row padding 14–16; local gaps 6/8/12                                                         |
+| Type           | Page title 27/32 semibold; section 14/20 semibold; body/control 13; secondary 12; metadata 11; no essential action conveyed only in tiny text |
+| Numbers        | Main estimate 40–43, menu estimate 29; tabular numerals; compact display retains access to full value                                         |
+| Shapes         | Window uses native corners; grouped surfaces radius 10–11; controls 7–8; avoid a separate oversized card for each disclosure                  |
+| Light          | Ink `#18281F`, secondary `#596B60`, surface white, sidebar `#EDF4EF`, selection `#DCEFE2`, action `#176044`                                   |
+| Dark           | Ink `#E7EEE9`, secondary `#ACBBB1`, surface `#1C2420`, sidebar `#19221D`, selection `#2C4436`, action text `#B4E2C7`                          |
+| Status         | Neutral setup state, subdued green configured state, amber needs-review/partial state; always include text/symbol evidence                    |
+| Coverage       | Static, bounded, labeled bars only for known shares; no indeterminate animation or quota implication                                          |
+| Motion         | Only response to an action; approximately 120–180 ms opacity/selection feedback; no idle loops, parallax or animated counters                 |
+
+Calculated flat-color contrast: light body 15.42:1, light secondary 5.68:1, light action 7.52:1; dark body 13.46:1, dark secondary 7.94:1, dark action 11.07:1. These are token calculations, not proof of native material, disabled-state or glyph contrast. Essential text must meet 4.5:1; focus/required control boundaries must remain distinct. Reduced transparency uses opaque backgrounds; increased contrast strengthens necessary boundaries. Dark appearance uses its own palette, not inversion.
+
+## Surfaces and placements
+
+| Surface       | Layout and primary behavior                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview      | Two balanced result sections; grouped integration rows; compact latest operation/recovery entry; modest pack shortcut. Installation paths belong in Settings. No empty progress meters or giant setup banner above useful results                                                                                                                                                                                                                     |
+| Menu          | Width 360, default preferred height 560, constrained to visible screen space. Fixed identity/refresh header and action footer; only middle scrolls. Results and per-source cache share appear directly; no-data and CLI-not-selected have their own composition. Primary clients first; additional clients remain in More clients. Pack workspace is available with a selected CLI, independently of measurement consent. Show dashboard is secondary |
+| Integrations  | One client selection level, then concise mechanisms for that client. The visual tabs represent client selection, not a second global navigation hierarchy. A client's grants and unfinished editor stay isolated. Existing backend-supported actions remain accessible; no automatic setup or silent toggles                                                                                                                                          |
+| Access editor | Folder grants next to the relevant MCP mechanism; selected paths, remove/change controls and an advanced artifact-grant disclosure. Review connection prepares a plan rather than applying it                                                                                                                                                                                                                                                         |
+| Review sheet  | Focused sheet over the detail window; action/client, selected CLI/root, every affected path and network effect. Paths wrap/select without truncation. Fixed Cancel/Apply area; long effect lists scroll. The sample No network label must be replaced by the real plan's network effects                                                                                                                                                              |
+| Workspace     | Source/options pane beside a larger preview. Visible format/budget labels; one Pack action. Copy and Export belong to the artifact toolbar; Discard is secondary. Preview scrolling is contained; exported content remains complete                                                                                                                                                                                                                   |
+| Settings      | Group Installation, Refresh and independent Measurement states. Compact advanced connection disclosure; no giant empty card. Consent remains CLI-managed; do not add a functional enable switch without an approved shared-core operation                                                                                                                                                                                                             |
+| Diagnostics   | Manual Run action and selected-core context; render the supplied summary honestly. A separate terminal-dashboard action explains its destination. Do not invent structured check statuses from an unstructured string                                                                                                                                                                                                                                 |
+
+Keep the main reading width controlled on wide windows. At minimum width, wrap secondary descriptions and move row actions below labels before clipping. Collapse paired metric/workspace columns when necessary; do not add horizontal scrolling to settings or the entire app. A bounded source-code preview may scroll horizontally. Large effect sets and long paths must not push sheet actions offscreen.
+
+## State contract
+
+| State                   | Required presentation and behavior                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| No selected CLI         | One setup action and an advanced selection route; no fake available/active status; workspace selection is not required for setup     |
+| Measurement off         | Explain that configured tools still work. Keep retained historical results when the core supplies them; Off is not zero or deletion  |
+| Known zero              | Show 0 only when the relevant source provides a known zero; keep its coverage/consent context                                        |
+| Unavailable/unknown     | Use unavailable text or an em dash with explanation; no empty 0% bar and no implication that setup is broken                         |
+| Loading/refresh         | Keep last good data and original timestamp; one bounded progress indication beside the initiating action; prevent duplicate requests |
+| Stale                   | One concise warning with Refresh/recovery path; retain last good values and mark their age, rather than replacing them with zero     |
+| Partial coverage        | Show share only with its source/denominator caveat; keep counts and coverage details discoverable; not a complete efficiency verdict |
+| Drifted configuration   | Needs review beside the affected mechanism; explain what can be inspected before retry; no automatic overwrite                       |
+| Plan expired/changed    | Disable the old Apply action and offer a new review; retain actionable error text near the sheet action area                         |
+| Apply in progress       | Prevent a second mutation; show Request cancellation only while supported. Cancellation is a request, not undo                       |
+| Partial/failed mutation | Retain operation ID, committed steps, message and recovery independently of follow-up inspection success                             |
+| Pack/export failure     | Error beside the relevant workflow, with retry/correction; preserve the existing destination and accurate commit/cancel outcome      |
+| Preview truncated       | Explicit first-64-KiB notice; Copy/Export use the complete artifact; the preview never silently represents itself as complete        |
+
+The artifact demonstrates representative combinations, not a complete state machine. Its external preview toggles are meaningful only on relevant surfaces. Implementation fixtures must exercise the full matrix above, including populated results with measurement later disabled, long paths and large effect lists.
+
+## Lightweight implementation boundary
+
+Keep SwiftUI/AppKit/Foundation and the independent Rust core. No web view, third-party UI runtime, remote font, new server/proxy, provider polling or decorative background work. The CSS-only artifact is a disposable design reference, not a proposal to ship HTML. Reuse shared components and presentation rules, rather than parallel app/menu logic.
+
+Manual mode retains no periodic report timer. Optional auto-refresh keeps the existing bounded, tolerant, sleep-aware behavior. Open one primary window; preserve jobs/previews across navigation and durable CLI behavior after app removal. The separate-repository evaluation stays deferred.
+
+Measure against the current candidate using the same core, synthetic state, appearance and workload: bundle bytes excluding development artifacts, settled app/menu RSS, per-process idle CPU, refresh duration and residual children. Proposed regression budgets are no new runtime dependencies, no hidden manual-mode polling and no unexplained increase above 10% in settled median RSS or 5% in the app-only bundle. These are review targets, not measured claims; sustained energy/GPU behavior still needs its own evidence.
+
+## Acceptance before implementation is called complete
+
+1. User approves this specification and the visual review pack; product code stays paused until then.
+2. Implement the shared tokens/components first, then Overview and menu together. Compare actual native output at the same size, appearance and fixture as the accepted proposal before proceeding to remaining surfaces.
+3. Complete Integrations/review, Workspace, Settings and Diagnostics in this same PR. Preserve existing machine contracts and all advertised actions; do not create a planning-only PR per screen.
+4. Compare real native screenshots in light and dark at default/minimum/larger sizes. Check title, sidebar, row heights, action positions, long content and scroll ownership. Platform chrome/material may differ; accidental layout drift is a defect.
+5. Exercise keyboard focus/shortcuts, Escape, VoiceOver names/order, selected state, reduced transparency/motion, increased contrast and click targets. Opening a review must not change configuration; the final action must identify what it applies.
+6. Run actual-view menu fitting tests, model/service and Rust gates. Treat those as complementary to visual/interaction acceptance, never a replacement. Reproduce the previously collapsed menu and verify the visible panel and anchored actions.
+7. Clean-install a matching CLI/app into isolated state on this Mac, measure footprint and record exact artifacts and unperformed gates. Keep PR #31 draft until user satisfaction. No version, CHANGELOG, release or repository migration is authorized here.
+
+## Review requested
+
+Review hierarchy, density, materials, labels, placements and the empty/menu states first. The reference is specific enough to reject visible implementation drift. Approval authorizes reconciliation of the existing implementation plan to this visual contract; it does not authorize merging or releasing.
+
+## Implemented evidence
+
+The native implementation and its remaining acceptance limits are recorded in [native acceptance](../../evaluations/mac-companion/native-acceptance.md#approved-visual-reference-implementation-2026-11-03) and [the final receipt](../../evaluations/mac-companion/polish-validation.json). Layout/presentation now follows this reference over the unchanged services. Source renders and live interaction evidence remain distinct. The executable size review threshold was exceeded by 4.03 percentage points and is explicitly explained in that receipt; resource qualification is still pending.

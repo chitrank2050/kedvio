@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Kedvio — visual review proposal</title>
+    <style>
+            *{box-sizing:border-box} :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;color:#17231e;background:#e7ece9;font-synthesis:none} body{margin:0} button,input,select{font:inherit} button,label[for],summary{cursor:pointer} svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0} button{color:inherit} .grow{flex:1}.sr-only{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.review-toolbar{max-width:1140px;margin:32px auto 0;padding:0 32px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.review-toolbar h1{font-size:20px;letter-spacing:-.5px;margin:0}.review-toolbar p{margin:0;color:#5c6963}.review-intro{max-width:1140px;margin:12px auto 20px;padding:0 32px;color:#54615b;line-height:1.6}.tabs{display:flex;gap:5px;flex-wrap:wrap;max-width:1140px;margin:0 auto;padding:0 32px}.tabs label,.state-controls label{padding:8px 12px;border:1px solid #c9d3cd;border-radius:8px;background:#f8faf9;color:#3a4b42;font-size:12px}.state-controls{display:flex;gap:6px;max-width:1140px;margin:12px auto 18px;padding:0 32px;align-items:center;flex-wrap:wrap}.state-controls span{color:#65726b;margin-right:3px}.board{--ink:#18281f;--muted:#596b60;--faint:#75867c;--surface:#fff;--sidebar:#edf4ef;--border:#e1e8e3;--hover:#f3f6f4;--accent:#176044;--selected:#dcefe2;--mint:#58b384;--soft:#edf7f0;--amber:#805319;--amber-bg:#fcf2df;--code:#f8faf8;color:var(--ink);max-width:1140px;margin:auto;padding:0 32px 48px}.sheet-stage{display:flex;align-items:center;justify-content:center;height:100%;width:100%;padding:18px}.review-sheet{width:620px;max-height:620px;overflow:auto;padding:24px;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:0 20px 60px #10221b26}.page-review .content{padding:0;background:var(--hover)}.page-review .sidebar{opacity:.45;pointer-events:none}.review-sheet .review-actions{position:sticky;bottom:-24px;background:var(--surface);padding-bottom:4px}.review-sheet .pagehead{margin-bottom:16px}.review-sheet .pagehead h1{font-size:22px;line-height:28px}.review-sheet .pagehead .badge{font-size:9px}.application{display:none;width:1040px;max-width:100%;height:700px;border:1px solid #c2cfc7;border-radius:18px;background:var(--surface);box-shadow:0 22px 65px #273a2e12,0 4px 14px #2036280b;overflow:hidden}.windowbar{height:44px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:18px;padding:0 16px;font-size:12px;font-weight:500}.traffic{display:flex;gap:7px;width:157px;flex-shrink:0}.traffic i{width:10px;height:10px;border-radius:50%;background:#ff6158;border:1px solid #0000000e}.traffic i:nth-child(2){background:#febc2d}.traffic i:nth-child(3){background:#28c840}.toolbar-meta{color:var(--muted);font-size:11px;font-weight:400}.windowbody{display:flex;height:calc(100% - 44px)}.sidebar{width:190px;flex-shrink:0;background:linear-gradient(145deg,var(--sidebar),var(--surface) 220%);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:22px 12px 16px}.brand{display:flex;align-items:center;gap:10px;white-space:nowrap}.sidebar>.brand{padding:0 8px 28px}.brand strong{font-size:18px;letter-spacing:-.5px}.mark{position:relative;display:grid;place-items:center;width:32px;height:34px;border:1px solid var(--border);border-radius:9px;background:var(--surface);font-size:22px;letter-spacing:-1.5px;font-weight:750;box-shadow:0 2px 3px #1a412108}.mark i{position:absolute;width:13px;height:2px;bottom:5px;background:var(--mint);border-radius:2px}.nav-item{height:36px;margin:3px 0;display:flex;gap:11px;align-items:center;padding:0 12px;color:var(--muted);border-radius:9px;font-size:13px;font-weight:500}.nav-item:hover{background:var(--hover)}.sidebar nav:last-of-type{margin-bottom:18px}.core-status{padding:0 12px;display:flex;gap:8px;align-items:center;font-size:11px;color:var(--muted)}.core-status b{font-weight:500}.core-status small{display:block;font-size:10px;margin-top:3px}.core-symbol{font-size:21px;color:var(--accent)}.content{flex:1;min-width:0;overflow:auto;padding:28px 32px 22px}.pagehead{display:flex;align-items:flex-start;gap:16px;margin-bottom:26px}.pagehead h1{font-size:27px;line-height:32px;letter-spacing:-.8px;margin:0;font-weight:650}.pagehead p{margin:6px 0 0;color:var(--muted);font-size:13px;line-height:1.5}.head-actions{margin-left:auto;padding-top:5px;display:flex;align-items:center}.freshness{font-size:11px;color:var(--faint)}h2{font-size:14px;line-height:20px;font-weight:600;letter-spacing:-.12px;margin:0}h3{font-size:12px;line-height:18px;margin:0;font-weight:600}.caption{font-size:12px;line-height:1.5;color:var(--muted);margin:5px 0}.detail{font-size:11px;line-height:1.55;margin:8px 0}.tiny{font-size:10px;line-height:1.5}.muted{color:var(--muted)}.amber{color:var(--amber)}.text-action{font-size:12px;color:var(--accent);font-weight:500;display:inline-flex;align-items:center;gap:6px;text-decoration:none}.text-action:hover{text-decoration:underline}.with-icon{gap:9px}.button{border:1px solid var(--border);border-radius:7px;background:var(--surface);height:30px;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;font-weight:500;white-space:nowrap;box-shadow:0 1px 1px #11221b05;text-decoration:none;flex-shrink:0;color:var(--ink)}.button.primary{background:var(--accent);border-color:var(--accent);color:#fff}.button:hover{filter:brightness(.97)}.icon-button{width:29px;height:29px;display:grid;place-items:center;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--muted)}.icon-button:hover{background:var(--hover);border-color:var(--border)}.icon-button svg{width:16px;height:16px}.section-head{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}.group{border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--surface)}.client-row{display:flex;align-items:center;gap:11px;height:49px;padding:0 14px;border-bottom:1px solid var(--border);font-size:13px}.client-row:last-child{border-bottom:0}.client-row:hover{background:var(--hover)}.client-row>svg{width:14px;height:14px;color:var(--faint);margin-left:5px}.client-row strong{font-weight:550}.client-glyph{font-size:23px;line-height:1;width:25px;text-align:center}.client-glyph.claude{color:#b66b43;font-size:26px}.badge{font-size:10px;font-weight:500;padding:4px 8px;background:var(--hover);border-radius:20px;color:var(--muted);white-space:nowrap}.badge.success{background:var(--soft);color:var(--accent)}.badge.warning{background:var(--amber-bg);color:var(--amber)}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:32px;padding-bottom:8px}.cache-section{border-left:1px solid var(--border);padding-left:28px}.hero-number{font-size:43px;font-weight:640;letter-spacing:-1.8px;line-height:1.2;margin-top:13px;font-variant-numeric:tabular-nums}.hero-number span{font-size:36px}.meta-line{display:flex;gap:8px;margin-top:19px;font-size:11px;color:var(--muted)}.quiet-dot{color:var(--faint)}.subtle{margin-top:14px;font-size:11px;color:var(--muted)}summary{list-style:none}summary::-webkit-details-marker{display:none}summary:before{content:'›';display:inline-block;margin-right:6px;transform:rotate(0);font-size:13px}details[open]>summary:before{transform:rotate(90deg)}.subtle p{max-width:310px}.meter-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;margin:16px 0 7px}.meter-row b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.unit{font-size:12px;margin-left:2px}.track{height:5px;border-radius:5px;background:var(--hover);overflow:hidden}.track i{display:block;background:var(--mint);height:100%;border-radius:5px}.recent-row{margin-top:23px;display:flex;align-items:center;gap:11px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:13px 0;font-size:11px}.recent-mark{font-size:19px;color:var(--faint)}.recent-row b{font-weight:550;margin-right:10px}.recent-row>label{margin-left:auto}.recent-row span:not(.recent-mark){color:var(--muted)}.page-footer{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:18px}.page-footer p{margin:0}.setting-row{display:flex;align-items:center;gap:15px;padding:15px 16px;min-height:58px;border-bottom:1px solid var(--border)}.setting-row:last-child{border-bottom:0}.setting-row>div:first-child{flex:1}.setting-row b{font-size:12px;font-weight:550}.setting-row p{font-size:11px;color:var(--muted);margin:4px 0 0;line-height:1.45}.setting-row.short{min-height:43px;padding-top:10px;padding-bottom:10px}.client-tabs{display:flex;gap:5px;border-bottom:1px solid var(--border);padding-bottom:11px;margin-bottom:22px;color:var(--muted);font-size:12px}.client-tabs>span,.client-tabs>b,.client-tabs>details{padding:7px 10px}.client-tabs>b{font-weight:550;background:var(--selected);border-radius:7px;color:var(--ink)}.client-tabs>details{margin-left:auto}.client-tabs p{position:absolute;background:var(--surface);padding:10px;border:1px solid var(--border);border-radius:8px}.client-heading{display:flex;gap:13px;align-items:center;margin-bottom:18px}.large-command{font-size:31px}.client-heading h2{font-size:20px;line-height:25px}.client-heading p{margin:3px 0}.grant-editor{padding:14px 16px;background:var(--code)}.field-label{display:block;font-size:11px;font-weight:550;color:var(--muted);margin:3px 0 8px}.path-row{display:flex;align-items:center;gap:9px;padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:7px}.path-row code{font-size:11px}.action-row{display:flex;gap:8px;margin-top:13px}.bottom-note{margin-top:17px}.notice{display:flex;align-items:flex-start;gap:9px;border:1px solid var(--border);padding:11px 12px;border-radius:8px;background:var(--hover);font-size:11px;line-height:1.6;color:var(--muted)}.notice svg{width:15px;height:15px;margin-top:1px}.notice.warning{color:var(--amber);background:var(--amber-bg);border-color:transparent}.stale-only{margin-bottom:17px}.review-context{display:flex;gap:20px;padding:15px 0 20px;border-bottom:1px solid var(--border)}.review-context>div{flex:1;min-width:0}.eyebrow{font-size:10px;letter-spacing:1.1px;color:var(--muted);font-weight:600}.review-context code{font-size:11px;display:block;margin-top:8px;overflow-wrap:anywhere;line-height:1.5}code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.effect{display:flex;flex-direction:column;gap:7px;padding:17px 16px;border-bottom:1px solid var(--border);font-size:12px}.effect:last-child{border-bottom:0}.effect code{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.effect .detail{margin:0}.review-note{margin:18px 0;padding:0}.review-actions{display:flex;align-items:center;gap:13px;padding-top:19px;border-top:1px solid var(--border);margin-top:22px}.workspace-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:24px;min-height:420px}.pack-controls>h2{margin-bottom:12px}.folder-choice{background:var(--hover);border:1px solid var(--border);border-radius:9px;padding:14px;display:flex;align-items:flex-start;flex-direction:column;gap:9px;margin-bottom:22px}.folder-choice>svg{color:var(--accent);width:25px;height:25px}.folder-choice b{font-size:12px}.folder-choice code{font-size:10px;word-break:break-all;color:var(--muted)}.folder-choice button{height:26px;font-size:11px;margin-top:3px}.segmented{height:30px;padding:3px;display:flex;justify-content:space-between;background:var(--hover);border:1px solid var(--border);border-radius:7px;margin-bottom:20px;align-items:center;font-size:10px;color:var(--muted)}.segmented>*{padding:4px 7px}.segmented b{background:var(--surface);border-radius:4px;color:var(--ink);box-shadow:0 1px 3px #11251c0c;font-weight:550}.inputlike{border:1px solid var(--border);border-radius:7px;padding:8px 10px;display:flex;justify-content:space-between;background:var(--surface);font-size:12px}.inputlike span{font-size:11px;color:var(--muted)}.pack-controls>.button{margin-top:8px}.preview{border:1px solid var(--border);border-radius:10px;background:var(--code);display:flex;flex-direction:column;overflow:hidden;min-width:0}.preview-toolbar{display:flex;align-items:center;gap:6px;padding:10px;border-bottom:1px solid var(--border);background:var(--surface);font-size:11px}.preview-toolbar .button{height:25px;font-size:10px;padding:0 8px}.code-preview{display:grid;grid-template-columns:22px auto;grid-auto-rows:23px;padding:18px 12px;flex:1;font-size:11px;overflow:auto}.code-preview code{white-space:pre}.line-number{color:var(--faint);font-size:10px}.preview-foot{display:flex;align-items:center;gap:10px;padding:9px 10px;font-size:10px;color:var(--muted);border-top:1px solid var(--border);background:var(--surface)}.preview-foot .button{font-size:10px;height:24px}.pack-state{font-size:11px;margin-top:12px;color:var(--muted);line-height:2.4}.selectlike{display:flex;align-items:center;gap:14px;font-size:12px;padding:6px 9px;border:1px solid var(--border);border-radius:6px;min-width:110px}.selectlike svg{width:13px;height:13px}.inline-details{font-size:11px;color:var(--accent)}.inline-details code,.inline-details p{position:absolute;right:40px;background:var(--surface);padding:12px;border:1px solid var(--border);border-radius:8px;max-width:280px}.advanced{margin-top:22px;font-size:12px;color:var(--muted);padding:10px 0;border-top:1px solid var(--border)}.advanced .inputlike{margin-top:7px}.diagnostic-output{background:var(--code);padding:20px;border:1px solid var(--border);border-radius:10px}.diagnostic-output pre{font-size:12px;line-height:1.9;white-space:pre-wrap;margin:16px 0 0}.terminal-row{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--border);padding-top:20px;margin-top:26px}.empty-overview{display:flex;align-items:flex-start;gap:17px;border:1px solid var(--border);border-radius:11px;background:var(--code);padding:22px 20px;margin-bottom:24px}.empty-icon{display:grid;place-items:center;color:var(--accent);background:var(--selected);border-radius:10px;width:38px;height:38px;font-size:24px;flex-shrink:0}.empty-overview h2{font-size:17px;line-height:23px}.empty-overview p,.preview-empty p{font-size:12px;line-height:1.6;color:var(--muted);margin:7px 0 13px}.preview-empty{flex:1;display:flex;flex-direction:column;justify-content:center;padding:20px;text-align:center}.preview-empty h2{font-size:15px}.page-menus{display:none}.menu-gallery{display:grid;grid-template-columns:repeat(3,360px);gap:22px;align-items:flex-start}.menu-example{width:360px;max-width:360px}.menu-example>.eyebrow{margin-bottom:13px}.menu-window{height:560px;display:flex;flex-direction:column;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:0 16px 45px #273a2e16;overflow:hidden}.menu-header{padding:17px 18px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);height:65px}.menu-header .mark{width:28px;height:30px;font-size:20px}.menu-header .brand strong{font-size:17px}.menu-body{flex:1;overflow:auto;padding:15px 18px;min-height:0}.menu-meta{font-size:10px;display:flex;justify-content:space-between;color:var(--muted);margin-bottom:18px}.menu-metrics{display:grid;grid-template-columns:1fr 1fr;gap:15px}.menu-metrics>div+div{padding-left:15px;border-left:1px solid var(--border)}.menu-value{display:block;font-size:29px;font-weight:650;letter-spacing:-1px;margin:13px 0 3px}.menu-metrics .detail{font-size:10px;margin:0}.small-meter{display:flex;justify-content:space-between;font-size:11px;margin:11px 0 5px}.small-meter b{font-weight:550}.menu-metrics .tiny{margin:8px 0 0}.menu-metrics .track{height:4px}.menu-section-title{margin:20px 0 7px}.menu-body .client-row{height:43px;padding:0;font-size:12px;gap:8px}.menu-body .client-glyph{font-size:21px;width:22px}.menu-body .badge{font-size:9px;padding:3px 6px}.menu-body .client-row>svg{width:11px;height:11px;margin-left:1px}.more-clients{font-size:10px;color:var(--muted);padding-top:10px}.menu-footer{border-top:1px solid var(--border);padding:12px 16px 13px;background:var(--surface)}.menu-pack{display:flex;align-items:center;gap:9px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:var(--soft);font-size:12px;font-weight:550}.menu-pack>svg{width:16px;height:16px;color:var(--accent)}.menu-pack>svg:last-child{width:12px;height:12px;color:var(--muted)}.menu-footer-links{display:flex;align-items:center;gap:8px;margin-top:9px}.menu-footer-links>.text-action{font-size:11px}.menu-footer-links kbd{font-family:inherit;font-size:9px;font-weight:400;color:var(--muted);margin-left:5px}.menu-footer-links .icon-button{width:24px;height:24px}.text-button{font-size:10px;background:transparent;border:0;color:var(--muted);padding:4px}.menu-empty h2{font-size:16px;line-height:21px}.menu-empty p{font-size:12px;line-height:1.6;color:var(--muted);margin:8px 0 12px}.menu-empty>.empty-icon{margin:16px 0}.menu-empty>.button{margin:8px 0 16px}.menu-empty>.text-action{font-size:11px}.menu-example:last-child{margin-top:0}.design-notes{font-size:12px;line-height:1.7;color:var(--muted);padding-top:20px;max-width:900px}.design-notes{color:#54615b}.design-notes strong{color:#26382d}.proposal-footer{color:#54615b}.proposal-footer a{color:#176044}.menu-board>h1{color:#26382d}.menu-board>p,.menu-example>.eyebrow{color:#54615b}.empty-only,.stale-only,.partial-only,.busy-only,.error-only{display:none}.menu-board{margin-top:30px}.menu-board>h1{font-size:25px;letter-spacing:-.7px;margin:18px 0 8px}.menu-board>p{color:var(--muted);line-height:1.6;margin-bottom:25px}.proposal-footer{padding-top:20px;color:var(--muted);font-size:11px;line-height:1.6}.proposal-footer a{color:var(--accent)}.stale-only .notice{margin:0}.error-only .notice,.busy-only .notice{margin:14px 0}
+            #state-busy:checked~.board .page-review .normal-review-actions,#state-error:checked~.board .page-review .normal-review-actions{display:none}#state-error:checked~.board .page-review .busy-only{display:none}#state-empty:checked~.board .page-workspace .preview-toolbar button{opacity:.4;pointer-events:none}#state-empty:checked~.board .page-workspace .preview-foot .button{display:none}#state-busy:checked~.board .page-workspace .preview-toolbar button{opacity:.4;pointer-events:none}#state-busy:checked~.board .page-workspace .pack-controls>.button{opacity:.4;pointer-events:none}#state-busy:checked~.board .page-workspace .code-preview{opacity:.25}#appearance-dark:checked~.board{--ink:#e7eee9;--muted:#acbbb1;--faint:#8d9e92;--surface:#1c2420;--sidebar:#19221d;--border:#354238;--hover:#26312b;--accent:#b4e2c7;--selected:#2c4436;--mint:#8bcba6;--soft:#263d2e;--amber:#efd093;--amber-bg:#3b3020;--code:#19201b}.board .button.primary{background:#176044;border-color:#176044;color:white}#state-empty:checked~.board .empty-only{display:flex}#state-empty:checked~.board .sample-only{display:none}#state-stale:checked~.board .stale-only{display:block}#state-partial:checked~.board .partial-only,#state-busy:checked~.board .busy-only,#state-error:checked~.board .error-only{display:block}#screen-overview:checked~.board .page-overview,#screen-integrations:checked~.board .page-integrations,#screen-review:checked~.board .page-review,#screen-workspace:checked~.board .page-workspace,#screen-settings:checked~.board .page-settings,#screen-diagnostics:checked~.board .page-diagnostics,#screen-menus:checked~.board .page-menus{display:block}#screen-overview:checked~.board .page-overview .nav-overview,#screen-integrations:checked~.board .page-integrations .nav-integrations,#screen-review:checked~.board .page-review .nav-integrations,#screen-workspace:checked~.board .page-workspace .nav-workspace,#screen-settings:checked~.board .page-settings .nav-settings,#screen-diagnostics:checked~.board .page-diagnostics .nav-diagnostics{background:var(--selected);color:var(--ink);font-weight:600}#screen-overview:checked~.tabs [for=screen-overview],#screen-integrations:checked~.tabs [for=screen-integrations],#screen-review:checked~.tabs [for=screen-review],#screen-workspace:checked~.tabs [for=screen-workspace],#screen-settings:checked~.tabs [for=screen-settings],#screen-diagnostics:checked~.tabs [for=screen-diagnostics],#screen-menus:checked~.tabs [for=screen-menus],#appearance-dark:checked~.state-controls [for=appearance-dark],#state-empty:checked~.state-controls [for=state-empty],#state-stale:checked~.state-controls [for=state-stale],#state-partial:checked~.state-controls [for=state-partial],#state-busy:checked~.state-controls [for=state-busy],#state-error:checked~.state-controls [for=state-error]{background:#d7ebdd;border-color:#9dbca9;color:#183d29}button:focus-visible,summary:focus-visible,label:focus-visible,a:focus-visible{outline:2px solid #397952;outline-offset:3px}.sr-only:focus-visible~.tabs{outline:2px solid #397952;outline-offset:4px}.no-engine-only{display:none}@media(max-width:850px){.review-toolbar,.tabs,.state-controls,.review-intro{padding-left:16px;padding-right:16px}.board{padding:0 16px 32px;overflow-x:auto}.application{min-width:820px}.menu-example{width:360px;max-width:none}.menu-gallery{flex-wrap:nowrap}.review-toolbar p{width:100%;margin-top:4px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}@media(prefers-contrast:more){.board{--muted:#334a3c;--border:#74897a}.badge{border:1px solid currentColor}.nav-item{outline-offset:-1px}}
+
+      .review-sheet{display:flex;flex-direction:column;padding:0;overflow:hidden}
+      .review-sheet>.pagehead{padding:24px 24px 16px;margin:0;border-bottom:1px solid var(--border);flex-shrink:0}
+      .review-scroll{padding:18px 24px;overflow:auto;min-height:0}
+      .review-sheet .review-actions{position:static;bottom:auto;margin:0;padding:16px 24px;flex-shrink:0}
+      .review-sheet>.normal-review-actions,.review-sheet>.busy-review-actions,.review-sheet>.error-only{flex-shrink:0}
+    </style>
+  </head>
+  <body>
+    <input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-overview"
+      checked
+      aria-label="Preview overview"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-integrations"
+      aria-label="Preview integrations"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-review"
+      aria-label="Preview review"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-workspace"
+      aria-label="Preview workspace"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-settings"
+      aria-label="Preview settings"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-diagnostics"
+      aria-label="Preview diagnostics"
+    /><input
+      class="sr-only"
+      type="radio"
+      name="screen"
+      id="screen-menus"
+      aria-label="Preview menus"
+    /><input
+      class="sr-only"
+      type="checkbox"
+      id="appearance-dark"
+      aria-label="Dark appearance"
+    /><input class="sr-only" type="checkbox" id="state-empty" aria-label="Empty state" /><input
+      class="sr-only"
+      type="checkbox"
+      id="state-stale"
+      aria-label="Stale report"
+    /><input
+      class="sr-only"
+      type="checkbox"
+      id="state-partial"
+      aria-label="Partial coverage"
+    /><input class="sr-only" type="checkbox" id="state-busy" aria-label="Busy state" /><input
+      class="sr-only"
+      type="checkbox"
+      id="state-error"
+      aria-label="Error state"
+    />
+    <header class="review-toolbar">
+      <h1>Kedvio · visual review</h1>
+      <span class="grow"></span>
+      <p>Proposal · 03 Nov 2026 · not implemented</p>
+    </header>
+    <p class="review-intro">
+      A coherent native Mac utility. Restrained chrome, useful menu panel and clear next actions.<br />All
+      figures and paths below are synthetic. Controls preview layouts only; they change no
+      installation, file or consent.
+    </p>
+    <div class="tabs">
+      <label for="screen-overview">Overview</label
+      ><label for="screen-integrations">Integrations</label
+      ><label for="screen-review">Review sheet</label><label for="screen-workspace">Workspace</label
+      ><label for="screen-settings">Settings</label
+      ><label for="screen-diagnostics">Diagnostics</label
+      ><label for="screen-menus">Menu panels</label>
+    </div>
+    <div class="state-controls">
+      <span>Preview:</span><label for="appearance-dark">Dark</label
+      ><label for="state-empty">Empty</label><label for="state-stale">Stale</label
+      ><label for="state-partial">Partial</label><label for="state-busy">Busy</label
+      ><label for="state-error">Error</label>
+    </div>
+    <main class="board">
+      <section class="application page-overview">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <header class="pagehead">
+              <div>
+                <h1>Overview</h1>
+                <p>Your tools and recorded results.</p>
+              </div>
+              <div class="head-actions"><span class="freshness">Read just now</span></div>
+            </header>
+            <div class="stale-only">
+              <div class="notice warning">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v6m0-10v1" /></svg
+                ><span
+                  >Last successful report · refresh failed. Previous values remain visible.</span
+                >
+              </div>
+            </div>
+            <div class="sample-only">
+              <div class="metrics">
+                <div class="output-section">
+                  <h2>Output reduction</h2>
+                  <div class="hero-number">128.4<span>K</span></div>
+                  <p class="caption">estimated tokens reduced</p>
+                  <div class="meta-line">
+                    <span>42 recorded events</span><span class="quiet-dot">·</span
+                    ><span>Measurement on</span>
+                  </div>
+                  <details class="subtle">
+                    <summary>How this is calculated</summary>
+                    <p class="detail">
+                      Estimated reduction in recorded command output. It is separate from provider
+                      cache observations and is not verified invoice savings.
+                    </p>
+                  </details>
+                </div>
+                <div class="cache-section">
+                  <h2>Prompt cache</h2>
+                  <p class="caption">Covered cache-read input share</p>
+                  <div class="meter-row">
+                    <span>Claude</span><b>72<span class="unit">%</span></b>
+                  </div>
+                  <div class="track"><i style="width:72%"></i></div>
+                  <div class="meter-row">
+                    <span>Codex</span><b>61<span class="unit">%</span></b>
+                  </div>
+                  <div class="track"><i style="width:61%"></i></div>
+                  <p class="partial-only detail amber">
+                    Partial coverage · denominator is incomplete
+                  </p>
+                  <details class="subtle">
+                    <summary>Coverage details</summary>
+                    <p class="detail">
+                      Observed covered input only. Not remaining quota or a request hit rate.
+                    </p>
+                  </details>
+                </div>
+              </div>
+            </div>
+            <div class="empty-only empty-overview">
+              <div class="empty-icon">⌁</div>
+              <div>
+                <h2>No recorded results yet</h2>
+                <p>Measurement is off. Configured tools still work.</p>
+                <label for="screen-settings" class="text-action"
+                  >About measurement <span>↗</span></label
+                >
+              </div>
+            </div>
+            <div class="section-head">
+              <h2>Integrations</h2>
+              <label for="screen-integrations" class="text-action">Manage</label>
+            </div>
+            <div class="group">
+              <label for="screen-integrations" class="client-row"
+                ><span class="client-glyph claude">✳</span><strong>Claude Code</strong
+                ><span class="grow"></span><span class="badge success">Configured</span
+                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></label
+              ><label for="screen-integrations" class="client-row"
+                ><span class="client-glyph ">⌘</span><strong>Codex</strong><span class="grow"></span
+                ><span class="badge success">Configured</span
+                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></label
+              ><label for="screen-integrations" class="client-row"
+                ><span class="client-glyph ">‹/›</span><strong>OpenCode</strong
+                ><span class="grow"></span><span class="badge warning">Needs review</span
+                ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+              ></label>
+            </div>
+            <p class="detail muted">Configuration status does not confirm recent execution.</p>
+            <div class="recent-row">
+              <span class="recent-mark">↳</span>
+              <div><b>Latest change</b><span>Codex configuration updated</span></div>
+              <label for="screen-diagnostics" class="text-action">Details</label>
+            </div>
+            <div class="page-footer">
+              <label for="screen-workspace" class="text-action with-icon"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                >Pack a workspace…</label
+              ><span class="detail muted">A workspace is only needed for packing.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="application page-integrations">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <header class="pagehead">
+              <div>
+                <h1>Integrations</h1>
+                <p>Choose what Kedvio manages for each client.</p>
+              </div>
+              <div class="head-actions"></div>
+            </header>
+            <div class="client-tabs">
+              <span>Claude Code</span><b>Codex</b><span>OpenCode</span>
+              <details>
+                <summary>More clients</summary>
+                <p>VS Code · Antigravity</p>
+              </details>
+            </div>
+            <div class="client-heading">
+              <span class="large-command">⌘</span>
+              <div>
+                <h2>Codex</h2>
+                <p class="caption">Tools and workspace access</p>
+              </div>
+              <span class="grow"></span><span class="badge neutral">Setup available</span>
+            </div>
+            <div class="group">
+              <div class="setting-row">
+                <div>
+                  <b>Recommended tools</b>
+                  <p>Install supported tools and review downloads first.</p>
+                </div>
+                <button type="button" class="button " title="Visual proposal only">
+                  Review setup…
+                </button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <b>Agent guidance</b>
+                  <p>Kedvio-managed workspace instructions.</p>
+                </div>
+                <span class="badge success">Configured</span
+                ><button type="button" class="button " title="Visual proposal only">
+                  Review removal…
+                </button>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <b>Workspace tools <span class="muted">· MCP</span></b>
+                  <p>Choose the folders this client may read.</p>
+                </div>
+                <span class="badge neutral">Not configured</span>
+              </div>
+              <div class="grant-editor">
+                <label class="field-label">Allowed workspace</label>
+                <div class="path-row">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                  ><code>~/Projects/sample</code><span class="grow"></span
+                  ><button type="button" class="button " title="Visual proposal only">
+                    Change…
+                  </button>
+                </div>
+                <p class="detail muted">
+                  Only selected folders are accessible. No artifact access is granted.
+                </p>
+                <details class="subtle">
+                  <summary>Advanced access</summary>
+                  <p class="detail">Exact artifact grants appear here when explicitly selected.</p>
+                </details>
+                <div class="action-row">
+                  <span class="grow"></span
+                  ><button type="button" class="button " title="Visual proposal only">Cancel</button
+                  ><label for="screen-review" class="button primary">Review connection…</label>
+                </div>
+              </div>
+            </div>
+            <p class="detail muted bottom-note">
+              Every configuration change opens a review. Measurement consent stays separate.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="application page-review">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <div class="sheet-stage">
+              <div class="review-sheet">
+                <header class="pagehead">
+                  <div>
+                    <h1>Review connection</h1>
+                    <p>Codex · workspace tools</p>
+                  </div>
+                  <div class="head-actions">
+                    <span class="badge success">No network access</span>
+                  </div>
+                </header>
+                <div class="review-scroll">
+                  <div class="review-context">
+                    <div>
+                      <span class="eyebrow">SELECTED CLI</span><code>/usr/local/bin/kedvio</code>
+                    </div>
+                    <div>
+                      <span class="eyebrow">STATE DIRECTORY</span
+                      ><code>~/Library/Application Support/Kedvio</code>
+                    </div>
+                  </div>
+                  <div class="section-head"><h2>Changes to review</h2></div>
+                  <div class="group">
+                    <div class="effect">
+                      <b>Configure the workspace MCP server</b><code>~/.codex/config.toml</code
+                      ><span class="detail muted">Preserve unrelated configuration.</span>
+                    </div>
+                    <div class="effect">
+                      <b>Allow workspace access</b><code>~/Projects/sample</code
+                      ><span class="detail muted">Read-only access to this selected folder.</span>
+                    </div>
+                  </div>
+                  <div class="review-note">
+                    <div class="notice info">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 11v6m0-10v1" /></svg
+                      ><span
+                        >Kedvio rechecks this plan before applying. Changes to the selected
+                        configuration require a new review.</span
+                      >
+                    </div>
+                  </div>
+                  <div class="error-only">
+                    <div class="notice warning">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 11v6m0-10v1" /></svg
+                      ><span
+                        >Configuration changed after review. Generate a new review before
+                        applying.</span
+                      >
+                    </div>
+                  </div>
+                  <div class="busy-only">
+                    <div class="notice info">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 11v6m0-10v1" /></svg
+                      ><span
+                        >Applying the reviewed change. Cancellation does not undo committed
+                        steps.</span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <div class="review-actions normal-review-actions">
+                  <label for="screen-integrations" class="button">Cancel</label
+                  ><span class="grow"></span><span class="detail muted">No change until Apply</span
+                  ><button type="button" class="button primary" title="Visual proposal only">
+                    Apply connection
+                  </button>
+                </div>
+                <div class="busy-only busy-review-actions">
+                  <div class="review-actions">
+                    <button type="button" class="button">Request cancellation</button
+                    ><span class="grow"></span
+                    ><span class="detail muted">Applying reviewed changes…</span>
+                  </div>
+                </div>
+                <div class="error-only">
+                  <div class="review-actions">
+                    <label for="screen-integrations" class="button">Cancel</label
+                    ><span class="grow"></span
+                    ><label for="screen-integrations" class="button primary"
+                      >Generate new review</label
+                    >
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="application page-workspace">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <header class="pagehead">
+              <div>
+                <h1>Workspace</h1>
+                <p>Prepare context. Inspect it. Export when ready.</p>
+              </div>
+              <div class="head-actions"></div>
+            </header>
+            <div class="workspace-grid">
+              <div class="pack-controls">
+                <h2>Source</h2>
+                <div class="folder-choice">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                  ><b>sample-project</b><code>~/Projects/sample-project</code
+                  ><button type="button" class="button " title="Visual proposal only">
+                    Choose folder…
+                  </button>
+                </div>
+                <label class="field-label">Format</label>
+                <div class="segmented"><b>XML</b><span>Markdown</span><span>JSON</span></div>
+                <label class="field-label">Estimated token budget</label>
+                <div class="inputlike">32,000<span>tokens</span></div>
+                <p class="detail muted">Approximate budget. Credential screening stays enabled.</p>
+                <button type="button" class="button primary" title="Visual proposal only">
+                  Pack workspace
+                </button>
+                <div class="busy-only pack-state">
+                  Packing workspace…<br /><button
+                    type="button"
+                    class="button "
+                    title="Visual proposal only"
+                  >
+                    Cancel packing
+                  </button>
+                </div>
+              </div>
+              <div class="preview">
+                <div class="preview-toolbar">
+                  <b>context.xml</b><span class="grow"></span
+                  ><button type="button" class="button " title="Visual proposal only">Copy</button
+                  ><button type="button" class="button primary" title="Visual proposal only">
+                    Export…
+                  </button>
+                </div>
+                <div class="sample-only code-preview">
+                  <span class="line-number">1</span><code>&lt;context&gt;</code
+                  ><span class="line-number">2</span><code> &lt;file path="src/main.rs"&gt;</code
+                  ><span class="line-number">3</span><code> fn main() {</code
+                  ><span class="line-number">4</span><code> println!("Hello");</code
+                  ><span class="line-number">5</span><code> }</code
+                  ><span class="line-number">6</span><code> &lt;/file&gt;</code
+                  ><span class="line-number">7</span><code>&lt;/context&gt;</code>
+                </div>
+                <div class="empty-only preview-empty">
+                  <h2>Your bundle will appear here</h2>
+                  <p>Choose a folder and pack it to inspect the result.</p>
+                </div>
+                <div class="preview-foot">
+                  Full bundle used for Copy and Export.<span class="grow"></span
+                  ><button type="button" class="button " title="Visual proposal only">
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="error-only">
+              <div class="notice warning">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v6m0-10v1" /></svg
+                ><span
+                  >The estimated budget is too small. Increase it and pack again. No destination
+                  changed.</span
+                >
+              </div>
+            </div>
+            <p class="detail muted bottom-note">
+              Export asks for a destination and confirmation before replacing an existing file.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="application page-settings">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <header class="pagehead">
+              <div>
+                <h1>Settings</h1>
+                <p>Your installation, refresh and measurement choices.</p>
+              </div>
+              <div class="head-actions"></div>
+            </header>
+            <div class="section-head"><h2>Installation</h2></div>
+            <div class="group">
+              <div class="setting-row">
+                <div>
+                  <b>CLI engine</b>
+                  <p>Kedvio 0.3.2 · independent of this app</p>
+                </div>
+                <span class="badge success">Available</span>
+                <details class="inline-details">
+                  <summary>Details</summary>
+                  <code>/usr/local/bin/kedvio</code>
+                </details>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <b>Terminal command</b>
+                  <p>Optional user-local link. Leaves other installations intact.</p>
+                </div>
+                <button type="button" class="button " title="Visual proposal only">
+                  Review link…
+                </button>
+              </div>
+            </div>
+            <div class="section-head"><h2>Refresh</h2></div>
+            <div class="group">
+              <div class="setting-row">
+                <div>
+                  <b>Read local reports</b>
+                  <p>Does not enable collection or read raw transcripts.</p>
+                </div>
+                <span class="selectlike"
+                  >Manual <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg
+                ></span>
+              </div>
+            </div>
+            <div class="section-head">
+              <h2>Measurement</h2>
+              <details class="inline-details">
+                <summary>About collection</summary>
+                <p>Independent CLI consent is required for each source.</p>
+              </details>
+            </div>
+            <div class="group">
+              <div class="setting-row short">
+                <b>Output reduction</b><span class="grow"></span
+                ><span class="badge neutral">Off</span>
+              </div>
+              <div class="setting-row short">
+                <b>Claude cache observations</b><span class="grow"></span
+                ><span class="badge neutral">Off</span>
+              </div>
+              <div class="setting-row short">
+                <b>Codex cache observations</b><span class="grow"></span
+                ><span class="badge neutral">Off</span>
+              </div>
+            </div>
+            <p class="detail muted">
+              Collection is managed through the CLI. Opening this app enables none of it.
+            </p>
+            <details class="advanced">
+              <summary>Advanced connection</summary>
+              <div class="field-label">Executable and state directory</div>
+              <div class="inputlike">/usr/local/bin/kedvio</div>
+              <div class="inputlike">~/Library/Application Support/Kedvio</div>
+            </details>
+          </div>
+        </div>
+      </section>
+      <section class="application page-diagnostics">
+        <div class="windowbar">
+          <div class="traffic"><i></i><i></i><i></i></div>
+          <span>Kedvio</span><span class="grow"></span
+          ><span class="toolbar-meta">Local · manual refresh</span
+          ><button
+            type="button"
+            class="icon-button"
+            aria-label="Refresh local reports"
+            title="Visual proposal only"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5" />
+              <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="windowbody">
+          <aside class="sidebar">
+            <div class="brand">
+              <b class="mark">K<i></i></b><strong>Kedvio</strong>
+            </div>
+            <nav>
+              <label class="nav-item nav-overview" for="screen-overview"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="4" width="16" height="16" rx="4" />
+                  <path d="M4 10h16M10 10v10" /></svg
+                ><span>Overview</span></label
+              ><label class="nav-item nav-integrations" for="screen-integrations"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3v5m8-5v5M6 8h12v4a6 6 0 0 1-6 6v4m-6-10V8" /></svg
+                ><span>Integrations</span></label
+              ><label class="nav-item nav-workspace" for="screen-workspace"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                ><span>Workspace</span></label
+              >
+            </nav>
+            <div class="grow"></div>
+            <nav>
+              <label class="nav-item nav-diagnostics" for="screen-diagnostics"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 12h4l3-7 4 14 3-7h4" /></svg
+                ><span>Diagnostics</span></label
+              ><label class="nav-item nav-settings" for="screen-settings"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z" /></svg
+                ><span>Settings</span></label
+              >
+            </nav>
+            <div class="core-status">
+              <span class="core-symbol">⌁</span>
+              <div><b>CLI available</b><small>Kedvio 0.3.2</small></div>
+            </div>
+          </aside>
+          <div class="content">
+            <header class="pagehead">
+              <div>
+                <h1>Diagnostics</h1>
+                <p>Run a manual check against the selected installation.</p>
+              </div>
+              <div class="head-actions">
+                <button type="button" class="button " title="Visual proposal only">
+                  Run diagnostics
+                </button>
+              </div>
+            </header>
+            <div class="empty-only empty-overview">
+              <div class="empty-icon">⌁</div>
+              <div>
+                <h2>Ready when you need it</h2>
+                <p>Checks run only when you ask. Setup does not prove client authentication.</p>
+              </div>
+            </div>
+            <div class="sample-only diagnostic-output">
+              <span class="eyebrow">SYNTHETIC SUMMARY · PLAIN TEXT</span>
+              <pre>
+Selected Kedvio CLI: available
+Management contract: compatible
+Configuration inspection: complete
+
+Client authentication and recent activity
+are not established by configuration checks.</pre>
+            </div>
+            <div class="error-only">
+              <div class="notice warning">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v6m0-10v1" /></svg
+                ><span
+                  >Could not complete diagnostics. Check the selected CLI and state directory.</span
+                >
+              </div>
+            </div>
+            <div class="terminal-row">
+              <div>
+                <h2>Terminal dashboard</h2>
+                <p class="caption">Open the CLI view for this installation.</p>
+              </div>
+              <button type="button" class="button " title="Visual proposal only">
+                Open terminal dashboard
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="page-menus menu-board">
+        <h1>Useful without opening a window.</h1>
+        <p>
+          A compact panel with fixed actions and independently scrollable content. Three real
+          product states, one visual system.
+        </p>
+        <div class="menu-gallery">
+          <div class="menu-example">
+            <p class="eyebrow">RECORDED RESULTS</p>
+            <div class="menu-window">
+              <div class="menu-header">
+                <div class="brand">
+                  <b class="mark">K<i></i></b><strong>Kedvio</strong>
+                </div>
+                <span class="grow"></span
+                ><button type="button" class="icon-button" aria-label="Refresh menu reports">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 7v5h-5M4 17v-5h5" />
+                    <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="menu-body">
+                <div class="menu-meta">Local reports<span>Read just now</span></div>
+                <div class="stale-only">
+                  <div class="notice warning">Last successful report · refresh failed</div>
+                </div>
+                <div class="menu-metrics">
+                  <div>
+                    <h3>Output reduction</h3>
+                    <strong class="menu-value">128.4K</strong>
+                    <p class="detail muted">estimated tokens</p>
+                  </div>
+                  <div>
+                    <h3>Prompt cache</h3>
+                    <p class="small-meter">Claude <b>72%</b></p>
+                    <div class="track"><i style="width:72%"></i></div>
+                    <p class="small-meter">Codex <b>61%</b></p>
+                    <div class="track"><i style="width:61%"></i></div>
+                    <p class="tiny muted">
+                      Covered input share<span class="partial-only amber">Partial coverage</span>
+                    </p>
+                  </div>
+                </div>
+                <h3 class="menu-section-title">Integrations</h3>
+                <label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph claude">✳</span><strong>Claude Code</strong
+                  ><span class="grow"></span><span class="badge success">Configured</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 5 7 7-7 7" /></svg></label
+                ><label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph ">⌘</span><strong>Codex</strong
+                  ><span class="grow"></span><span class="badge success">Configured</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 5 7 7-7 7" /></svg></label
+                ><label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph ">‹/›</span><strong>OpenCode</strong
+                  ><span class="grow"></span><span class="badge warning">Needs review</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                ></label>
+                <details class="more-clients">
+                  <summary>More clients</summary>
+                  <label for="screen-integrations" class="client-row"
+                    ><span class="client-glyph ">◇</span><strong>VS Code</strong
+                    ><span class="grow"></span><span class="badge neutral">Not configured</span
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m9 5 7 7-7 7" /></svg></label
+                  ><label for="screen-integrations" class="client-row"
+                    ><span class="client-glyph ">△</span><strong>Antigravity</strong
+                    ><span class="grow"></span><span class="badge neutral">Not configured</span
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                  ></label>
+                </details>
+              </div>
+              <div class="menu-footer">
+                <label for="screen-workspace" class="menu-pack"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                  >Pack workspace…<span class="grow"></span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                ></label>
+                <div class="menu-footer-links">
+                  <label for="screen-overview" class="text-action"
+                    >Show dashboard <kbd>⌘1</kbd></label
+                  ><span class="grow"></span
+                  ><label for="screen-settings" class="icon-button" aria-label="Settings"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path
+                        d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z"
+                      /></svg></label
+                  ><button type="button" class="text-button">Quit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="menu-example">
+            <p class="eyebrow">FIRST USE · CLI AVAILABLE</p>
+            <div class="menu-window">
+              <div class="menu-header">
+                <div class="brand">
+                  <b class="mark">K<i></i></b><strong>Kedvio</strong>
+                </div>
+                <span class="grow"></span
+                ><button type="button" class="icon-button" aria-label="Refresh menu reports">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 7v5h-5M4 17v-5h5" />
+                    <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="menu-body">
+                <div class="menu-meta">CLI available<span>0.3.2</span></div>
+                <div class="menu-empty">
+                  <h2>No recorded results yet</h2>
+                  <p>Measurement is off.<br />Configured tools still work.</p>
+                  <label for="screen-settings" class="text-action">About measurement</label>
+                </div>
+                <h3 class="menu-section-title">Integrations</h3>
+                <label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph claude">✳</span><strong>Claude Code</strong
+                  ><span class="grow"></span><span class="badge neutral">Not configured</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 5 7 7-7 7" /></svg></label
+                ><label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph ">⌘</span><strong>Codex</strong
+                  ><span class="grow"></span><span class="badge neutral">Not configured</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m9 5 7 7-7 7" /></svg></label
+                ><label for="screen-integrations" class="client-row"
+                  ><span class="client-glyph ">‹/›</span><strong>OpenCode</strong
+                  ><span class="grow"></span><span class="badge neutral">Not configured</span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                ></label>
+                <details class="more-clients">
+                  <summary>More clients</summary>
+                  <label for="screen-integrations" class="client-row"
+                    ><span class="client-glyph ">◇</span><strong>VS Code</strong
+                    ><span class="grow"></span><span class="badge neutral">Not configured</span
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m9 5 7 7-7 7" /></svg></label
+                  ><label for="screen-integrations" class="client-row"
+                    ><span class="client-glyph ">△</span><strong>Antigravity</strong
+                    ><span class="grow"></span><span class="badge neutral">Not configured</span
+                    ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                  ></label>
+                </details>
+              </div>
+              <div class="menu-footer">
+                <label for="screen-workspace" class="menu-pack"
+                  ><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3z" /></svg
+                  >Pack workspace…<span class="grow"></span
+                  ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg
+                ></label>
+                <div class="menu-footer-links">
+                  <label for="screen-overview" class="text-action"
+                    >Show dashboard <kbd>⌘1</kbd></label
+                  ><span class="grow"></span
+                  ><label for="screen-settings" class="icon-button" aria-label="Settings"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path
+                        d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z"
+                      /></svg></label
+                  ><button type="button" class="text-button">Quit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="menu-example">
+            <p class="eyebrow">CLI NOT SELECTED</p>
+            <div class="menu-window">
+              <div class="menu-header">
+                <div class="brand">
+                  <b class="mark">K<i></i></b><strong>Kedvio</strong>
+                </div>
+                <span class="grow"></span
+                ><button type="button" class="icon-button" aria-label="Refresh menu reports">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 7v5h-5M4 17v-5h5" />
+                    <path d="M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="menu-body">
+                <div class="menu-empty">
+                  <div class="empty-icon">⌁</div>
+                  <h2>Set up your CLI</h2>
+                  <p>Install the bundled core or choose a trusted installation.</p>
+                  <label for="screen-settings" class="button primary">Set up Kedvio…</label>
+                </div>
+                <p class="detail muted">
+                  The CLI works without this app. A workspace is not required for setup.
+                </p>
+              </div>
+              <div class="menu-footer">
+                <div class="menu-footer-links">
+                  <label for="screen-overview" class="text-action"
+                    >Show dashboard <kbd>⌘1</kbd></label
+                  ><span class="grow"></span
+                  ><label for="screen-settings" class="icon-button" aria-label="Settings"
+                    ><svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3" />
+                      <path
+                        d="m9 3-1 3-3 1-2 4 2 3 1 4 4 3 4-1 4-2 3-4-1-4-3-3-4-1z"
+                      /></svg></label
+                  ><button type="button" class="text-button">Quit</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <div class="design-notes">
+        <strong>Review target:</strong> clarity, density, placement and state handling. Main window
+        1040 × 700; menu 360 × 560. Native window chrome, menu anchoring, focus and materials need
+        SwiftUI/AppKit verification after visual approval. Dark/Empty/Stale/Partial/Busy/Error are
+        design-review controls, not proposed app preferences.
+      </div>
+      <footer class="proposal-footer">
+        Design-only artifact · CSS-only, no JavaScript, remote fonts or UI packages. Native app
+        implementation remains SwiftUI/AppKit.<br />Review the paired visual specification before
+        approving implementation.
+      </footer>
+    </main>
+  </body>
+</html>

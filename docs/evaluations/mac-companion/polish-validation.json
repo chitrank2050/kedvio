@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "date": "2026-11-03",
+  "scope": "Native UI refinement in existing draft PR31; final user visual acceptance pending",
+  "app": {
+    "bundle": "/private/tmp/kedvio-companion-execution/Kedvio-Polish05.app",
+    "identity": "com.kedvio.companion.test.complete",
+    "binary_sha256": "0e8f3020d129286e51c2e8568ea98f1b166cfbb622c1b909331a3df39dfd2021",
+    "binary_bytes": 2739408,
+    "signature_verified": true
+  },
+  "cli": {
+    "clean_install_prefix": "/private/tmp/kedvio-polish-tabs-cli",
+    "version": "0.3.2",
+    "sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+  },
+  "isolation": {
+    "home": "/private/tmp/kedvio-polish-tabs-acceptance/home",
+    "normal_client_configs_modified": false,
+    "provider_requests": false,
+    "duplicate_launch_exit": 0,
+    "verified_final_test_processes": 1,
+    "visual_menu_icon_count": "not independently counted for final candidate"
+  },
+  "native_observed": [
+    "workspace-free empty Overview with measurement off",
+    "expanded Codex integration with mechanism actions aligned",
+    "review sheet generated from real core plan",
+    "Escape dismissed review with no optimizer marker or Codex guidance written",
+    "synthetic main.rs packed successfully",
+    "native save panel exported complete 120-byte XML bundle",
+    "final compact Settings with manual refresh and independent consent states",
+    "Overview client link selects the correct tab",
+    "only selected client controls appear in accessibility tree",
+    "Codex optional artifact draft retained across tab switches and absent in Claude tab",
+    "More clients exposes VS Code and Antigravity; VS Code selection shows its own controls"
+  ],
+  "export": {
+    "bytes": 120,
+    "sha256": "32f0f4110d63055384a0b14c4b6eb830d3cbde5890a3986ce533afc5dba6a799"
+  },
+  "checks": {
+    "rust_tests": {
+      "passed": 579,
+      "ignored": 2,
+      "suites": 68
+    },
+    "native_groups_passed": 37,
+    "rust_fmt": true,
+    "clippy_warnings_denied": true,
+    "rustdoc": true,
+    "swift_format_strict": true,
+    "independent_review": "one Important and one Minor fixed; successful unavailable/corrupt ledger and independent cache freshness retained; later client-tab alignment separately verified with native editor-isolation checks"
+  },
+  "source_previews": {
+    "provenance": "NSHostingView rendering actual product views with invented fixtures; not installed-app screenshots",
+    "generator": "tools/mac-companion-acceptance/render-source.sh",
+    "sizes": [
+      "1040x700 main content",
+      "820x600 minimum workspace content",
+      "360x560 menu",
+      "620x620 review sheet"
+    ],
+    "files": [
+      "overview-light-sample.png",
+      "overview-dark-sample.png",
+      "menu-light-sample.png",
+      "menu-dark-sample.png",
+      "menu-light-empty.png",
+      "menu-dark-disconnected.png",
+      "settings-light-sample.png",
+      "workspace-light-sample.png",
+      "workspace-light-minimum.png",
+      "review-dark-sample.png",
+      "overview-dark-stale.png",
+      "integrations-light-sample.png",
+      "integrations-dark-sample.png"
+    ]
+  },
+  "runtime_notes": {
+    "new_dependencies": 0,
+    "new_web_runtime": false,
+    "new_background_loop": false,
+    "previous_optimized_app_binary_bytes": 2512480,
+    "current_optimized_app_binary_bytes": 2739408,
+    "binary_increase_explanation": "226928 bytes (9.03%) from compiled SwiftUI layout/button/color/client-tab composition. Proposed 5% review threshold exceeded and explicitly recorded; no size-target or settled RSS/energy pass claimed."
+  },
+  "pending": [
+    "user visual acceptance",
+    "live final menu panel capture/anchor and footer interaction",
+    "complete keyboard and VoiceOver pass",
+    "native increased contrast/reduced transparency",
+    "minimum macOS14 qualification",
+    "controlled settled RSS/energy comparison"
+  ]
+}
