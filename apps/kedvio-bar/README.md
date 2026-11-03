@@ -1,6 +1,6 @@
 # Optional Kedvio Mac companion
 
-An optional native Dashboard and integration manager, with a compact menu-bar summary and workspace packing. The CLI works independently; ordinary Kedvio installation does not install or launch this app.
+An optional native Dashboard and integration manager, with a useful menu-bar panel and optional workspace packing. The CLI works independently; ordinary Kedvio installation does not install or launch this app.
 
 ## Build and open
 
@@ -13,7 +13,7 @@ open /private/tmp/Kedvio-Dev.app
 
 Choose a fresh output path; the script refuses to replace an existing bundle. This is an ad-hoc development build, not a signed/notarized distribution. SwiftPM's `Package.swift` is also available for development; the scripts use `swiftc` directly so the installed Command Line Tools do not require XCTest or full Xcode. No package dependencies are fetched.
 
-First launch opens Dashboard without requiring a workspace. Settings offers an explicitly reviewed installation of the bundled, hash-verified engine into the selected durable state root. It also accepts a trusted existing executable; known locations are displayed without executing candidates. An optional reviewed link at `~/.local/bin/kedvio` leaves other installations and PATH unchanged. Choose a trusted binary: the app executes that selection. Advanced connections reject app-bundle/staging executables and aliases to them; bundled seeds are reserved for reviewed bootstrap. `open /private/tmp/Kedvio-Dev.app --args --workspace` opens the workspace window directly; `--settings` opens setup. Otherwise Overview is the entry screen. The menu-bar summary reopens the same primary window. Repeated launches with the same bundle identity use one OS per-user lock namespace before model/refresh startup, independently of `TMPDIR`, `HOME` and the selected core root. The lock is opened relative to a verified directory descriptor, with owner/permission/link checks. An unavailable or unsafe OS namespace fails closed rather than falling back to launch-specific storage.
+First launch opens Dashboard without requiring a workspace. Settings offers an explicitly reviewed installation of the bundled, hash-verified engine into the selected durable state root. It also accepts a trusted existing executable; known locations are displayed without executing candidates. An optional reviewed link at `~/.local/bin/kedvio` leaves other installations and PATH unchanged. Choose a trusted binary: the app executes that selection. Advanced connections reject app-bundle/staging executables and aliases to them; bundled seeds are reserved for reviewed bootstrap. `open /private/tmp/Kedvio-Dev.app --args --workspace` opens the workspace window directly; `--settings` opens setup. Otherwise Overview is the entry screen. The menu panel shows recorded output reduction, prompt-cache coverage and grouped integration configuration directly. Selecting a client opens its expanded section in the same primary window; Pack workspace and Settings target their respective sections. Show dashboard is a secondary action. Repeated launches with the same bundle identity use one OS per-user lock namespace before model/refresh startup, independently of `TMPDIR`, `HOME` and the selected core root. The lock is opened relative to a verified directory descriptor, with owner/permission/link checks. An unavailable or unsafe OS namespace fails closed rather than falling back to launch-specific storage.
 
 ## Native interface
 
@@ -37,7 +37,7 @@ Results stay in private staging. The plain-text preview is capped at 64 KiB; Cop
 
 ## Reports and diagnostics
 
-Refresh reads aggregate CLI exports only. Manual-only refresh is the initial setting; automatic 60-second refresh is optional and pauses during sleep. Opening the app enables neither ordinary metrics nor transcript ingestion. It never opens raw transcripts or silently acquires provider credentials.
+Refresh reads aggregate CLI exports only. Manual-only refresh is the initial setting and schedules no periodic report timer; automatic 60-second refresh is optional and pauses during sleep. Opening the app enables neither ordinary metrics nor transcript ingestion. It never opens raw transcripts or silently acquires provider credentials.
 
 Estimated command-output reduction and observed covered cache-read input share are separate. Unknown, known zero, consent-off, partial and stale results remain distinct. Neither metric is a live quota/context-window gauge or verified invoice saving. Displayed costs retain the CLI's stated assumptions.
 

@@ -46,9 +46,9 @@ Missing reports never prevent integration inspection. Missing engine compatibili
 | Diagnostics     | Explicit compatibility and health investigation                                    | No                                           |
 | Settings        | Engine connection, root, refresh and independent privacy choices                   | No                                           |
 
-A normal native window owns detailed navigation; the menu-bar popover is a compact summary with Open Kedvio, refresh and quit. The current terminal-launch action is labeled Open terminal dashboard. Native and terminal dashboards use the same core/state contracts but retain layouts appropriate to each interface.
+A normal native window owns detailed navigation; the menu-bar popover directly exposes output estimates, prompt-cache coverage, freshness and grouped integration status. Client rows target their expanded setup section; Pack workspace opens the workspace flow. Refresh, Settings and Quit remain available, while Show dashboard is a secondary action. Repeated selection must reveal the target again. The current terminal-launch action is labeled Open terminal dashboard. Native and terminal dashboards use the same core/state contracts but retain layouts appropriate to each interface.
 
-Use SwiftUI/AppKit/Foundation, no Node project or third-party UI runtime. Retain the Apple Silicon/macOS 14 deployment target, with minimum-OS runtime qualification still required. The app itself consumes resources while open; measure that footprint rather than advertise zero resident overhead for the UI.
+Use SwiftUI/AppKit/Foundation, no Node project or third-party UI runtime. Retain the Apple Silicon/macOS 14 deployment target, with minimum-OS runtime qualification still required. Use restrained materials on navigation, system typography and no continuous decorative animations. Manual refresh owns no periodic refresh timer; optional automatic refresh uses one tolerant timer only while awake. The app itself consumes resources while open; measure that footprint rather than advertise zero resident overhead for the UI.
 
 ## Four independent state dimensions
 

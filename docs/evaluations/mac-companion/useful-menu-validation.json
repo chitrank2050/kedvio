@@ -1,0 +1,84 @@
+{
+  "retired_verified_test_pids": [],
+  "schema": 1,
+  "identity": "com.kedvio.companion.test.complete",
+  "app_binary_sha256": "b344f4651b5143a3803bbea4857032631c58a9c939eabf5510b556c8cfebc6e6",
+  "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295",
+  "minimum_os_metadata": "14.0",
+  "bundle_bytes": 8625522,
+  "signature": "ad-hoc verified; not notarized",
+  "graphical_acceptance": "Partial native observations only; menu popover interaction, light appearance, VoiceOver, minimum-window resizing and full pack/export acceptance remain pending for this build",
+  "cli_version": "kedvio 0.3.2",
+  "startup": "process remained alive for two-second startup observation",
+  "repeated_launch": "different-TMPDIR duplicate exited; owned primary remained alive",
+  "sample_rss_kib": 126128,
+  "sample_note": "Single startup RSS sample, not idle/energy qualification",
+  "owned_startup_process_reaped": true,
+  "runtime_log_bytes": 0,
+  "date": "2026-11-03",
+  "scope": "Useful native menu panel, targeted navigation, restrained Overview and opt-in refresh timer",
+  "native_check_groups": 36,
+  "native_failures": 0,
+  "rust_tests": {
+    "passed": 579,
+    "ignored": 2,
+    "suites": 68
+  },
+  "checks": {
+    "rust_fmt": "passed",
+    "clippy_all_targets_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "swift_format_strict": "passed"
+  },
+  "review": {
+    "outstanding_findings": 0,
+    "fixed": "Each targeted navigation request has a revision, so repeated selection reveals the same client again."
+  },
+  "footprint_spot_check": {
+    "schema": 1,
+    "profile": "fresh synthetic HOME/root; manual refresh; main window visible; no UI interaction",
+    "pid": 46653,
+    "samples": [
+      {
+        "elapsed_seconds": 5,
+        "rss_kib": 125808,
+        "ps_cpu_percent": 0.0,
+        "cumulative_cpu_time": "0:00.41"
+      },
+      {
+        "elapsed_seconds": 10,
+        "rss_kib": 125488,
+        "ps_cpu_percent": 0.0,
+        "cumulative_cpu_time": "0:00.41"
+      },
+      {
+        "elapsed_seconds": 15,
+        "rss_kib": 127648,
+        "ps_cpu_percent": 0.8,
+        "cumulative_cpu_time": "0:00.56"
+      },
+      {
+        "elapsed_seconds": 20,
+        "rss_kib": 127456,
+        "ps_cpu_percent": 0.0,
+        "cumulative_cpu_time": "0:00.56"
+      },
+      {
+        "elapsed_seconds": 25,
+        "rss_kib": 125408,
+        "ps_cpu_percent": 0.0,
+        "cumulative_cpu_time": "0:00.56"
+      }
+    ],
+    "direct_children_at_end": [],
+    "limits": "25-second spot check under current machine load, not sustained energy, wakeup or refresh-latency qualification. App left open for user review."
+  },
+  "native_ui_observations": [
+    "Dark-appearance Overview renders configuration and missing/consent-off reports without a workspace",
+    "Selecting Codex on Overview opens and expands Codex integration details",
+    "Review enable displays selected CLI, synthetic state root and both effect paths",
+    "Cancel closes the review without applying configuration changes",
+    "Workspace view displays empty state, format and budget; Pack disabled before choosing a folder",
+    "Sidebar returns to Overview"
+  ]
+}

@@ -146,6 +146,13 @@ Follow the [phased delivery plan](docs/plans/v0.4/README.md), [contract](docs/pl
   - The Dashboard/integration-manager revision implements shared reviewed setup, scoped MCP controls, durable engine bootstrap and native operation history. [The revised design](docs/plans/v0.4/mac-companion-design.md) and [implementation plan](docs/plans/v0.4/mac-companion-implementation.md) track delivery; [native acceptance](docs/evaluations/mac-companion/native-acceptance.md) distinguishes automated, user-observed and unqualified gates. Preserve priorities 1–4, unknown/partial/stale states and independent app/core lifetimes. Stored client labels are not active-session telemetry; research does not imply production AST/TOON adoption.
 - [ ] **Stable release:** Finish and review the full milestone before explicitly authorizing v0.4.0 preparation. Interim GitHub releases remain 0.3.x. No speculative alpha/beta/rc tags or public distribution changes.
 
+### Deferred evaluation: separate Kedvio Bar repository
+
+- [ ] **Evaluate moving `apps/kedvio-bar/` into a separate GitHub repository** after the native UI and app/core boundary are accepted. Independent app delivery could simplify ownership and release cadence; it also adds cross-repository compatibility and packaging work. This is an evaluation, not an approved migration or a v0.4.0 blocker.
+- **Prerequisites:** Versioned, documented inspection/report/review/apply contracts; an explicit compatible CLI version range; fixtures and tests covering supported app/CLI combinations and incompatible-core behavior; independently reproducible app builds and CI; and clear ownership of signing, updates, releases and issue tracking.
+- **Preserve:** CLI-only installation/onboarding, the optional app, durable core lifetime after app removal, independent measurement consent, reviewed configuration changes and verified engine provenance. Keep configuration logic in the core rather than duplicating it in the app repository.
+- **Decision gate:** Compare the maintenance cost against staying in this repository; define source/history migration, documentation links, dependency/artifact verification and a reversible transition before creating or moving the project. No separate repository or release is authorized yet.
+
 ### Deferred native IDE acceptance (after v0.4.0)
 
 Limit v0.4.0 to VS Code and Antigravity so unavailable apps, account requirements and OS isolation work do not delay delivery. Existing configuration adapters and automated safety tests remain; configuration checks do not certify native invocation.
