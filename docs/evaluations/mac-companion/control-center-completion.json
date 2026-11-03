@@ -84,7 +84,12 @@
       "macOS14 runtime",
       "signing/notarization/distribution",
       "provider cache/billing"
-    ]
+    ],
+    "minor_followup": {
+      "status": "fixed",
+      "evidence": "instance-lock-validation.json",
+      "note": "minor_deferred above preserves the original review snapshot"
+    }
   },
   "user_observation": {
     "app_binary_sha256": "ac76a0452c79b623ccaa4279ec3947d73b89ed2f27c8892ce03909fa5dabea15",

@@ -9,7 +9,7 @@ final class InstanceLock {
   private init(_ descriptor: Int32) { self.descriptor = descriptor }
   deinit { Darwin.close(descriptor) }
 
-  static func acquire(identity: String, directory: URL = FileManager.default.temporaryDirectory)
+  static func acquire(identity: String, directory: URL? = nil)
     throws -> InstanceLock
   {
     guard !identity.isEmpty,
@@ -18,9 +18,19 @@ final class InstanceLock {
           || $0 == 45
       })
     else { throw InstanceError.unsafeStorage }
-    let path = directory.appendingPathComponent("kedvio-instance-\(getuid())-\(identity).lock").path
-    let descriptor = Darwin.open(
-      path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+    let selectedDirectory = try directory ?? systemDirectory()
+    let directoryDescriptor = Darwin.open(
+      selectedDirectory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+    guard directoryDescriptor >= 0 else { throw InstanceError.unsafeStorage }
+    defer { Darwin.close(directoryDescriptor) }
+    var directoryMetadata = stat()
+    guard fstat(directoryDescriptor, &directoryMetadata) == 0,
+      directoryMetadata.st_uid == getuid(), directoryMetadata.st_mode & S_IFMT == S_IFDIR,
+      directoryMetadata.st_mode & 0o022 == 0
+    else { throw InstanceError.unsafeStorage }
+    let name = "kedvio-instance-\(getuid())-\(identity).lock"
+    let descriptor = Darwin.openat(
+      directoryDescriptor, name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
     guard descriptor >= 0 else { throw InstanceError.unsafeStorage }
     var metadata = stat()
     guard fstat(descriptor, &metadata) == 0, metadata.st_uid == getuid(),
@@ -35,5 +45,18 @@ final class InstanceLock {
       throw busy ? InstanceError.busy : InstanceError.unsafeStorage
     }
     return InstanceLock(descriptor)
+  }
+
+  /// Use the OS per-user cache namespace: even confstr's temp lookup can fall back to TMPDIR.
+  /// Never fall back to a launch-selected path, which could admit another instance.
+  private static func systemDirectory() throws -> URL {
+    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+    let needed = confstr(_CS_DARWIN_USER_CACHE_DIR, &buffer, buffer.count)
+    guard needed > 1, needed <= buffer.count,
+      let path = String(
+        bytes: buffer.prefix(needed - 1).map { UInt8(bitPattern: $0) }, encoding: .utf8),
+      path.hasPrefix("/")
+    else { throw InstanceError.unsafeStorage }
+    return URL(fileURLWithPath: path, isDirectory: true)
   }
 }

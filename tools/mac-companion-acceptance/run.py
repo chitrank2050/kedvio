@@ -98,11 +98,14 @@ def main():
                     raise RuntimeError(f"Companion exited during startup: {code}")
                 except subprocess.TimeoutExpired:
                     receipt["startup"] = "process remained alive for two-second startup observation"
+                alternate_temp = home / "alternate-tmp"
+                alternate_temp.mkdir(mode=0o700)
+                duplicate_env = dict(env, TMPDIR=str(alternate_temp))
                 duplicate = subprocess.run([str(binary), "--test-home", str(home)],
-                                           env=env, stdout=log, stderr=log, timeout=5)
+                                           env=duplicate_env, stdout=log, stderr=log, timeout=5)
                 if duplicate.returncode != 0 or process.poll() is not None:
                     raise RuntimeError("Repeated launch did not preserve the primary instance")
-                receipt["repeated_launch"] = "duplicate exited; owned primary remained alive"
+                receipt["repeated_launch"] = "different-TMPDIR duplicate exited; owned primary remained alive"
                 sample = subprocess.run(["/bin/ps", "-p", str(process.pid), "-o", "rss="],
                                         capture_output=True, text=True, timeout=5)
                 value = sample.stdout.strip()

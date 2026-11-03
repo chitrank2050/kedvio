@@ -41,6 +41,7 @@ struct CheckMain {
     if before == failures { print("PASS \(name)") }
   }
   static func main() async {
+    InstanceLockTests.runProbeIfRequested()
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()
@@ -111,6 +112,10 @@ struct CheckMain {
     }
     await run("workspace-free reviewed controls preserve consent") {
       try await ManagementTests().testWorkspaceFreeControlsUseReviewedSyntheticProfile()
+    }
+    await run("default instance lock ignores TMPDIR home and core root") {
+      try InstanceLockTests().testDefaultLockIgnoresLaunchEnvironment()
+      try InstanceLockTests().testUnsafeStorageRemainsRejected()
     }
     await run("single instance lock before model startup") {
       try ManagementTests().testInstanceLockExcludesSecondLaunchAndReleases()

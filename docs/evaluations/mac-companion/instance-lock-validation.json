@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "date": "2026-11-03",
+  "finding": "Same identity could bypass instance exclusion with different inherited TMPDIR values",
+  "status": "fixed",
+  "namespace": "OS per-user cache directory, no environment fallback",
+  "failure_policy": "reject unavailable/unsafe namespace before model startup",
+  "regression": {
+    "before": "second process unexpectedly acquired lock: exit0 instead of busy23",
+    "after": "busy23 across different TMPDIR/HOME/KEDVIO_ROOT, successful acquisition after primary exit",
+    "unsafe_storage": "linked directory, writable-by-others directory and linked file rejected; foreign target preserved"
+  },
+  "native_check_groups": 34,
+  "rust_tests": {
+    "passed": 579,
+    "ignored": 2
+  },
+  "rustfmt": "passed",
+  "clippy_all_targets_warnings_denied": "passed",
+  "rustdoc": "passed",
+  "swift_format_strict": "passed",
+  "fresh_cli_and_bundle": {
+    "retired_verified_test_pids": [
+      16095
+    ],
+    "schema": 1,
+    "identity": "com.kedvio.companion.test.complete",
+    "app_binary_sha256": "5f670a2635ada358cca8fd55c5af6a2ef0283424a6a305796faaeca5b355b7b0",
+    "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295",
+    "minimum_os_metadata": "14.0",
+    "bundle_bytes": 7784178,
+    "signature": "ad-hoc verified; not notarized",
+    "graphical_acceptance": "not performed by this harness",
+    "cli_version": "kedvio 0.3.2",
+    "startup": "process remained alive for two-second startup observation",
+    "repeated_launch": "different-TMPDIR duplicate exited; owned primary remained alive",
+    "sample_rss_kib": 122160,
+    "sample_note": "Single startup RSS sample, not idle/energy qualification",
+    "owned_startup_process_reaped": true,
+    "runtime_log_bytes": 0
+  },
+  "limits": [
+    "Existing older builds must be retired explicitly before testing replacement",
+    "No new graphical, minimum-OS or energy qualification"
+  ],
+  "versions_and_changelog": "unchanged"
+}
