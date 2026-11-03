@@ -60,7 +60,7 @@ fn apply_inner(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRe
         .map_err(|_| Error::Storage)?;
     if engine != record.engine
         || plan::engine_hash(&engine)? != record.engine_sha256
-        || plan::fingerprints(paths, &record.home, record.request.client())? != record.fingerprints
+        || plan::fingerprints_for(paths, &record.home, &record.request)? != record.fingerprints
     {
         return Err(Error::StalePlan);
     }
@@ -77,7 +77,38 @@ fn apply_inner(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRe
         store.write("operations", id, &result)?;
         return Ok(result);
     }
+    let terminal_link = matches!(record.request, ManagementRequest::LinkTerminal { .. });
+    let installed_core = matches!(record.request, ManagementRequest::InstallCore { .. });
+    let setup_client = matches!(record.request, ManagementRequest::SetupClient { .. });
+    let scoped_mcp = matches!(
+        record.request,
+        ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
+    );
     let outcome = match record.request {
+        ManagementRequest::SetupClient {
+            client,
+            client_executable,
+        } => super::setup::apply(
+            paths,
+            &record.home,
+            client,
+            client_executable.as_deref(),
+            &mut result,
+        )
+        .map_err(Into::<KedvioError>::into),
+        request @ (ManagementRequest::ConnectMcp { .. }
+        | ManagementRequest::DisconnectMcp { .. }) => {
+            super::mcp::apply(paths, &record.home, &request, id).map_err(Into::<KedvioError>::into)
+        }
+        ManagementRequest::LinkTerminal { destination } => {
+            super::bootstrap::link(paths, &record.home, &destination)
+                .map_err(Into::<KedvioError>::into)
+        }
+        ManagementRequest::InstallCore {
+            seed,
+            expected_sha256,
+        } => super::bootstrap::install(paths, &seed, &expected_sha256)
+            .map_err(Into::<KedvioError>::into),
         ManagementRequest::EnableOptimizer { client } => {
             super::optimizer::enable_locked(paths, &record.home, client.id())
         }
@@ -85,11 +116,31 @@ fn apply_inner(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRe
             super::optimizer::disable_locked(paths, &record.home, client.id())
         }
     };
-    if outcome.is_ok() {
+    if matches!(&outcome, Err(KedvioError::Management(Error::Cancelled))) {
+        result.status = if result.committed.is_empty() {
+            "cancelled"
+        } else {
+            "partial"
+        }
+        .into();
+        result.message =
+            Some("Pending steps cancelled; any recorded committed steps remain applied".into());
+    } else if outcome.is_ok() {
         result.status = "completed".into();
-        result
-            .committed
-            .push("selected_optimizer_configuration".into());
+        result.committed.push(
+            if setup_client {
+                "client_setup"
+            } else if scoped_mcp {
+                "scoped_mcp_configuration"
+            } else if terminal_link {
+                "terminal_link"
+            } else if installed_core {
+                "durable_core"
+            } else {
+                "selected_optimizer_configuration"
+            }
+            .into(),
+        );
     } else {
         result.status = "partial".into();
         result.message = Some(
@@ -163,4 +214,37 @@ pub fn cancel(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRes
         after.status = "cancellation_requested".into()
     }
     Ok(after)
+}
+
+/// Reads a bounded authenticated history without creating or modifying core state.
+///
+/// # Errors
+/// Rejects unreadable, oversized or unauthenticated operation history.
+pub fn recent(paths: &KedvioPaths, home: &Path) -> Result<Vec<OperationResult>, KedvioError> {
+    if super::read::bounded(&paths.root, Path::new("management/key"))?.is_none() {
+        return Ok(vec![]);
+    }
+    let store = Store::read_only(paths)?;
+    let home = home.canonicalize().map_err(|_| Error::UnsafePath)?;
+    let root = paths.root.canonicalize().map_err(|_| Error::UnsafePath)?;
+    let mut results = Vec::new();
+    for id in store.operation_ids()? {
+        let record: Record = store.read("plans", &id)?.ok_or(Error::InvalidPlan)?;
+        let operation: OperationResult =
+            store.read("operations", &id)?.ok_or(Error::InvalidPlan)?;
+        if record.home == home
+            && record.root == root
+            && record.id == id
+            && operation.id == id
+            && operation.schema == 1
+        {
+            results.push((record.issued, operation));
+        }
+    }
+    results.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.id.cmp(&a.1.id)));
+    Ok(results
+        .into_iter()
+        .take(8)
+        .map(|(_, result)| result)
+        .collect())
 }

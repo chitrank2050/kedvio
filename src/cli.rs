@@ -418,6 +418,16 @@ pub enum OptimizeCommand {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ManagementAction {
+    /// Review catalog installation and configuration for one CLI client.
+    SetupClient,
+    /// Configure the scoped Kedvio MCP server with explicit grants.
+    ConnectMcp,
+    /// Remove a verified owned Kedvio server registration.
+    DisconnectMcp,
+    /// Create a reviewed link in the selected home .local/bin.
+    LinkTerminal,
+    /// Install the reviewed running seed into the selected durable state root.
+    InstallCore,
     /// Enable the selected optimizer mechanism.
     EnableOptimizer,
     /// Remove only the selected verified owned mechanism.
@@ -435,7 +445,25 @@ pub enum ManagementCommand {
         action: ManagementAction,
         /// Explicit supported client.
         #[arg(long, value_enum)]
-        client: crate::management::plan::ManagedClient,
+        client: Option<crate::management::plan::ManagedClient>,
+        /// Trusted installed client CLI for reviewed native plugin setup.
+        #[arg(long)]
+        client_executable: Option<PathBuf>,
+        /// Exact trusted running seed for install-core.
+        #[arg(long)]
+        seed: Option<PathBuf>,
+        /// Packaged seed SHA-256 for install-core.
+        #[arg(long)]
+        expected_sha256: Option<String>,
+        /// Explicit user-local terminal command destination.
+        #[arg(long)]
+        destination: Option<PathBuf>,
+        /// Explicit read-only workspace grants for connect-mcp.
+        #[arg(long = "workspace-root")]
+        workspace_roots: Vec<PathBuf>,
+        /// Exact immutable artifact grant identifiers.
+        #[arg(long = "artifact-id")]
+        artifact_ids: Vec<String>,
         /// Emit versioned JSON.
         #[arg(long)]
         json: bool,

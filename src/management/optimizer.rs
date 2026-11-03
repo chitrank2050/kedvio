@@ -145,6 +145,7 @@ pub(super) fn disable_locked(
     if after
         .integrations
         .iter()
+        .filter(|item| item.mechanism != "scoped_mcp")
         .all(|item| item.status == ConfigurationStatus::NotConfigured)
     {
         match std::fs::remove_file(&paths.optimizer_enabled) {

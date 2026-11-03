@@ -26,7 +26,13 @@ impl Store {
     pub fn open(paths: &KedvioPaths) -> Result<Self, Error> {
         let root = private::directory(&paths.root, true)?;
         let dir = private::child(&root, "management", true)?;
-        for name in ["plans", "operations", "cancellations", "backups"] {
+        for name in [
+            "plans",
+            "operations",
+            "cancellations",
+            "backups",
+            "installations",
+        ] {
             private::child(&dir, name, true)?;
         }
         Ok(Self {
@@ -34,6 +40,34 @@ impl Store {
             dir,
             paths: paths.clone(),
         })
+    }
+    pub fn read_only(paths: &KedvioPaths) -> Result<Self, Error> {
+        let root = private::directory(&paths.root, false)?;
+        let dir = private::child(&root, "management", false)?;
+        Ok(Self {
+            root,
+            dir,
+            paths: paths.clone(),
+        })
+    }
+    pub fn operation_ids(&self) -> Result<Vec<String>, Error> {
+        let _directory = private::child(&self.dir, "operations", false)?;
+        let entries = std::fs::read_dir(self.paths.root.join("management/operations"))
+            .map_err(|_| Error::Storage)?;
+        let mut ids = Vec::new();
+        for (index, entry) in entries.take(257).enumerate() {
+            if index >= 256 {
+                return Err(Error::Storage);
+            }
+            let entry = entry.map_err(|_| Error::Storage)?;
+            let name = entry.file_name();
+            let name = name.to_str().ok_or(Error::InvalidPlan)?;
+            if let Some(id) = name.strip_suffix(".json") {
+                valid_id(id)?;
+                ids.push(id.to_owned());
+            }
+        }
+        Ok(ids)
     }
     pub fn lock(&self) -> Result<StateLock, Error> {
         let file = private::file(&self.root, "lock", OFlags::RDWR | OFlags::CREATE)?;

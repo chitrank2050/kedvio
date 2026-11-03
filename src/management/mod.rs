@@ -18,3 +18,12 @@ mod storage;
 pub mod apply;
 #[cfg(unix)]
 pub mod plan;
+
+#[cfg(unix)]
+mod bootstrap;
+
+#[cfg(unix)]
+mod mcp;
+
+#[cfg(unix)]
+mod setup;

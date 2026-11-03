@@ -363,3 +363,69 @@ fn machine_errors_are_typed_and_do_not_expose_config_contents() {
     assert_eq!(reply["error"]["code"], "invalid_plan");
     assert!(result.stderr.is_empty());
 }
+
+#[test]
+fn authenticated_expired_plan_is_rejected_and_history_stays_passive() {
+    use hmac::{KeyInit, Mac};
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    let review = plan(
+        &paths,
+        &home,
+        ManagementRequest::EnableOptimizer {
+            client: ManagedClient::Codex,
+        },
+    )
+    .unwrap();
+    let path = paths
+        .root
+        .join("management/plans")
+        .join(format!("{}.json", review.id));
+    let mut envelope: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let mut data: serde_json::Value =
+        serde_json::from_str(envelope["data"].as_str().unwrap()).unwrap();
+    data["expires"] = serde_json::json!(1);
+    let data = serde_json::to_string(&data).unwrap();
+    let key = std::fs::read(paths.root.join("management/key")).unwrap();
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(&key).unwrap();
+    mac.update(b"plans");
+    mac.update(review.id.as_bytes());
+    mac.update(data.as_bytes());
+    envelope["data"] = serde_json::json!(data);
+    envelope["mac"] = serde_json::json!(hex::encode(mac.finalize().into_bytes()));
+    std::fs::write(path, serde_json::to_vec(&envelope).unwrap()).unwrap();
+    assert!(
+        apply(&paths, &home, &review.id)
+            .unwrap_err()
+            .to_string()
+            .contains("expired_plan")
+    );
+    assert!(!home.join(".codex/AGENTS.md").exists());
+    let review = plan(
+        &paths,
+        &home,
+        ManagementRequest::EnableOptimizer {
+            client: ManagedClient::Codex,
+        },
+    )
+    .unwrap();
+    apply(&paths, &home, &review.id).unwrap();
+    let report = kedvio::management::inspect::inspect(&paths, &home).unwrap();
+    let history = report.operations.unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].id, review.id);
+    assert_eq!(history[0].status, "completed");
+    let before = std::fs::read_dir(paths.root.join("management"))
+        .unwrap()
+        .count();
+    kedvio::management::inspect::inspect(&paths, &home).unwrap();
+    assert_eq!(
+        std::fs::read_dir(paths.root.join("management"))
+            .unwrap()
+            .count(),
+        before
+    );
+}

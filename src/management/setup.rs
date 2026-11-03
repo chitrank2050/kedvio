@@ -1,0 +1,345 @@
+//! Reviewed setup pins catalog intent and existing files, and commits through shared installers.
+use super::{
+    apply::OperationResult,
+    error::Error,
+    plan::{Effect, Fingerprint, ManagedClient},
+    private,
+    storage::Store,
+};
+use crate::{
+    clients::{
+        ClaudeCodeAdapter, ClientAdapter, CodexAdapter, DetectedClient, OpenCodeAdapter,
+        ShellManager,
+    },
+    commands::plan::{SetupPlan, build_plan},
+    core::paths::KedvioPaths,
+    runtime::{NodeRuntime, PythonRuntime},
+};
+use sha2::{Digest, Sha256};
+use std::os::unix::fs::PermissionsExt;
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
+
+fn adapter(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+) -> Result<Box<dyn ClientAdapter>, Error> {
+    Ok(match client {
+        ManagedClient::Claude => {
+            Box::new(ClaudeCodeAdapter::new(home.into(), paths.receipts.clone()))
+        }
+        ManagedClient::Codex => Box::new(CodexAdapter::new(home.into(), paths.receipts.clone())),
+        ManagedClient::Opencode => {
+            Box::new(OpenCodeAdapter::new(home.into(), paths.receipts.clone()))
+        }
+        _ => return Err(Error::Unsupported),
+    })
+}
+fn recipe(paths: &KedvioPaths, client: ManagedClient) -> Result<SetupPlan, Error> {
+    let clients = [DetectedClient {
+        id: client.id(),
+        name: client.id(),
+        version: "not_probed".into(),
+        capabilities: vec![],
+    }];
+    build_plan(paths, Some(&clients), Some(client.id())).map_err(|_| Error::Storage)
+}
+fn files(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+) -> Result<Vec<(bool, PathBuf)>, Error> {
+    let mut files = adapter(paths, home, client)?
+        .managed_files()
+        .into_iter()
+        .map(|path| {
+            path.strip_prefix(home)
+                .map(|path| (false, path.into()))
+                .map_err(|_| Error::UnsafePath)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    files.extend([".zshenv", ".zprofile", ".zshrc"].map(|path| (false, PathBuf::from(path))));
+    if client == ManagedClient::Codex {
+        files.push((false, ".codex/RTK.md".into()));
+    }
+    files.push((true, "receipts".into()));
+    Ok(files)
+}
+pub(super) fn preflight(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+) -> Result<Vec<Fingerprint>, Error> {
+    // Existing shell installers interpolate these paths into shell-profile exports.
+    for path in [&paths.root, home] {
+        if path
+            .to_string_lossy()
+            .contains(['$', '`', '\\', '\n', '\r', '"'])
+        {
+            return Err(Error::UnsafePath);
+        }
+    }
+    let mut result = vec![Fingerprint {
+        root: true,
+        path: "catalog-and-setup-intent".into(),
+        sha256: Some(hex::encode(Sha256::digest(
+            serde_json::to_vec(&recipe(paths, client)?).map_err(|_| Error::Storage)?,
+        ))),
+    }];
+    if recipe(paths, client)?
+        .tool_steps
+        .iter()
+        .any(|step| step.name == "Ponytail")
+    {
+        let executable = client_executable
+            .ok_or(Error::Prerequisite)?
+            .canonicalize()
+            .map_err(|_| Error::Prerequisite)?;
+        let metadata = executable.metadata().map_err(|_| Error::Prerequisite)?;
+        if !metadata.is_file() || metadata.permissions().mode() & 0o111 == 0 {
+            return Err(Error::Prerequisite);
+        }
+        result.push(Fingerprint {
+            root: false,
+            path: executable.clone(),
+            sha256: Some(super::plan::engine_hash(&executable)?),
+        });
+    }
+    let mut total = 0;
+    for (root, path) in files(paths, home, client)? {
+        let base = if root { &paths.root } else { home };
+        let absolute = base.join(&path);
+        if absolute.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            private::directory(&absolute, false)?;
+            result.push(Fingerprint {
+                root,
+                path: path.clone(),
+                sha256: Some("directory".into()),
+            });
+            let mut children = std::fs::read_dir(&absolute)
+                .map_err(|_| Error::Storage)?
+                .take(257)
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| Error::Storage)?;
+            if children.len() > 256 {
+                return Err(Error::UnsafePath);
+            }
+            children.sort();
+            for name in children {
+                let child = path.join(name);
+                let bytes = super::read::bounded(base, &child).map_err(|_| Error::UnsafePath)?;
+                total += bytes.as_ref().map_or(0, Vec::len);
+                if total > 4 * 1024 * 1024 {
+                    return Err(Error::UnsafePath);
+                }
+                result.push(Fingerprint {
+                    root,
+                    path: child,
+                    sha256: bytes.map(|bytes| hex::encode(Sha256::digest(bytes))),
+                });
+            }
+        } else {
+            let bytes = super::read::bounded(base, &path).map_err(|_| Error::UnsafePath)?;
+            total += bytes.as_ref().map_or(0, Vec::len);
+            if total > 4 * 1024 * 1024 {
+                return Err(Error::UnsafePath);
+            }
+            result.push(Fingerprint {
+                root,
+                path,
+                sha256: bytes.map(|bytes| hex::encode(Sha256::digest(bytes))),
+            });
+        }
+    }
+    Ok(result)
+}
+pub(super) fn effects(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+) -> Result<Vec<Effect>, Error> {
+    let plan = recipe(paths, client)?;
+    let network = !plan.runtime_steps.is_empty() || !plan.tool_steps.is_empty();
+    let native_plugin = plan.tool_steps.iter().any(|step| step.name == "Ponytail");
+    let mut effects=files(paths,home,client)?.into_iter().map(|(root,path)|Effect{path:if root{paths.root.join(path)}else{home.join(path)},change:"Preserve user content while configuring the selected client's catalog integrations, owned receipts and fenced tool PATH entries".into(),network:false}).collect::<Vec<_>>();
+    if native_plugin {
+        let executable = client_executable.ok_or(Error::Prerequisite)?;
+        effects.push(Effect { path: executable.into(), change: "Invoke this reviewed client CLI for native marketplace/plugin registration. The upstream plugin version is not pinned; the client owns its plugin-store changes, which can partially complete.".into(), network: true });
+        effects.push(Effect { path: home.join(if client == ManagedClient::Claude { ".claude/plugins" } else { ".codex/plugins" }), change: "Delegate native plugin-store management to the selected client's plugin commands; unrelated plugins remain client-owned".into(), network: true });
+    }
+    for directory in [
+        &paths.runtimes,
+        &paths.tools,
+        &paths.cache,
+        &paths.staging,
+        &paths.receipts,
+        &paths.backups,
+        &paths.logs,
+        &paths.artifacts,
+    ] {
+        effects.push(Effect {
+            path: directory.clone(),
+            change: "Create or reuse the selected core's private installation directories".into(),
+            network: false,
+        });
+    }
+    for step in plan.runtime_steps {
+        effects.push(Effect {
+            path: paths.runtimes.clone(),
+            change: format!(
+                "{} {} using the embedded catalog: {}",
+                step.action, step.name, step.detail
+            ),
+            network: true,
+        });
+    }
+    for step in plan.tool_steps {
+        effects.push(Effect{path:paths.tools.clone(),change:format!("{} {} using the embedded catalog: {}; temporary downloads and staging stay in the selected state root",step.action,step.name,step.detail),network:true});
+    }
+    effects.push(Effect{path:paths.cache.clone(),change:"Store installation downloads and temporary archives in the selected cache/staging directories; no provider requests or collection consent changes".into(),network});
+    Ok(effects)
+}
+fn boundary(paths: &KedvioPaths, id: &str, began: Instant) -> Result<(), Error> {
+    if began.elapsed().as_secs() >= 600
+        || Store::open(paths)?
+            .read::<bool>("cancellations", id)?
+            .unwrap_or(false)
+    {
+        Err(Error::Cancelled)
+    } else {
+        Ok(())
+    }
+}
+fn backup(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+    id: &str,
+) -> Result<(), Error> {
+    let fingerprints = preflight(paths, home, client, client_executable)?;
+    let store = Store::open(paths)?;
+    let mut manifest = Vec::new();
+    for (index, entry) in fingerprints.iter().enumerate() {
+        if entry.path.is_absolute()
+            || entry.sha256.is_none()
+            || entry.sha256.as_deref() == Some("directory")
+            || entry.path == Path::new("catalog-and-setup-intent")
+        {
+            continue;
+        }
+        let base = if entry.root { &paths.root } else { home };
+        if let Some(bytes) =
+            super::read::bounded(base, &entry.path).map_err(|_| Error::UnsafePath)?
+        {
+            let name = format!("{id}-{index}.backup");
+            store.bytes("backups", &name, &bytes)?;
+            manifest.push(serde_json::json!({"path":base.join(&entry.path),"backup":name}));
+        }
+    }
+    store.write("backups", id, &manifest)
+}
+
+pub(super) fn apply(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+    result: &mut OperationResult,
+) -> Result<(), Error> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err(Error::Unsupported);
+    }
+    let plan = recipe(paths, client)?;
+    let adapter = adapter(paths, home, client)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| Error::Storage)?;
+    let began = Instant::now();
+    backup(paths, home, client, client_executable, &result.id)?;
+    for directory in [
+        &paths.runtimes,
+        &paths.tools,
+        &paths.cache,
+        &paths.staging,
+        &paths.receipts,
+        &paths.backups,
+        &paths.logs,
+        &paths.artifacts,
+    ] {
+        private::directory(directory, true)?;
+    }
+    runtime.block_on(async {
+        let python = PythonRuntime::new(paths.clone());
+        let node = NodeRuntime::new(paths.clone());
+        let shell = ShellManager::from_home(home);
+        for step in plan.runtime_steps {
+            boundary(paths, &result.id, began)?;
+            if step.name.contains("Python") {
+                python
+                    .ensure_installed()
+                    .await
+                    .map_err(|_| Error::Storage)?;
+            } else if step.name.contains("Node") {
+                node.ensure_installed().await.map_err(|_| Error::Storage)?;
+            } else {
+                return Err(Error::Unsupported);
+            }
+            result.committed.push(
+                if step.name.contains("Python") {
+                    "python_runtime"
+                } else {
+                    "node_runtime"
+                }
+                .into(),
+            );
+            Store::open(paths)?.write("operations", &result.id, result)?;
+        }
+        for step in plan.tool_steps {
+            let control_paths = paths.clone();
+            let control_id = result.id.clone();
+            let stop =
+                std::sync::Arc::new(move || boundary(&control_paths, &control_id, began).is_err());
+            boundary(paths, &result.id, began)?;
+            crate::commands::setup::install_tool_step(
+                paths,
+                &step.name,
+                &[adapter.as_ref()],
+                &shell,
+                client_executable,
+                Some(stop),
+            )
+            .await
+            .map_err(|_| Error::Storage)?;
+            let id = match step.name.as_str() {
+                "MarkItDown" => "markitdown",
+                "Context7" => "context7",
+                "Serena" => "serena",
+                "Codebase Memory" => "codebase_memory",
+                "Ponytail" => "ponytail",
+                "RTK" => "rtk",
+                _ => return Err(Error::Unsupported),
+            };
+            result.committed.push(id.into());
+            Store::open(paths)?.write("operations", &result.id, result)?;
+        }
+        boundary(paths, &result.id, began)?;
+        if adapter
+            .read_mcp_entry("context7")
+            .map_err(|_| Error::UnsafePath)?
+            .is_some()
+        {
+            adapter
+                .sync_mcp_guidance("context7")
+                .map_err(|_| Error::Storage)?;
+        }
+        Ok(())
+    })
+}

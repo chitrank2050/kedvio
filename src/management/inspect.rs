@@ -49,18 +49,33 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
     for item in &mut integrations {
         item.supported_actions = match item.status {
             ConfigurationStatus::NotConfigured => vec!["enable-optimizer".into()],
+            ConfigurationStatus::Drifted if item.reconfigurable => {
+                vec!["enable-optimizer".into(), "disable-optimizer".into()]
+            }
             ConfigurationStatus::Configured => {
                 vec!["enable-optimizer".into(), "disable-optimizer".into()]
             }
             _ => vec![],
         };
     }
+    #[cfg(unix)]
+    integrations.extend(super::mcp::inspect(paths, home));
     Ok(Inspection {
         schema: 1,
         core_version: env!("CARGO_PKG_VERSION").into(),
         executable: std::env::current_exe()?,
         root: paths.root.clone(),
         management_schema: if cfg!(unix) { Some(1) } else { None },
+        management_actions: if cfg!(unix) {
+            vec!["install-core", "link-terminal", "setup-client"]
+                .into_iter()
+                .map(String::from)
+                .collect()
+        } else {
+            vec![]
+        },
+        #[cfg(unix)]
+        operations: super::apply::recent(paths, home).ok(),
         cache_schema: 1,
         integrations,
         consent: Consent {

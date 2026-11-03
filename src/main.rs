@@ -28,6 +28,7 @@ fn main() -> ExitCode {
         "warn"
     };
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::new(filter))
         .init();
 
@@ -39,7 +40,12 @@ fn main() -> ExitCode {
         }
     };
 
+    #[cfg(unix)]
+    let management = matches!(&cli.command, cli::Command::Manage { .. });
+    #[cfg(not(unix))]
+    let management = false;
     if !mcp
+        && !management
         && !matches!(
             &cli.command,
             cli::Command::OptimizeHook

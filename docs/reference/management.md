@@ -6,7 +6,7 @@ Schema 1 identifies the running executable, compiled version and selected state 
 
 ## Configuration and activity
 
-The initial mechanisms are Claude Code's Bash output hook, Codex managed guidance and the OpenCode output plugin. Inspection compares expected content and owned receipts where that mechanism uses receipts. It reports `not_configured`, `configured`, `drifted` or `unavailable`; these describe configuration only. The shared optimizer enablement marker is reported separately as `enabled`, with null when it cannot be safely inspected.
+The optimizer mechanisms are Claude Code's Bash output hook, Codex managed guidance and the OpenCode output plugin. Inspection compares expected content and owned receipts where that mechanism uses receipts. It reports `not_configured`, `configured`, `drifted` or `unavailable`; these describe configuration only. The shared optimizer enablement marker is reported separately as `enabled`, with null when it cannot be safely inspected.
 
 `activity` remains null because these registrations do not establish attributed execution. In particular, Codex guidance does not prove the agent followed it. Missing, malformed, linked, inaccessible or oversized files do not become a healthy configuration claim. Inspection is bounded and does not print configuration bodies or private receipt contents.
 
@@ -14,7 +14,7 @@ Ordinary recording and Claude/Codex transcript consent remain independent of con
 
 For human-readable inspection, run `kedvio inspect` or `kedvio optimize status`. Both use the same inspection implementation. Existing explicit configuration commands remain available; inspect itself applies nothing.
 
-## Reviewed optimizer operations
+## Reviewed management operations
 
 Generate a plan, inspect its action, client, executable, root and exact affected paths, then apply only its opaque ID:
 
@@ -31,8 +31,15 @@ Plans expire after fifteen minutes and are authenticated in private core storage
 
 A completed replay returns its recorded result without repeating effects or overwriting later user edits. An interrupted running operation requires inspection/recovery rather than automatic replay. Statuses distinguish pending, running, completed, cancelled and partial; a failed verification never becomes success. Cancellation prevents work not yet started, while a commit already in progress can finish and must be reported truthfully. Core operations do not enable metrics or transcript collection.
 
-Only optimizer actions are currently advertised. Durable bootstrap, terminal linking, broader reviewed setup and the revised native controls are still being implemented; their unsupported controls must not be shown as ready.
+Additional advertised actions share the same plan/apply boundary:
+
+- `install-core --seed /absolute/trusted/kedvio --expected-sha256 HASH` copies the running seed to `ROOT/bin/kedvio` after hash/capability checks. Private staging and authenticated ownership prevent replacement of an unmanaged binary. App-bundle and staging roots are rejected. A bundled/staging executable may review bootstrap only; ordinary reviewed management requires a durable executable. Removing the app leaves this core intact.
+- `link-terminal --destination /absolute/HOME/.local/bin/kedvio` explicitly links the owned durable core. Existing unmanaged destinations are preserved; PATH and other installations are unchanged.
+- `setup-client --client CLIENT` reviews existing catalog installers, network effects, configuration paths and private backups. Claude/Codex recipes additionally require `--client-executable /absolute/trusted/client`; its canonical entrypoint hash is bound before downloads. Native marketplace plugins are not version-pinned and can partially complete in the client store. Setup checks cancellation/deadline between steps; native plugin child commands additionally check cancellation while running, cap captured output and have a 120-second command limit. Stopping such a child can leave partial plugin-store changes, so inspect the client before retrying. Other in-progress installer commits can finish. Shell-metacharacter home/root paths are rejected for this action because existing shell templates interpolate those paths.
+- `connect-mcp --client CLIENT --workspace-root /absolute/workspace` accepts one to eight explicit read-only workspace grants and optional repeated `--artifact-id ID` grants. `disconnect-mcp` removes only a verified owned entry. Targets are `claude`, `codex`, `opencode`, `vscode` and `antigravity`. These are global client entries using the existing scoped server, not project-local configuration or native-client qualification.
+
+Inspection exposes MCP configuration separately from optimizer mechanisms, along with bounded authenticated recent operation results. Neither configuration nor completed setup proves live invocation or authentication. A typed failure renders a controlled JSON error with `--json`; diagnostic logs use stderr. Interrupted or partial operations retain committed step IDs and backup evidence rather than claiming rollback.
 
 ## Native app boundary
 
-The app remains opt-in. CLI-only onboarding remains supported, and the revised native control-center implementation is being delivered in PR #31 for v0.4.0. The app must consume machine contracts rather than scrape human text or edit client configurations. See [the design](../plans/v0.4/mac-companion-design.md) and [implementation plan](../plans/v0.4/mac-companion-implementation.md) for management/bootstrap work not yet advertised by this command.
+The app remains opt-in. CLI-only onboarding remains supported, and the native control-center implementation is delivered in PR #31 for v0.4.0, with acceptance limits recorded separately. The app must consume machine contracts rather than scrape human text or edit client configurations. See [the design](../plans/v0.4/mac-companion-design.md) and [implementation plan](../plans/v0.4/mac-companion-implementation.md) and [acceptance evidence](../evaluations/mac-companion/native-acceptance.md) for implemented scope and remaining qualification gates.

@@ -91,6 +91,7 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 crate::management::optimizer::disable_client(paths, home.home_dir(), &client)?;
                 println!("Selected {client} optimizer configuration disabled.");
             } else {
+                let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
                 disable(paths)?;
                 println!("Output optimizer disabled.");
             }

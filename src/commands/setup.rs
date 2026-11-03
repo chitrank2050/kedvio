@@ -8,7 +8,6 @@ use std::time::Instant;
 use dialoguer::{MultiSelect, theme::ColorfulTheme};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::{Deserialize, Serialize};
-use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{
@@ -407,39 +406,15 @@ async fn run_with_adapters_selected(
     // 2. Install each planned tool
     for step in &plan.tool_steps {
         let pb = create_spinner(&format!("Installing {}", step.name));
-        match step.name.as_str() {
-            "MarkItDown" => {
-                let integration = MarkItDownIntegration::new(
-                    paths.clone(),
-                    python_runtime.clone(),
-                    shell_manager.clone(),
-                );
-                integration.install(&target_adapters).await?;
-            }
-            "Context7" => {
-                let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Serena" => {
-                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Codebase Memory" => {
-                let integration = CodebaseMemoryIntegration::new(paths.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Ponytail" => {
-                let integration = PonytailIntegration::new(paths.clone());
-                integration.install(&target_adapters)?;
-            }
-            "RTK" => {
-                let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                integration.install(&target_adapters).await?;
-            }
-            _ => {
-                info!(tool = %step.name, "Skipping unknown tool in setup plan");
-            }
-        }
+        install_tool_step(
+            paths,
+            &step.name,
+            &target_adapters,
+            &shell_manager,
+            None,
+            None,
+        )
+        .await?;
         pb.finish_and_clear();
         if !json {
             println!("  ✓ Installed {}", step.name);
@@ -581,4 +556,64 @@ fn summarize_client_changes(receipt: &Receipt) -> String {
     } else {
         parts.join(" + ")
     }
+}
+
+/// Executes one fixed catalog tool step for both interactive and reviewed setup.
+pub(crate) async fn install_tool_step(
+    paths: &KedvioPaths,
+    name: &str,
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: &ShellManager,
+    client_executable: Option<&std::path::Path>,
+    stop: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
+) -> Result<(), KedvioError> {
+    let python_runtime = PythonRuntime::new(paths.clone());
+    let node_runtime = NodeRuntime::new(paths.clone());
+    match name {
+        "MarkItDown" => {
+            let integration = MarkItDownIntegration::new(
+                paths.clone(),
+                python_runtime.clone(),
+                shell_manager.clone(),
+            );
+            integration.install(adapters).await?;
+        }
+        "Context7" => {
+            let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
+            integration.install(adapters).await?;
+        }
+        "Serena" => {
+            let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
+            integration.install(adapters).await?;
+        }
+        "Codebase Memory" => {
+            let integration = CodebaseMemoryIntegration::new(paths.clone());
+            integration.install(adapters).await?;
+        }
+        "Ponytail" => {
+            let integration = if let Some(executable) = client_executable {
+                let executable = executable
+                    .to_str()
+                    .ok_or_else(|| KedvioError::Other("Client executable must be UTF-8".into()))?;
+                PonytailIntegration::with_binaries(paths.clone(), executable, executable)
+            } else {
+                PonytailIntegration::new(paths.clone())
+            };
+            let integration = if let Some(stop) = stop {
+                integration
+                    .with_execution_limits(std::time::Duration::from_secs(120), move || stop())
+            } else {
+                integration
+            };
+            integration.install(adapters)?;
+        }
+        "RTK" => {
+            let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+            integration.install(adapters).await?;
+        }
+        _ => {
+            return Err(KedvioError::Other("Unsupported setup tool".into()));
+        }
+    }
+    Ok(())
 }

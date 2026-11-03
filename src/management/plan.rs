@@ -12,7 +12,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Supported optimizer configuration target.
+/// Supported client target for reviewed configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum ManagedClient {
@@ -22,6 +22,10 @@ pub enum ManagedClient {
     Codex,
     /// OpenCode output plugin.
     Opencode,
+    /// VS Code scoped MCP.
+    Vscode,
+    /// Antigravity scoped MCP.
+    Antigravity,
 }
 impl ManagedClient {
     /// Stable adapter identifier.
@@ -30,6 +34,8 @@ impl ManagedClient {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Opencode => "opencode",
+            Self::Vscode => "vscode",
+            Self::Antigravity => "antigravity",
         }
     }
 }
@@ -38,10 +44,44 @@ impl ManagedClient {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ManagementRequest {
+    /// Install and configure the selected client using reviewed catalog steps.
+    SetupClient {
+        /// Explicit supported CLI client.
+        client: ManagedClient,
+        /// Explicit trusted native client command when marketplace plugin setup is required.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
+    /// Configure the scoped read-only Kedvio server with explicit grants.
+    ConnectMcp {
+        /// Explicit client configuration target.
+        client: ManagedClient,
+        /// Explicit approved workspace roots, never inferred from the working directory.
+        workspace_roots: Vec<PathBuf>,
+        /// Exact immutable artifact identifiers; no directory-wide artifact grant.
+        artifact_ids: Vec<String>,
+    },
+    /// Remove only a receipt-verified Kedvio server registration.
+    DisconnectMcp {
+        /// Explicit client configuration target.
+        client: ManagedClient,
+    },
     /// Configure a supported optimizer mechanism.
     EnableOptimizer {
         /// Explicit target client.
         client: ManagedClient,
+    },
+    /// Install the explicitly trusted running seed outside the application bundle.
+    LinkTerminal {
+        /// Explicit user-local terminal command destination.
+        destination: PathBuf,
+    },
+    /// Install the explicitly trusted running seed outside the application bundle.
+    InstallCore {
+        /// Trusted packaged seed; must be this running executable.
+        seed: PathBuf,
+        /// SHA-256 recorded by the app package.
+        expected_sha256: String,
     },
     /// Remove only a selected verified owned mechanism.
     DisableOptimizer {
@@ -50,9 +90,14 @@ pub enum ManagementRequest {
     },
 }
 impl ManagementRequest {
-    pub(super) fn client(&self) -> ManagedClient {
+    pub(super) fn client(&self) -> Option<ManagedClient> {
         match self {
-            Self::EnableOptimizer { client } | Self::DisableOptimizer { client } => *client,
+            Self::SetupClient { client, .. }
+            | Self::EnableOptimizer { client }
+            | Self::DisableOptimizer { client }
+            | Self::ConnectMcp { client, .. }
+            | Self::DisconnectMcp { client } => Some(*client),
+            Self::InstallCore { .. } | Self::LinkTerminal { .. } => None,
         }
     }
 }
@@ -124,20 +169,33 @@ fn plan_inner(
     home: &Path,
     request: ManagementRequest,
 ) -> Result<PlanPreview, Error> {
+    super::bootstrap::validate_root(&paths.root)?;
+    let selected_engine = std::env::current_exe()
+        .and_then(|p| p.canonicalize())
+        .map_err(|_| Error::Storage)?;
+    if !matches!(request, ManagementRequest::InstallCore { .. }) {
+        super::bootstrap::validate_root(&selected_engine)?;
+    }
     let store = Store::open(paths)?;
     let _lock = store.lock()?;
     let home = home.canonicalize().map_err(|_| Error::UnsafePath)?;
-    let report = super::inspect::inspect(paths, &home).map_err(|_| Error::Storage)?;
-    let selected = report
-        .integrations
-        .iter()
-        .find(|i| i.client == request.client().id())
-        .ok_or(Error::Unsupported)?;
-    if selected.status == super::models::ConfigurationStatus::Unavailable
-        || (selected.status == super::models::ConfigurationStatus::Drifted
-            && !selected.reconfigurable)
-    {
-        return Err(Error::StalePlan);
+    if matches!(
+        &request,
+        ManagementRequest::EnableOptimizer { .. } | ManagementRequest::DisableOptimizer { .. }
+    ) {
+        let client = request.client().ok_or(Error::Unsupported)?;
+        let report = super::inspect::inspect(paths, &home).map_err(|_| Error::Storage)?;
+        let selected = report
+            .integrations
+            .iter()
+            .find(|i| i.client == client.id() && i.mechanism != "scoped_mcp")
+            .ok_or(Error::Unsupported)?;
+        if selected.status == super::models::ConfigurationStatus::Unavailable
+            || (selected.status == super::models::ConfigurationStatus::Drifted
+                && !selected.reconfigurable)
+        {
+            return Err(Error::StalePlan);
+        }
     }
     let engine = std::env::current_exe()
         .and_then(|p| p.canonicalize())
@@ -156,27 +214,44 @@ fn plan_inner(
         fingerprints: vec![],
     };
     let mut record = record;
-    record.fingerprints = fingerprints(paths, &record.home, record.request.client())?;
-    let change = match record.request {
-        ManagementRequest::EnableOptimizer { .. } => {
-            "Enable the selected managed mechanism; preserve unrelated configuration and collection consent"
-        }
-        ManagementRequest::DisableOptimizer { .. } => {
-            "Remove only the selected verified owned mechanism; retain shared enablement while other mechanisms remain"
-        }
+    record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
+    let effects = if let ManagementRequest::SetupClient {
+        client,
+        client_executable,
+    } = &record.request
+    {
+        super::setup::effects(paths, &record.home, *client, client_executable.as_deref())?
+    } else if matches!(
+        &record.request,
+        ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
+    ) {
+        super::mcp::effects(paths, &record.home, &record.request)?
+    } else if let Some(client) = record.request.client() {
+        let change = match &record.request {
+            ManagementRequest::EnableOptimizer { .. } => {
+                "Enable the selected managed mechanism; preserve unrelated configuration and collection consent"
+            }
+            _ => {
+                "Remove only the selected verified owned mechanism; retain shared enablement while other mechanisms remain"
+            }
+        };
+        targets(client)
+            .into_iter()
+            .map(|(root, path)| Effect {
+                path: if root {
+                    paths.root.join(path)
+                } else {
+                    record.home.join(path)
+                },
+                change: change.into(),
+                network: false,
+            })
+            .collect()
+    } else if let ManagementRequest::LinkTerminal { destination } = &record.request {
+        vec![Effect { path: destination.clone(), change: "Create the explicitly reviewed user-local terminal link; do not change PATH or replace unmanaged commands".into(), network: false }]
+    } else {
+        vec![Effect { path: paths.root.join("bin/kedvio"), change: "Install the reviewed core outside the app; preserve unrelated terminal installations and collection consent".into(), network: false }]
     };
-    let effects = targets(record.request.client())
-        .into_iter()
-        .map(|(root, path)| Effect {
-            path: if root {
-                paths.root.join(path)
-            } else {
-                record.home.join(path)
-            },
-            change: change.into(),
-            network: false,
-        })
-        .collect();
     store.write("plans", &record.id, &record)?;
     Ok(PlanPreview {
         schema: 1,
@@ -187,6 +262,30 @@ fn plan_inner(
         executable: record.engine,
         effects,
     })
+}
+
+pub(super) fn fingerprints_for(
+    paths: &KedvioPaths,
+    home: &Path,
+    request: &ManagementRequest,
+) -> Result<Vec<Fingerprint>, Error> {
+    match request {
+        ManagementRequest::SetupClient {
+            client,
+            client_executable,
+        } => super::setup::preflight(paths, home, *client, client_executable.as_deref()),
+        ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. } => {
+            super::mcp::preflight(paths, home, request)
+        }
+        ManagementRequest::InstallCore {
+            seed,
+            expected_sha256,
+        } => super::bootstrap::preflight(paths, seed, expected_sha256),
+        ManagementRequest::LinkTerminal { destination } => {
+            super::bootstrap::link_preflight(paths, home, destination)
+        }
+        _ => fingerprints(paths, home, request.client().ok_or(Error::Unsupported)?),
+    }
 }
 
 pub(super) fn fingerprints(
@@ -232,6 +331,7 @@ fn targets(client: ManagedClient) -> Vec<(bool, PathBuf)> {
             ".config/opencode/plugins/kedvio-output-optimizer.js",
             Some("opencode_plugin_kedvio-output-optimizer.json"),
         ),
+        _ => return vec![],
     };
     targets.push((false, PathBuf::from(file)));
     if let Some(receipt) = receipt {
@@ -248,10 +348,15 @@ pub(super) fn engine_hash(path: &Path) -> Result<String, Error> {
     }
     let mut hash = Sha256::new();
     let mut buffer = [0u8; 8192];
+    let mut total = 0u64;
     loop {
         let n = file.read(&mut buffer).map_err(|_| Error::Storage)?;
         if n == 0 {
             break;
+        }
+        total += n as u64;
+        if total > 256 * 1024 * 1024 {
+            return Err(Error::Storage);
         }
         hash.update(&buffer[..n]);
     }

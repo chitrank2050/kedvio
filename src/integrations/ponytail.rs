@@ -4,7 +4,10 @@
 //! across Claude Code and Codex, capturing diagnostics and recording install receipts.
 
 use std::collections::BTreeMap;
-use std::process::Command;
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::json;
@@ -31,7 +34,7 @@ pub const DEFAULT_MARKETPLACE_NAME: &str = "ponytail";
 pub const DEFAULT_PLUGIN_REF: &str = "ponytail@ponytail";
 
 /// Manages installation, diagnostics, and uninstallation of the Ponytail plugin.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PonytailIntegration {
     paths: KedvioPaths,
     version: String,
@@ -40,6 +43,18 @@ pub struct PonytailIntegration {
     plugin_ref: String,
     claude_bin: String,
     codex_bin: String,
+    command_timeout: Duration,
+    should_stop: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl std::fmt::Debug for PonytailIntegration {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PonytailIntegration")
+            .field("paths", &self.paths)
+            .field("command_timeout", &self.command_timeout)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PonytailIntegration {
@@ -53,6 +68,8 @@ impl PonytailIntegration {
             plugin_ref: DEFAULT_PLUGIN_REF.to_string(),
             claude_bin: "claude".to_string(),
             codex_bin: "codex".to_string(),
+            command_timeout: Duration::from_secs(120),
+            should_stop: Arc::new(|| false),
         }
     }
 
@@ -70,23 +87,115 @@ impl PonytailIntegration {
             plugin_ref: DEFAULT_PLUGIN_REF.to_string(),
             claude_bin: claude_bin.into(),
             codex_bin: codex_bin.into(),
+            command_timeout: Duration::from_secs(120),
+            should_stop: Arc::new(|| false),
         }
+    }
+
+    /// Bounds each native client command and checks cooperative cancellation while it runs.
+    /// Stopping a client may leave plugin-store changes; it never implies rollback.
+    pub fn with_execution_limits(
+        mut self,
+        timeout: Duration,
+        should_stop: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.command_timeout = timeout;
+        self.should_stop = Arc::new(should_stop);
+        self
     }
 
     /// Runs a subcommand using the specified CLI binary, capturing stdout and stderr.
     fn run_cli_cmd(&self, bin: &str, args: &[&str]) -> Result<String, KedvioError> {
-        let output = Command::new(bin).args(args).output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                KedvioError::Other(format!(
-                    "Client CLI '{bin}' is not installed or not available on PATH"
-                ))
+        if (self.should_stop)() || self.command_timeout.is_zero() {
+            return Err(KedvioError::Other(
+                "Client command stopped; plugin changes may be partial".into(),
+            ));
+        }
+        let node = crate::runtime::NodeRuntime::new(self.paths.clone()).bin_dir();
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let path =
+            std::env::join_paths(std::iter::once(node).chain(std::env::split_paths(&inherited)))
+                .map_err(|_| {
+                    KedvioError::Other("Could not construct client runtime PATH".into())
+                })?;
+        let mut command = Command::new(bin);
+        command
+            .args(args)
+            .env("PATH", path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let mut child = command.spawn().map_err(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound {
+                KedvioError::Other("Client CLI is not installed or not available on PATH".into())
             } else {
-                KedvioError::Other(format!("Failed to execute '{bin} {}': {e}", args.join(" ")))
+                KedvioError::Other("Selected client CLI could not start".into())
             }
         })?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| KedvioError::Other("Client stdout unavailable".into()))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| KedvioError::Other("Client stderr unavailable".into()))?;
+        let capture = |mut pipe: Box<dyn Read + Send>| {
+            let mut bytes = Vec::new();
+            pipe.by_ref()
+                .take(65_537)
+                .read_to_end(&mut bytes)
+                .map(|_| bytes)
+        };
+        let output_reader = std::thread::spawn(move || capture(Box::new(stdout)));
+        let error_reader = std::thread::spawn(move || capture(Box::new(stderr)));
+        let began = Instant::now();
+        let status = loop {
+            if (self.should_stop)() || began.elapsed() >= self.command_timeout {
+                stop_client(&mut child);
+                // A client that detached its descendants may retain pipe handles.
+                // Never let capture-thread joins defeat the command deadline.
+                drop(output_reader);
+                drop(error_reader);
+                return Err(KedvioError::Other("Client command stopped; plugin changes may be partial; inspect the client before retrying".into()));
+            }
+            match child.try_wait() {
+                Ok(Some(status)) if output_reader.is_finished() && error_reader.is_finished() => {
+                    break status;
+                }
+                Ok(_) => std::thread::sleep(Duration::from_millis(25)),
+                Err(_) => {
+                    stop_client(&mut child);
+                    let _ = output_reader.join();
+                    let _ = error_reader.join();
+                    return Err(KedvioError::Other(
+                        "Client command could not be observed; plugin changes may be partial"
+                            .into(),
+                    ));
+                }
+            }
+        };
+        let captured = |reader: std::thread::JoinHandle<std::io::Result<Vec<u8>>>| {
+            reader
+                .join()
+                .map_err(|_| KedvioError::Other("Client capture unavailable".into()))?
+                .map_err(KedvioError::from)
+        };
+        let stdout_bytes = captured(output_reader)?;
+        let stderr_bytes = captured(error_reader)?;
+        if stdout_bytes.len() > 65_536 || stderr_bytes.len() > 65_536 {
+            return Err(KedvioError::Other(
+                "Client output exceeded limit; plugin changes may be partial".into(),
+            ));
+        }
 
-        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&stdout_bytes).trim().to_string();
+        let stderr = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
 
         // Claude reports an already-enabled plugin as an error during repeat setup.
         // Accept only the exact target diagnostic for this specific operation.
@@ -103,13 +212,13 @@ impl PonytailIntegration {
             return Ok(stdout);
         }
 
-        if !output.status.success() {
+        if !status.success() {
             let detail = if !stderr.is_empty() {
                 stderr
             } else if !stdout.is_empty() {
                 stdout
             } else {
-                format!("command exited with status {:?}", output.status.code())
+                format!("command exited with status {:?}", status.code())
             };
             return Err(KedvioError::Other(format!(
                 "Command '{bin} {}' failed: {detail}",
@@ -369,4 +478,18 @@ fn current_timestamp() -> String {
         Ok(d) => format!("{}.{:03}Z", d.as_secs(), d.subsec_millis()),
         Err(_) => "1970-01-01T00:00:00Z".to_string(),
     }
+}
+
+fn stop_client(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        let _ = Command::new("/bin/kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
 }

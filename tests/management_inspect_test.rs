@@ -15,7 +15,7 @@ fn inspection_is_read_only_and_has_no_fabricated_activity() {
     assert_eq!(report.schema, 1);
     assert!(!root.exists());
     assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
-    assert_eq!(report.integrations.len(), 3);
+    assert_eq!(report.integrations.len(), 8);
     let json = serde_json::to_value(report).unwrap();
     for item in json["integrations"].as_array().unwrap() {
         assert!(item["activity"].is_null());

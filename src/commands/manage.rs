@@ -60,13 +60,71 @@ fn execute(
         ManagementCommand::Plan {
             action,
             client,
+            client_executable,
+            seed,
+            expected_sha256,
+            destination,
+            workspace_roots,
+            artifact_ids,
             json,
         } => {
-            let request = match action {
-                ManagementAction::EnableOptimizer => ManagementRequest::EnableOptimizer { client },
-                ManagementAction::DisableOptimizer => {
-                    ManagementRequest::DisableOptimizer { client }
+            let extra = match &action {
+                ManagementAction::InstallCore => {
+                    client.is_some()
+                        || destination.is_some()
+                        || !workspace_roots.is_empty()
+                        || !artifact_ids.is_empty()
                 }
+                ManagementAction::LinkTerminal => {
+                    client.is_some()
+                        || seed.is_some()
+                        || expected_sha256.is_some()
+                        || !workspace_roots.is_empty()
+                        || !artifact_ids.is_empty()
+                }
+                ManagementAction::ConnectMcp => {
+                    seed.is_some() || expected_sha256.is_some() || destination.is_some()
+                }
+                _ => {
+                    seed.is_some()
+                        || expected_sha256.is_some()
+                        || destination.is_some()
+                        || !workspace_roots.is_empty()
+                        || !artifact_ids.is_empty()
+                }
+            };
+            if extra
+                || (client_executable.is_some() && !matches!(action, ManagementAction::SetupClient))
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
+            let request = match action {
+                ManagementAction::SetupClient => ManagementRequest::SetupClient {
+                    client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    client_executable,
+                },
+                ManagementAction::ConnectMcp => ManagementRequest::ConnectMcp {
+                    client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    workspace_roots,
+                    artifact_ids,
+                },
+                ManagementAction::DisconnectMcp => ManagementRequest::DisconnectMcp {
+                    client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::LinkTerminal => ManagementRequest::LinkTerminal {
+                    destination: destination.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::InstallCore => ManagementRequest::InstallCore {
+                    seed: seed.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    expected_sha256: expected_sha256
+                        .ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::EnableOptimizer => ManagementRequest::EnableOptimizer {
+                    client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::DisableOptimizer => ManagementRequest::DisableOptimizer {
+                    client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
             };
             (
                 serde_json::to_value(plan::plan(paths, home.home_dir(), request)?)?,

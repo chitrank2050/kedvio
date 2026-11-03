@@ -508,12 +508,12 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                 if adapter.id() == "codex" {
                     let _ = Command::new(&version_binary)
                         .args(["init", "-g", "--codex"])
-                        .status();
+                        .output();
                     Self::sync_codex_instructions();
                 } else if adapter.id() == "opencode" {
                     let _ = Command::new(&version_binary)
                         .args(["init", "-g", "--opencode"])
-                        .status();
+                        .output();
                 }
 
                 client_changes.insert(
@@ -591,7 +591,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                             if adapter.id() == "codex" {
                                 let _ = Command::new(self.binary_path())
                                     .args(["init", "-g", "--codex", "--uninstall"])
-                                    .status();
+                                    .output();
                                 if let Some(base_dirs) = directories::BaseDirs::new() {
                                     let rtk_md = base_dirs.home_dir().join(".codex/RTK.md");
                                     if rtk_md.exists() {
@@ -601,7 +601,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                             } else if adapter.id() == "opencode" {
                                 let _ = Command::new(self.binary_path())
                                     .args(["init", "-g", "--opencode", "--uninstall"])
-                                    .status();
+                                    .output();
                             }
                         }
                         _ => {}
@@ -618,7 +618,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     if adapter.id() == "codex" {
                         let _ = Command::new(self.binary_path())
                             .args(["init", "-g", "--codex", "--uninstall"])
-                            .status();
+                            .output();
                         if let Some(base_dirs) = directories::BaseDirs::new() {
                             let rtk_md = base_dirs.home_dir().join(".codex/RTK.md");
                             if rtk_md.exists() {
@@ -628,7 +628,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     } else if adapter.id() == "opencode" {
                         let _ = Command::new(self.binary_path())
                             .args(["init", "-g", "--opencode", "--uninstall"])
-                            .status();
+                            .output();
                     }
                 }
             }

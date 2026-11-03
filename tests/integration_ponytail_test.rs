@@ -266,3 +266,30 @@ fn claude_enable_accepts_only_the_target_plugins_already_enabled_diagnostic() {
         );
     }
 }
+
+#[test]
+fn native_plugin_hang_is_bounded_and_cancelled_without_claiming_success() {
+    use std::time::{Duration, Instant};
+    for cancel in [false, true] {
+        let temp = TempDir::new().unwrap();
+        let (paths, cli, _, _, _) = setup_env(&temp);
+        fs::write(&cli, "#!/bin/sh\nsleep 20\n").unwrap();
+        let began = Instant::now();
+        let integration =
+            PonytailIntegration::with_binaries(paths, cli.to_string_lossy(), cli.to_string_lossy())
+                .with_execution_limits(
+                    if cancel {
+                        Duration::from_secs(10)
+                    } else {
+                        Duration::from_millis(150)
+                    },
+                    move || cancel && began.elapsed() >= Duration::from_millis(150),
+                );
+        let error = integration.install_codex().unwrap_err().to_string();
+        assert!(
+            error.contains("stopped") && error.contains("partial"),
+            "{error}"
+        );
+        assert!(began.elapsed() < Duration::from_secs(3));
+    }
+}

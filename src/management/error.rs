@@ -3,6 +3,14 @@
 /// Reviewed-operation failure categories.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Native plugin setup requires an explicitly selected installed client CLI.
+    #[error(
+        "missing_prerequisite: choose the trusted installed client CLI before reviewing plugin setup"
+    )]
+    Prerequisite,
+    /// A pending step was explicitly cancelled before its commit.
+    #[error("cancelled: pending step was cancelled before commit")]
+    Cancelled,
     /// Unknown, edited or invalid plan.
     #[error("invalid_plan: reviewed plan could not be validated")]
     InvalidPlan,
@@ -33,6 +41,8 @@ impl Error {
     /// Stable code for machine-readable operation failures.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::Prerequisite => "missing_prerequisite",
+            Self::Cancelled => "cancelled",
             Self::InvalidPlan => "invalid_plan",
             Self::StalePlan => "stale_plan",
             Self::ExpiredPlan => "expired_plan",

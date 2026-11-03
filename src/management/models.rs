@@ -63,6 +63,12 @@ pub struct Inspection {
     pub root: PathBuf,
     /// Reviewed management schema, absent until available.
     pub management_schema: Option<u32>,
+    /// Globally available reviewed action tags; per-client controls remain separately scoped.
+    #[serde(default)]
+    pub management_actions: Vec<String>,
+    /// Bounded authenticated operation history; null when safe inspection is unavailable.
+    #[cfg(unix)]
+    pub operations: Option<Vec<super::apply::OperationResult>>,
     /// Existing observed-cache report schema.
     pub cache_schema: u32,
     /// Separate client mechanisms.

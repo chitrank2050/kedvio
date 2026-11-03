@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 mod context7;
 #[cfg(unix)]
-mod scoped;
+pub(crate) mod scoped;
 
 use crate::catalog::load_catalog;
 use crate::clients::{
@@ -203,7 +203,15 @@ pub fn run_with_adapters(
     adapters: &McpClientAdapters,
 ) -> Result<(), KedvioError> {
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
-
+    #[cfg(unix)]
+    let _scoped_lock = if matches!(
+        &action,
+        McpAction::Connect { .. } | McpAction::Disconnect { .. }
+    ) {
+        Some(crate::state::lock::StateLock::acquire(&paths.lock)?)
+    } else {
+        None
+    };
     match action {
         #[cfg(unix)]
         McpAction::Connect { client, roots } => scoped::connect(paths, adapters, &client, &roots),
