@@ -109,3 +109,53 @@ extension ConfigurationState {
     }
   }
 }
+
+/// Shared visual identity uses system glyphs and native colors without image dependencies.
+struct KedvioBrand: View {
+  var compact = false
+  var body: some View {
+    HStack(spacing: 10) {
+      Text("K").font(.system(size: compact ? 20 : 24, weight: .bold, design: .rounded))
+        .foregroundStyle(.primary)
+        .frame(width: compact ? 32 : 40, height: compact ? 32 : 40)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 11))
+        .overlay(alignment: .bottom) {
+          Capsule().fill(.mint).frame(width: 16, height: 3).padding(.bottom, 6)
+        }
+        .accessibilityHidden(true)
+      Text("Kedvio").font(.system(size: compact ? 18 : 21, weight: .semibold))
+    }
+  }
+}
+
+struct ClientGlyph: View {
+  let client: String
+  private var symbol: String {
+    switch client {
+    case "claude": return "sun.max"
+    case "codex": return "command"
+    case "opencode": return "chevron.left.forwardslash.chevron.right"
+    default: return "app.connected.to.app.below.fill"
+    }
+  }
+  var body: some View {
+    Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+      .foregroundStyle(client == "claude" ? Color.orange : Color.primary)
+      .frame(width: 28).accessibilityHidden(true)
+  }
+}
+
+/// A static coverage bar avoids platform-dependent progress indicator tinting.
+struct CacheShareBar: View {
+  let share: Double
+  var body: some View {
+    GeometryReader { geometry in
+      ZStack(alignment: .leading) {
+        Capsule().fill(Color.primary.opacity(0.09))
+        Capsule().fill(Color(red: 0.25, green: 0.76, blue: 0.53))
+          .frame(width: geometry.size.width * max(0, min(1, share / 100)))
+      }
+    }.frame(height: 6).accessibilityElement()
+      .accessibilityValue(String(format: "%.1f percent", share))
+  }
+}

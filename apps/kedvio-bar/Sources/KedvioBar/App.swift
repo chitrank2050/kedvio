@@ -78,7 +78,9 @@ struct KedvioBarApp: App {
   }
   var body: some Scene {
     MenuBarExtra("Kedvio", systemImage: "shippingbox") {
-      MenuSummaryView(model: model)
+      MenuSummaryView(model: model) { section, client in
+        AppDelegate.current?.showMain(section: section, client: client)
+      }
     }.menuBarExtraStyle(.window)
     Window("Workspace context", id: "workspace") { WorkspaceView(model: model) }
     Window("Kedvio settings", id: "settings") { SettingsView(model: model) }.windowResizability(

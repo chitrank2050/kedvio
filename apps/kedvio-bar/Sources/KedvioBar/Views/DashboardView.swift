@@ -7,7 +7,7 @@ struct DashboardView: View {
   let showWorkspace: () -> Void
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 24) {
+      VStack(alignment: .leading, spacing: 22) {
         PageHeading(
           title: "Overview", subtitle: "Local results and integration setup."
         )
@@ -29,8 +29,7 @@ struct DashboardView: View {
                 showIntegrations(group.client)
               } label: {
                 HStack(spacing: 12) {
-                  Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(
-                    true)
+                  ClientGlyph(client: group.client)
                   Text(group.title).font(.callout.weight(.medium))
                   Spacer()
                   StatusPill(
@@ -38,7 +37,7 @@ struct DashboardView: View {
                     tone: group.needsReview || group.unavailable
                       ? .warning : group.configuredCount > 0 ? .verified : .neutral)
                   Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                }.contentShape(Rectangle())
+                }.padding(.vertical, 8).contentShape(Rectangle())
               }.buttonStyle(.plain)
               Divider()
             }

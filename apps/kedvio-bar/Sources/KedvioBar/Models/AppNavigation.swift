@@ -10,9 +10,9 @@ enum AppSection: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var symbol: String {
     switch self {
-    case .dashboard: return "square.grid.2x2"
+    case .dashboard: return "house"
     case .integrations: return "point.3.connected.trianglepath.dotted"
-    case .workspace: return "shippingbox"
+    case .workspace: return "folder"
     case .diagnostics: return "stethoscope"
     case .settings: return "gearshape"
     }

@@ -3,12 +3,13 @@ import SwiftUI
 struct OverviewView: View {
   @ObservedObject var model: AppModel
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 12) {
       ViewThatFits(in: .horizontal) {
         HStack(alignment: .top, spacing: 16) {
-          outputCard.frame(minWidth: 280)
-          cacheCard.frame(minWidth: 280)
-        }
+          outputCard.frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
+          Divider()
+          cacheCard.frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
+        }.fixedSize(horizontal: false, vertical: true)
         VStack(spacing: 16) {
           outputCard
           cacheCard
@@ -18,11 +19,17 @@ struct OverviewView: View {
   }
   private var outputCard: some View {
     Group {
-      VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 12) {
         Label("Output reduction", systemImage: "line.3.horizontal.decrease").font(.headline)
         VStack(alignment: .leading, spacing: 5) {
-          Text(model.ordinary.value?.estimatedTokens.map { $0.formatted() } ?? "—")
-            .font(.system(size: 34, weight: .semibold, design: .default)).monospacedDigit()
+          Text(
+            model.ordinary.value?.estimatedTokens.map {
+              $0.formatted(
+                .number.notation(.compactName).precision(.fractionLength(0...1)).locale(
+                  Locale(identifier: "en_US")))
+            } ?? "—"
+          )
+          .font(.system(size: 42, weight: .semibold, design: .default)).monospacedDigit()
           Text("Estimated tokens reduced").font(.callout).foregroundStyle(.secondary)
         }
         if let state = model.inspection.value?.consent.ordinary {
@@ -65,7 +72,7 @@ struct OverviewView: View {
   }
   private var cacheCard: some View {
     Group {
-      VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 12) {
         Label("Prompt cache", systemImage: "square.stack.3d.up").font(.headline)
         Text("Covered cache-read input share").font(.callout).foregroundStyle(.secondary)
         if let report = model.cache.value {
@@ -79,11 +86,13 @@ struct OverviewView: View {
                   .font(.title3.weight(.semibold)).monospacedDigit()
               }
               if let share = client.share {
-                ProgressView(value: share, total: 100)
+                CacheShareBar(share: share)
                   .accessibilityLabel("\(client.client) covered cache-read input share")
               }
-              Text(client.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                .font(.caption).foregroundStyle(.secondary)
+              if client.status != "enabled" {
+                Text(client.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                  .font(.caption).foregroundStyle(.secondary)
+              }
               if client.partial || client.observations?.coverage.incomplete == true {
                 StatusPill(title: "Partial coverage", tone: .warning)
               }

@@ -11,21 +11,17 @@ struct MainView: View {
   var body: some View {
     NavigationSplitView {
       VStack(alignment: .leading, spacing: 0) {
-        Label("Kedvio", systemImage: "shippingbox.fill")
-          .font(.system(size: 20, weight: .semibold)).padding(.horizontal, 20).padding(
-            .vertical, 24)
-        List(selection: $navigation.section) {
-          Section {
-            ForEach([AppSection.dashboard, .integrations, .workspace]) { item in
-              Label(item.rawValue, systemImage: item.symbol).tag(item).padding(.vertical, 5)
-            }
+        KedvioBrand().padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 28)
+        VStack(spacing: 7) {
+          ForEach([AppSection.dashboard, .integrations, .workspace]) { item in
+            navigationButton(item)
           }
-          Section("Tools") {
-            ForEach([AppSection.diagnostics, .settings]) { item in
-              Label(item.rawValue, systemImage: item.symbol).tag(item).padding(.vertical, 5)
-            }
-          }
-        }.listStyle(.sidebar).scrollContentBackground(.hidden)
+        }.padding(.horizontal, 12)
+        Spacer(minLength: 24)
+        VStack(spacing: 7) {
+          navigationButton(.diagnostics)
+          navigationButton(.settings)
+        }.padding(.horizontal, 12)
         VStack(alignment: .leading, spacing: 5) {
           Label(
             model.inspection.value == nil
@@ -45,7 +41,12 @@ struct MainView: View {
         if reduceTransparency {
           Color(nsColor: .windowBackgroundColor)
         } else {
-          Rectangle().fill(.bar)
+          Rectangle().fill(.regularMaterial)
+            .overlay {
+              LinearGradient(
+                colors: [Color.mint.opacity(0.15), Color.mint.opacity(0.035)],
+                startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
         }
       }
     } detail: {
@@ -64,7 +65,7 @@ struct MainView: View {
         case .settings: SettingsView(model: model)
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color(nsColor: .controlBackgroundColor))
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if model.managementBusy || model.managementStatus != nil {
             ManagementBanner(model: model)
@@ -85,6 +86,28 @@ struct MainView: View {
     }
     .sheet(item: $model.managementPreview) { PlanReviewView(model: model, preview: $0) }
     .task { if model.inspection.value == nil { model.refresh() } }
+  }
+  private func navigationButton(_ item: AppSection) -> some View {
+    let selected = navigation.section == item
+    return Button {
+      navigation.select(item)
+    } label: {
+      HStack(spacing: 12) {
+        Image(systemName: item.symbol).symbolRenderingMode(.monochrome).frame(width: 20)
+          .foregroundStyle(selected ? Color.black : Color.primary)
+        Text(item.rawValue).foregroundStyle(selected ? Color.black : Color.primary)
+      }
+      .font(.system(size: 14, weight: selected ? .semibold : .medium))
+      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(
+        .vertical, 13
+      )
+      .foregroundStyle(selected ? Color.black : Color.primary)
+      .background(
+        selected ? Color(red: 0.72, green: 0.94, blue: 0.84) : Color.clear, in: Capsule()
+      )
+      .contentShape(Capsule())
+    }.buttonStyle(.plain)
+      .accessibilityAddTraits(selected ? [.isSelected] : [])
   }
 }
 

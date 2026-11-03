@@ -1,6 +1,26 @@
 import Foundation
+import SwiftUI
 
 struct PresentationTests {
+  @MainActor
+  func testMenuFitsARealWindowInsteadOfCollapsing() async throws {
+    let suite = "com.kedvio.companion.test.menu.\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else {
+      checkFailure("Missing preferences")
+      return
+    }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let model = AppModel(
+      preferences: Preferences(defaults: defaults), stagingBase: base, packagedEngine: nil)
+    let host = NSHostingView(rootView: MenuSummaryView(model: model, openSection: { _, _ in }))
+    let fitted = host.fittingSize
+    checkEqual(Int(fitted.width), 360)
+    checkTrue(fitted.height >= 500 && fitted.height <= 640)
+    await model.shutdown()
+  }
+
   func testMenuRoutesSelectDestinationAndClearClient() {
     let navigation = AppNavigation()
     navigation.select(.integrations, client: "codex")
