@@ -29,7 +29,10 @@ final class AppModel: ObservableObject {
     }
   }
   @Published var automaticRefresh: Bool {
-    didSet { preferences.automaticRefresh = automaticRefresh }
+    didSet {
+      preferences.automaticRefresh = automaticRefresh
+      configureRefreshTimer()
+    }
   }
   @Published var ordinary = ReportOutcome<OrdinaryReport>()
   @Published var cache = ReportOutcome<CacheReport>()
@@ -108,12 +111,22 @@ final class AppModel: ObservableObject {
       .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.kedvio.companion.dev")
       .appendingPathComponent("staging")
     store = try? ArtifactStore(base: staging)
+    configureRefreshTimer()
+    if automaticRefresh { refresh() }
+  }
+
+  var refreshScheduled: Bool { refreshTimer?.isValid == true }
+  private func configureRefreshTimer() {
+    refreshTimer?.invalidate()
+    refreshTimer = nil
+    guard automaticRefresh, !asleep, !shuttingDown else { return }
     refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
       Task { @MainActor [weak self] in
-        if self?.automaticRefresh == true { self?.refresh() }
+        guard let self, self.automaticRefresh, !self.asleep, !self.shuttingDown else { return }
+        self.refresh()
       }
     }
-    if automaticRefresh { refresh() }
+    refreshTimer?.tolerance = 6
   }
 
   var existingEngines: [URL] {
@@ -179,10 +192,12 @@ final class AppModel: ObservableObject {
 
   func sleep() {
     asleep = true
+    configureRefreshTimer()
     reportJob?.cancel()
   }
   func wake() {
     asleep = false
+    configureRefreshTimer()
     if automaticRefresh {
       if refreshing { refreshOnCompletion = true } else { refresh() }
     }

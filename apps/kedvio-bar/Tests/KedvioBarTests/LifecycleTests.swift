@@ -63,6 +63,7 @@ final class LifecycleTests {
     let gate = ReportGate()
     let model = AppModel(
       preferences: preferences, stagingBase: base, reportLoader: { _, _ in await gate.load() })
+    checkTrue(!model.refreshScheduled)
     model.refresh()
     try await eventually { gate.pending.count == 1 }
     model.executable = "/different/cli"
@@ -71,10 +72,13 @@ final class LifecycleTests {
     checkNil(model.ordinary.value)
     checkNil(model.version)
     model.automaticRefresh = true
+    checkTrue(model.refreshScheduled)
     model.refresh()
     try await eventually { gate.pending.count == 1 }
     model.sleep()
+    checkTrue(!model.refreshScheduled)
     model.wake()
+    checkTrue(model.refreshScheduled)
     gate.complete()
     try await eventually { gate.pending.count == 1 }
     checkNil(model.ordinary.value)
@@ -84,6 +88,9 @@ final class LifecycleTests {
     checkTrue(model.inspection.error != nil)
     checkEqual(model.ordinary.value?.ledgerStatus, "empty")
     checkTrue(model.cache.error != nil)
+    model.automaticRefresh = false
+    checkTrue(!model.refreshScheduled)
     await model.shutdown()
+    checkTrue(!model.refreshScheduled)
   }
 }
