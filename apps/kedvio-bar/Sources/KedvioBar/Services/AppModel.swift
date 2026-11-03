@@ -62,6 +62,11 @@ final class AppModel: ObservableObject {
   @Published var managementBusy = false
   @Published var managementOperation: ManagementOperation?
   @Published var managementStatus: String?
+  var visibleOperations: [ManagementOperation] {
+    let history = inspection.value?.operations ?? []
+    guard let current = managementOperation else { return history }
+    return [current] + history.filter { $0.id != current.id }
+  }
   private var managementJob: Task<Void, Never>?
   private var activeManagement: (ManagementService, String, UUID)?
   var asleep = false
@@ -122,6 +127,7 @@ final class AppModel: ObservableObject {
   }
   var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
   var busy: Bool { packing || exporting || managementBusy }
+  var managementCanCancel: Bool { activeManagement != nil }
   private var executableURL: URL { URL(fileURLWithPath: executable) }
   private var rootURL: URL { URL(fileURLWithPath: root) }
 

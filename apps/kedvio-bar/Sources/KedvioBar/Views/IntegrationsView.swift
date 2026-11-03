@@ -4,100 +4,140 @@ struct IntegrationsView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 18) {
-        Text("Integrations").font(.largeTitle.bold())
-        Text(
-          "Review each proposed change before the Rust core applies it. Collection consent stays separate."
-        )
-        .foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 24) {
+        PageHeading(
+          title: "Integrations", subtitle: "Choose a client to manage its tools and connections.")
         if let core = model.inspection.value {
-          if core.managementActions?.contains("setup-client") == true {
-            GroupBox("Catalog tool setup") {
-              VStack(alignment: .leading, spacing: 8) {
-                Text(
-                  "Review installation, downloads and client configuration separately from optimizer controls."
-                ).font(.callout)
-                HStack {
-                  ForEach(["claude", "codex", "opencode"], id: \.self) { client in
-                    Button("Set up \(client)…") {
-                      if client == "opencode" {
-                        model.reviewIntegration(.setupClient, client: client)
-                      } else {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = false
-                        panel.canChooseFiles = true
-                        panel.allowsMultipleSelection = false
-                        panel.message =
-                          "Select the trusted installed client command for native plugin setup. Nothing executes until Apply."
-                        if panel.runModal() == .OK, let executable = panel.url {
-                          model.reviewIntegration(
-                            .setupClient, client: client, clientExecutable: executable)
-                        }
-                      }
-                    }
-                  }
-                }.disabled(model.busy || model.inspection.isStale)
-              }.padding(8)
-            }
-          }
-          TextField(
-            "Optional immutable artifact IDs for the next MCP connection",
-            text: $model.mcpArtifactIds
-          )
-          .textFieldStyle(.roundedBorder).disabled(model.busy)
-          Text(
-            "MCP entries are global client settings. Each connection requires explicit read-only workspace grants; no folder is inferred. Artifact access is limited to the IDs above."
-          ).font(.caption).foregroundStyle(.secondary)
           if model.inspection.isStale {
-            Text("Inspection is stale. Refresh before reviewing changes.").foregroundStyle(.orange)
+            InlineNotice(
+              message: "Inspection is stale. Refresh before reviewing changes.",
+              symbol: "exclamationmark.circle")
           }
-          ForEach(core.integrations) { integration in
-            GroupBox(integration.title) {
-              VStack(alignment: .leading, spacing: 8) {
-                Text(integration.mechanismLabel).font(.headline)
-                Text(integration.status.label)
-                Text(integration.reason).font(.callout).foregroundStyle(.secondary)
-                Text("Recent execution: no attributed activity evidence available.")
-                  .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                  ForEach(ManagementAction.allCases, id: \.rawValue) { action in
-                    if integration.supportedActions.contains(action.rawValue) {
-                      Button("Review \(action.title.lowercased())…") {
-                        if action == .connectMcp {
-                          let panel = NSOpenPanel()
-                          panel.canChooseDirectories = true
-                          panel.canChooseFiles = false
-                          panel.allowsMultipleSelection = true
-                          panel.message =
-                            "Choose one to eight workspace folders to grant read-only MCP access."
-                          if panel.runModal() == .OK {
-                            model.reviewIntegration(
-                              action, client: integration.client, roots: panel.urls)
-                          }
-                        } else {
-                          model.reviewIntegration(action, client: integration.client)
-                        }
-                      }.disabled(
-                        model.busy || model.inspection.isStale || !core.managementAvailable)
-                    }
-                  }
-                }
-              }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
+          VStack(spacing: 12) {
+            ForEach(ClientGroup.group(core.integrations)) { group in
+              ClientIntegrationView(model: model, group: group, core: core)
             }
           }
+          InlineNotice(
+            message:
+              "Every change opens a review first. Configuration verifies setup; it does not establish live activity. Measurement consent stays separate.",
+            symbol: "lock.shield")
         } else {
-          Text("Connect and refresh a compatible engine to inspect client configuration.")
+          KedvioPanel {
+            EmptyState(
+              title: "Connect your core first",
+              message:
+                "Use Settings to install the bundled core or select a trusted existing CLI. You can manage integrations without a workspace.",
+              symbol: "point.3.connected.trianglepath.dotted")
+          }
         }
-        if let operation = model.managementOperation {
-          OperationHistoryView(operations: [operation])
-        }
-        if model.managementBusy { ProgressView("Core operation in progress…") }
-        if let status = model.managementStatus { Text(status).textSelection(.enabled) }
-        if model.managementBusy {
-          Button("Request cancellation") { Task { await model.cancelManagement() } }
-        }
-      }.padding(24)
+      }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
     }
+  }
+}
 
+private struct ClientIntegrationView: View {
+  @ObservedObject var model: AppModel
+  let group: ClientGroup
+  let core: CoreInspection
+  @StateObject private var disclosure = DisclosureState()
+  var body: some View {
+    KedvioPanel {
+      DisclosureGroup(isExpanded: $disclosure.expanded) {
+        VStack(alignment: .leading, spacing: 18) {
+          if core.managementActions?.contains("setup-client") == true,
+            ["claude", "codex", "opencode"].contains(group.client)
+          {
+            HStack(alignment: .top, spacing: 16) {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Catalog tools").font(.callout.weight(.semibold))
+                Text("Install supported tools and review their downloads and configuration.")
+                  .font(.caption).foregroundStyle(.secondary)
+              }.frame(maxWidth: .infinity, alignment: .leading)
+              Button("Review setup…", action: reviewSetup).disabled(unavailable)
+            }
+          }
+          ForEach(group.mechanisms) { integration in
+            Divider()
+            IntegrationMechanismView(
+              model: model, integration: integration, unavailable: unavailable)
+          }
+        }.padding(.top, 20)
+      } label: {
+        HStack(spacing: 14) {
+          Image(systemName: "terminal").font(.title3).foregroundStyle(.secondary)
+            .frame(width: 36, height: 36)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(group.title).font(.headline)
+            Text("Tools and connections").font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 12)
+          StatusPill(
+            title: group.summary,
+            tone: group.needsReview || group.unavailable
+              ? .warning : group.configuredCount > 0 ? .verified : .neutral)
+        }.padding(.trailing, 8)
+      }
+    }
+  }
+  private var unavailable: Bool {
+    model.busy || model.inspection.isStale || !core.managementAvailable
+  }
+  private func reviewSetup() {
+    if group.client == "opencode" {
+      model.reviewIntegration(.setupClient, client: group.client)
+    } else {
+      let panel = NSOpenPanel()
+      panel.canChooseDirectories = false
+      panel.canChooseFiles = true
+      panel.allowsMultipleSelection = false
+      panel.message =
+        "Select the trusted installed client command for plugin setup. Changes are reviewed before anything executes."
+      if panel.runModal() == .OK, let executable = panel.url {
+        model.reviewIntegration(.setupClient, client: group.client, clientExecutable: executable)
+      }
+    }
+  }
+}
+
+private struct IntegrationMechanismView: View {
+  @ObservedObject var model: AppModel
+  let integration: CoreIntegration
+  let unavailable: Bool
+  @StateObject private var connectionEditor = DisclosureState()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .top) {
+        Text(integration.mechanismLabel).font(.callout.weight(.semibold))
+        Spacer()
+        StatusPill(title: integration.status.label, tone: integration.status.tone)
+      }
+      Text(integration.reason).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+      if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
+        Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
+          .foregroundStyle(.secondary)
+      }
+      HStack {
+        ForEach(ManagementAction.allCases, id: \.rawValue) { action in
+          if integration.supportedActions.contains(action.rawValue) {
+            Button("Review \(action.title.lowercased())…") {
+              if action == .connectMcp {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                  connectionEditor.expanded.toggle()
+                }
+              } else {
+                model.reviewIntegration(action, client: integration.client)
+              }
+            }.disabled(unavailable)
+          }
+        }
+      }
+      if connectionEditor.expanded {
+        McpGrantView(model: model, client: integration.client, unavailable: unavailable)
+      }
+    }
   }
 }

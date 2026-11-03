@@ -4,70 +4,83 @@ struct DashboardView: View {
   @ObservedObject var model: AppModel
   let showSettings: () -> Void
   let showIntegrations: () -> Void
-
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
-        Text("Dashboard").font(.largeTitle.bold())
-        Text("Your local Kedvio engine, configuration and recorded results.")
-          .foregroundStyle(.secondary)
-        GroupBox("Engine connection") {
-          VStack(alignment: .leading, spacing: 8) {
-            if let core = model.inspection.value {
-              Label("Compatible core · \(core.coreVersion)", systemImage: "checkmark.circle")
-              Text(core.executable).font(.caption).textSelection(.enabled)
-              Text("State: \(core.root)").font(.caption).textSelection(.enabled)
-              if model.inspection.isStale {
-                Text("Last verified connection is stale. Refresh before making changes.")
-                  .foregroundStyle(.orange)
-              }
-            } else {
-              Text(model.configured ? "Connection not verified" : "Connect a Kedvio engine")
-              Text(
-                model.inspection.error
-                  ?? "Select a trusted CLI in Settings, then refresh. No workspace is required."
-              )
-              .font(.callout).foregroundStyle(.secondary)
-              Button("Open installation settings", action: showSettings)
-            }
-          }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
-        }
+      VStack(alignment: .leading, spacing: 24) {
+        PageHeading(
+          title: "Overview", subtitle: "Your tools, context and recorded results. All in one place."
+        )
         if let core = model.inspection.value {
-          GroupBox("Integration configuration") {
-            VStack(alignment: .leading, spacing: 12) {
-              ForEach(core.integrations) { integration in
-                HStack {
-                  VStack(alignment: .leading) {
-                    Text(integration.title).fontWeight(.medium)
-                    Text(integration.mechanismLabel).font(.caption).foregroundStyle(.secondary)
-                  }
+          connection(core)
+          OverviewView(model: model)
+          KedvioPanel {
+            VStack(alignment: .leading, spacing: 16) {
+              HStack {
+                Text("Your integrations").font(.headline)
+                Spacer()
+                Button("Manage integrations", action: showIntegrations).buttonStyle(.borderless)
+              }
+              ForEach(ClientGroup.group(core.integrations)) { group in
+                HStack(spacing: 12) {
+                  Image(systemName: "terminal").foregroundStyle(.secondary).accessibilityHidden(
+                    true)
+                  Text(group.title).font(.callout.weight(.medium))
                   Spacer()
-                  Text(integration.status.label)
+                  StatusPill(
+                    title: group.summary,
+                    tone: group.needsReview || group.unavailable
+                      ? .warning : group.configuredCount > 0 ? .verified : .neutral)
                 }
               }
-              Text("Verified configuration does not establish recent execution or savings.")
+              Text("Configuration status verifies setup, not recent execution.")
                 .font(.caption).foregroundStyle(.secondary)
-              Button("Review integrations", action: showIntegrations)
-            }.padding(6)
+            }
           }
-          GroupBox("Measurement consent") {
-            VStack(alignment: .leading, spacing: 6) {
-              Text("Output reduction: \(core.consent.ordinary.label)")
-              Text("Claude cache observations: \(core.consent.claude.label)")
-              Text("Codex cache observations: \(core.consent.codex.label)")
-              Text(
-                "Opening Kedvio enables no collection. Historical reports can remain after configuration changes."
-              )
-              .font(.caption).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        } else {
+          KedvioPanel {
+            VStack(alignment: .leading, spacing: 22) {
+              EmptyState(
+                title: "Make room for better context",
+                message:
+                  "Connect Kedvio to set up your tools, inspect local results and prepare workspace context. A workspace is only needed when you pack one.",
+                symbol: "shippingbox")
+              Button("Set up Kedvio", action: showSettings).buttonStyle(.borderedProminent)
+                .controlSize(.large)
+              if let error = model.inspection.error {
+                InlineNotice(message: error, symbol: "exclamationmark.circle")
+              }
+            }
+          }
+          KedvioPanel {
+            InlineNotice(
+              message:
+                "Opening this app starts no collection. Your CLI and configured integrations work independently of the app.",
+              symbol: "lock.shield")
           }
         }
-        if let operations = model.inspection.value?.operations {
-          OperationHistoryView(operations: operations)
+        OperationHistoryView(operations: model.visibleOperations)
+        if let error = model.actionError {
+          InlineNotice(message: error, symbol: "exclamationmark.circle")
         }
-        OverviewView(model: model)
-        Button("Open terminal dashboard") { model.openDashboard() }.disabled(!model.configured)
-      }.padding(24).frame(maxWidth: 850, alignment: .leading)
+      }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+    }
+  }
+  private func connection(_ core: CoreInspection) -> some View {
+    KedvioPanel {
+      HStack(alignment: .top, spacing: 14) {
+        Image(systemName: "cpu").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 5) {
+          Text(model.inspection.isStale ? "Refresh your connection" : "Kedvio \(core.coreVersion)")
+            .font(.headline)
+          Text(
+            model.inspection.isStale
+              ? "The last inspection is stale. Refresh before reviewing changes."
+              : "Core connected. Integration settings and measurement choices are separate."
+          )
+          .font(.callout).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        Button("Installation details", action: showSettings).buttonStyle(.borderless)
+      }
     }
   }
 }

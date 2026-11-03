@@ -42,6 +42,9 @@ struct CheckMain {
   }
   static func main() async {
     InstanceLockTests.runProbeIfRequested()
+    await run("client presentation preserves mechanisms and uncertainty") {
+      PresentationTests().testClientGroupingPreservesMechanismsAndUncertainty()
+    }
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()

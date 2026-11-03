@@ -1,0 +1,50 @@
+import SwiftUI
+
+private final class McpGrantState: ObservableObject {
+  @Published var roots: [URL] = []
+  @Published var artifactIds = ""
+}
+
+/// Grants belong to this client connection; opening the editor never mutates configuration.
+struct McpGrantView: View {
+  @ObservedObject var model: AppModel
+  let client: String
+  let unavailable: Bool
+  @StateObject private var grant = McpGrantState()
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      Text("Workspace access").font(.callout.weight(.semibold))
+      Text(
+        "Choose one to eight folders for read-only access. The MCP entry is stored in this client’s global settings."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+      ForEach(grant.roots, id: \.path) { root in SelectablePath(path: root.path) }
+      Button(grant.roots.isEmpty ? "Choose folders…" : "Change folders…") {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.message = "Choose one to eight workspace folders for read-only MCP access."
+        if panel.runModal() == .OK { grant.roots = panel.urls }
+      }
+      if grant.roots.count > 8 {
+        InlineNotice(
+          message: "Select at most eight folders before reviewing.",
+          symbol: "exclamationmark.circle")
+      }
+      DisclosureGroup("Optional artifact access") {
+        VStack(alignment: .leading, spacing: 6) {
+          TextField("Immutable artifact IDs", text: $grant.artifactIds).textFieldStyle(
+            .roundedBorder)
+          Text("Only these exact IDs are granted. Leave empty for no artifact access.")
+            .font(.caption).foregroundStyle(.secondary)
+        }.padding(.top, 8)
+      }.font(.callout)
+      Button("Review connection…") {
+        model.mcpArtifactIds = grant.artifactIds
+        model.reviewIntegration(.connectMcp, client: client, roots: grant.roots)
+      }.disabled(grant.roots.isEmpty || grant.roots.count > 8)
+    }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+      .disabled(unavailable)
+  }
+}

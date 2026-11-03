@@ -80,13 +80,16 @@ final class ManagementLifecycleTests {
       ]
       model.inspection.update(
         .success(try CoreDecoder.inspection(JSONSerialization.data(withJSONObject: inspection))))
+      checkTrue(!model.managementCanCancel)
       model.reviewIntegration(.enableOptimizer, client: "codex")
       try await eventually { !model.managementBusy }
       checkTrue(model.managementPreview != nil)
+      checkTrue(!model.managementCanCancel)
       model.applyReviewedIntegration()
       try await eventually {
         FileManager.default.fileExists(atPath: base.appendingPathComponent("started").path)
       }
+      checkTrue(model.managementCanCancel)
       let shutdown = Task { await model.shutdown() }
       try await eventually {
         FileManager.default.fileExists(atPath: base.appendingPathComponent("cancel").path)
@@ -95,11 +98,27 @@ final class ManagementLifecycleTests {
       try Data().write(to: base.appendingPathComponent("release"))
       await shutdown.value
       checkTrue(!model.managementBusy)
+      checkTrue(!model.managementCanCancel)
       checkEqual(
         FileManager.default.fileExists(atPath: base.appendingPathComponent("committed").path),
         committedBeforeCancellation)
       checkEqual(
         model.managementOperation?.status, committedBeforeCancellation ? "completed" : "cancelled")
+      let partial = ManagementOperation(
+        schema: 1, id: id, status: "partial", committed: ["synthetic_configuration"],
+        message: "Synthetic recovery instruction")
+      model.managementOperation = partial
+      model.inspection.update(.failure(ReportError.incompatible))
+      checkTrue(model.inspection.isStale)
+      checkEqual(model.visibleOperations.first?.id, id)
+      checkEqual(model.visibleOperations.first?.committed, ["synthetic_configuration"])
+      checkEqual(model.visibleOperations.first?.message, "Synthetic recovery instruction")
+      var history = inspection
+      history["operations"] = [["schema": 1, "id": id, "status": "running", "committed": []]]
+      model.inspection.update(
+        .success(try CoreDecoder.inspection(JSONSerialization.data(withJSONObject: history))))
+      checkEqual(model.visibleOperations.count, 1)
+      checkEqual(model.visibleOperations.first?.status, "partial")
     }
   }
   private func eventually(_ predicate: () -> Bool) async throws {
