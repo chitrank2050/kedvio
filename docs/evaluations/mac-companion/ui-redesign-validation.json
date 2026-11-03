@@ -1,0 +1,52 @@
+{
+  "retired_verified_test_pids": [],
+  "schema": 1,
+  "identity": "com.kedvio.companion.test.complete",
+  "app_binary_sha256": "5b4f05229f40816ddee88c53716975524b68a01b117eeeeff0310e338198cd76",
+  "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295",
+  "minimum_os_metadata": "14.0",
+  "bundle_bytes": 8477666,
+  "signature": "ad-hoc verified; not notarized",
+  "graphical_acceptance": "not performed by this harness",
+  "cli_version": "kedvio 0.3.2",
+  "startup": "process remained alive for two-second startup observation",
+  "repeated_launch": "different-TMPDIR duplicate exited; owned primary remained alive",
+  "sample_rss_kib": 125104,
+  "sample_note": "Single startup RSS sample, not idle/energy qualification",
+  "owned_startup_process_reaped": true,
+  "runtime_log_bytes": 0,
+  "date": "2026-11-03",
+  "scope": "Approved native interface redesign; formal graphical acceptance pending",
+  "native_check_groups": 35,
+  "native_failures": 0,
+  "rust_tests": {
+    "passed": 579,
+    "ignored": 2,
+    "suites": 68
+  },
+  "checks": {
+    "rust_fmt": "passed",
+    "clippy_all_targets_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "swift_format_strict": "passed"
+  },
+  "review": {
+    "status": "No outstanding findings after targeted follow-up",
+    "fixed": "Retain current operation recovery details independently of inspection refresh; deduplicate by operation ID"
+  },
+  "workspace_navigation": "Preserves running jobs and preview; explicit discard disabled while busy",
+  "graphical_gates": [
+    "Resizing and minimum window size",
+    "Long paths and scrolling",
+    "Keyboard and VoiceOver",
+    "Appearance, contrast, reduced motion and transparency",
+    "Review sheets and menu panel"
+  ],
+  "research_repositories": [
+    "gglucass/headroom-desktop",
+    "steipete/CodexBar",
+    "robinebers/openusage",
+    "farion1231/cc-switch",
+    "getagentseal/codeburn"
+  ]
+}
