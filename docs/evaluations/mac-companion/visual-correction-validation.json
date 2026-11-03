@@ -1,0 +1,60 @@
+{
+  "retired_verified_test_pids": [],
+  "schema": 1,
+  "identity": "com.kedvio.companion.test.complete",
+  "app_binary_sha256": "147886c9b9575b7ae156c91ea296350c0ace63130b6f9b0806b2e01af5171e9e",
+  "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295",
+  "minimum_os_metadata": "14.0",
+  "bundle_bytes": 8805042,
+  "signature": "ad-hoc verified; not notarized",
+  "graphical_acceptance": "not performed by this harness",
+  "cli_version": "kedvio 0.3.2",
+  "startup": "process remained alive for two-second startup observation",
+  "repeated_launch": "different-TMPDIR duplicate exited; owned primary remained alive",
+  "sample_rss_kib": 124768,
+  "sample_note": "Single startup RSS sample, not idle/energy qualification",
+  "owned_startup_process_reaped": true,
+  "runtime_log_bytes": 0,
+  "date": "2026-11-03",
+  "root_cause": "A ScrollView with only maxHeight supplied a collapsed ideal height to the window-style menu extra.",
+  "fitting_reproduction": {
+    "old_points": [
+      360,
+      16
+    ],
+    "corrected_points": [
+      360,
+      600
+    ]
+  },
+  "native_groups": 37,
+  "native_failures": 0,
+  "rust_tests": {
+    "passed": 579,
+    "ignored": 2,
+    "suites": 68
+  },
+  "review": "No outstanding source findings after final targeted review",
+  "actual_native_observations": {
+    "candidate": "Kedvio-VisualCorrection02.app (intermediate styling)",
+    "before": "UsefulMenu02 actual menu screenshot was 720x20 pixels; AX content existed but window collapsed",
+    "after": "Corrected native menu screenshot was720x1200 pixels; header, scrolling middle and footer rendered; actual dark main window also inspected",
+    "qualification": "Final06 adds condensed empty state, static mint coverage bars, metric precision and source styling; final exact app startup and actual-view size checked. Full final visual approval remains pending."
+  },
+  "source_previews": {
+    "command": "sh tools/mac-companion-acceptance/render-source.sh /absolute/new-preview-directory",
+    "data": "Invented sample data; never normal user reports or another app/screen",
+    "purpose": "Visual comparison from actual SwiftUI components, not native window/interaction acceptance",
+    "files": [
+      "previews/overview-light-sample.png",
+      "previews/overview-dark-sample.png",
+      "previews/menu-light-sample.png",
+      "previews/menu-dark-sample.png"
+    ]
+  },
+  "limits": [
+    "User visual satisfaction remains open; keep PR draft",
+    "Source renders omit native window chrome and can differ in platform material/glyph rendering",
+    "Final light/dark native interaction, minimum-size, VoiceOver, sleep/wake and sustained energy qualification remain pending"
+  ]
+}

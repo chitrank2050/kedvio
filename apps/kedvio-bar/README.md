@@ -43,6 +43,10 @@ Estimated command-output reduction and observed covered cache-read input share a
 
 Diagnostics is manual and inspects the selected installation through `doctor --json`. Detection is not authentication or native-client qualification. **Open terminal dashboard** explicitly opens a terminal and may trigger macOS Automation permission; the interactive terminal survives companion quit. Dashboard handoff changes no shell profile; separately reviewed catalog setup can update profiles and lists those effects first.
 
+## Visual comparison
+
+The window-style menu uses an explicit preferred height with a scrolling middle and fixed header/footer; a maximum height alone can collapse its intrinsic window size. Native checks include the actual menu's hosted fitting size. Source-based light/dark comparison renders can be generated with `sh tools/mac-companion-acceptance/render-source.sh /absolute/new-preview-directory`. They use invented data, never execute a CLI and do not replace native acceptance or user visual review.
+
 ## Test and acceptance
 
 ```sh
