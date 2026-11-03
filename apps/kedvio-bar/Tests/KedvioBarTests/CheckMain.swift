@@ -97,6 +97,8 @@ struct CheckMain {
     }
     await run("inspection binds selected engine and root") {
       try ManagementTests().testConnectionRejectsDifferentEngineAndRoot()
+      try ManagementTests().testConnectionRejectsBundledSeedAndAlias()
+      try ManagementTests().testConnectionRejectsEphemeralStateRoot()
     }
     await run("management typed failure and isolated home") {
       try await processes.testManagementRetainsTypedFailureAndSyntheticHome()
@@ -115,6 +117,18 @@ struct CheckMain {
     }
     await run("synthetic home stays test-bundle-only") {
       try ManagementTests().testSyntheticProfileCannotRedirectDistributionHome()
+    }
+    await run("app-first reviewed bootstrap survives app removal") {
+      try await ManagementTests().testAppFirstBootstrapConnectsDurableEngineWithoutWorkspace()
+    }
+    await run("quit waits for pending or committed management result") {
+      try await ManagementLifecycleTests().testQuitWaitsForPendingAndCommittedOperations()
+    }
+    await run("existing CLI candidates are never automatically executed") {
+      try ManagementTests().testExistingCandidatesAreMetadataOnly()
+    }
+    await run("packaged seed hash checked before execution") {
+      try ManagementTests().testPackagedSeedIntegrityIsCheckedBeforeExecution()
     }
     print("Native checks: \(failures) failure(s)")
     exit(failures == 0 ? 0 : 1)

@@ -34,6 +34,8 @@ struct CoreIntegration: Decodable, Identifiable {
     case "claude": return "Claude Code"
     case "codex": return "Codex"
     case "opencode": return "OpenCode"
+    case "vscode": return "VS Code"
+    case "antigravity": return "Antigravity"
     default: return client
     }
   }
@@ -42,6 +44,7 @@ struct CoreIntegration: Decodable, Identifiable {
     case "output_hook": return "Bash output hook"
     case "managed_guidance": return "Managed agent guidance"
     case "output_plugin": return "Tool output plugin"
+    case "scoped_mcp": return "Scoped read-only MCP server"
     default: return mechanism.replacingOccurrences(of: "_", with: " ")
     }
   }
@@ -59,6 +62,8 @@ struct CoreInspection: Decodable {
   let executable: String
   let root: String
   let managementSchema: Int?
+  let managementActions: [String]?
+  let operations: [ManagementOperation]?
   let cacheSchema: Int
   let integrations: [CoreIntegration]
   let consent: CoreConsent
@@ -68,11 +73,32 @@ struct CoreInspection: Decodable {
 enum ManagementAction: String, CaseIterable, Decodable {
   case enableOptimizer = "enable-optimizer"
   case disableOptimizer = "disable-optimizer"
-  var title: String { self == .enableOptimizer ? "Enable" : "Disable" }
+  case installCore = "install-core"
+  case linkTerminal = "link-terminal"
+  case setupClient = "setup-client"
+  case connectMcp = "connect-mcp"
+  case disconnectMcp = "disconnect-mcp"
+  var title: String {
+    switch self {
+    case .enableOptimizer: return "Enable"
+    case .disableOptimizer: return "Disable"
+    case .installCore: return "Install engine"
+    case .linkTerminal: return "Link terminal command"
+    case .setupClient: return "Set up catalog tools"
+    case .connectMcp: return "Connect MCP"
+    case .disconnectMcp: return "Disconnect MCP"
+    }
+  }
 }
 struct ReviewedRequest: Decodable {
   let action: ManagementAction
-  let client: String
+  let client: String?
+  let clientExecutable: String?
+  let seed: String?
+  let expectedSha256: String?
+  let destination: String?
+  let workspaceRoots: [String]?
+  let artifactIds: [String]?
 }
 struct ManagementEffect: Decodable {
   let path: String
@@ -119,6 +145,8 @@ enum ManagementError: Error, LocalizedError {
     case .expired: return "This review has expired. Generate a new plan."
     case .backend(let code):
       switch code {
+      case "missing_prerequisite":
+        return "Choose the trusted installed client CLI before reviewing native plugin setup."
       case "stale_plan": return "Configuration changed after the preview. Review a new plan."
       case "busy": return "Another Kedvio operation is changing this state. Wait, then refresh."
       case "expired_plan": return "This review has expired. Generate a new plan."
@@ -148,7 +176,14 @@ enum CoreDecoder {
     guard value.schema == 1, value.cacheSchema == 1,
       value.managementSchema == nil || value.managementSchema == 1,
       value.executable.hasPrefix("/"), value.root.hasPrefix("/"), !value.coreVersion.isEmpty,
-      Set(value.integrations.map(\.id)).count == value.integrations.count
+      Set(value.integrations.map(\.id)).count == value.integrations.count,
+      value.operations?.allSatisfy({
+        $0.schema == 1 && validID($0.id)
+          && [
+            "pending", "running", "completed", "cancelled", "partial", "failed",
+            "cancellation_requested",
+          ].contains($0.status)
+      }) ?? true
     else { throw ManagementError.incompatible }
     return value
   }
@@ -158,7 +193,9 @@ enum CoreDecoder {
     guard value.schema == 1, validID(value.id), value.root.hasPrefix("/"),
       value.executable.hasPrefix("/"),
       !value.effects.isEmpty, value.effects.allSatisfy({ $0.path.hasPrefix("/") }),
-      ["claude", "codex", "opencode"].contains(value.request.client)
+      value.request.action == .installCore || value.request.action == .linkTerminal
+        || ["claude", "codex", "opencode", "vscode", "antigravity"].contains(
+          value.request.client ?? "")
     else { throw ManagementError.incompatible }
     return value
   }

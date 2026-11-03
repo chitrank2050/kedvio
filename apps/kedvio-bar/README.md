@@ -7,19 +7,19 @@ An optional native Dashboard and integration manager, with a compact menu-bar su
 On Apple Silicon with the Swift toolchain and macOS 14 SDK or newer:
 
 ```sh
-sh scripts/mac/build-app.sh /private/tmp/Kedvio-Dev.app
+sh scripts/mac/build-app.sh /private/tmp/Kedvio-Dev.app com.kedvio.companion.dev /absolute/trusted/kedvio
 open /private/tmp/Kedvio-Dev.app
 ```
 
 Choose a fresh output path; the script refuses to replace an existing bundle. This is an ad-hoc development build, not a signed/notarized distribution. SwiftPM's `Package.swift` is also available for development; the scripts use `swiftc` directly so the installed Command Line Tools do not require XCTest or full Xcode. No package dependencies are fetched.
 
-First launch opens Dashboard without requiring a workspace. Settings currently accepts an absolute installed Kedvio executable and its state root; bundled engine bootstrap is still being implemented. Choose a trusted binary: the app executes that selection. It does not download or repair it. `open /private/tmp/Kedvio-Dev.app --args --workspace` opens the workspace window directly; `--settings` opens setup. Otherwise Dashboard is the entry screen. The menu-bar summary reopens the same primary window. Repeated launches of the same bundle identity are excluded before model/refresh startup.
+First launch opens Dashboard without requiring a workspace. Settings offers an explicitly reviewed installation of the bundled, hash-verified engine into the selected durable state root. It also accepts a trusted existing executable; known locations are displayed without executing candidates. An optional reviewed link at `~/.local/bin/kedvio` leaves other installations and PATH unchanged. Choose a trusted binary: the app executes that selection. Advanced connections reject app-bundle/staging executables and aliases to them; bundled seeds are reserved for reviewed bootstrap. `open /private/tmp/Kedvio-Dev.app --args --workspace` opens the workspace window directly; `--settings` opens setup. Otherwise Dashboard is the entry screen. The menu-bar summary reopens the same primary window. Repeated launches with the same bundle identity and user temporary-directory namespace are excluded before model/refresh startup. Unusual launches with different `TMPDIR` values remain a documented exclusion limitation.
 
 ## Integration controls
 
 Dashboard distinguishes the connected engine, verified integration configuration, recorded results and measurement consent. Configuration alone does not prove execution. Integrations can review supported optimizer enable/disable actions for Claude Code, Codex and OpenCode through the shared Rust management interface. The review names the action, client, executable, state root and affected paths; no configuration changes occur before Apply.
 
-The core revalidates reviews, preserves backups and user edits, verifies results and records partial/cancelled outcomes. Disabling one client preserves other mechanisms. Cancellation requests cooperative core cancellation; a configuration commit already in progress is allowed to finish. Settings and workspace jobs are disabled while management is active. Quitting the app does not remove configured integrations. Broader setup, scoped MCP controls, durable bootstrap and optional terminal installation remain pending in this PR.
+The core revalidates reviews, preserves backups and user edits, verifies results and records partial/cancelled outcomes. Disabling one client preserves other mechanisms. Cancellation requests cooperative core cancellation; a configuration commit already in progress is allowed to finish. Settings and workspace jobs are disabled while management is active. Quitting the app does not remove configured integrations. Catalog setup, durable bootstrap, terminal linking and scoped MCP connect/disconnect use the same reviewed core operations. Claude/Codex catalog setup explicitly asks for the native client executable before downloads. Native marketplace installation delegates to that client and is not version-pinned; committed steps and partial failures remain visible in operation history. MCP reviews require explicit workspace grants and optionally exact artifact IDs. Backend configuration support does not qualify every IDE as natively tested.
 
 ## Workspace packing
 
@@ -35,7 +35,7 @@ Refresh reads aggregate CLI exports only. Manual-only refresh is the initial set
 
 Estimated command-output reduction and observed covered cache-read input share are separate. Unknown, known zero, consent-off, partial and stale results remain distinct. Neither metric is a live quota/context-window gauge or verified invoice saving. Displayed costs retain the CLI's stated assumptions.
 
-Diagnostics is manual and inspects the selected installation through `doctor --json`. Detection is not authentication or native-client qualification. **Open terminal dashboard** explicitly opens a terminal and may trigger macOS Automation permission; the interactive terminal survives companion quit. No shell profile is changed.
+Diagnostics is manual and inspects the selected installation through `doctor --json`. Detection is not authentication or native-client qualification. **Open terminal dashboard** explicitly opens a terminal and may trigger macOS Automation permission; the interactive terminal survives companion quit. Dashboard handoff changes no shell profile; separately reviewed catalog setup can update profiles and lists those effects first.
 
 ## Test and acceptance
 

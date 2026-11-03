@@ -19,6 +19,15 @@ struct CoreConnection {
     func canonical(_ path: URL) -> String {
       path.standardizedFileURL.resolvingSymlinksInPath().path
     }
+    guard
+      [executable, root].allSatisfy({ selected in
+        [selected.standardizedFileURL, selected.resolvingSymlinksInPath()].allSatisfy { path in
+          !path.pathComponents.contains {
+            $0.lowercased().hasSuffix(".app") || $0.lowercased() == "staging"
+          }
+        }
+      })
+    else { throw ManagementError.incompatible }
     guard canonical(URL(fileURLWithPath: inspection.executable)) == canonical(executable),
       canonical(URL(fileURLWithPath: inspection.root)) == canonical(root)
     else { throw ManagementError.mismatchedContext }

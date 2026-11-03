@@ -5,7 +5,28 @@ struct SettingsView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     Form {
+      OnboardingView(model: model)
+      if model.inspection.value?.managementActions?.contains("link-terminal") == true {
+        Section("Optional terminal command") {
+          Button("Review user-local terminal link…") { model.reviewTerminalLink() }.disabled(
+            model.busy || model.inspection.isStale)
+          Text(
+            "Creates ~/.local/bin/kedvio only after review. Existing unmanaged commands and PATH settings are preserved."
+          ).font(.caption).foregroundStyle(.secondary)
+        }
+      }
       Section("Kedvio installation") {
+        ForEach(model.existingEngines, id: \.path) { candidate in
+          VStack(alignment: .leading) {
+            Text(candidate.path).font(.caption).textSelection(.enabled)
+            Button("Use this trusted executable and inspect") {
+              model.selectExistingEngine(candidate)
+            }
+          }
+        }
+        Text(
+          "Listed locations are not version-checked or executed until you select one. Packaged installation preserves existing cargo/Homebrew binaries."
+        ).font(.caption).foregroundStyle(.secondary)
         TextField("Absolute CLI path", text: $model.executable)
           .textFieldStyle(.roundedBorder).accessibilityIdentifier("cli-path")
         Button("Choose executable…") {
@@ -22,7 +43,7 @@ struct SettingsView: View {
           if panel.runModal() == .OK, let url = panel.url { model.root = url.path }
         }
         Text(
-          "Select a trusted installed binary. This app does not install, update or repair tools."
+          "Select a trusted installed binary. Packaged engine installation is explicit and reviewed; external CLI selection is an advanced option."
         )
         .font(.caption).foregroundStyle(.secondary)
       }.disabled(model.busy)

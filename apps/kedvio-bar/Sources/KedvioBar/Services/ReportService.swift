@@ -89,7 +89,7 @@ enum TerminalLaunch {
   // AppleScript's quoted form handles literal shell paths, including newlines.
   static let script = """
     on run argv
-        set commandText to "env KEDVIO_ROOT=" & quoted form of (item 2 of argv) & " " & quoted form of (item 1 of argv) & " dashboard"
+        set commandText to "env HOME=" & quoted form of (item 3 of argv) & " KEDVIO_ROOT=" & quoted form of (item 2 of argv) & " " & quoted form of (item 1 of argv) & " dashboard"
         tell application "Terminal"
             activate
             do script commandText

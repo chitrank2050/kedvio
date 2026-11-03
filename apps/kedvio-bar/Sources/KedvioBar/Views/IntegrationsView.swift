@@ -11,6 +11,43 @@ struct IntegrationsView: View {
         )
         .foregroundStyle(.secondary)
         if let core = model.inspection.value {
+          if core.managementActions?.contains("setup-client") == true {
+            GroupBox("Catalog tool setup") {
+              VStack(alignment: .leading, spacing: 8) {
+                Text(
+                  "Review installation, downloads and client configuration separately from optimizer controls."
+                ).font(.callout)
+                HStack {
+                  ForEach(["claude", "codex", "opencode"], id: \.self) { client in
+                    Button("Set up \(client)…") {
+                      if client == "opencode" {
+                        model.reviewIntegration(.setupClient, client: client)
+                      } else {
+                        let panel = NSOpenPanel()
+                        panel.canChooseDirectories = false
+                        panel.canChooseFiles = true
+                        panel.allowsMultipleSelection = false
+                        panel.message =
+                          "Select the trusted installed client command for native plugin setup. Nothing executes until Apply."
+                        if panel.runModal() == .OK, let executable = panel.url {
+                          model.reviewIntegration(
+                            .setupClient, client: client, clientExecutable: executable)
+                        }
+                      }
+                    }
+                  }
+                }.disabled(model.busy || model.inspection.isStale)
+              }.padding(8)
+            }
+          }
+          TextField(
+            "Optional immutable artifact IDs for the next MCP connection",
+            text: $model.mcpArtifactIds
+          )
+          .textFieldStyle(.roundedBorder).disabled(model.busy)
+          Text(
+            "MCP entries are global client settings. Each connection requires explicit read-only workspace grants; no folder is inferred. Artifact access is limited to the IDs above."
+          ).font(.caption).foregroundStyle(.secondary)
           if model.inspection.isStale {
             Text("Inspection is stale. Refresh before reviewing changes.").foregroundStyle(.orange)
           }
@@ -26,7 +63,20 @@ struct IntegrationsView: View {
                   ForEach(ManagementAction.allCases, id: \.rawValue) { action in
                     if integration.supportedActions.contains(action.rawValue) {
                       Button("Review \(action.title.lowercased())…") {
-                        model.reviewIntegration(action, client: integration.client)
+                        if action == .connectMcp {
+                          let panel = NSOpenPanel()
+                          panel.canChooseDirectories = true
+                          panel.canChooseFiles = false
+                          panel.allowsMultipleSelection = true
+                          panel.message =
+                            "Choose one to eight workspace folders to grant read-only MCP access."
+                          if panel.runModal() == .OK {
+                            model.reviewIntegration(
+                              action, client: integration.client, roots: panel.urls)
+                          }
+                        } else {
+                          model.reviewIntegration(action, client: integration.client)
+                        }
                       }.disabled(
                         model.busy || model.inspection.isStale || !core.managementAvailable)
                     }
@@ -38,6 +88,9 @@ struct IntegrationsView: View {
         } else {
           Text("Connect and refresh a compatible engine to inspect client configuration.")
         }
+        if let operation = model.managementOperation {
+          OperationHistoryView(operations: [operation])
+        }
         if model.managementBusy { ProgressView("Core operation in progress…") }
         if let status = model.managementStatus { Text(status).textSelection(.enabled) }
         if model.managementBusy {
@@ -45,34 +98,6 @@ struct IntegrationsView: View {
         }
       }.padding(24)
     }
-    .sheet(item: $model.managementPreview) { preview in
-      VStack(alignment: .leading, spacing: 16) {
-        Text("Review integration change").font(.title2.bold())
-        Text("\(preview.request.action.title) · \(preview.request.client)").font(.headline)
-        Text("Engine: \(preview.executable)\nState: \(preview.root)").font(.caption).textSelection(
-          .enabled)
-        ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(preview.effects.enumerated()), id: \.offset) { _, effect in
-              VStack(alignment: .leading, spacing: 3) {
-                Text(effect.change)
-                Text(effect.path).font(.caption).textSelection(.enabled)
-                if effect.network { Text("Requires a network action").foregroundStyle(.orange) }
-              }
-            }
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }
-        Text(
-          "The core rechecks this review before applying. User edits invalidate it. Quitting the app leaves configured integrations intact."
-        )
-        .font(.caption).foregroundStyle(.secondary)
-        HStack {
-          Button("Cancel") { model.managementPreview = nil }.keyboardShortcut(.cancelAction)
-          Spacer()
-          Button("Apply reviewed changes") { model.applyReviewedIntegration() }
-            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-        }
-      }.padding(24).frame(width: 610, height: 510)
-    }
+
   }
 }

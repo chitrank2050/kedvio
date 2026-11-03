@@ -26,6 +26,20 @@ The first reviewer found the research-only Unicode slicing bug; exact signatures
 
 ## Reproduction and completion gates
 
-Build a fresh test bundle with `scripts/mac/build-app.sh <new-absolute.app> com.kedvio.companion.test.<unique>` and use an isolated CLI prefix and test preferences/state. `tools/mac-companion-acceptance/run.py` checks packaging, signature and bounded process startup only. Its receipt explicitly excludes graphical interaction and minimum-OS/energy qualification.
+Build a fresh test bundle with `scripts/mac/build-app.sh <new-absolute.app> com.kedvio.companion.test.<unique> /absolute/trusted/kedvio` and use an isolated CLI prefix and test preferences/state. `tools/mac-companion-acceptance/run.py` checks packaging, signature and bounded process startup only. Its receipt explicitly excludes graphical interaction and minimum-OS/energy qualification.
 
 Independent review completed and reproduced findings were fixed. Before stable native qualification, finish the outstanding native interactions above on the final candidate and resolve failures. Measure idle/refresh latency, memory and energy before making performance promises. Signing/notarization, official release-artifact verification and public distribution remain separate, explicitly authorized gates. No release/version/CHANGELOG change is included here.
+
+## Revised control-center acceptance (2026-11-03)
+
+The revised implementation adds workspace-independent Dashboard, native reviewed integration controls, bundled engine bootstrap into a durable root, an explicit user-local terminal link and authenticated operation history. A fresh isolated CLI and matching ad-hoc bundle were built without replacing the normal cargo CLI or changing normal client profiles. The core remains version 0.3.2; this work belongs to the v0.4.0 milestone, with versions and CHANGELOG owned by the release pipeline.
+
+The pre-review Rust run passed 578 tests with two ignored across 68 suites. All 33 native check groups passed, including app-first bootstrap surviving app removal, workspace-free controls with consent unchanged, cooperative management quit before/after commit, metadata-only executable candidates and packaged seed hash checks. These checks exercise shared services, not graphical controls.
+
+A real clean OpenCode catalog setup completed Python, Node, MarkItDown, Context7, Serena, Codebase Memory, RTK and client setup in an invented HOME/root. An earlier synthetic Codex attempt returned partial at its missing native-client prerequisite and exposed stray stdout. The corrected implementation rejects a missing selected Claude/Codex executable before downloads and reserves stdout for JSON. The successful OpenCode run does not qualify native Claude/Codex marketplace installation.
+
+The process harness verified signature, bounded startup, repeated-launch exclusion and owned-process reap. Before the final visible launch, the inventory contained no earlier test bundle processes. The user confirmed **Dashboard visible without workspace; one menu-bar icon**. Native automation still returned “native pipe closed”; no alternate graphical inspection was used. Historical pack/export/Terminal observations above remain historical, not proof that every revised control was clicked in this final build.
+
+Minimum macOS 14 runtime, accessibility/appearance variants, actual sleep/wake and sustained energy behavior remain unqualified. Broader native-client expansion remains parked. The [final completion receipt](control-center-completion.json) records matching CLI/seed/app hashes, 579 passing Rust tests with two ignored, all 33 native check groups and the independent review fix pass; no public-distribution readiness is claimed.
+
+The independent review’s two Important findings have regression fixes: native plugin children now have bounded capture/timeout/cancellation, and ordinary management connections reject app-bundle/staging executable or root paths, including executable aliases. A Minor remains deferred: same-ID launches with different inherited `TMPDIR` values can use different instance-lock namespaces. Normal isolated launches/relaunches passed; no broader cross-namespace exclusion claim is made.

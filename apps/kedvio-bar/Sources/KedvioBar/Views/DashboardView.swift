@@ -62,6 +62,9 @@ struct DashboardView: View {
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
           }
         }
+        if let operations = model.inspection.value?.operations {
+          OperationHistoryView(operations: operations)
+        }
         OverviewView(model: model)
         Button("Open terminal dashboard") { model.openDashboard() }.disabled(!model.configured)
       }.padding(24).frame(maxWidth: 850, alignment: .leading)

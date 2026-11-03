@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "date": "2026-11-03",
+  "status": "implemented candidate; draft with explicit native qualification limits",
+  "milestone": "v0.4.0",
+  "core_version": "0.3.2",
+  "normal_profiles_and_installations": "unchanged",
+  "artifacts": {
+    "retired_verified_test_pids": [],
+    "schema": 1,
+    "identity": "com.kedvio.companion.test.complete",
+    "app_binary_sha256": "ce374129e50ed4e56b87c254e9112eb5c00f800ab7dd4bbee5358d8e7cd0b640",
+    "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295",
+    "minimum_os_metadata": "14.0",
+    "bundle_bytes": 7782850,
+    "signature": "ad-hoc verified; not notarized",
+    "graphical_acceptance": "not performed by this harness",
+    "cli_version": "kedvio 0.3.2",
+    "startup": "process remained alive for two-second startup observation",
+    "repeated_launch": "duplicate exited; owned primary remained alive",
+    "sample_rss_kib": 121584,
+    "sample_note": "Single startup RSS sample, not idle/energy qualification",
+    "owned_startup_process_reaped": true,
+    "runtime_log_bytes": 0
+  },
+  "verification": {
+    "rust_tests": {
+      "passed": 579,
+      "ignored": 2,
+      "suites": 68
+    },
+    "native_check_groups": 33,
+    "rustfmt": "passed",
+    "clippy_all_targets_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "swift_format_strict": "passed",
+    "markdown_jsonl_checks": "passed"
+  },
+  "clean_real_catalog_setup": {
+    "schema": 1,
+    "exit_code": 0,
+    "result": {
+      "committed": [
+        "python_runtime",
+        "node_runtime",
+        "markitdown",
+        "context7",
+        "serena",
+        "codebase_memory",
+        "rtk",
+        "client_setup"
+      ],
+      "id": "8c55ae3c7b223139a2c20b34f4aff408",
+      "message": null,
+      "schema": 1,
+      "status": "completed"
+    },
+    "synthetic_home": "/private/tmp/kedvio-corrected-onboarding-f8h6in7p/home",
+    "synthetic_root": "/private/tmp/kedvio-corrected-onboarding-f8h6in7p/state",
+    "stderr_bytes": 515,
+    "engine_sha256": "1cfbe3de651d1a831acd97547f872d87bb3f4928b6507263696ef3f93719e07c"
+  },
+  "independent_review": {
+    "schema": 1,
+    "kind": "independent whole-branch review",
+    "critical": 0,
+    "important_fixed": [
+      {
+        "finding": "Native plugin command could hang management and app quit",
+        "regression": "native_plugin_hang_is_bounded_and_cancelled_without_claiming_success",
+        "verification": "missing execution-limit seam observed RED; bounded timeout and cooperative cancellation GREEN"
+      },
+      {
+        "finding": "Advanced connection could persist bundled seed references",
+        "regression": "testConnectionRejectsBundledSeedAndAlias; reviewed_seed_install_survives_app_removal_and_preserves_unmanaged_binary",
+        "verification": "native seed and alias checks observed2 failures before guard,0 after; core rejects ordinary management from seed/alias and ephemeral root"
+      }
+    ],
+    "minor_deferred": [
+      "Same identity can acquire a second lock under a different inherited TMPDIR namespace"
+    ],
+    "declined_to_certify": [
+      "native graphical/accessibility behavior",
+      "macOS14 runtime",
+      "signing/notarization/distribution",
+      "provider cache/billing"
+    ]
+  },
+  "user_observation": {
+    "app_binary_sha256": "ac76a0452c79b623ccaa4279ec3947d73b89ed2f27c8892ce03909fa5dabea15",
+    "dashboard_without_workspace": true,
+    "one_menu_icon": true,
+    "source": "user confirmation in chat; before final review fixes"
+  },
+  "native_automation": "native pipe closed; final revised graphical controls not certified",
+  "unqualified": [
+    "final review/apply-sheet graphical interactions",
+    "VoiceOver and appearance variants",
+    "actual sleep/wake",
+    "macOS14 runtime",
+    "sustained idle/energy",
+    "native Claude/Codex marketplace commands",
+    "signing/notarization and public distribution"
+  ],
+  "release_or_changelog_changes": false
+}

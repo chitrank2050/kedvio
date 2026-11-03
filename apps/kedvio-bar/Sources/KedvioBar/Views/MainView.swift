@@ -68,6 +68,9 @@ struct MainView: View {
       .disabled(!model.configured || model.refreshing)
       if model.refreshing { ProgressView().controlSize(.small) }
     }
+    .sheet(item: $model.managementPreview) { preview in
+      PlanReviewView(model: model, preview: preview)
+    }
     .task { if model.inspection.value == nil { model.refresh() } }
   }
 }

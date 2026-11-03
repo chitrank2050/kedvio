@@ -6,13 +6,59 @@ struct ManagementService {
   var home: URL? = nil
   var operationDeadline: TimeInterval = 600
 
-  func plan(_ action: ManagementAction, client: String) async throws -> ManagementPreview {
-    guard ["claude", "codex", "opencode"].contains(client) else {
+  func plan(
+    _ action: ManagementAction, client: String, roots: [URL] = [], artifactIds: [String] = [],
+    clientExecutable: URL? = nil
+  ) async throws -> ManagementPreview {
+    guard ["claude", "codex", "opencode", "vscode", "antigravity"].contains(client) else {
       throw ManagementError.incompatible
     }
-    let result = try await run(["plan", "--action", action.rawValue, "--client", client])
+    var arguments = ["plan", "--action", action.rawValue, "--client", client]
+    if let clientExecutable {
+      guard action == .setupClient else { throw ManagementError.incompatible }
+      arguments += ["--client-executable", clientExecutable.path]
+    }
+    if action == .connectMcp {
+      guard !roots.isEmpty, roots.count <= 8 else { throw ManagementError.incompatible }
+      for root in roots { arguments += ["--workspace-root", root.path] }
+      for id in artifactIds { arguments += ["--artifact-id", id] }
+    } else if !roots.isEmpty || !artifactIds.isEmpty {
+      throw ManagementError.incompatible
+    }
+    let result = try await run(arguments)
     let preview = try CoreDecoder.preview(result.stdout)
     guard preview.request.action == action, preview.request.client == client,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    if action == .setupClient && preview.request.clientExecutable != clientExecutable?.path {
+      throw ManagementError.mismatchedContext
+    }
+    if action == .connectMcp {
+      guard preview.request.workspaceRoots == roots.map(\.path),
+        preview.request.artifactIds == artifactIds
+      else { throw ManagementError.mismatchedContext }
+    }
+    return preview
+  }
+
+  func planTerminalLink(destination: URL) async throws -> ManagementPreview {
+    let reply = try await run([
+      "plan", "--action", "link-terminal", "--destination", destination.path,
+    ])
+    let preview = try CoreDecoder.preview(reply.stdout)
+    guard preview.request.action == .linkTerminal, preview.request.destination == destination.path,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
+  func planInstallation(seed: URL, sha256: String) async throws -> ManagementPreview {
+    let reply = try await run([
+      "plan", "--action", "install-core", "--seed", seed.path, "--expected-sha256", sha256,
+    ])
+    let preview = try CoreDecoder.preview(reply.stdout)
+    guard preview.request.action == .installCore, preview.request.seed == seed.path,
+      preview.request.expectedSha256 == sha256,
       samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
     else { throw ManagementError.mismatchedContext }
     return preview

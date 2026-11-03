@@ -48,11 +48,22 @@ final class AppModel: ObservableObject {
   @Published var exporting = false
   @Published var workspaceStatus: String?
   @Published var actionError: String?
+  let packagedEngine: PackagedEngine?
+  private var reviewService: ManagementService?
+  @Published var mcpArtifactIds = "" {
+    didSet {
+      if mcpArtifactIds != oldValue {
+        managementPreview = nil
+        reviewService = nil
+      }
+    }
+  }
   @Published var managementPreview: ManagementPreview?
   @Published var managementBusy = false
+  @Published var managementOperation: ManagementOperation?
   @Published var managementStatus: String?
   private var managementJob: Task<Void, Never>?
-  private var activeManagement: (ManagementService, String)?
+  private var activeManagement: (ManagementService, String, UUID)?
   var asleep = false
   private let managementHome: URL?
   private let preferences: Preferences
@@ -67,18 +78,22 @@ final class AppModel: ObservableObject {
   private var exportControl: ExportControl?
   private var discardAfterExport = false
   private var refreshOnCompletion = false
+  private var shuttingDown = false
   private var refreshTimer: Timer?
   private let reportLoader: (URL, URL) async -> ReportSnapshot
 
   init(
     preferences: Preferences = Preferences(), stagingBase: URL? = nil, managementHome: URL? = nil,
-    reportLoader: @escaping (URL, URL) async -> ReportSnapshot = { executable, root in
-      await ReportService(executable: executable, root: root).refresh()
-    }
+    packagedEngine: PackagedEngine? = PackagedEngine.load(),
+    reportLoader: ((URL, URL) async -> ReportSnapshot)? = nil
   ) {
     self.preferences = preferences
     self.managementHome = managementHome
-    self.reportLoader = reportLoader
+    self.packagedEngine = packagedEngine
+    self.reportLoader =
+      reportLoader ?? { executable, root in
+        await ReportService(executable: executable, root: root, home: managementHome).refresh()
+      }
     executable = preferences.executable
     root = preferences.root
     automaticRefresh = preferences.automaticRefresh
@@ -96,6 +111,15 @@ final class AppModel: ObservableObject {
     if automaticRefresh { refresh() }
   }
 
+  var existingEngines: [URL] {
+    EngineCandidates.discover(
+      root: rootURL, home: managementHome ?? FileManager.default.homeDirectoryForCurrentUser)
+  }
+  func selectExistingEngine(_ url: URL) {
+    guard !busy else { return }
+    executable = url.path
+    refresh()
+  }
   var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
   var busy: Bool { packing || exporting || managementBusy }
   private var executableURL: URL { URL(fileURLWithPath: executable) }
@@ -113,7 +137,9 @@ final class AppModel: ObservableObject {
     inspection = ReportOutcome()
     version = nil
     managementPreview = nil
+    reviewService = nil
     managementStatus = nil
+    managementOperation = nil
     diagnostics = nil
     if exporting {
       exportControl?.cancel()
@@ -124,7 +150,7 @@ final class AppModel: ObservableObject {
   }
 
   func refresh() {
-    guard configured, !refreshing, !asleep else { return }
+    guard configured, !refreshing, !asleep, !shuttingDown else { return }
     refreshing = true
     let current = generation
     let executable = executableURL
@@ -161,7 +187,8 @@ final class AppModel: ObservableObject {
     diagnosticBusy = true
     let current = generation
     let request = CLIRequest(
-      executable: executableURL, arguments: ["doctor", "--json"], root: rootURL, deadline: 30)
+      executable: executableURL, arguments: ["doctor", "--json"], root: rootURL, deadline: 30,
+      home: managementHome)
     diagnosticJob = Task {
       do {
         let result = try await CLIProcessRunner().run(request)
@@ -180,7 +207,10 @@ final class AppModel: ObservableObject {
     guard configured, terminalJob == nil else { return }
     let request = CLIRequest(
       executable: URL(fileURLWithPath: "/usr/bin/osascript"),
-      arguments: ["-e", TerminalLaunch.script, "--", executable, root], root: rootURL, deadline: 30)
+      arguments: [
+        "-e", TerminalLaunch.script, "--", executable, root,
+        (managementHome ?? FileManager.default.homeDirectoryForCurrentUser).path,
+      ], root: rootURL, deadline: 30)
     terminalJob = Task {
       do { _ = try await CLIProcessRunner().run(request) } catch {
         if !Task.isCancelled {
@@ -296,12 +326,16 @@ final class AppModel: ObservableObject {
     }
   }
 
-  func reviewIntegration(_ action: ManagementAction, client: String) {
+  func reviewIntegration(
+    _ action: ManagementAction, client: String, roots: [URL] = [], clientExecutable: URL? = nil
+  ) {
     guard !busy, let core = inspection.value, !inspection.isStale,
       core.managementAvailable,
       core.integrations.contains(where: {
         $0.client == client && $0.supportedActions.contains(action.rawValue)
       })
+        || (action == .setupClient && core.managementActions?.contains("setup-client") == true
+          && ["claude", "codex", "opencode"].contains(client))
     else { return }
     let service = ManagementService(
       connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
@@ -310,8 +344,13 @@ final class AppModel: ObservableObject {
     managementStatus = "Preparing review…"
     managementJob = Task {
       do {
-        let preview = try await service.plan(action, client: client)
+        let preview = try await service.plan(
+          action, client: client, roots: roots,
+          artifactIds: action == .connectMcp
+            ? mcpArtifactIds.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(
+              String.init) : [], clientExecutable: clientExecutable)
         if current == generation {
+          reviewService = service
           managementPreview = preview
           managementStatus = nil
         }
@@ -322,18 +361,73 @@ final class AppModel: ObservableObject {
     }
   }
 
-  func applyReviewedIntegration() {
-    guard !busy, let preview = managementPreview else { return }
+  func reviewEngineInstallation() {
+    guard !busy, root.hasPrefix("/"), let seed = packagedEngine else { return }
+    let service = ManagementService(
+      connection: CoreConnection(executable: seed.executable, root: rootURL), home: managementHome)
+    let current = generation
+    managementBusy = true
+    managementStatus = "Preparing engine installation review…"
+    managementJob = Task {
+      do {
+        let preview = try await service.planInstallation(seed: seed.executable, sha256: seed.sha256)
+        if current == generation {
+          reviewService = service
+          managementPreview = preview
+          managementStatus = nil
+        }
+      } catch { if current == generation { managementStatus = managementMessage(error) } }
+      managementBusy = false
+    }
+  }
+
+  func reviewTerminalLink() {
+    guard !busy, let core = inspection.value, !inspection.isStale,
+      core.managementActions?.contains("link-terminal") == true
+    else { return }
     let service = ManagementService(
       connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
+    let home = (managementHome ?? FileManager.default.homeDirectoryForCurrentUser)
+      .resolvingSymlinksInPath()
+    let current = generation
+    managementBusy = true
+    managementJob = Task {
+      do {
+        let preview = try await service.planTerminalLink(
+          destination: home.appendingPathComponent(".local/bin/kedvio"))
+        if current == generation {
+          reviewService = service
+          managementPreview = preview
+          managementStatus = nil
+        }
+      } catch { if current == generation { managementStatus = managementMessage(error) } }
+      managementBusy = false
+    }
+  }
+
+  func applyReviewedIntegration() {
+    guard !busy, let preview = managementPreview else { return }
+    let service =
+      reviewService
+      ?? ManagementService(
+        connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
     let current = generation
     managementPreview = nil
     managementBusy = true
-    activeManagement = (service, preview.id)
+    activeManagement = (service, preview.id, current)
     managementStatus = "Applying reviewed changes. A commit already in progress will finish safely."
     managementJob = Task {
+      var installedEngine: URL?
       do {
         let result = try await service.apply(preview)
+        if current == generation { managementOperation = result }
+        if result.status == "completed" && preview.request.action == .installCore {
+          let installed = service.connection.root.appendingPathComponent("bin/kedvio")
+          _ = try await CoreConnection(
+            executable: installed, root: service.connection.root, home: managementHome
+          ).inspect()
+          installedEngine = installed
+        }
         if current == generation {
           switch result.status {
           case "completed":
@@ -350,19 +444,28 @@ final class AppModel: ObservableObject {
       }
       activeManagement = nil
       managementBusy = false
-      if current == generation { refresh() }
+      if current == generation {
+        if let installedEngine {
+          executable = installedEngine.path
+          managementStatus =
+            "Durable engine installed and connected. The CLI and configured integrations remain usable if you remove the app."
+        }
+        refresh()
+      }
     }
   }
 
   func cancelManagement() async {
-    guard let (service, id) = activeManagement else { return }
+    guard let (service, id, current) = activeManagement else { return }
     do {
       let result = try await service.cancel(id)
-      if activeManagement?.1 == id && result.status == "cancellation_requested" {
+      if current == generation && activeManagement?.1 == id
+        && result.status == "cancellation_requested"
+      {
         managementStatus = "Cancellation requested. Waiting for the core to finish or stop safely."
       }
     } catch {
-      if activeManagement?.1 == id {
+      if current == generation && activeManagement?.1 == id {
         managementStatus = "Cancellation could not be confirmed. Waiting for the core result."
       }
     }
@@ -375,6 +478,7 @@ final class AppModel: ObservableObject {
   }
 
   func shutdown() async {
+    shuttingDown = true
     refreshTimer?.invalidate()
     refreshOnCompletion = false
     reportJob?.cancel()
