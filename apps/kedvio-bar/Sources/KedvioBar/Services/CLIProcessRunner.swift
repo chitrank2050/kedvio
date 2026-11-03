@@ -8,11 +8,16 @@ struct CLIRequest {
   var deadline: TimeInterval = 10
   var stdoutLimit = 2 * 1024 * 1024
   var stderrLimit = 32 * 1024
+  var home: URL? = nil
+  var acceptNonzeroExit = false
+  // A core mutation must finish its commit before a caller handles cancellation or timeout.
+  var finishCommit = false
 }
 
 struct CLIResult {
   let stdout: Data
   let stderr: Data
+  var exitCode: Int32 = 0
 }
 enum CLIError: Error, LocalizedError {
   case invalidExecutable, spawn, timeout, outputLimit
@@ -65,6 +70,7 @@ struct CLIProcessRunner {
     guard request.executable.path.hasPrefix("/"), request.root.path.hasPrefix("/"),
       FileManager.default.isExecutableFile(atPath: request.executable.path),
       !request.executable.path.utf8.contains(0), !request.root.path.utf8.contains(0),
+      request.home.map({ $0.path.hasPrefix("/") && !$0.path.utf8.contains(0) }) ?? true,
       !request.arguments.contains(where: { $0.utf8.contains(0) })
     else { throw CLIError.invalidExecutable }
     if cancellation.isCancelled { throw CLIError.cancelled }
@@ -89,7 +95,7 @@ struct CLIProcessRunner {
         &actions, errors.fileHandleForWriting.fileDescriptor, STDERR_FILENO) == 0
     else { throw CLIError.spawn }
     let arguments = ([request.executable.path] + request.arguments).map { strdup($0) } + [nil]
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    let home = (request.home ?? FileManager.default.homeDirectoryForCurrentUser).path
     let values: [String] = [
       "HOME=\(home)", "PATH=/usr/bin:/bin", "LANG=en_US.UTF-8", "NO_COLOR=1",
       "KEDVIO_ROOT=\(request.root.path)",
@@ -125,11 +131,12 @@ struct CLIProcessRunner {
     let began = ProcessInfo.processInfo.systemUptime
     func drain(_ fd: Int32, into data: inout Data, limit: Int) {
       var buffer = [UInt8](repeating: 0, count: 8192)
-      while true {
+      for _ in 0..<32 {
         let count = Darwin.read(fd, &buffer, buffer.count)
         if count <= 0 { break }
         if data.count + count > limit {
           stop = stop ?? .outputLimit
+          if request.finishCommit { continue }
           break
         }
         data.append(contentsOf: buffer.prefix(count))
@@ -141,7 +148,7 @@ struct CLIProcessRunner {
       let now = ProcessInfo.processInfo.systemUptime
       if cancellation.isCancelled { stop = stop ?? .cancelled }
       if now - began > request.deadline { stop = stop ?? .timeout }
-      if stop != nil {
+      if stop != nil && !request.finishCommit {
         if stoppedAt == nil {
           stoppedAt = now
           killpg(pid, SIGTERM)
@@ -159,8 +166,8 @@ struct CLIProcessRunner {
         if let stop { throw stop }
         let signal = status & 0x7f
         let exitCode = signal == 0 ? (status >> 8) & 0xff : 128 + signal
-        guard exitCode == 0 else { throw CLIError.exit(exitCode) }
-        return CLIResult(stdout: stdout, stderr: stderr)
+        guard exitCode == 0 || request.acceptNonzeroExit else { throw CLIError.exit(exitCode) }
+        return CLIResult(stdout: stdout, stderr: stderr, exitCode: exitCode)
       }
       if waited < 0 && errno != EINTR { throw CLIError.spawn }
       usleep(10_000)

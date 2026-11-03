@@ -61,4 +61,27 @@ final class ProcessTests {
       checkFailure("expected missing executable")
     } catch {}
   }
+  func testManagementRetainsTypedFailureAndSyntheticHome() async throws {
+    var job = request("printf '%s' \"$HOME\"; exit 7")
+    job.home = URL(fileURLWithPath: "/synthetic/isolated-home")
+    job.acceptNonzeroExit = true
+    let result = try await CLIProcessRunner().run(job)
+    checkEqual(result.exitCode, 7)
+    checkEqual(String(decoding: result.stdout, as: UTF8.self), "/synthetic/isolated-home")
+  }
+  func testCommitFinishesAfterDeadline() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    var job = request("sleep 0.2; printf committed > \"$1\"", deadline: 0.03)
+    job = CLIRequest(
+      executable: job.executable, arguments: job.arguments + ["test", base.path], root: job.root,
+      deadline: job.deadline)
+    job.finishCommit = true
+    do {
+      _ = try await CLIProcessRunner().run(job)
+      checkFailure("Expected elapsed deadline")
+    } catch CLIError.timeout {} catch { throw error }
+    checkEqual(try String(contentsOf: base, encoding: .utf8), "committed")
+  }
+
 }

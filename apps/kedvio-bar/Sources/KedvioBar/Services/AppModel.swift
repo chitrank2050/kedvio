@@ -3,7 +3,19 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
-  static let shared = AppModel()
+  static let shared: AppModel = {
+    let home = SyntheticProfile.home(
+      identity: Bundle.main.bundleIdentifier, arguments: CommandLine.arguments)
+    if CommandLine.arguments.contains("--test-home") && home == nil {
+      fputs("Kedvio rejected an invalid synthetic profile.\n", stderr)
+      exit(1)
+    }
+    return AppModel(
+      managementHome: home,
+      reportLoader: { executable, root in
+        await ReportService(executable: executable, root: root, home: home).refresh()
+      })
+  }()
   @Published var executable: String {
     didSet {
       preferences.executable = executable
@@ -21,6 +33,7 @@ final class AppModel: ObservableObject {
   }
   @Published var ordinary = ReportOutcome<OrdinaryReport>()
   @Published var cache = ReportOutcome<CacheReport>()
+  @Published var inspection = ReportOutcome<CoreInspection>()
   @Published var version: String?
   @Published var refreshing = false
   @Published var diagnostics: String?
@@ -35,7 +48,13 @@ final class AppModel: ObservableObject {
   @Published var exporting = false
   @Published var workspaceStatus: String?
   @Published var actionError: String?
+  @Published var managementPreview: ManagementPreview?
+  @Published var managementBusy = false
+  @Published var managementStatus: String?
+  private var managementJob: Task<Void, Never>?
+  private var activeManagement: (ManagementService, String)?
   var asleep = false
+  private let managementHome: URL?
   private let preferences: Preferences
   private(set) var store: ArtifactStore?
   private var generation = UUID()
@@ -52,12 +71,13 @@ final class AppModel: ObservableObject {
   private let reportLoader: (URL, URL) async -> ReportSnapshot
 
   init(
-    preferences: Preferences = Preferences(), stagingBase: URL? = nil,
+    preferences: Preferences = Preferences(), stagingBase: URL? = nil, managementHome: URL? = nil,
     reportLoader: @escaping (URL, URL) async -> ReportSnapshot = { executable, root in
       await ReportService(executable: executable, root: root).refresh()
     }
   ) {
     self.preferences = preferences
+    self.managementHome = managementHome
     self.reportLoader = reportLoader
     executable = preferences.executable
     root = preferences.root
@@ -77,7 +97,7 @@ final class AppModel: ObservableObject {
   }
 
   var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
-  var busy: Bool { packing || exporting }
+  var busy: Bool { packing || exporting || managementBusy }
   private var executableURL: URL { URL(fileURLWithPath: executable) }
   private var rootURL: URL { URL(fileURLWithPath: root) }
 
@@ -90,7 +110,10 @@ final class AppModel: ObservableObject {
     terminalJob?.cancel()
     ordinary = ReportOutcome()
     cache = ReportOutcome()
+    inspection = ReportOutcome()
     version = nil
+    managementPreview = nil
+    managementStatus = nil
     diagnostics = nil
     if exporting {
       exportControl?.cancel()
@@ -111,6 +134,7 @@ final class AppModel: ObservableObject {
       if current == generation && !Task.isCancelled {
         ordinary.update(snapshot.ordinary)
         cache.update(snapshot.cache)
+        inspection.update(snapshot.inspection)
         version = snapshot.version
       }
       refreshing = false
@@ -272,6 +296,84 @@ final class AppModel: ObservableObject {
     }
   }
 
+  func reviewIntegration(_ action: ManagementAction, client: String) {
+    guard !busy, let core = inspection.value, !inspection.isStale,
+      core.managementAvailable,
+      core.integrations.contains(where: {
+        $0.client == client && $0.supportedActions.contains(action.rawValue)
+      })
+    else { return }
+    let service = ManagementService(
+      connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
+    let current = generation
+    managementBusy = true
+    managementStatus = "Preparing review…"
+    managementJob = Task {
+      do {
+        let preview = try await service.plan(action, client: client)
+        if current == generation {
+          managementPreview = preview
+          managementStatus = nil
+        }
+      } catch {
+        if current == generation { managementStatus = managementMessage(error) }
+      }
+      managementBusy = false
+    }
+  }
+
+  func applyReviewedIntegration() {
+    guard !busy, let preview = managementPreview else { return }
+    let service = ManagementService(
+      connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
+    let current = generation
+    managementPreview = nil
+    managementBusy = true
+    activeManagement = (service, preview.id)
+    managementStatus = "Applying reviewed changes. A commit already in progress will finish safely."
+    managementJob = Task {
+      do {
+        let result = try await service.apply(preview)
+        if current == generation {
+          switch result.status {
+          case "completed":
+            managementStatus = "Changes applied and verified. Measurement consent was not changed."
+          case "cancelled": managementStatus = "Cancelled before changes began."
+          case "partial":
+            managementStatus =
+              "Some changes may have committed. Refresh and inspect before making further changes."
+          default: managementStatus = "Operation needs inspection before making further changes."
+          }
+        }
+      } catch {
+        if current == generation { managementStatus = managementMessage(error) }
+      }
+      activeManagement = nil
+      managementBusy = false
+      if current == generation { refresh() }
+    }
+  }
+
+  func cancelManagement() async {
+    guard let (service, id) = activeManagement else { return }
+    do {
+      let result = try await service.cancel(id)
+      if activeManagement?.1 == id && result.status == "cancellation_requested" {
+        managementStatus = "Cancellation requested. Waiting for the core to finish or stop safely."
+      }
+    } catch {
+      if activeManagement?.1 == id {
+        managementStatus = "Cancellation could not be confirmed. Waiting for the core result."
+      }
+    }
+  }
+
+  private func managementMessage(_ error: Error) -> String {
+    (error as? ManagementError)?.localizedDescription
+      ?? (error as? CLIError)?.localizedDescription
+      ?? "The core response was incompatible. Refresh and inspect before making changes."
+  }
+
   func shutdown() async {
     refreshTimer?.invalidate()
     refreshOnCompletion = false
@@ -280,6 +382,8 @@ final class AppModel: ObservableObject {
     diagnosticJob?.cancel()
     terminalJob?.cancel()
     exportControl?.cancel()
+    await cancelManagement()
+    await managementJob?.value
     await reportJob?.value
     await packJob?.value
     await diagnosticJob?.value

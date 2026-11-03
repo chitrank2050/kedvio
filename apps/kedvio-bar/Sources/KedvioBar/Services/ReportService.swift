@@ -14,6 +14,7 @@ struct ReportOutcome<Value> {
     case .failure(let failure):
       error =
         (failure as? CLIError)?.localizedDescription
+        ?? (failure as? ManagementError)?.localizedDescription
         ?? "This report is incompatible or unavailable."
     }
   }
@@ -23,30 +24,42 @@ struct ReportSnapshot {
   let version: String?
   let ordinary: Result<OrdinaryReport, Error>
   let cache: Result<CacheReport, Error>
+  var inspection: Result<CoreInspection, Error> = .failure(ManagementError.incompatible)
 }
 
 struct ReportService {
   let executable: URL
   let root: URL
+  var home: URL? = nil
   func refresh() async -> ReportSnapshot {
     let version = try? await CLIProcessRunner().run(
-      CLIRequest(executable: executable, arguments: ["--version"], root: root, stdoutLimit: 4096))
+      CLIRequest(
+        executable: executable, arguments: ["--version"], root: root, stdoutLimit: 4096, home: home)
+    )
     var ordinary: Result<OrdinaryReport, Error>
     var cache: Result<CacheReport, Error>
     do {
       let data = try await CLIProcessRunner().run(
-        CLIRequest(executable: executable, arguments: ["savings", "--json"], root: root))
+        CLIRequest(
+          executable: executable, arguments: ["savings", "--json"], root: root, home: home))
       ordinary = .success(try ReportDecoder.ordinary(data.stdout))
     } catch { ordinary = .failure(error) }
     do {
       let data = try await CLIProcessRunner().run(
-        CLIRequest(executable: executable, arguments: ["savings", "--cache", "--json"], root: root))
+        CLIRequest(
+          executable: executable, arguments: ["savings", "--cache", "--json"], root: root,
+          home: home))
       cache = .success(try ReportDecoder.cache(data.stdout))
     } catch { cache = .failure(error) }
+    let inspection: Result<CoreInspection, Error>
+    do {
+      inspection = .success(
+        try await CoreConnection(executable: executable, root: root, home: home).inspect())
+    } catch { inspection = .failure(error) }
     return ReportSnapshot(
       version: version.map {
         String(decoding: $0.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-      }, ordinary: ordinary, cache: cache)
+      }, ordinary: ordinary, cache: cache, inspection: inspection)
   }
 }
 

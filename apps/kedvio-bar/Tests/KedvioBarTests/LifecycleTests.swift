@@ -80,6 +80,8 @@ final class LifecycleTests {
     checkNil(model.ordinary.value)
     gate.complete()
     try await eventually { !model.refreshing }
+    checkNil(model.workspace)
+    checkTrue(model.inspection.error != nil)
     checkEqual(model.ordinary.value?.ledgerStatus, "empty")
     checkTrue(model.cache.error != nil)
     await model.shutdown()

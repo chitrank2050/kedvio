@@ -3,9 +3,11 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+  static weak var current: AppDelegate?
   private var entryWindow: NSWindow?
   private var observers: [NSObjectProtocol] = []
   func applicationDidFinishLaunching(_ notification: Notification) {
+    Self.current = self
     let center = NSWorkspace.shared.notificationCenter
     observers.append(
       center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) {
@@ -17,22 +19,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in AppModel.shared.wake() }
       })
     let arguments = CommandLine.arguments
-    if arguments.contains("--workspace") || arguments.contains("--settings")
-      || !AppModel.shared.configured
-    {
-      let content: AnyView =
-        arguments.contains("--workspace")
-        ? AnyView(WorkspaceView(model: AppModel.shared))
-        : AnyView(SettingsView(model: AppModel.shared))
-      let window = NSWindow(contentViewController: NSHostingController(rootView: content))
-      window.title = arguments.contains("--workspace") ? "Kedvio workspace" : "Kedvio setup"
-      window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-      window.isReleasedWhenClosed = false
-      window.center()
-      window.makeKeyAndOrderFront(nil)
-      NSApp.activate(ignoringOtherApps: true)
-      entryWindow = window
-    }
+    let initial: AppSection =
+      arguments.contains("--workspace")
+      ? .workspace : arguments.contains("--settings") ? .settings : .dashboard
+    let window = NSWindow(
+      contentViewController: NSHostingController(
+        rootView: MainView(model: AppModel.shared, section: initial)))
+    window.title = "Kedvio"
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    window.isReleasedWhenClosed = false
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    entryWindow = window
+  }
+  func showMain() {
+    entryWindow?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+  {
+    showMain()
+    return false
   }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     Task {
@@ -46,14 +54,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct KedvioBarApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-  @StateObject private var model = AppModel.shared
+  @StateObject private var model: AppModel
+  private let instanceLock: InstanceLock
+  init() {
+    let identity = Bundle.main.bundleIdentifier ?? "com.kedvio.companion.dev"
+    do { instanceLock = try InstanceLock.acquire(identity: identity) } catch {
+      if case InstanceError.busy = error {
+        NSRunningApplication.runningApplications(withBundleIdentifier: identity)
+          .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier })?
+          .activate(options: [])
+        exit(0)
+      }
+      fputs("Kedvio could not verify its single-instance lock.\n", stderr)
+      exit(1)
+    }
+    _model = StateObject(wrappedValue: AppModel.shared)
+  }
   var body: some Scene {
     MenuBarExtra("Kedvio", systemImage: "shippingbox") {
-      OverviewView(model: model)
+      MenuSummaryView(model: model)
     }.menuBarExtraStyle(.window)
     Window("Workspace context", id: "workspace") { WorkspaceView(model: model) }
-    Window("Kedvio overview", id: "overview") { OverviewView(model: model) }
-      .windowResizability(.contentSize)
     Window("Kedvio settings", id: "settings") { SettingsView(model: model) }.windowResizability(
       .contentSize)
     Window("Kedvio diagnostics", id: "diagnostics") {

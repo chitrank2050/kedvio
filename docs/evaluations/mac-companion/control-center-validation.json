@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "date": "2026-11-03",
+  "artifact_sha256": "21c985c97143343cc5f0ade8ad8fdb6b64ff9e00c2603768f57166eadaab929d",
+  "native_check_groups": 29,
+  "checks": [
+    "workspace-independent report/controller state",
+    "typed inspection and selected-context validation",
+    "review before synthetic profile mutation",
+    "reviewed apply preserves measurement consent",
+    "commit survives runner deadline",
+    "synthetic home restricted to test bundles",
+    "repeated native launches retain one canonical executable process"
+  ],
+  "graphical_acceptance": "pending: computer-use native pipe closed before response",
+  "remaining": [
+    "broader setup and scoped MCP controls",
+    "durable packaged engine bootstrap",
+    "graphical accessibility and clean-install acceptance"
+  ]
+}

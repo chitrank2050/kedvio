@@ -92,6 +92,30 @@ struct CheckMain {
     await run("pack settings invalidate synchronously") {
       try await LifecycleTests().testPackSettingsInvalidateWithoutViewCallbacks()
     }
+    await run("core inspection schemas/independent state") {
+      try ManagementTests().testInspectionStatesAndSchemas()
+    }
+    await run("inspection binds selected engine and root") {
+      try ManagementTests().testConnectionRejectsDifferentEngineAndRoot()
+    }
+    await run("management typed failure and isolated home") {
+      try await processes.testManagementRetainsTypedFailureAndSyntheticHome()
+    }
+    await run("management commit survives deadline") {
+      try await processes.testCommitFinishesAfterDeadline()
+    }
+    await run("native reviewed changes in synthetic home") {
+      try await ManagementTests().testReviewedNativeRoundTripUsesOnlySyntheticHome()
+    }
+    await run("workspace-free reviewed controls preserve consent") {
+      try await ManagementTests().testWorkspaceFreeControlsUseReviewedSyntheticProfile()
+    }
+    await run("single instance lock before model startup") {
+      try ManagementTests().testInstanceLockExcludesSecondLaunchAndReleases()
+    }
+    await run("synthetic home stays test-bundle-only") {
+      try ManagementTests().testSyntheticProfileCannotRedirectDistributionHome()
+    }
     print("Native checks: \(failures) failure(s)")
     exit(failures == 0 ? 0 : 1)
   }
