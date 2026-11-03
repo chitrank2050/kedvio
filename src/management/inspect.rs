@@ -20,6 +20,7 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
         mechanism: mechanism.into(),
         status: ConfigurationStatus::NotConfigured,
         enabled: None,
+        reconfigurable: false,
         reason: "No managed configuration found".into(),
         activity: None,
         supported_actions: vec![],
@@ -33,21 +34,33 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
     for integration in &mut integrations {
         integration.enabled = enabled;
     }
-    let (status, reason) = super::mechanisms::claude(paths, home);
+    let (status, reason, reconfigurable) = super::mechanisms::claude(paths, home);
     integrations[0].status = status;
     integrations[0].reason = reason.into();
-    let (status, reason) = super::mechanisms::opencode(paths, home);
+    integrations[0].reconfigurable = reconfigurable;
+    let (status, reason, reconfigurable) = super::mechanisms::opencode(paths, home);
     integrations[2].status = status;
     integrations[2].reason = reason.into();
+    integrations[2].reconfigurable = reconfigurable;
     let (status, reason) = guidance(home);
     integrations[1].status = status;
     integrations[1].reason = reason.into();
+    #[cfg(unix)]
+    for item in &mut integrations {
+        item.supported_actions = match item.status {
+            ConfigurationStatus::NotConfigured => vec!["enable-optimizer".into()],
+            ConfigurationStatus::Configured => {
+                vec!["enable-optimizer".into(), "disable-optimizer".into()]
+            }
+            _ => vec![],
+        };
+    }
     Ok(Inspection {
         schema: 1,
         core_version: env!("CARGO_PKG_VERSION").into(),
         executable: std::env::current_exe()?,
         root: paths.root.clone(),
-        management_schema: None,
+        management_schema: if cfg!(unix) { Some(1) } else { None },
         cache_schema: 1,
         integrations,
         consent: Consent {

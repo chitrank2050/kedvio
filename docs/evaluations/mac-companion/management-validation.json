@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "date": "2026-11-03",
+  "binary_sha256": "38f42772fbd6534f897c898ddc4e1fd5553322ced04cc99853af73c109ba0af7",
+  "checks": [
+    "three client reviewed enable/inspect/disable",
+    "idempotent apply replay",
+    "quoted selected root",
+    "measurement remains opt-in"
+  ],
+  "limitations": [
+    "broader bootstrap and native onboarding remain in progress"
+  ]
+}

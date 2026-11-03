@@ -2,6 +2,19 @@
 
 pub mod inspect;
 pub mod models;
+pub mod optimizer;
 
 mod mechanisms;
 mod read;
+
+#[cfg(unix)]
+pub mod error;
+#[cfg(unix)]
+mod private;
+#[cfg(unix)]
+mod storage;
+
+#[cfg(unix)]
+pub mod apply;
+#[cfg(unix)]
+pub mod plan;

@@ -28,6 +28,9 @@ pub struct Integration {
     pub status: ConfigurationStatus,
     /// Shared optimizer enablement marker, independent of registration validity.
     pub enabled: Option<bool>,
+    /// Actual registration still matches its receipt and can be explicitly rebound.
+    #[serde(default)]
+    pub reconfigurable: bool,
     /// Controlled explanation without configuration contents.
     pub reason: String,
     /// Qualified activity evidence, unavailable until an attributed source exists.

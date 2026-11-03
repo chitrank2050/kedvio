@@ -121,7 +121,8 @@ pub fn apply_repairs(
                 }
                 "claude_hook" => {
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
-                        if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec() {
+                        if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec_for(paths)
+                        {
                             adapter.install_hook(&hook)?;
                             fixed_count += 1;
                         }
@@ -129,7 +130,8 @@ pub fn apply_repairs(
                 }
                 "opencode_plugin" => {
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
-                        let addon = crate::commands::optimize::opencode_optimizer_plugin_addon();
+                        let addon =
+                            crate::commands::optimize::opencode_optimizer_plugin_addon_for(paths)?;
                         adapter.install_plugin(&addon)?;
                         fixed_count += 1;
                     }

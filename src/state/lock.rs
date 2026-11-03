@@ -30,13 +30,15 @@ impl StateLock {
             options.mode(0o600);
         }
         let file = options.open(path)?;
+        Self::acquire_open_file(file, path.to_path_buf())
+    }
+
+    /// Locks an already verified descriptor supplied by owned state storage.
+    pub(crate) fn acquire_open_file(file: File, path: PathBuf) -> io::Result<Self> {
         #[cfg(unix)]
         file.try_lock_exclusive()
             .map_err(|_| io::Error::new(io::ErrorKind::WouldBlock, "kedvio is already running"))?;
-        Ok(Self {
-            file,
-            path: path.to_path_buf(),
-        })
+        Ok(Self { file, path })
     }
 
     /// Returns the lock file path.

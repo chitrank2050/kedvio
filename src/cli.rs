@@ -68,6 +68,13 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Review and apply core-owned management plans.
+    #[cfg(unix)]
+    Manage {
+        /// Explicit management operation.
+        #[command(subcommand)]
+        command: ManagementCommand,
+    },
     /// Run opt-in local performance benchmarks.
     Benchmark,
     /// Diagnose environment issues.
@@ -399,8 +406,67 @@ pub enum OptimizeCommand {
         #[arg(long)]
         client: String,
     },
-    /// Disable the adapter or steering and remove managed hooks/instructions.
-    Disable,
+    /// Disable selected owned optimization, or all mechanisms when no client is supplied.
+    Disable {
+        /// Only remove this client’s verified managed mechanism.
+        #[arg(long)]
+        client: Option<String>,
+    },
+}
+
+/// Reviewed management actions supported by this core.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum ManagementAction {
+    /// Enable the selected optimizer mechanism.
+    EnableOptimizer,
+    /// Remove only the selected verified owned mechanism.
+    DisableOptimizer,
+}
+
+/// Review, apply, inspect or cancel a core-owned management operation.
+#[cfg(unix)]
+#[derive(Subcommand, Debug)]
+pub enum ManagementCommand {
+    /// Generate a sanitized review plan without changing client configuration.
+    Plan {
+        /// Requested operation.
+        #[arg(long, value_enum)]
+        action: ManagementAction,
+        /// Explicit supported client.
+        #[arg(long, value_enum)]
+        client: crate::management::plan::ManagedClient,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Apply a previously reviewed opaque plan ID.
+    Apply {
+        /// Reviewed plan identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect progress without replaying configuration changes.
+    Operation {
+        /// Operation identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Request cancellation before the next uncommitted step.
+    Cancel {
+        /// Operation identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Actions available under `kedvio mcp`.
@@ -611,6 +677,15 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
     };
 
     match cli.command {
+        #[cfg(unix)]
+        Command::Manage { command } => match crate::commands::manage::run(paths, command) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(error) => {
+                eprintln!("Management unavailable: {error}");
+                ExitCode::FAILURE
+            }
+        },
         Command::Inspect { json } => match crate::commands::inspect::run(paths, json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

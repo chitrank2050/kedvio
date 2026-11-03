@@ -64,13 +64,14 @@ fn verified_guidance_is_independent_of_consent_and_drift_does_not_leak_content()
 fn receipt_without_registration_is_drifted_and_errors_are_independent() {
     use kedvio::clients::{ClaudeCodeAdapter, OpenCodeAdapter};
     use kedvio::commands::optimize::{
-        enable_opencode_with, enable_with, opencode_optimizer_plugin_addon, optimizer_hook_spec,
+        enable_opencode_with, enable_with, opencode_optimizer_plugin_addon_for,
+        optimizer_hook_spec_for,
     };
     use kedvio::management::models::ConfigurationStatus;
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path().join("home");
     let paths = KedvioPaths::from_root(temp.path().join("state"));
-    let hook = optimizer_hook_spec().unwrap();
+    let hook = optimizer_hook_spec_for(&paths).unwrap();
     enable_with(
         &paths,
         &ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone()),
@@ -80,7 +81,7 @@ fn receipt_without_registration_is_drifted_and_errors_are_independent() {
     enable_opencode_with(
         &paths,
         &OpenCodeAdapter::new(home.clone(), paths.receipts.clone()),
-        &opencode_optimizer_plugin_addon(),
+        &opencode_optimizer_plugin_addon_for(&paths).unwrap(),
     )
     .unwrap();
     let report = inspect(&paths, &home).unwrap();
@@ -149,7 +150,14 @@ fn inspection_cli_and_consent_preserve_independent_unknown_states() {
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["schema"], 1);
     assert_eq!(report["root"], paths.root.to_string_lossy().as_ref());
-    assert!(report["management_schema"].is_null());
+    assert_eq!(
+        report["management_schema"],
+        if cfg!(unix) {
+            serde_json::json!(1)
+        } else {
+            serde_json::Value::Null
+        }
+    );
     assert_eq!(report["consent"]["ordinary"], "enabled");
 }
 
