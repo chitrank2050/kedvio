@@ -47,6 +47,7 @@ struct CheckMain {
     }
     await run("menu routes select destination without stale client") {
       PresentationTests().testMenuRoutesSelectDestinationAndClearClient()
+      PresentationTests().testEmptyResultsKeepKnownZeroAndCacheRecords()
     }
     await run("menu has a usable intrinsic window size") {
       try await PresentationTests().testMenuFitsARealWindowInsteadOfCollapsing()

@@ -17,7 +17,7 @@ struct OperationHistoryView: View {
                     ? "No committed steps recorded."
                     : "Committed steps: " + operation.committed.joined(separator: ", ")
                 )
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.caption).foregroundStyle(KedvioStyle.secondary).textSelection(.enabled)
                 if let message = operation.message {
                   Text(message).font(.callout).textSelection(.enabled)
                 }

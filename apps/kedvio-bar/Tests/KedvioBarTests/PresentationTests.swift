@@ -17,8 +17,61 @@ struct PresentationTests {
     let host = NSHostingView(rootView: MenuSummaryView(model: model, openSection: { _, _ in }))
     let fitted = host.fittingSize
     checkEqual(Int(fitted.width), 360)
-    checkTrue(fitted.height >= 500 && fitted.height <= 640)
+    checkEqual(Int(fitted.height), 560)
     await model.shutdown()
+  }
+
+  func testEmptyResultsKeepKnownZeroAndCacheRecords() {
+    func ordinary(_ status: String, tokens: UInt64? = nil, events: UInt64 = 0) -> OrdinaryReport {
+      OrdinaryReport(
+        ledgerStatus: status, eventCount: events, estimatedTokens: tokens,
+        estimatedUSD: nil, costPerMillion: nil, measuredInput: nil, measuredOutput: nil)
+    }
+    func cache(
+      _ status: String = "not_enabled", share: Double? = nil, partial: Bool = false,
+      accepted: UInt64 = 0, rejected: UInt64 = 0
+    ) -> CacheReport {
+      let observation = Observations(
+        schema: 1, enabled: status == "enabled",
+        counts: Counts(input: nil, read: nil, write: nil, output: nil), accepted: accepted,
+        coveredInput: 0, coveredRead: 0, refreshedAt: nil,
+        coverage: Coverage(
+          rejected: rejected, unsupported: 0, oversized: 0, partial: 0,
+          uncertain: 0, skipped: 0, backlog: 0))
+      return CacheReport(
+        schema: 1, metric: "covered_cache_read_input_token_share",
+        clients: [
+          CacheClient(
+            client: "codex", status: status, refreshStatus: "not_requested",
+            observations: status == "unavailable" ? nil : observation, share: share,
+            partial: partial)
+        ])
+    }
+    checkTrue(!ResultPresentation.showsEmptyState(ordinary: nil, cache: nil))
+    checkTrue(ResultPresentation.showsEmptyState(ordinary: ordinary("missing"), cache: cache()))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(ordinary: ordinary("empty", tokens: 0), cache: cache()))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("available", events: 1), cache: cache()))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("missing"), cache: cache("enabled", share: 0)))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("missing"), cache: cache("enabled", partial: true)))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("missing"), cache: cache("enabled", accepted: 1)))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("missing"), cache: cache("enabled", rejected: 1)))
+    checkTrue(
+      !ResultPresentation.showsEmptyState(
+        ordinary: ordinary("missing"), cache: cache("unavailable")))
+    for status in ["corrupt", "incompatible", "unavailable"] {
+      checkTrue(!ResultPresentation.showsEmptyState(ordinary: ordinary(status), cache: cache()))
+    }
   }
 
   func testMenuRoutesSelectDestinationAndClearClient() {
@@ -59,6 +112,12 @@ struct PresentationTests {
     checkEqual(groups[2].summary, "Not configured")
     checkEqual(groups.flatMap(\.mechanisms).flatMap(\.supportedActions).count, source.count)
     checkTrue(groups.flatMap(\.mechanisms).allSatisfy { $0.activity == nil })
+    checkEqual(
+      ClientGroup.group([item("claude", "output_hook", .configured)])[0].summary, "Configured")
+    let mixed = ClientGroup.group([
+      item("claude", "output_hook", .configured), item("claude", "scoped_mcp", .notConfigured),
+    ])
+    checkEqual(mixed[0].summary, "1 of 2 configured")
     checkTrue(ClientGroup.group([]).isEmpty)
   }
 }

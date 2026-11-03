@@ -17,7 +17,7 @@ struct McpGrantView: View {
       Text(
         "Choose one to eight folders for read-only access. The MCP entry is stored in this client’s global settings."
       )
-      .font(.caption).foregroundStyle(.secondary)
+      .font(.caption).foregroundStyle(KedvioStyle.secondary)
       ForEach(grant.roots, id: \.path) { root in SelectablePath(path: root.path) }
       Button(grant.roots.isEmpty ? "Choose folders…" : "Change folders…") {
         let panel = NSOpenPanel()
@@ -37,7 +37,7 @@ struct McpGrantView: View {
           TextField("Immutable artifact IDs", text: $grant.artifactIds).textFieldStyle(
             .roundedBorder)
           Text("Only these exact IDs are granted. Leave empty for no artifact access.")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(KedvioStyle.secondary)
         }.padding(.top, 8)
       }.font(.callout)
       Button("Review connection…") {

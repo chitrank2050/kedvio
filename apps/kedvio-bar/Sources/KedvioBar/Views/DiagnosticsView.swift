@@ -4,7 +4,7 @@ struct DiagnosticsView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 24) {
+      PageContent {
         PageHeading(
           title: "Diagnostics", subtitle: "Check the selected installation when you need to.")
         KedvioPanel {
@@ -15,7 +15,8 @@ struct DiagnosticsView: View {
               Button(model.diagnostics == nil ? "Run diagnostics" : "Run again") {
                 model.runDiagnostics()
               }
-              .buttonStyle(.borderedProminent).disabled(!model.configured || model.diagnosticBusy)
+              .buttonStyle(KedvioPrimaryButtonStyle()).disabled(
+                !model.configured || model.diagnosticBusy)
             }
             if model.diagnosticBusy {
               ProgressView("Checking your installation…")
@@ -35,14 +36,14 @@ struct DiagnosticsView: View {
           VStack(alignment: .leading, spacing: 12) {
             Label("Prefer the terminal?", systemImage: "terminal").font(.headline)
             Text("Open the CLI dashboard with the same selected core and state directory.")
-              .font(.callout).foregroundStyle(.secondary)
+              .font(.callout).foregroundStyle(KedvioStyle.secondary)
             Button("Open terminal dashboard") { model.openDashboard() }.disabled(!model.configured)
             if let error = model.actionError {
               InlineNotice(message: error, symbol: "exclamationmark.circle")
             }
           }
         }
-      }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+      }
     }
   }
 }

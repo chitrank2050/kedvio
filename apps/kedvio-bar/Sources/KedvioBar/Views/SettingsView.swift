@@ -5,18 +5,69 @@ struct SettingsView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 24) {
+      PageContent {
         PageHeading(
           title: "Settings",
           subtitle: "Your installation, refresh preferences and collection choices.")
-        OnboardingView(model: model)
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Installation").font(.headline)
+          OnboardingView(model: model)
+          if model.inspection.value?.managementActions?.contains("link-terminal") == true {
+            KedvioPanel {
+              HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                  Text("Terminal command").font(.callout.weight(.medium))
+                  Text("Optional user-local link. Leaves other installations intact.")
+                    .font(.caption).foregroundStyle(KedvioStyle.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Review link…") { model.reviewTerminalLink() }
+                  .disabled(model.busy || model.inspection.isStale)
+              }
+            }
+          }
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Refresh").font(.headline)
+          KedvioPanel {
+            HStack(spacing: 16) {
+              VStack(alignment: .leading, spacing: 4) {
+                Text("Read local reports").font(.callout.weight(.medium))
+                Text("Does not enable collection or read raw transcripts.").font(.caption)
+                  .foregroundStyle(KedvioStyle.secondary)
+              }.frame(maxWidth: .infinity, alignment: .leading)
+              Picker("Refresh frequency", selection: $model.automaticRefresh) {
+                Text("Manual").tag(false)
+                Text("Every 60 seconds").tag(true)
+              }.labelsHidden().frame(width: 165)
+            }
+          }
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          Text("Measurement").font(.headline)
+          KedvioPanel {
+            VStack(spacing: 12) {
+              if let consent = model.inspection.value?.consent {
+                consentRow("Output reduction", consent.ordinary)
+                Divider()
+                consentRow("Claude cache observations", consent.claude)
+                Divider()
+                consentRow("Codex cache observations", consent.codex)
+              } else {
+                InlineNotice(
+                  message: "Consent is unavailable until the selected core can be inspected.")
+              }
+            }
+          }
+          Text("Collection is managed through the CLI. Opening this app enables none of it.")
+            .font(.caption).foregroundStyle(KedvioStyle.secondary)
+        }
         KedvioPanel {
           DisclosureGroup("Advanced connection") {
             VStack(alignment: .leading, spacing: 18) {
               Text(
                 "Select a trusted executable. Listed candidates are not executed until you choose one."
               )
-              .font(.callout).foregroundStyle(.secondary)
+              .font(.callout).foregroundStyle(KedvioStyle.secondary)
               ForEach(model.existingEngines, id: \.path) { candidate in
                 HStack {
                   SelectablePath(path: candidate.path)
@@ -48,47 +99,11 @@ struct SettingsView: View {
               Text(
                 "App-bundle and staging paths cannot be used for ordinary management. Selecting a different core or root discards stale reviews."
               )
-              .font(.caption).foregroundStyle(.secondary)
+              .font(.caption).foregroundStyle(KedvioStyle.secondary)
             }.padding(.top, 16)
           }.font(.callout)
         }.disabled(model.busy)
-        if model.inspection.value?.managementActions?.contains("link-terminal") == true {
-          KedvioPanel {
-            VStack(alignment: .leading, spacing: 12) {
-              Label("Terminal command", systemImage: "terminal").font(.headline)
-              Text(
-                "Optionally link ~/.local/bin/kedvio to your durable core. Existing unmanaged commands and PATH stay intact."
-              )
-              .font(.callout).foregroundStyle(.secondary)
-              Button("Review terminal link…") { model.reviewTerminalLink() }
-                .disabled(model.busy || model.inspection.isStale)
-            }
-          }
-        }
-        KedvioPanel {
-          VStack(alignment: .leading, spacing: 10) {
-            Toggle("Refresh while Kedvio is open", isOn: $model.automaticRefresh).font(.headline)
-            Text(
-              "Reads aggregate reports every 60 seconds and pauses during sleep. Off means manual refresh."
-            )
-            .font(.callout).foregroundStyle(.secondary)
-          }
-        }
-        KedvioPanel {
-          VStack(alignment: .leading, spacing: 14) {
-            Label("Collection and privacy", systemImage: "lock.shield").font(.headline)
-            if let consent = model.inspection.value?.consent {
-              consentRow("Output reduction", consent.ordinary)
-              consentRow("Claude cache observations", consent.claude)
-              consentRow("Codex cache observations", consent.codex)
-            }
-            Text(
-              "Collection is optional and managed with the CLI consent commands. Opening or refreshing this app enables no collection. The app reads aggregate exports and never opens raw transcripts."
-            )
-            .font(.callout).foregroundStyle(.secondary)
-          }
-        }
-      }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+      }
     }
   }
   private func consentRow(_ title: String, _ state: CollectionState) -> some View {

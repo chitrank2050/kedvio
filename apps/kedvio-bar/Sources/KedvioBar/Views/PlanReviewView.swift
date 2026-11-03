@@ -15,7 +15,7 @@ struct PlanReviewView: View {
       HStack(spacing: 14) {
         Image(systemName: "checklist").font(.title).foregroundStyle(.tint)
           .padding(12).background(
-            Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 14)
+            KedvioStyle.soft, in: RoundedRectangle(cornerRadius: 14)
           ).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 5) {
           Text("Review changes").font(.title2.weight(.semibold))
@@ -26,18 +26,21 @@ struct PlanReviewView: View {
         if preview.effects.contains(where: \.network) {
           StatusPill(title: "Network access", tone: .warning)
         }
-      }.padding(24)
+      }.padding(20)
       Divider()
       ScrollView {
         VStack(alignment: .leading, spacing: 20) {
           VStack(alignment: .leading, spacing: 8) {
             Text("Selected connection").font(.headline)
-            Text("Engine").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text("Engine").font(.caption.weight(.medium)).foregroundStyle(KedvioStyle.secondary)
             Text(preview.executable).font(.caption.monospaced()).textSelection(.enabled)
-            Text("State directory").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text("State directory").font(.caption.weight(.medium)).foregroundStyle(
+              KedvioStyle.secondary)
             Text(preview.root).font(.caption.monospaced()).textSelection(.enabled)
           }
-          Text("\(preview.effects.count) items to review").font(.headline)
+          Text(
+            "\(preview.effects.count) \(preview.effects.count == 1 ? "item" : "items") to review"
+          ).font(.headline)
           ForEach(Array(preview.effects.enumerated()), id: \.offset) { _, effect in
             KedvioPanel {
               VStack(alignment: .leading, spacing: 9) {
@@ -45,13 +48,13 @@ struct PlanReviewView: View {
                   Label("Network action", systemImage: "network").font(.caption.weight(.semibold))
                 }
                 Text(effect.change).font(.callout)
-                Text(effect.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+                Text(effect.path).font(.caption.monospaced()).foregroundStyle(KedvioStyle.secondary)
                   .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
               }
             }
           }
-        }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-      }.background(Color(nsColor: .windowBackgroundColor))
+        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+      }.background(KedvioStyle.surface)
       Divider()
       VStack(alignment: .leading, spacing: 16) {
         InlineNotice(
@@ -62,9 +65,10 @@ struct PlanReviewView: View {
           Button("Cancel") { model.managementPreview = nil }.keyboardShortcut(.cancelAction)
           Spacer()
           Button("Apply reviewed changes") { model.applyReviewedIntegration() }
-            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-        }.controlSize(.large)
-      }.padding(24)
-    }.frame(width: 660, height: 640)
+            .buttonStyle(KedvioPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+        }.controlSize(.regular)
+      }.padding(20)
+    }.frame(width: 620, height: 620)
+      .background(KedvioStyle.surface).foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
 }

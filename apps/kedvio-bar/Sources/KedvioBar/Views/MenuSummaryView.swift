@@ -15,19 +15,32 @@ struct MenuSummaryView: View {
         } label: {
           Image(systemName: "arrow.clockwise")
         }
-        .buttonStyle(.bordered).disabled(!model.configured || model.refreshing)
+        .buttonStyle(.borderless).frame(width: 28, height: 28).disabled(
+          !model.configured || model.refreshing
+        )
         .accessibilityLabel("Refresh local reports")
-      }.padding(18)
+      }.padding(16)
       Divider()
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
           Label(
             model.inspection.value == nil
               ? "CLI unavailable"
               : model.inspection.isStale ? "Inspection is stale" : "CLI available",
             systemImage: model.inspection.isStale ? "exclamationmark.circle" : "cpu"
-          ).font(.caption).foregroundStyle(.secondary)
-          if let tokens = model.ordinary.value?.estimatedTokens {
+          ).font(.caption).foregroundStyle(KedvioStyle.secondary)
+          if model.inspection.value == nil {
+            VStack(alignment: .leading, spacing: 12) {
+              Image(systemName: "cpu").font(.system(size: 25)).foregroundStyle(KedvioStyle.accent)
+                .accessibilityHidden(true)
+              Text("Connect your Kedvio core").font(.system(size: 18, weight: .semibold))
+              Text("Install the bundled core or choose an existing CLI. No workspace is needed.")
+                .font(.callout).foregroundStyle(KedvioStyle.secondary)
+              Button("Set up Kedvio…") { navigate(.settings) }.buttonStyle(
+                KedvioPrimaryButtonStyle())
+              if let error = model.inspection.error { InlineNotice(message: error) }
+            }.padding(.vertical, 12)
+          } else if let tokens = model.ordinary.value?.estimatedTokens {
             HStack(alignment: .top, spacing: 14) {
               VStack(alignment: .leading, spacing: 7) {
                 Text("Output reduction").font(.caption.weight(.semibold))
@@ -36,9 +49,9 @@ struct MenuSummaryView: View {
                     .number.notation(.compactName).precision(.fractionLength(0...1)).locale(
                       Locale(identifier: "en_US")))
                 )
-                .font(.system(size: 32, weight: .semibold)).monospacedDigit()
+                .font(.system(size: 29, weight: .semibold)).monospacedDigit()
                 .help(tokens.formatted() + " estimated tokens reduced")
-                Text("estimated tokens").font(.caption).foregroundStyle(.secondary)
+                Text("estimated tokens").font(.caption).foregroundStyle(KedvioStyle.secondary)
               }.frame(maxWidth: .infinity, alignment: .leading)
               Divider()
               cacheSummary.frame(maxWidth: .infinity, alignment: .leading)
@@ -47,7 +60,7 @@ struct MenuSummaryView: View {
             VStack(alignment: .leading, spacing: 7) {
               Text("No recorded results yet").font(.system(size: 18, weight: .semibold))
               Text("Missing data is not zero. Configured tools work independently of measurement.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(KedvioStyle.secondary)
               Button("Measurement settings…") { navigate(.settings) }
                 .font(.caption).buttonStyle(.borderless)
             }
@@ -58,14 +71,15 @@ struct MenuSummaryView: View {
               !model.cache.isStale
             {
               VStack(alignment: .leading, spacing: 4) {
-                Text("Prompt cache").font(.caption.weight(.semibold))
+                Text("Prompt cache").font(.caption.weight(.semibold)).help(
+                  "Covered cache-read input share; not remaining quota or request hit rate")
                 Text(
                   cache.clients.map {
                     ($0.client == "codex" ? "Codex" : "Claude") + ": "
                       + $0.status.replacingOccurrences(of: "_", with: " ")
                   }.joined(separator: " · ")
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(KedvioStyle.secondary)
               }
             } else {
               cacheSummary
@@ -80,7 +94,7 @@ struct MenuSummaryView: View {
                 : consent == .unavailable
                   ? "Measurement consent unavailable" : "Output measurement off"
             )
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(KedvioStyle.secondary)
           }
           if let error = model.ordinary.error {
             InlineNotice(
@@ -89,11 +103,11 @@ struct MenuSummaryView: View {
           }
           if let date = model.ordinary.collectedAt {
             Text("Read \(date.formatted(date: .omitted, time: .shortened))")
-              .font(.caption2).foregroundStyle(.secondary)
+              .font(.caption2).foregroundStyle(KedvioStyle.secondary)
           }
           Divider()
-          Text("Integrations").font(.headline)
           if let core = model.inspection.value {
+            Text("Integrations").font(.system(size: 12, weight: .semibold))
             VStack(spacing: 0) {
               let groups = ClientGroup.group(core.integrations)
               ForEach(groups.filter { ["claude", "codex", "opencode"].contains($0.client) }) {
@@ -110,12 +124,9 @@ struct MenuSummaryView: View {
               }
             }
             Text("Configuration does not confirm recent execution.")
-              .font(.caption2).foregroundStyle(.secondary)
-          } else {
-            Button("Set up Kedvio…") { navigate(.settings) }
-            if let error = model.inspection.error { InlineNotice(message: error) }
+              .font(.caption2).foregroundStyle(KedvioStyle.secondary)
           }
-        }.padding(18)
+        }.padding(16)
       }
       Divider()
       VStack(spacing: 14) {
@@ -127,7 +138,7 @@ struct MenuSummaryView: View {
             Text("Pack workspace…").fontWeight(.medium)
             Spacer()
             Image(systemName: "chevron.right").font(.caption)
-          }.padding(10).background(Color.mint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+          }.padding(10).background(KedvioStyle.soft, in: RoundedRectangle(cornerRadius: 10))
         }.disabled(!model.configured || model.busy).buttonStyle(.plain)
         HStack {
           Button("Show dashboard") { navigate(.dashboard) }.keyboardShortcut("1")
@@ -143,7 +154,8 @@ struct MenuSummaryView: View {
       }.padding(16)
     }
     // Window-style menu extras need a preferred height; a maximum alone collapses a ScrollView.
-    .frame(width: 360, height: 600).background(Color(nsColor: .controlBackgroundColor)).tint(.mint)
+    .frame(width: 360, height: 560).background(KedvioStyle.surface)
+    .foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
   private func clientRow(_ group: ClientGroup) -> some View {
     VStack(spacing: 0) {
@@ -154,17 +166,21 @@ struct MenuSummaryView: View {
           ClientGlyph(client: group.client)
           Text(group.title).font(.callout.weight(.medium))
           Spacer(minLength: 4)
-          Text(group.summary).font(.caption).foregroundStyle(.secondary)
-          Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-        }.padding(.vertical, 10).contentShape(Rectangle())
+          StatusPill(
+            title: group.summary,
+            tone: group.needsReview || group.unavailable
+              ? .warning : group.configuredCount > 0 ? .verified : .neutral)
+          Image(systemName: "chevron.right").font(.caption2).foregroundStyle(KedvioStyle.secondary)
+        }.padding(.vertical, 9).contentShape(Rectangle())
       }.buttonStyle(.plain).help("Review \(group.title) configuration")
       Divider()
     }
   }
   private var cacheSummary: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Prompt cache").font(.caption.weight(.semibold))
-      Text("Covered cache-read input share").font(.caption2).foregroundStyle(.secondary)
+      Text("Prompt cache").font(.caption.weight(.semibold)).help(
+        "Covered cache-read input share; not remaining quota or request hit rate")
+
       if let report = model.cache.value {
         ForEach(report.clients) { client in
           VStack(alignment: .leading, spacing: 3) {
@@ -179,7 +195,7 @@ struct MenuSummaryView: View {
             }
             if client.status != "enabled" {
               Text(client.status.replacingOccurrences(of: "_", with: " "))
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(KedvioStyle.secondary)
             }
             if client.partial || client.observations?.coverage.incomplete == true {
               Text("Partial coverage").font(.caption2).foregroundStyle(.orange)
@@ -187,7 +203,7 @@ struct MenuSummaryView: View {
           }
         }
       } else {
-        Text("No cache report available").font(.caption).foregroundStyle(.secondary)
+        Text("No cache report available").font(.caption).foregroundStyle(KedvioStyle.secondary)
       }
       if let error = model.cache.error {
         InlineNotice(

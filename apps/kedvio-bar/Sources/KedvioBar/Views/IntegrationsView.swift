@@ -7,7 +7,7 @@ struct IntegrationsView: View {
   var body: some View {
     ScrollViewReader { proxy in
       ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
+        PageContent {
           PageHeading(
             title: "Integrations", subtitle: "Choose a client to manage its tools and connections.")
           if let core = model.inspection.value {
@@ -37,7 +37,7 @@ struct IntegrationsView: View {
                 symbol: "point.3.connected.trianglepath.dotted")
             }
           }
-        }.padding(28).frame(maxWidth: 1040, alignment: .leading).frame(maxWidth: .infinity)
+        }
       }.onChange(of: requestID, initial: true) { _, _ in
         if let client = focusedClient { proxy.scrollTo(client, anchor: .top) }
       }
@@ -55,7 +55,7 @@ private struct ClientIntegrationView: View {
   var body: some View {
     KedvioPanel {
       DisclosureGroup(isExpanded: $disclosure.expanded) {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
           if core.managementActions?.contains("setup-client") == true,
             ["claude", "codex", "opencode"].contains(group.client)
           {
@@ -63,7 +63,7 @@ private struct ClientIntegrationView: View {
               VStack(alignment: .leading, spacing: 4) {
                 Text("Catalog tools").font(.callout.weight(.semibold))
                 Text("Install supported tools and review their downloads and configuration.")
-                  .font(.caption).foregroundStyle(.secondary)
+                  .font(.caption).foregroundStyle(KedvioStyle.secondary)
               }.frame(maxWidth: .infinity, alignment: .leading)
               Button("Review setup…", action: reviewSetup).disabled(unavailable)
             }
@@ -73,16 +73,13 @@ private struct ClientIntegrationView: View {
             IntegrationMechanismView(
               model: model, integration: integration, unavailable: unavailable)
           }
-        }.padding(.top, 20)
+        }.padding(.top, 16)
       } label: {
         HStack(spacing: 14) {
-          Image(systemName: "terminal").font(.title3).foregroundStyle(.secondary)
-            .frame(width: 36, height: 36)
-            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-            .accessibilityHidden(true)
+          ClientGlyph(client: group.client)
           VStack(alignment: .leading, spacing: 4) {
             Text(group.title).font(.headline)
-            Text("Tools and connections").font(.caption).foregroundStyle(.secondary)
+            Text("Tools and connections").font(.caption).foregroundStyle(KedvioStyle.secondary)
           }
           Spacer(minLength: 12)
           StatusPill(
@@ -121,31 +118,45 @@ private struct IntegrationMechanismView: View {
   let unavailable: Bool
   @StateObject private var connectionEditor = DisclosureState()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  private func actionLabel(_ action: ManagementAction) -> String {
+    switch action {
+    case .connectMcp: return "Edit access…"
+    case .disconnectMcp: return "Review disconnection…"
+    case .enableOptimizer: return "Review enable…"
+    case .disableOptimizer: return "Review disable…"
+    default: return "Review setup…"
+    }
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack(alignment: .top) {
-        Text(integration.mechanismLabel).font(.callout.weight(.semibold))
-        Spacer()
-        StatusPill(title: integration.status.label, tone: integration.status.tone)
-      }
-      Text(integration.reason).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-      if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
-        Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
-          .foregroundStyle(.secondary)
-      }
-      HStack {
-        ForEach(ManagementAction.allCases, id: \.rawValue) { action in
-          if integration.supportedActions.contains(action.rawValue) {
-            Button("Review \(action.title.lowercased())…") {
-              if action == .connectMcp {
-                withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
-                  connectionEditor.expanded.toggle()
-                }
-              } else {
-                model.reviewIntegration(action, client: integration.client)
-              }
-            }.disabled(unavailable)
+      ViewThatFits(in: .horizontal) {
+        HStack(alignment: .top, spacing: 16) {
+          VStack(alignment: .leading, spacing: 6) {
+            mechanismHeading
+            Text(integration.reason).font(.callout).foregroundStyle(KedvioStyle.secondary)
+              .textSelection(
+                .enabled)
+            if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
+              Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
+                .foregroundStyle(KedvioStyle.secondary)
+            }
+          }.frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .trailing, spacing: 10) {
+            StatusPill(title: integration.status.label, tone: integration.status.tone)
+            actions
+          }.fixedSize(horizontal: true, vertical: false)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+          mechanismHeading
+          StatusPill(title: integration.status.label, tone: integration.status.tone)
+          Text(integration.reason).font(.callout).foregroundStyle(KedvioStyle.secondary)
+            .textSelection(
+              .enabled)
+          if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
+            Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
+              .foregroundStyle(KedvioStyle.secondary)
           }
+          actions
         }
       }
       if connectionEditor.expanded {
@@ -153,4 +164,28 @@ private struct IntegrationMechanismView: View {
       }
     }
   }
+  private var mechanismHeading: some View {
+    Text(
+      integration.mechanism == "scoped_mcp" ? "Workspace tools · MCP" : integration.mechanismLabel
+    )
+    .font(.callout.weight(.semibold))
+  }
+  private var actions: some View {
+    HStack {
+      ForEach(ManagementAction.allCases, id: \.rawValue) { action in
+        if integration.supportedActions.contains(action.rawValue) {
+          Button(actionLabel(action)) {
+            if action == .connectMcp {
+              withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+                connectionEditor.expanded.toggle()
+              }
+            } else {
+              model.reviewIntegration(action, client: integration.client)
+            }
+          }.disabled(unavailable)
+        }
+      }
+    }
+  }
+
 }

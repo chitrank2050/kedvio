@@ -13,6 +13,7 @@ struct ClientGroup: Identifiable {
     if needsReview { return "Needs review" }
     if unavailable { return "Inspection incomplete" }
     if configuredCount == 0 { return "Not configured" }
+    if configuredCount == mechanisms.count { return "Configured" }
     return "\(configuredCount) of \(mechanisms.count) configured"
   }
   static func group(_ integrations: [CoreIntegration]) -> [ClientGroup] {
