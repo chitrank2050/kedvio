@@ -1,0 +1,125 @@
+{
+  "date": "2026-11-04",
+  "pull_request": 31,
+  "branch": "feat/mac-companion",
+  "builds": {
+    "existing_core_and_export": {
+      "pid": 30907,
+      "app": "/private/tmp/kedvio-companion-execution/Kedvio-Material04.app/Contents/MacOS/KedvioBar",
+      "home": "/private/tmp/kedvio-material-final-acceptance/home",
+      "cli": "/private/tmp/kedvio-material-cli/bin/kedvio",
+      "app_sha256": "e4c4f391f8133c8dddeac3a6cb7a72b2b9f6e1e8bed11cc5124da70b8dd40ac6",
+      "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+    },
+    "no_core_bootstrap": {
+      "pid": 40316,
+      "app": "/private/tmp/kedvio-companion-execution/Kedvio-Material05.app/Contents/MacOS/KedvioBar",
+      "home": "/private/tmp/kedvio-material-bootstrap-acceptance/home",
+      "cli": "/private/tmp/kedvio-material-cli/bin/kedvio",
+      "app_sha256": "5688047af288949c0957ee51ade8aa542fab5a7ca61cee3a5b103d8cb297ac49",
+      "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+    },
+    "final": {
+      "pid": 46287,
+      "app": "/private/tmp/kedvio-companion-execution/Kedvio-Material07.app/Contents/MacOS/KedvioBar",
+      "home": "/private/tmp/kedvio-material-bootstrap-acceptance/home",
+      "cli": "/private/tmp/kedvio-material-bootstrap-acceptance/home/state/bin/kedvio",
+      "app_sha256": "d601b82cff4fc056d1f38510fa6f06fb16783260d1fed475dfd926937ed51bf7",
+      "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+    },
+    "completion_restart": {
+      "pid": 42457,
+      "app": "/private/tmp/kedvio-companion-execution/Kedvio-Material06.app/Contents/MacOS/KedvioBar",
+      "home": "/private/tmp/kedvio-material-bootstrap-acceptance/home",
+      "cli": "/private/tmp/kedvio-material-bootstrap-acceptance/home/state/bin/kedvio",
+      "app_sha256": "bb9178a66a7f5527e5890b0a0232f26ea45b443db6d2d4038745a8bd098537f0",
+      "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+    }
+  },
+  "reference_review": {
+    "app": "Installed Headroom 0.9.55",
+    "inspected": [
+      "Home",
+      "Optimize",
+      "Activity",
+      "Addons",
+      "Settings",
+      "setup disclosures",
+      "addon disclosures",
+      "history switching"
+    ],
+    "onboarding": "User-supplied installer screenshots; fresh competitor onboarding not rerun",
+    "changes": "No connector, scan, learning, privacy, account, login-item or install action performed",
+    "animation": "Interactions observed; easing/durations not instrumented"
+  },
+  "implementation": {
+    "native": "SwiftUI/AppKit, shared behind-window NSVisualEffectView, 96-point labeled rail, tinted reading fills, skippable first-run and local completion/replay",
+    "dependencies_added": false,
+    "new_polling_or_idle_animation": false,
+    "review_and_consent_contracts": "unchanged"
+  },
+  "native_evidence": [
+    "Material04: Welcome recognized an inspected existing core; client choice routed to Codex controls. Earlier Material03 Back preserved selection.",
+    "Material04: real Codex enable review opened; Escape cancelled. No optimizer marker or Codex guidance created.",
+    "Material04: native menu rendered with continuous material; bright background exposed insufficient secondary-text contrast. Final backdrop adds stabilizing tint. Title-bar white strip was fixed with full-size content.",
+    "Material04: menu Pack shortcut, native folder selection, full XML preview and native save-panel export produced complete 119-byte synthetic bundle.",
+    "Material05: fresh no-core profile showed reviewed installation and optional continue. Apply installed bundled core only to synthetic state/bin/kedvio; inspection connected it with measurement Off.",
+    "Material05: Skip opened workspace-free Overview, and Settings replay reopened Welcome.",
+    "Material06: restarting with the durable installed CLI retained completion and opened Overview instead of Welcome. Final changes after Material05 only lower the prominence of Continue without a core.",
+    "Material07 built and launched after the Home composition. Final native Home and tinted-menu inspection paused because the Mac locked; no unlock attempted."
+  ],
+  "isolation": {
+    "core_install": "Fresh cargo install into /private/tmp/kedvio-material-cli",
+    "normal_client_configs_modified": false,
+    "provider_requests": false,
+    "installed_cli_hash_matches": true,
+    "synthetic_optimizer_marker_absent": true,
+    "synthetic_codex_guidance_absent": true
+  },
+  "checks": {
+    "native_groups": 38,
+    "native_failures": 0,
+    "rust_passed": 579,
+    "rust_ignored": 2,
+    "rust_fmt": "passed",
+    "rust_clippy_all_targets_deny_warnings": "passed",
+    "rustdoc": "passed",
+    "review": "Fresh source review and targeted Home follow-up found no actionable findings; live acceptance remains distinct.",
+    "signature": "Final Material07 ad-hoc signature verification passed"
+  },
+  "export": {
+    "bytes": 119,
+    "sha256": "78291d72f1cdb3c0a91e022a00aca2277605494845832541344519c8e7e2bc26"
+  },
+  "previews": {
+    "kind": "Source-rendered fixtures, not actual screenshots or compositor qualification",
+    "files": [
+      "welcome-light.png",
+      "welcome-dark.png",
+      "overview-dark-sample.png",
+      "settings-dark-sample.png",
+      "menu-dark-empty.png",
+      "integrations-dark-sample.png",
+      "workspace-light-minimum.png",
+      "overview-dark-empty.png"
+    ]
+  },
+  "footprint": {
+    "final_executable_bytes": 3200976,
+    "previous_refined02_executable_bytes": 2893024,
+    "qualified_idle_memory_cpu_energy": false
+  },
+  "remaining": [
+    "Final Home/tinted-menu native inspection after the Mac is manually unlocked",
+    "User visual satisfaction",
+    "Complete keyboard/VoiceOver pass",
+    "Live reduced-transparency/increased-contrast and multiple background qualification",
+    "Minimum macOS 14 runtime",
+    "Controlled settled RSS/CPU/energy comparison"
+  ],
+  "release": {
+    "draft": true,
+    "merge_or_release": false,
+    "version_or_changelog_changed": false
+  }
+}

@@ -1,6 +1,6 @@
 # Kedvio native UI refinement proposal
 
-Status: the 2026-11-03 reference was approved for implementation, but the user rejected its native presentation on 2026-11-04. The requested refinement now uses neutral reading surfaces, restrained material controls and denser grouped settings. Final user visual acceptance remains open. This proposal changes presentation and interaction detail over existing flows, not the Rust/app boundary or committed feature scope. The user has authorized implementation in the existing PR #31.
+Status: the 2026-11-03 reference was approved for implementation, but the user rejected its native presentation on 2026-11-04. After live Headroom inspection, the user approved a further inline refinement: a native behind-window shell, 96-point labeled navigation rail, layered reading groups and skippable first-run flow. Final user visual acceptance remains open. This proposal changes presentation and interaction detail over existing flows, not the Rust/app boundary or committed feature scope. The user has authorized implementation in the existing PR #31.
 
 The earlier [visual review pack](visual-review/index.html) is retained as a historical reference; the current refinement is shown in [source-rendered previews](../../evaluations/mac-companion/previews/refinement/settings-dark-sample.png). It is a standalone, CSS-only design artifact: no JavaScript, package manifest, external fonts, network calls or real actions. It is not the installed app or evidence of native acceptance. Its external screen/state controls are review aids, not proposed app preferences.
 
@@ -45,18 +45,18 @@ All dimensions below are points for the eventual native implementation. The HTML
 | Token          | Proposal                                                                                                                               |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Main window    | Default 1040 × 700 including native chrome; qualify at 820 × 600 and a larger window                                                   |
-| Sidebar        | 190 wide by default; primary rows 36 high, inset 12; Diagnostics/Settings anchored below                                               |
+| Sidebar        | 96 wide; labeled icon destinations 76 × 64, 8-point gaps; Diagnostics/Settings anchored below                                          |
 | Content rhythm | 32 horizontal, 28 top; section separation 22–24; row padding 14–16; local gaps 6/8/12                                                  |
 | Type           | Page title 26 bold; section 14/20 semibold; body/control 13; secondary 12; metadata 11; no essential action conveyed only in tiny text |
 | Numbers        | Main estimate 40–43, menu estimate 29; tabular numerals; compact display retains access to full value                                  |
-| Shapes         | Window uses native corners; grouped surfaces radius 16; controls 10–12; avoid a separate oversized card for each disclosure            |
+| Shapes         | Window uses native corners; grouped surfaces radius 18; controls 10–12; avoid a separate oversized card for each disclosure            |
 | Light          | Ink `#202127`, secondary `#62646C`, canvas `#F5F5F7`, surface white, sidebar `#EEEEF2`, selection `#E2EEE9`, action `#176B50`          |
 | Dark           | Ink `#F4F4F6`, secondary `#B0B1BA`, canvas `#111215`, surface `#1D1E23`, sidebar `#191A1F`, selection `#263B34`, action text `#A7E6CB` |
 | Status         | Neutral setup state, subdued green configured state, amber needs-review/partial state; always include text/symbol evidence             |
 | Coverage       | Static, bounded, labeled bars only for known shares; no indeterminate animation or quota implication                                   |
 | Motion         | Only response to an action; approximately 120–180 ms opacity/selection feedback; no idle loops, parallax or animated counters          |
 
-Essential text must meet 4.5:1; focus/required control boundaries must remain distinct. Earlier palette contrast calculations do not qualify the revised tokens or native material. Reduced transparency uses opaque backgrounds; increased contrast strengthens necessary boundaries. Dark appearance uses its own palette, not inversion. macOS 26+ supplies native glass for the menu Pack control, with regular-material fallback on earlier systems. The menu header stays opaque: live inspection found a distracting grey band with material there.
+Essential text must meet 4.5:1; focus/required control boundaries must remain distinct. Earlier palette contrast calculations do not qualify the revised tokens or native material. Reduced transparency uses opaque backgrounds; increased contrast strengthens necessary boundaries. Dark appearance uses its own palette, not inversion. macOS 26+ supplies native glass for the menu Pack control, with regular-material fallback on earlier systems. The menu now uses one continuous system popover backdrop; its header has no separate material strip. Main-window content extends under the transparent title bar. Reading groups use a shared tinted fill, not additional blur passes.
 
 ## Surfaces and placements
 
@@ -95,7 +95,7 @@ The artifact demonstrates representative combinations, not a complete state mach
 
 ## Lightweight implementation boundary
 
-Keep SwiftUI/AppKit/Foundation and the independent Rust core. No web view, third-party UI runtime, remote font, new server/proxy, provider polling or decorative background work. The CSS-only artifact is a disposable design reference, not a proposal to ship HTML. Reuse shared components and presentation rules, rather than parallel app/menu logic.
+Keep SwiftUI/AppKit/Foundation and the independent Rust core. Use `NSVisualEffectView` with behind-window blending as the shared backdrop, with opaque fallbacks for reduced transparency and increased contrast. No web view, third-party UI runtime, remote font, new server/proxy, provider polling or decorative background work. The CSS-only artifact is a disposable design reference, not a proposal to ship HTML. Reuse shared components and presentation rules, rather than parallel app/menu logic.
 
 Manual mode retains no periodic report timer. Optional auto-refresh keeps the existing bounded, tolerant, sleep-aware behavior. Open one primary window; preserve jobs/previews across navigation and durable CLI behavior after app removal. The separate-repository evaluation stays deferred.
 
@@ -118,3 +118,9 @@ The November 4 screenshots showed an almost uniform green surface, oversized set
 ## Implemented evidence
 
 The [November 4 acceptance record](../../evaluations/mac-companion/native-acceptance.md#neutral-surface-refinement-2026-11-04) and [refinement receipt](../../evaluations/mac-companion/refinement-validation.json) describe the current build. Earlier `polish-validation.json` and previews remain historical evidence. Source renders and live interaction observations remain distinct; resource and accessibility qualification limits are explicit. PR #31 remains draft.
+
+## Approved live-reference implementation increment
+
+The user approved the five-step direction after the installed Headroom 0.9.55 review on November 4. The inspection covered Home, Optimize, Activity, Addons, Settings, setup explanations, disclosures and history switching; installer onboarding came from user screenshots. No connector, learning, privacy, installation or account setting was changed. Exact animation timing and a fresh Headroom onboarding session were not measured. The skill’s generic design-system search returned website hero patterns, which were rejected; targeted onboarding/reduced-motion guidance informed the native implementation.
+
+The first-run flow is local presentation state, not a new core subsystem. Welcome explains purpose; Your core recognizes an inspected selection or offers the existing reviewed installer/trusted-candidate selection; Your tools chooses an optional destination; Ready opens Overview or the selected client’s existing controls. It does not install tools or change measurement merely by advancing. Skip, Back, sidebar navigation and Settings replay remain available. Native controls retain keyboard semantics, action feedback respects reduced motion, and no idle animation/timer was added.

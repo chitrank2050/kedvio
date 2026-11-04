@@ -2,7 +2,7 @@
 
 Status: revised written design approved by the user’s instruction to continue on 2026-11-02. The user approved the native dashboard/integration-manager direction and confirmed that the app is optional, both onboarding routes use the Rust core, and the CLI remains independently usable. This revision supersedes the earlier passive-companion scope; the reconciled implementation plan is approved for inline execution. Existing candidate code and [acceptance evidence](../../evaluations/mac-companion/native-acceptance.md) remain useful, but do not establish completion of this revision.
 
-Visual review status (2026-11-04): the user rejected the earlier native presentation and requested a more polished refinement. The architecture remains approved. The [visual specification](mac-companion-visual-spec.md) now records neutral surfaces, material navigation/controls, compact settings and the shorter menu. The previous HTML reference is historical; final native/user acceptance is recorded separately from source previews and model tests.
+Visual review status (2026-11-04): after inspecting installed Headroom, the user approved a shared native translucent shell, narrow labeled navigation and a skippable first-run flow. The [visual specification](mac-companion-visual-spec.md) records the reconciled direction; [native acceptance](../../evaluations/mac-companion/native-acceptance.md#native-material-and-first-run-flow-2026-11-04) separates build-specific interactions from source renders. Final user satisfaction remains open; the old HTML and receipts are historical evidence.
 
 Release scope: optional Kedvio Bar is part of v0.4.0. Interim GitHub releases remain 0.3.x; this design makes no version bump or release decision.
 
