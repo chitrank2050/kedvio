@@ -66,7 +66,8 @@
     "Material05: fresh no-core profile showed reviewed installation and optional continue. Apply installed bundled core only to synthetic state/bin/kedvio; inspection connected it with measurement Off.",
     "Material05: Skip opened workspace-free Overview, and Settings replay reopened Welcome.",
     "Material06: restarting with the durable installed CLI retained completion and opened Overview instead of Welcome. Final changes after Material05 only lower the prominence of Continue without a core.",
-    "Material07 built and launched after the Home composition. Final native Home and tinted-menu inspection paused because the Mac locked; no unlock attempted."
+    "Material07 built and launched after the Home composition. Final native Home and tinted-menu inspection paused because the Mac locked; no unlock attempted.",
+    "Material07 after user manually unlocked the Mac: inspected actual open tinted menu and Home. Header/footer/client controls fit without clipping; text was visibly legible on the inspected desktop. More clients listed VS Code and Antigravity; selecting VS Code opened its integration controls. Home displayed the setup action and quiet rows; Set up integrations opened Claude Code controls. Left Home visible. This is visual observation, not instrumented contrast or animation certification."
   ],
   "isolation": {
     "core_install": "Fresh cargo install into /private/tmp/kedvio-material-cli",
@@ -85,7 +86,8 @@
     "rust_clippy_all_targets_deny_warnings": "passed",
     "rustdoc": "passed",
     "review": "Fresh source review and targeted Home follow-up found no actionable findings; live acceptance remains distinct.",
-    "signature": "Final Material07 ad-hoc signature verification passed"
+    "signature": "Final Material07 ad-hoc signature verification passed",
+    "final_native_home_menu": "Observed on final Material07 after manual unlock; navigation and layout passed in the inspected context."
   },
   "export": {
     "bytes": 119,
@@ -110,7 +112,6 @@
     "qualified_idle_memory_cpu_energy": false
   },
   "remaining": [
-    "Final Home/tinted-menu native inspection after the Mac is manually unlocked",
     "User visual satisfaction",
     "Complete keyboard/VoiceOver pass",
     "Live reduced-transparency/increased-contrast and multiple background qualification",
