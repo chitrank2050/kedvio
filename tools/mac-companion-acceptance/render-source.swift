@@ -12,6 +12,7 @@ import SwiftUI
     guard let defaults = UserDefaults(suiteName: suite) else { return }
     defer { defaults.removePersistentDomain(forName: suite) }
     let preferences = Preferences(defaults: defaults)
+    preferences.welcomeCompleted = true
     preferences.executable = "/synthetic/kedvio"
     preferences.root = "/synthetic/state"
     let model = AppModel(
@@ -52,6 +53,13 @@ import SwiftUI
       ("light", ColorScheme.light, NSAppearance.Name.aqua), ("dark", .dark, .darkAqua),
     ] {
       NSApp.appearance = NSAppearance(named: appearance)
+      model.replayWelcome()
+      try draw(
+        MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 1040, height: 700),
+        to: base.appendingPathComponent("welcome-\(name).png"))
+      model.finishWelcome()
+
       try draw(
         MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
         size: NSSize(width: 1040, height: 700),
@@ -96,6 +104,20 @@ import SwiftUI
       MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, .dark),
       size: NSSize(width: 1040, height: 700),
       to: base.appendingPathComponent("overview-dark-stale.png"))
+    model.inspection.update(
+      .success(
+        CoreInspection(
+          schema: 1, coreVersion: "0.3.2", executable: "/synthetic/kedvio",
+          root: "/synthetic/state",
+          managementSchema: 1, managementActions: [], operations: nil, cacheSchema: 1,
+          integrations: integrations.map {
+            CoreIntegration(
+              client: $0.client, mechanism: $0.mechanism,
+              status: .notConfigured, enabled: false, reason: "Illustrative fresh profile",
+              activity: nil,
+              supportedActions: [], reconfigurable: false)
+          },
+          consent: CoreConsent(ordinary: .disabled, claude: .disabled, codex: .disabled))))
     model.ordinary = ReportOutcome<OrdinaryReport>()
     model.ordinary.update(
       .success(

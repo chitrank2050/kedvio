@@ -15,6 +15,10 @@ struct Preferences {
     }
     nonmutating set { defaults.set(newValue, forKey: "selectedRoot") }
   }
+  var welcomeCompleted: Bool {
+    get { defaults.bool(forKey: "welcomeCompleted") }
+    nonmutating set { defaults.set(newValue, forKey: "welcomeCompleted") }
+  }
   var automaticRefresh: Bool {
     get { defaults.bool(forKey: "automaticRefresh") }
     nonmutating set { defaults.set(newValue, forKey: "automaticRefresh") }

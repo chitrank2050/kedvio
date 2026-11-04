@@ -7,53 +7,62 @@ struct MainView: View {
     self.model = model
     _navigation = StateObject(wrappedValue: navigation)
   }
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @StateObject private var interaction = NavigationInteraction()
+  @Namespace private var selection
   var body: some View {
     HStack(spacing: 0) {
-      VStack(alignment: .leading, spacing: 0) {
-        KedvioBrand().padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 24)
-        VStack(spacing: 3) {
-          ForEach([AppSection.dashboard, .integrations, .workspace]) { item in
-            navigationButton(item)
-          }
-        }.padding(.horizontal, 12)
+      VStack(spacing: 0) {
+        KedvioBrand(compact: true, markOnly: true)
+          .padding(.top, 24).padding(.bottom, 28)
+          .accessibilityLabel("Kedvio")
+        VStack(spacing: 8) {
+          ForEach([AppSection.dashboard, .integrations, .workspace]) { navigationButton($0) }
+        }
         Spacer(minLength: 24)
-        VStack(spacing: 3) {
+        VStack(spacing: 8) {
           navigationButton(.diagnostics)
           navigationButton(.settings)
-        }.padding(.horizontal, 12)
-        VStack(alignment: .leading, spacing: 5) {
-          Label(
-            model.inspection.value == nil
-              ? "CLI unavailable"
-              : model.inspection.isStale ? "Inspection is stale" : "CLI available",
-            systemImage: "cpu"
-          )
-          .font(.caption.weight(.medium))
-          if let core = model.inspection.value {
-            Text("Kedvio \(core.coreVersion)").font(.caption).foregroundStyle(KedvioStyle.secondary)
-          }
-        }.padding(20)
+        }
+        Circle().fill(
+          model.inspection.value == nil
+            ? KedvioStyle.secondary
+            : model.inspection.isStale ? KedvioStyle.warning : KedvioStyle.meter
+        )
+        .frame(width: 6, height: 6).padding(.top, 20).padding(.bottom, 22)
+        .help(
+          model.inspection.value == nil
+            ? "Core unavailable"
+            : model.inspection.isStale ? "Inspection is stale" : "Core available"
+        )
+        .accessibilityLabel(
+          model.inspection.value == nil
+            ? "Core unavailable"
+            : model.inspection.isStale ? "Inspection is stale" : "Core available")
       }
-      .frame(width: 190)
-      .background { NavigationMaterial() }
-      Divider()
-
+      .frame(width: 96)
+      .background(KedvioStyle.sidebar.opacity(0.22))
+      Rectangle().fill(KedvioStyle.border.opacity(0.5)).frame(width: 1)
       Group {
-        switch navigation.section ?? .dashboard {
-        case .dashboard:
-          DashboardView(
-            model: model, showSettings: { navigation.section = .settings },
-            showIntegrations: { navigation.select(.integrations, client: $0) },
-            showWorkspace: { navigation.select(.workspace) })
-        case .integrations:
-          IntegrationsView(
-            model: model, focusedClient: navigation.client, requestID: navigation.requestID)
-        case .workspace: WorkspaceView(model: model)
-        case .diagnostics: DiagnosticsView(model: model)
-        case .settings: SettingsView(model: model)
+        if model.showingWelcome {
+          FirstRunView(model: model) { section, client in navigation.select(section, client: client)
+          }
+        } else {
+          switch navigation.section ?? .dashboard {
+          case .dashboard:
+            DashboardView(
+              model: model, showSettings: { navigation.select(.settings) },
+              showIntegrations: { navigation.select(.integrations, client: $0) },
+              showWorkspace: { navigation.select(.workspace) })
+          case .integrations:
+            IntegrationsView(
+              model: model, focusedClient: navigation.client, requestID: navigation.requestID)
+          case .workspace: WorkspaceView(model: model)
+          case .diagnostics: DiagnosticsView(model: model)
+          case .settings: SettingsView(model: model)
+          }
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KedvioStyle.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if model.managementBusy || model.managementStatus != nil {
             ManagementBanner(model: model)
@@ -61,6 +70,7 @@ struct MainView: View {
         }
     }
     .frame(minWidth: 820, minHeight: 600)
+    .background { WindowMaterial().ignoresSafeArea() }
     .foregroundStyle(KedvioStyle.ink)
     .font(.system(size: 13))
     .buttonStyle(KedvioSecondaryButtonStyle())
@@ -79,23 +89,33 @@ struct MainView: View {
     .task { if model.inspection.value == nil { model.refresh() } }
   }
   private func navigationButton(_ item: AppSection) -> some View {
-    let selected = (navigation.section ?? .dashboard) == item
+    let selected = !model.showingWelcome && (navigation.section ?? .dashboard) == item
     return Button {
-      navigation.select(item)
-    } label: {
-      HStack(spacing: 12) {
-        Image(systemName: item.symbol).symbolRenderingMode(.monochrome).frame(width: 20)
-          .foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
-        Text(item.rawValue).foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
+      model.finishWelcome()
+      withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 1)) {
+        navigation.select(item)
       }
-      .font(.system(size: 13, weight: selected ? .semibold : .regular))
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 36)
+    } label: {
+      VStack(spacing: 6) {
+        Image(systemName: item.symbol).font(
+          .system(size: 21, weight: selected ? .semibold : .regular)
+        )
+        .frame(height: 25).accessibilityHidden(true)
+        Text(item.rawValue).font(.system(size: 10, weight: selected ? .semibold : .medium))
+      }
       .foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
-      .background(
-        selected ? KedvioStyle.selected : Color.clear, in: RoundedRectangle(cornerRadius: 10)
-      )
-      .contentShape(RoundedRectangle(cornerRadius: 9))
+      .frame(width: 76, height: 64)
+      .background {
+        if selected {
+          RoundedRectangle(cornerRadius: 16).fill(KedvioStyle.selected)
+            .matchedGeometryEffect(id: "navigation", in: selection)
+        } else if interaction.hoveredSection == item {
+          RoundedRectangle(cornerRadius: 16).fill(KedvioStyle.surface.opacity(0.35))
+        }
+      }.contentShape(RoundedRectangle(cornerRadius: 16))
     }.buttonStyle(.plain)
+      .onHover { interaction.hoveredSection = $0 ? item : nil }
+      .help(item.rawValue)
       .accessibilityAddTraits(selected ? [.isSelected] : [])
   }
 }
@@ -141,4 +161,8 @@ struct ManagementBanner: View {
       }
     }.overlay(alignment: .top) { Divider() }
   }
+}
+
+private final class NavigationInteraction: ObservableObject {
+  @Published var hoveredSection: AppSection?
 }

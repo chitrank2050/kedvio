@@ -58,6 +58,11 @@ struct SettingsView: View {
           Text("Managed through the CLI. Opening or refreshing the app enables no collection.")
             .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
         }
+        HStack {
+          Text("New to Kedvio?").foregroundStyle(KedvioStyle.secondary)
+          Spacer()
+          Button("Getting started…") { model.replayWelcome() }.disabled(model.busy)
+        }.font(.system(size: 12))
         DisclosureGroup("Advanced connection") {
           KedvioPanel {
             VStack(alignment: .leading, spacing: 18) {

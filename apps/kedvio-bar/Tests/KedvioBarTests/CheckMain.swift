@@ -52,6 +52,9 @@ struct CheckMain {
     await run("menu has a usable intrinsic window size") {
       try await PresentationTests().testMenuFitsARealWindowInsteadOfCollapsing()
     }
+    await run("welcome progress is local and replayable") {
+      try await PresentationTests().testWelcomeProgressIsLocalAndReplayable()
+    }
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()

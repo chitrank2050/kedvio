@@ -43,14 +43,49 @@ struct KedvioGlass: ViewModifier {
   }
 }
 
-struct NavigationMaterial: View {
+/// One system backdrop blends with the desktop, rather than simulating glass with a flat tint.
+struct WindowMaterial: View {
+  var material: NSVisualEffectView.Material = .windowBackground
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
   var body: some View {
-    if reduceTransparency {
-      KedvioStyle.sidebar
+    if reduceTransparency || contrast == .increased {
+      KedvioStyle.canvas
     } else {
-      Rectangle().fill(.regularMaterial).overlay(KedvioStyle.sidebar.opacity(0.35))
+      NativeWindowMaterial(material: material)
+        .overlay(KedvioStyle.canvas.opacity(material == .popover ? 0.45 : 0.10))
     }
+  }
+}
+
+private struct NativeWindowMaterial: NSViewRepresentable {
+  let material: NSVisualEffectView.Material
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.blendingMode = .behindWindow
+    view.state = .followsWindowActiveState
+    view.material = material
+    return view
+  }
+  func updateNSView(_ view: NSVisualEffectView, context: Context) { view.material = material }
+}
+
+/// Content groups inherit the window's depth without stacking extra blur passes.
+struct ReadingSurface: View {
+  var radius: CGFloat = 18
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var scheme
+  var body: some View {
+    RoundedRectangle(cornerRadius: radius)
+      .fill(
+        KedvioStyle.surface.opacity(
+          reduceTransparency || contrast == .increased ? 1 : scheme == .dark ? 0.58 : 0.74)
+      )
+      .overlay {
+        RoundedRectangle(cornerRadius: radius).strokeBorder(
+          contrast == .increased ? KedvioStyle.secondary : KedvioStyle.border.opacity(0.7))
+      }
   }
 }
 
@@ -80,17 +115,20 @@ struct SettingsRow<Control: View>: View {
 /// Native button semantics with stable semantic colors in both appearances.
 struct KedvioPrimaryButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: 13, weight: .medium))
       .padding(.horizontal, 12).padding(.vertical, 7)
       .foregroundStyle(KedvioStyle.surface)
       .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 10))
       .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
   }
 }
 
 struct KedvioSecondaryButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: 13, weight: .medium))
       .padding(.horizontal, 11).padding(.vertical, 6)
@@ -101,6 +139,7 @@ struct KedvioSecondaryButtonStyle: ButtonStyle {
       )
       .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(KedvioStyle.border))
       .opacity(enabled ? 1 : 0.4)
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
   }
 }
 
@@ -120,19 +159,13 @@ final class DisclosureState: ObservableObject {
   @Published var expanded = false
 }
 
-/// Quiet, opaque content surfaces keep translucent navigation from competing with data.
+/// Shared reading groups retain separation and accessible opaque fallbacks.
 struct KedvioPanel<Content: View>: View {
-  @Environment(\.colorSchemeContrast) private var contrast
-  var inset: CGFloat = 16
+  var inset: CGFloat = 18
   @ViewBuilder var content: Content
   var body: some View {
     content.padding(inset).frame(maxWidth: .infinity, alignment: .leading)
-      .background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-      .overlay {
-        RoundedRectangle(cornerRadius: 16)
-          .strokeBorder(
-            contrast == .increased ? KedvioStyle.secondary : KedvioStyle.border, lineWidth: 1)
-      }
+      .background { ReadingSurface() }
   }
 }
 
@@ -231,6 +264,7 @@ extension ConfigurationState {
 /// Shared visual identity uses system glyphs and native colors without image dependencies.
 struct KedvioBrand: View {
   var compact = false
+  var markOnly = false
   var body: some View {
     HStack(spacing: 9) {
       Text("K").font(.system(size: compact ? 18 : 21, weight: .bold, design: .rounded))
@@ -239,7 +273,7 @@ struct KedvioBrand: View {
         .overlay(alignment: .bottom) {
           Capsule().fill(KedvioStyle.meter).frame(width: 13, height: 2).padding(.bottom, 5)
         }.accessibilityHidden(true)
-      Text("Kedvio").font(.system(size: compact ? 16 : 18, weight: .semibold))
+      if !markOnly { Text("Kedvio").font(.system(size: compact ? 16 : 18, weight: .semibold)) }
     }
   }
 }

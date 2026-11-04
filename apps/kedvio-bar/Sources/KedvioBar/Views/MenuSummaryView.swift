@@ -17,7 +17,7 @@ struct MenuSummaryView: View {
             width: 28, height: 28)
         }.buttonStyle(.borderless).disabled(!model.configured || model.refreshing)
           .accessibilityLabel("Refresh local reports")
-      }.padding(.horizontal, 18).padding(.vertical, 12).background(KedvioStyle.canvas)
+      }.padding(.horizontal, 18).padding(.vertical, 12)
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
           HStack(spacing: 6) {
@@ -115,7 +115,7 @@ struct MenuSummaryView: View {
       }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
     }
     // A preferred height keeps the native menu window from collapsing around its scrolling middle.
-    .frame(width: 360, height: 500).background(KedvioStyle.canvas)
+    .frame(width: 360, height: 500).background { WindowMaterial(material: .popover) }
     .foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
   @ViewBuilder private var results: some View {

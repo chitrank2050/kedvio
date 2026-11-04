@@ -34,6 +34,7 @@ final class AppModel: ObservableObject {
       configureRefreshTimer()
     }
   }
+  @Published var showingWelcome: Bool
   @Published var ordinary = ReportOutcome<OrdinaryReport>()
   @Published var cache = ReportOutcome<CacheReport>()
   @Published var inspection = ReportOutcome<CoreInspection>()
@@ -105,6 +106,7 @@ final class AppModel: ObservableObject {
     executable = preferences.executable
     root = preferences.root
     automaticRefresh = preferences.automaticRefresh
+    showingWelcome = !preferences.welcomeCompleted
     let staging =
       stagingBase
       ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -114,6 +116,12 @@ final class AppModel: ObservableObject {
     configureRefreshTimer()
     if automaticRefresh { refresh() }
   }
+
+  func finishWelcome() {
+    preferences.welcomeCompleted = true
+    showingWelcome = false
+  }
+  func replayWelcome() { showingWelcome = true }
 
   var refreshScheduled: Bool { refreshTimer?.isValid == true }
   private func configureRefreshTimer() {

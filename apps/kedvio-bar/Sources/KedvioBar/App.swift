@@ -24,12 +24,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       arguments.contains("--workspace")
       ? .workspace : arguments.contains("--settings") ? .settings : .dashboard
     navigation.select(initial)
+    if initial != .dashboard { AppModel.shared.finishWelcome() }
     let window = NSWindow(
       contentViewController: NSHostingController(
         rootView: MainView(model: AppModel.shared, navigation: navigation)))
     window.title = "Kedvio"
-    window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.titlebarAppearsTransparent = true
+    window.isOpaque = false
+    window.backgroundColor = .clear
     window.toolbarStyle = .unifiedCompact
     window.setContentSize(NSSize(width: 1040, height: 700))
     window.isReleasedWhenClosed = false
@@ -39,7 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     entryWindow = window
   }
   func showMain(section: AppSection? = nil, client: String? = nil) {
-    if let section { navigation.select(section, client: client) }
+    if let section {
+      AppModel.shared.finishWelcome()
+      navigation.select(section, client: client)
+    }
     entryWindow?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }

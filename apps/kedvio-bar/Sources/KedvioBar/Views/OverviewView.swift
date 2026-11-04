@@ -23,7 +23,8 @@ struct OverviewView: View {
             )
             .font(.callout).foregroundStyle(KedvioStyle.secondary)
           }
-        }.padding(.vertical, 10)
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+          .background { ReadingSurface() }
       } else {
         ViewThatFits(in: .horizontal) {
           HStack(alignment: .top, spacing: 16) {

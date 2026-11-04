@@ -21,6 +21,40 @@ struct PresentationTests {
     await model.shutdown()
   }
 
+  @MainActor
+  func testWelcomeProgressIsLocalAndReplayable() async throws {
+    let suite = "com.kedvio.companion.test.welcome.\(UUID().uuidString)"
+    guard let defaults = UserDefaults(suiteName: suite) else {
+      checkFailure("Missing preferences")
+      return
+    }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let preferences = Preferences(defaults: defaults)
+    preferences.executable = "/trusted/kedvio"
+    preferences.root = base.path
+    let model = AppModel(preferences: preferences, stagingBase: base, packagedEngine: nil)
+    checkTrue(model.showingWelcome)
+    model.finishWelcome()
+    checkTrue(!model.showingWelcome)
+    checkTrue(preferences.welcomeCompleted)
+    model.replayWelcome()
+    checkTrue(model.showingWelcome)
+    checkTrue(preferences.welcomeCompleted)
+    model.finishWelcome()
+    let restored = AppModel(preferences: preferences, stagingBase: base, packagedEngine: nil)
+    checkTrue(!restored.showingWelcome)
+    checkEqual(preferences.executable, "/trusted/kedvio")
+    checkEqual(preferences.root, base.path)
+    checkTrue(!preferences.automaticRefresh)
+    checkNil(model.managementPreview)
+    checkNil(model.managementOperation)
+    checkTrue(!model.refreshScheduled)
+    await model.shutdown()
+    await restored.shutdown()
+  }
+
   func testEmptyResultsKeepKnownZeroAndCacheRecords() {
     func ordinary(_ status: String, tokens: UInt64? = nil, events: UInt64 = 0) -> OrdinaryReport {
       OrdinaryReport(

@@ -22,6 +22,24 @@ struct DashboardView: View {
               message: "Inspection is stale. Refresh before reviewing changes.",
               symbol: "exclamationmark.circle")
           }
+          let groups = ClientGroup.group(core.integrations)
+          if !groups.isEmpty
+            && groups.allSatisfy({ $0.configuredCount == 0 && !$0.needsReview && !$0.unavailable })
+          {
+            KedvioPanel {
+              HStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .leading, spacing: 7) {
+                  Text("Start with your coding tools").font(.system(size: 18, weight: .semibold))
+                  Text(
+                    "Choose a client, inspect its options and review the changes before you connect."
+                  )
+                  .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button("Set up integrations") { showIntegrations(nil) }
+                  .buttonStyle(KedvioPrimaryButtonStyle())
+              }
+            }
+          }
           OverviewView(model: model)
           VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -29,27 +47,30 @@ struct DashboardView: View {
               Spacer()
               Button("Manage") { showIntegrations(nil) }.buttonStyle(.borderless)
             }
-            VStack(spacing: 0) {
-              ForEach(ClientGroup.group(core.integrations)) { group in
-                Button {
-                  showIntegrations(group.client)
-                } label: {
-                  HStack(spacing: 12) {
-                    ClientGlyph(client: group.client)
-                    Text(group.title).font(.callout.weight(.medium))
-                    Spacer()
-                    StatusPill(
-                      title: group.summary,
-                      tone: group.needsReview || group.unavailable
-                        ? .warning : group.configuredCount > 0 ? .verified : .neutral)
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(
-                      KedvioStyle.secondary)
-                  }.padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                if group.id != ClientGroup.group(core.integrations).last?.id { Divider() }
+            KedvioPanel(inset: 4) {
+              VStack(spacing: 0) {
+                let primary = groups.filter { ["claude", "codex", "opencode"].contains($0.client) }
+                ForEach(primary) { group in
+                  clientRow(group)
+                  if group.id != primary.last?.id { Divider().padding(.leading, 56) }
+                }
+                let additional = groups.filter {
+                  !["claude", "codex", "opencode"].contains($0.client)
+                }
+                if !additional.isEmpty {
+                  Menu {
+                    ForEach(additional) { group in
+                      Button(group.title + " · " + group.summary) { showIntegrations(group.client) }
+                    }
+                  } label: {
+                    HStack {
+                      Text("More clients (\(additional.count))")
+                      Spacer()
+                    }.font(.system(size: 12)).padding(12)
+                  }.menuStyle(.borderlessButton)
+                }
               }
-            }.background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
-              .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(KedvioStyle.border))
+            }
             Text("Configuration status verifies setup, not recent execution.")
               .font(.caption).foregroundStyle(KedvioStyle.secondary)
           }
@@ -90,4 +111,26 @@ struct DashboardView: View {
       }
     }
   }
+  private func clientRow(_ group: ClientGroup) -> some View {
+    Button {
+      showIntegrations(group.client)
+    } label: {
+      HStack(spacing: 14) {
+        ClientGlyph(client: group.client)
+        Text(group.title).font(.system(size: 13, weight: .semibold))
+        Spacer()
+        Text(group.summary == "Not configured" ? "Set up" : group.summary)
+          .font(.system(size: 12, weight: .medium))
+          .foregroundStyle(
+            group.needsReview || group.unavailable
+              ? KedvioStyle.warning
+              : group.configuredCount > 0 ? KedvioStyle.accent : KedvioStyle.secondary)
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+          .foregroundStyle(KedvioStyle.secondary).accessibilityHidden(true)
+      }.padding(.horizontal, 14).frame(minHeight: 56).contentShape(Rectangle())
+    }.buttonStyle(.plain)
+      .help(group.summary + ". Configuration does not confirm recent execution.")
+      .accessibilityLabel(group.title + ", " + group.summary)
+  }
+
 }
