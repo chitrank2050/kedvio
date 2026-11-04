@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-04",
+  "branch": "feat/mac-companion",
+  "pull_request": 31,
+  "build": {
+    "pid": 91223,
+    "app": "/private/tmp/kedvio-companion-execution/Kedvio-Refined02.app/Contents/MacOS/KedvioBar",
+    "home": "/private/tmp/kedvio-refined-final-acceptance/home",
+    "cli": "/private/tmp/kedvio-premium-cli/bin/kedvio",
+    "app_sha256": "8471ce5caad34503cb54ac152c05a53ab272ae557188dfa9ae1a50a58ef42081",
+    "cli_sha256": "25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295"
+  },
+  "installation": {
+    "cli": "fresh cargo install --path . --locked --offline into isolated prefix",
+    "profile": "fresh --test-home",
+    "normal_client_configs_modified": false,
+    "provider_requests": false
+  },
+  "native_observations": [
+    "Final Refined02 opens Overview without a workspace or measurement consent.",
+    "Final menu visibly fits its 360 by 500 point surface; header/footer and three primary clients visible. Pack control renders native glass. Header changed to opaque canvas after live material showed a distracting grey band.",
+    "Selecting Codex in the menu opens Integrations with Codex selected.",
+    "Review enable opens a sheet with exact isolated paths. Escape closes it; optimizer marker and Codex guidance remain absent.",
+    "Settings shows compact installation rows, Manual refresh and independent Off measurement states.",
+    "Selected disposable workspace in native chooser, packed main.rs, inspected complete XML, and exported through native save panel. Status reports Complete bundle exported."
+  ],
+  "export": {
+    "bytes": 131,
+    "sha256": "6ecf5c61a99d7796a00b7c5593d80fb1c417022bf1bd34e437a33f8a840b39c8",
+    "complete": true
+  },
+  "checks": {
+    "native_test_groups_passed": 37,
+    "rust_tests_passed": 579,
+    "rust_tests_ignored": 2,
+    "rust_fmt": "passed",
+    "rust_clippy_all_targets_deny_warnings": "passed",
+    "rustdoc": "passed",
+    "independent_review": "No Critical, Important or actionable Minor findings; final header-only material removal followed review.",
+    "signature": "ad-hoc signature verification passed",
+    "same_identity_duplicate": "Secondary process exited 0; exact primary remained alive. Process evidence does not visually count status icons."
+  },
+  "previews": {
+    "kind": "source-rendered NSHostingView fixtures, not live app screenshots",
+    "files": [
+      "overview-light-sample.png",
+      "overview-dark-sample.png",
+      "settings-light-sample.png",
+      "settings-dark-sample.png",
+      "menu-light-empty.png",
+      "menu-dark-empty.png",
+      "menu-dark-sample.png",
+      "menu-dark-disconnected.png",
+      "integrations-dark-sample.png",
+      "review-dark-sample.png",
+      "workspace-light-minimum.png"
+    ],
+    "native_glass_rendering": "Source rendering does not reproduce live compositor material; live panel was inspected separately."
+  },
+  "footprint": {
+    "executable_bytes": 2893024,
+    "previous_polish05_executable_bytes": 2739408,
+    "change_percent": 5.61,
+    "qualification": "Executable comparison only, not app-bundle/RSS/CPU/energy qualification. Growth adds shared surface/material/settings composition; no runtime dependency, web view, idle animation or new polling loop."
+  },
+  "remaining_acceptance": [
+    "Final user visual satisfaction",
+    "Complete keyboard and VoiceOver pass",
+    "Live increased-contrast and reduced-transparency qualification",
+    "Minimum macOS 14 runtime qualification",
+    "Controlled settled RSS, CPU and energy comparison"
+  ],
+  "release": {
+    "draft": true,
+    "merge_authorized": false,
+    "version_or_changelog_changed": false
+  }
+}
