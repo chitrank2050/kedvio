@@ -26,14 +26,15 @@ struct OverviewView: View {
         }.padding(.vertical, 10)
       } else {
         ViewThatFits(in: .horizontal) {
-          HStack(alignment: .top, spacing: 28) {
-            outputCard.frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
-            Divider()
-            cacheCard.frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
+          HStack(alignment: .top, spacing: 16) {
+            KedvioPanel { outputCard.frame(minHeight: 190, alignment: .topLeading) }
+              .frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
+            KedvioPanel { cacheCard.frame(minHeight: 190, alignment: .topLeading) }
+              .frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
           }.fixedSize(horizontal: false, vertical: true)
           VStack(spacing: 16) {
-            outputCard
-            cacheCard
+            KedvioPanel { outputCard }
+            KedvioPanel { cacheCard }
           }
         }
       }

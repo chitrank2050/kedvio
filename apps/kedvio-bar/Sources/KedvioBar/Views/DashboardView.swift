@@ -9,7 +9,7 @@ struct DashboardView: View {
     ScrollView {
       PageContent {
         HStack(alignment: .top) {
-          PageHeading(title: "Overview", subtitle: "A little more room for what matters.")
+          PageHeading(title: "Overview", subtitle: "Local results and connections.")
           Spacer()
           if let date = model.ordinary.collectedAt {
             Text("Output read \(date.formatted(date: .omitted, time: .shortened))")
@@ -48,8 +48,8 @@ struct DashboardView: View {
                 }.buttonStyle(.plain)
                 if group.id != ClientGroup.group(core.integrations).last?.id { Divider() }
               }
-            }.background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 11))
-              .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(KedvioStyle.border))
+            }.background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+              .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(KedvioStyle.border))
             Text("Configuration status verifies setup, not recent execution.")
               .font(.caption).foregroundStyle(KedvioStyle.secondary)
           }

@@ -10,7 +10,7 @@ struct MainView: View {
   var body: some View {
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
-        KedvioBrand().padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 28)
+        KedvioBrand().padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 24)
         VStack(spacing: 3) {
           ForEach([AppSection.dashboard, .integrations, .workspace]) { item in
             navigationButton(item)
@@ -32,11 +32,10 @@ struct MainView: View {
           if let core = model.inspection.value {
             Text("Kedvio \(core.coreVersion)").font(.caption).foregroundStyle(KedvioStyle.secondary)
           }
-          Text("Local by design").font(.caption).foregroundStyle(KedvioStyle.secondary)
         }.padding(20)
       }
       .frame(width: 190)
-      .background(KedvioStyle.sidebar)
+      .background { NavigationMaterial() }
       Divider()
 
       Group {
@@ -54,7 +53,7 @@ struct MainView: View {
         case .settings: SettingsView(model: model)
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(KedvioStyle.surface)
+        .background(KedvioStyle.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if model.managementBusy || model.managementStatus != nil {
             ManagementBanner(model: model)
@@ -89,11 +88,11 @@ struct MainView: View {
           .foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
         Text(item.rawValue).foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
       }
-      .font(.system(size: 13, weight: selected ? .semibold : .medium))
+      .font(.system(size: 13, weight: selected ? .semibold : .regular))
       .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 36)
       .foregroundStyle(selected ? KedvioStyle.ink : KedvioStyle.secondary)
       .background(
-        selected ? KedvioStyle.selected : Color.clear, in: RoundedRectangle(cornerRadius: 9)
+        selected ? KedvioStyle.selected : Color.clear, in: RoundedRectangle(cornerRadius: 10)
       )
       .contentShape(RoundedRectangle(cornerRadius: 9))
     }.buttonStyle(.plain)

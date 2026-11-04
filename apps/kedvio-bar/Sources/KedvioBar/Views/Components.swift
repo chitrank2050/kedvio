@@ -3,16 +3,17 @@ import SwiftUI
 
 /// Semantic colors adapt together instead of depending on a user's accent preference.
 enum KedvioStyle {
-  static let ink = adaptive(0x18281F, 0xE7EEE9)
-  static let secondary = adaptive(0x596B60, 0xACBBB1)
-  static let surface = adaptive(0xFFFFFF, 0x1C2420)
-  static let sidebar = adaptive(0xEDF4EF, 0x19221D)
-  static let border = adaptive(0xE1E8E3, 0x354139)
-  static let selected = adaptive(0xDCEFE2, 0x2C4436)
-  static let accent = adaptive(0x176044, 0xB4E2C7)
-  static let soft = adaptive(0xEDF7F0, 0x263B2E)
-  static let meter = adaptive(0x58B384, 0x72C596)
-  static let warning = adaptive(0x805319, 0xE8C388)
+  static let ink = adaptive(0x202127, 0xF4F4F6)
+  static let secondary = adaptive(0x62646C, 0xB0B1BA)
+  static let canvas = adaptive(0xF5F5F7, 0x111215)
+  static let surface = adaptive(0xFFFFFF, 0x1D1E23)
+  static let sidebar = adaptive(0xEEEEF2, 0x191A1F)
+  static let border = adaptive(0xE3E3E9, 0x32333B)
+  static let selected = adaptive(0xE2EEE9, 0x263B34)
+  static let accent = adaptive(0x176B50, 0xA7E6CB)
+  static let soft = adaptive(0xEDF5F1, 0x23352E)
+  static let meter = adaptive(0x469B79, 0x83D9B2)
+  static let warning = adaptive(0x825214, 0xEBC58B)
   private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
     Color(
       nsColor: NSColor(name: nil) { appearance in
@@ -24,6 +25,58 @@ enum KedvioStyle {
   }
 }
 
+/// Material belongs to navigation and controls, with opaque accessibility and older-system fallbacks.
+struct KedvioGlass: ViewModifier {
+  var radius: CGFloat = 12
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorSchemeContrast) private var contrast
+  @ViewBuilder func body(content: Content) -> some View {
+    if reduceTransparency || contrast == .increased {
+      content.background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(
+          RoundedRectangle(cornerRadius: radius).strokeBorder(KedvioStyle.secondary.opacity(0.6)))
+    } else if #available(macOS 26.0, *) {
+      content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius))
+    } else {
+      content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius))
+    }
+  }
+}
+
+struct NavigationMaterial: View {
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  var body: some View {
+    if reduceTransparency {
+      KedvioStyle.sidebar
+    } else {
+      Rectangle().fill(.regularMaterial).overlay(KedvioStyle.sidebar.opacity(0.35))
+    }
+  }
+}
+
+/// Reusable setting rows keep labels, explanations and actions on one readable baseline.
+struct SettingsRow<Control: View>: View {
+  let symbol: String
+  let title: String
+  var subtitle: String? = nil
+  @ViewBuilder var control: Control
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: symbol).font(.system(size: 15, weight: .medium))
+        .foregroundStyle(KedvioStyle.secondary).frame(width: 30, height: 30)
+        .background(KedvioStyle.canvas, in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(title).font(.system(size: 13, weight: .medium))
+        if let subtitle {
+          Text(subtitle).font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading)
+      control
+    }.padding(.horizontal, 16).padding(.vertical, 13)
+  }
+}
+
 /// Native button semantics with stable semantic colors in both appearances.
 struct KedvioPrimaryButtonStyle: ButtonStyle {
   @Environment(\.isEnabled) private var enabled
@@ -31,7 +84,7 @@ struct KedvioPrimaryButtonStyle: ButtonStyle {
     configuration.label.font(.system(size: 13, weight: .medium))
       .padding(.horizontal, 12).padding(.vertical, 7)
       .foregroundStyle(KedvioStyle.surface)
-      .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 7))
+      .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 10))
       .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
   }
 }
@@ -44,20 +97,21 @@ struct KedvioSecondaryButtonStyle: ButtonStyle {
       .foregroundStyle(KedvioStyle.ink)
       .background(
         configuration.isPressed ? KedvioStyle.selected : KedvioStyle.surface,
-        in: RoundedRectangle(cornerRadius: 7)
+        in: RoundedRectangle(cornerRadius: 10)
       )
-      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(KedvioStyle.border))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(KedvioStyle.border))
       .opacity(enabled ? 1 : 0.4)
   }
 }
 
 /// A shared page rhythm keeps layouts aligned across every destination.
 struct PageContent<Content: View>: View {
+  var maximumWidth: CGFloat = 1000
   @ViewBuilder var content: Content
   var body: some View {
     VStack(alignment: .leading, spacing: 24) { content }
       .padding(.horizontal, 32).padding(.vertical, 28)
-      .frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
+      .frame(maxWidth: maximumWidth, alignment: .leading).frame(maxWidth: .infinity)
   }
 }
 
@@ -69,12 +123,13 @@ final class DisclosureState: ObservableObject {
 /// Quiet, opaque content surfaces keep translucent navigation from competing with data.
 struct KedvioPanel<Content: View>: View {
   @Environment(\.colorSchemeContrast) private var contrast
+  var inset: CGFloat = 16
   @ViewBuilder var content: Content
   var body: some View {
-    content.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-      .background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 11))
+    content.padding(inset).frame(maxWidth: .infinity, alignment: .leading)
+      .background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 16))
       .overlay {
-        RoundedRectangle(cornerRadius: 11)
+        RoundedRectangle(cornerRadius: 16)
           .strokeBorder(
             contrast == .increased ? KedvioStyle.secondary : KedvioStyle.border, lineWidth: 1)
       }
@@ -86,7 +141,7 @@ struct PageHeading: View {
   let subtitle: String
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: 27, weight: .semibold)).accessibilityAddTraits(.isHeader)
+      Text(title).font(.system(size: 26, weight: .bold)).accessibilityAddTraits(.isHeader)
       Text(subtitle).font(.callout).foregroundStyle(KedvioStyle.secondary).fixedSize(
         horizontal: false, vertical: true)
     }
@@ -97,7 +152,7 @@ enum StatusTone {
   case neutral, verified, warning, error
   var color: Color {
     switch self {
-    case .neutral: return .secondary
+    case .neutral: return KedvioStyle.secondary
     case .verified: return KedvioStyle.accent
     case .warning: return KedvioStyle.warning
     case .error: return .red
@@ -177,16 +232,14 @@ extension ConfigurationState {
 struct KedvioBrand: View {
   var compact = false
   var body: some View {
-    HStack(spacing: 10) {
-      Text("K").font(.system(size: 22, weight: .bold, design: .rounded))
-        .foregroundStyle(.primary)
-        .frame(width: 32, height: 32)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 11))
+    HStack(spacing: 9) {
+      Text("K").font(.system(size: compact ? 18 : 21, weight: .bold, design: .rounded))
+        .foregroundStyle(KedvioStyle.ink).frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
+        .background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 9))
         .overlay(alignment: .bottom) {
-          Capsule().fill(KedvioStyle.meter).frame(width: 16, height: 3).padding(.bottom, 6)
-        }
-        .accessibilityHidden(true)
-      Text("Kedvio").font(.system(size: 18, weight: .semibold))
+          Capsule().fill(KedvioStyle.meter).frame(width: 13, height: 2).padding(.bottom, 5)
+        }.accessibilityHidden(true)
+      Text("Kedvio").font(.system(size: compact ? 16 : 18, weight: .semibold))
     }
   }
 }

@@ -87,7 +87,7 @@ import SwiftUI
         to: base.appendingPathComponent("review-\(name)-sample.png"))
       try draw(
         MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 560),
+        size: NSSize(width: 360, height: 500),
         to: base.appendingPathComponent("menu-\(name)-sample.png"))
     }
     model.ordinary.update(.failure(ReportError.incompatible))
@@ -130,7 +130,7 @@ import SwiftUI
         to: base.appendingPathComponent("overview-\(name)-empty.png"))
       try draw(
         MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 560),
+        size: NSSize(width: 360, height: 500),
         to: base.appendingPathComponent("menu-\(name)-empty.png"))
     }
     model.inspection = ReportOutcome<CoreInspection>()
@@ -143,7 +143,7 @@ import SwiftUI
       NSApp.appearance = NSAppearance(named: appearance)
       try draw(
         MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 560),
+        size: NSSize(width: 360, height: 500),
         to: base.appendingPathComponent("menu-\(name)-disconnected.png"))
     }
     await model.shutdown()

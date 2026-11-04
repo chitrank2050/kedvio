@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     window.title = "Kedvio"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
     window.titlebarAppearsTransparent = true
-    window.toolbarStyle = .unified
+    window.toolbarStyle = .unifiedCompact
     window.setContentSize(NSSize(width: 1040, height: 700))
     window.isReleasedWhenClosed = false
     window.center()

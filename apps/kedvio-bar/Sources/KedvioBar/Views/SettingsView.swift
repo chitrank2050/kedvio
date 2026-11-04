@@ -5,64 +5,61 @@ struct SettingsView: View {
   @ObservedObject var model: AppModel
   var body: some View {
     ScrollView {
-      PageContent {
-        PageHeading(
-          title: "Settings",
-          subtitle: "Your installation, refresh preferences and collection choices.")
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Installation").font(.headline)
-          OnboardingView(model: model)
-          if model.inspection.value?.managementActions?.contains("link-terminal") == true {
-            KedvioPanel {
-              HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                  Text("Terminal command").font(.callout.weight(.medium))
-                  Text("Optional user-local link. Leaves other installations intact.")
-                    .font(.caption).foregroundStyle(KedvioStyle.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Button("Review link…") { model.reviewTerminalLink() }
-                  .disabled(model.busy || model.inspection.isStale)
+      PageContent(maximumWidth: 800) {
+        PageHeading(title: "Settings", subtitle: "Make Kedvio work your way.")
+        VStack(alignment: .leading, spacing: 10) {
+          sectionTitle("Installation")
+          KedvioPanel(inset: 0) {
+            VStack(spacing: 0) {
+              OnboardingView(model: model, embedded: true)
+              if model.inspection.value?.managementActions?.contains("link-terminal") == true {
+                Divider().padding(.leading, 60)
+                SettingsRow(
+                  symbol: "terminal", title: "Terminal command",
+                  subtitle: "Optional user-local link"
+                ) {
+                  Button("Review link…") { model.reviewTerminalLink() }
+                    .disabled(model.busy || model.inspection.isStale)
+                }
               }
             }
           }
         }
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Refresh").font(.headline)
-          KedvioPanel {
-            HStack(spacing: 16) {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Read local reports").font(.callout.weight(.medium))
-                Text("Does not enable collection or read raw transcripts.").font(.caption)
-                  .foregroundStyle(KedvioStyle.secondary)
-              }.frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 10) {
+          sectionTitle("Refresh")
+          KedvioPanel(inset: 0) {
+            SettingsRow(
+              symbol: "arrow.clockwise", title: "Local reports",
+              subtitle: "Manual or every 60 seconds"
+            ) {
               Picker("Refresh frequency", selection: $model.automaticRefresh) {
                 Text("Manual").tag(false)
                 Text("Every 60 seconds").tag(true)
-              }.labelsHidden().frame(width: 165)
+              }.labelsHidden().frame(width: 155)
             }
           }
         }
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Measurement").font(.headline)
-          KedvioPanel {
-            VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+          sectionTitle("Measurement")
+          KedvioPanel(inset: 0) {
+            VStack(spacing: 0) {
               if let consent = model.inspection.value?.consent {
-                consentRow("Output reduction", consent.ordinary)
-                Divider()
-                consentRow("Claude cache observations", consent.claude)
-                Divider()
-                consentRow("Codex cache observations", consent.codex)
+                consentRow(
+                  "Output reduction", symbol: "line.3.horizontal.decrease", consent.ordinary)
+                Divider().padding(.leading, 60)
+                consentRow("Claude cache observations", symbol: "sun.max", consent.claude)
+                Divider().padding(.leading, 60)
+                consentRow("Codex cache observations", symbol: "command", consent.codex)
               } else {
-                InlineNotice(
-                  message: "Consent is unavailable until the selected core can be inspected.")
+                InlineNotice(message: "Inspect a core to read measurement choices.").padding(16)
               }
             }
           }
-          Text("Collection is managed through the CLI. Opening this app enables none of it.")
-            .font(.caption).foregroundStyle(KedvioStyle.secondary)
+          Text("Managed through the CLI. Opening or refreshing the app enables no collection.")
+            .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
         }
-        KedvioPanel {
-          DisclosureGroup("Advanced connection") {
+        DisclosureGroup("Advanced connection") {
+          KedvioPanel {
             VStack(alignment: .leading, spacing: 18) {
               Text(
                 "Select a trusted executable. Listed candidates are not executed until you choose one."
@@ -101,16 +98,21 @@ struct SettingsView: View {
               )
               .font(.caption).foregroundStyle(KedvioStyle.secondary)
             }.padding(.top, 16)
-          }.font(.callout)
-        }.disabled(model.busy)
+          }
+        }.font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary).disabled(model.busy)
       }
     }
   }
-  private func consentRow(_ title: String, _ state: CollectionState) -> some View {
-    HStack {
-      Text(title).font(.callout)
-      Spacer()
-      StatusPill(title: state.label.capitalized, tone: state == .unavailable ? .warning : .neutral)
+  private func sectionTitle(_ title: String) -> some View {
+    Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1)
+      .foregroundStyle(KedvioStyle.secondary).accessibilityAddTraits(.isHeader)
+  }
+  private func consentRow(_ title: String, symbol: String, _ state: CollectionState) -> some View {
+    SettingsRow(symbol: symbol, title: title) {
+      Text(state == .enabled ? "On" : state == .unavailable ? "Unavailable" : "Off")
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(state == .enabled ? KedvioStyle.accent : KedvioStyle.secondary)
+        .help(state.label)
     }
   }
 }

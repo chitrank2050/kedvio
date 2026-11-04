@@ -17,7 +17,7 @@ struct PresentationTests {
     let host = NSHostingView(rootView: MenuSummaryView(model: model, openSection: { _, _ in }))
     let fitted = host.fittingSize
     checkEqual(Int(fitted.width), 360)
-    checkEqual(Int(fitted.height), 560)
+    checkEqual(Int(fitted.height), 500)
     await model.shutdown()
   }
 
