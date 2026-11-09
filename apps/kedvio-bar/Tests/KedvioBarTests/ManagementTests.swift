@@ -147,6 +147,21 @@ final class ManagementTests {
     }
     checkTrue(
       !FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/AGENTS.md").path))
+    if let oldReview = model.managementPreview {
+      model.regenerateReview(oldReview)
+      while model.managementBusy && Date() < deadline {
+        try await Task.sleep(nanoseconds: 1_000_000)
+      }
+      checkTrue(model.managementPreview?.id != oldReview.id)
+      checkEqual(model.managementPreview?.request.client, "codex")
+      checkEqual(model.managementPreview?.request.action, .enableOptimizer)
+      checkTrue(
+        !FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/AGENTS.md").path))
+      let replacementID = model.managementPreview?.id
+      model.regenerateReview(oldReview)
+      checkEqual(model.managementPreview?.id, replacementID)
+      checkTrue(!model.managementBusy)
+    }
     model.applyReviewedIntegration()
     while model.managementBusy && Date() < deadline { try await Task.sleep(nanoseconds: 1_000_000) }
     checkTrue(!model.managementBusy)

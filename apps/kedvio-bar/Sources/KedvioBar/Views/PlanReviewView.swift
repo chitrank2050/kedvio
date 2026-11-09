@@ -3,6 +3,7 @@ import SwiftUI
 struct PlanReviewView: View {
   @ObservedObject var model: AppModel
   let preview: ManagementPreview
+  @FocusState private var cancelFocused: Bool
   private var clientTitle: String {
     guard let client = preview.request.client else { return "Local core" }
     return [
@@ -56,19 +57,37 @@ struct PlanReviewView: View {
         }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
       }.background(KedvioStyle.surface)
       Divider()
-      VStack(alignment: .leading, spacing: 16) {
-        InlineNotice(
-          message:
-            "The core rechecks this review before applying. User edits invalidate it. Measurement consent stays unchanged.",
-          symbol: "lock.shield")
-        HStack {
-          Button("Cancel") { model.managementPreview = nil }.keyboardShortcut(.cancelAction)
-          Spacer()
-          Button("Apply reviewed changes") { model.applyReviewedIntegration() }
-            .buttonStyle(KedvioPrimaryButtonStyle()).keyboardShortcut(.defaultAction)
-        }.controlSize(.regular)
-      }.padding(20)
-    }.frame(width: 620, height: 620)
-      .background(KedvioStyle.surface).foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
+      TimelineView(.periodic(from: .now, by: 1)) { context in
+        let expired = context.date.timeIntervalSince1970 >= Double(preview.expiresAt)
+        VStack(alignment: .leading, spacing: 16) {
+          InlineNotice(
+            message:
+              "The core rechecks this review before applying. User edits invalidate it. Measurement consent stays unchanged.",
+            symbol: "lock.shield")
+          if expired {
+            InlineNotice(
+              message: "This review expired. Generate a new review before making changes.",
+              symbol: "clock.badge.exclamationmark")
+          }
+          HStack {
+            Button("Cancel") { model.managementPreview = nil }.keyboardShortcut(.cancelAction)
+              .focused($cancelFocused)
+            Spacer()
+            if expired {
+              Button("Regenerate review") { model.regenerateReview(preview) }
+                .buttonStyle(KedvioPrimaryButtonStyle())
+            } else {
+              Button("Apply reviewed changes") { model.applyReviewedIntegration() }
+                .buttonStyle(KedvioPrimaryButtonStyle())
+            }
+          }.controlSize(.regular)
+        }.padding(20)
+      }
+    }.frame(
+      minWidth: 480, idealWidth: 580, maxWidth: 620, minHeight: 360, idealHeight: 540,
+      maxHeight: 620
+    )
+    .defaultFocus($cancelFocused, true)
+    .background(KedvioStyle.surface).foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
 }
