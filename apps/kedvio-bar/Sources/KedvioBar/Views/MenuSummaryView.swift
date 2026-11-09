@@ -3,6 +3,8 @@ import SwiftUI
 struct MenuSummaryView: View {
   @ObservedObject var model: AppModel
   let openSection: (AppSection, String?) -> Void
+  var embedded = false
+  var resumeSetup: (() -> Void)? = nil
   @Environment(\.dismiss) private var dismiss
   var body: some View {
     VStack(spacing: 0) {
@@ -38,6 +40,9 @@ struct MenuSummaryView: View {
           }.font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
           ReadinessView(model: model, compact: true) { section, client in
             navigate(section, client: client)
+          }
+          if let resumeSetup {
+            Button("Resume setup", action: resumeSetup).buttonStyle(.borderless)
           }
           if let core = model.inspection.value {
             HStack {
@@ -76,6 +81,10 @@ struct MenuSummaryView: View {
             }
           }
           results
+          if model.inspection.value != nil {
+            Button("Measurement details") { navigate(.measurements) }.buttonStyle(.borderless)
+              .font(.system(size: 12))
+          }
         }.padding(16)
       }
       VStack(spacing: 12) {
@@ -93,14 +102,13 @@ struct MenuSummaryView: View {
           .opacity(!model.configured || model.busy ? 0.4 : 1)
         HStack {
           Button {
-            navigate(.overview)
+            navigate(.diagnostics)
           } label: {
             HStack(spacing: 6) {
-              Image(systemName: "rectangle.inset.filled")
-              Text("Open Overview")
-              Text("⌘1").font(.system(size: 10)).foregroundStyle(KedvioStyle.secondary)
+              Image(systemName: "stethoscope")
+              Text("Diagnostics")
             }
-          }.keyboardShortcut("1")
+          }
           Spacer()
           Button {
             navigate(.settings)
@@ -118,7 +126,9 @@ struct MenuSummaryView: View {
       }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
     }
     // A preferred height keeps the native menu window from collapsing around its scrolling middle.
-    .frame(width: 360, height: min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64)))
+    .frame(
+      width: embedded ? nil : 360,
+      height: embedded ? nil : min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64)))
     .background { WindowMaterial(material: .popover) }
     .foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
@@ -222,7 +232,7 @@ struct MenuSummaryView: View {
     }
   }
   private func navigate(_ section: AppSection, client: String? = nil) {
-    dismiss()
+    if section.requiresWindow { dismiss() }
     openSection(section, client)
   }
 }

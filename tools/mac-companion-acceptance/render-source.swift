@@ -55,26 +55,26 @@ import SwiftUI
       NSApp.appearance = NSAppearance(named: appearance)
       model.replayWelcome()
       try draw(
-        MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
-        size: NSSize(width: 1040, height: 700),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("welcome-\(name).png"))
       model.finishWelcome()
 
       try draw(
-        MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
-        size: NSSize(width: 1040, height: 700),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("overview-\(name)-sample.png"))
-      for section in [AppSection.integrations, .pack, .settings, .diagnostics] {
+      for section in [AppSection.integrations, .measurements, .settings, .diagnostics] {
         try draw(
-          MainView(model: model, navigation: AppNavigation(section: section)).environment(
+          MenuRootView(model: model, navigation: AppNavigation(section: section)).environment(
             \.colorScheme, scheme),
-          size: NSSize(width: 1040, height: 700),
+          size: NSSize(width: 400, height: 640),
           to: base.appendingPathComponent("\(section.rawValue.lowercased())-\(name)-sample.png"))
       }
       try draw(
-        MainView(model: model, navigation: AppNavigation(section: .pack)).environment(
+        MainView(model: model).environment(
           \.colorScheme, scheme),
-        size: NSSize(width: 820, height: 600),
+        size: NSSize(width: 720, height: 540),
         to: base.appendingPathComponent("workspace-\(name)-minimum.png"))
       let review = ManagementPreview(
         schema: 1, id: "synthetic-review", expiresAt: 0,
@@ -90,19 +90,19 @@ import SwiftUI
           )
         ])
       try draw(
-        PlanReviewView(model: model, preview: review).environment(\.colorScheme, scheme),
-        size: NSSize(width: 620, height: 620),
+        PlanReviewView(model: model, preview: review, compact: true).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("review-\(name)-sample.png"))
       try draw(
-        MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 500),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("menu-\(name)-sample.png"))
     }
     model.ordinary.update(.failure(ReportError.incompatible))
     model.cache.update(.failure(ReportError.incompatible))
     try draw(
-      MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, .dark),
-      size: NSSize(width: 1040, height: 700),
+      MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, .dark),
+      size: NSSize(width: 400, height: 640),
       to: base.appendingPathComponent("overview-dark-stale.png"))
     model.inspection.update(
       .success(
@@ -147,12 +147,12 @@ import SwiftUI
     ] {
       NSApp.appearance = NSAppearance(named: appearance)
       try draw(
-        MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
-        size: NSSize(width: 1040, height: 700),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("overview-\(name)-empty.png"))
       try draw(
-        MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 500),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("menu-\(name)-empty.png"))
     }
     model.inspection = ReportOutcome<CoreInspection>()
@@ -164,8 +164,8 @@ import SwiftUI
     ] {
       NSApp.appearance = NSAppearance(named: appearance)
       try draw(
-        MenuSummaryView(model: model, openSection: { _, _ in }).environment(\.colorScheme, scheme),
-        size: NSSize(width: 360, height: 500),
+        MenuRootView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
+        size: NSSize(width: 400, height: 640),
         to: base.appendingPathComponent("menu-\(name)-disconnected.png"))
     }
     await model.shutdown()

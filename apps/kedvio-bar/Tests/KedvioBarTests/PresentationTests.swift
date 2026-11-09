@@ -19,6 +19,21 @@ struct PresentationTests {
     checkEqual(Int(fitted.width), 360)
     let expectedHeight = min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64))
     checkEqual(Int(fitted.height), Int(expectedHeight))
+    model.finishWelcome()
+    let navigation = AppNavigation()
+    for section in [AppSection.overview, .measurements, .settings, .integrations, .diagnostics] {
+      navigation.select(section)
+      let panel = NSHostingView(rootView: MenuRootView(model: model, navigation: navigation))
+      checkEqual(Int(panel.fittingSize.width), 400)
+      let panelHeight = min(640, max(240, (NSScreen.main?.visibleFrame.height ?? 704) - 64))
+      checkEqual(Int(panel.fittingSize.height), Int(panelHeight))
+    }
+    navigation.setup.client = "codex"
+    navigation.setup.step = .mechanism
+    let reopened = NSHostingView(rootView: MenuRootView(model: model, navigation: navigation))
+    checkEqual(Int(reopened.fittingSize.width), 400)
+    checkEqual(navigation.setup.client, "codex")
+    checkEqual(navigation.setup.step, .mechanism)
     await model.shutdown()
   }
 

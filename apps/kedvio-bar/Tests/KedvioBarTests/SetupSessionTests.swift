@@ -3,6 +3,7 @@ import Foundation
 
 struct SetupSessionTests {
   @MainActor static func run() {
+    checkEqual(AppSection.allCases.filter(\.requiresWindow), [.pack])
     var setup = SetupSession()
     setup.client = "codex"
     setup.step = .mechanism

@@ -7,6 +7,7 @@ struct DiagnosticsView: View {
       PageContent {
         PageHeading(
           title: "Diagnostics", subtitle: "Check the selected installation when you need to.")
+        OperationHistoryView(operations: model.visibleOperations)
         KedvioPanel {
           VStack(alignment: .leading, spacing: 18) {
             HStack {

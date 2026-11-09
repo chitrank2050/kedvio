@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   static weak var current: AppDelegate?
-  private let navigation = AppNavigation()
+  private let navigation = AppNavigation.shared
   private var entryWindow: NSWindow?
   private var observers: [NSObjectProtocol] = []
   private var appearanceObserver: NSObjectProtocol?
@@ -27,25 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       ? .pack : arguments.contains("--settings") ? .settings : .overview
     navigation.select(initial)
     if initial != .overview { AppModel.shared.finishWelcome() }
-    let window = NSWindow(
-      contentViewController: NSHostingController(
-        rootView: MainView(model: AppModel.shared, navigation: navigation)))
-    window.title = "Kedvio"
-    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    window.titlebarAppearsTransparent = true
-    window.isOpaque = false
-    window.backgroundColor = .windowBackgroundColor
-    window.toolbarStyle = .unifiedCompact
-    let chromeHeight = window.frame.height - window.contentLayoutRect.height
-    window.setContentSize(NSSize(width: 1040, height: 700 + chromeHeight))
-    window.contentMinSize = NSSize(width: 820, height: 600 + chromeHeight)
-    window.isReleasedWhenClosed = false
-    window.center()
     applyAppearance()
-    window.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
-    entryWindow = window
-    applyAppearance()
+    AppModel.shared.refresh()
+    if initial.requiresWindow { showPack() }
     // Reapply when UserDefaults change (e.g. from SettingsView picker).
     appearanceObserver = NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -62,21 +46,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     Preferences().appearancePreference.apply()
   }
 
-  func showMain(section: AppSection? = nil, client: String? = nil) {
-    if let section {
-      if navigation.request(
-        section, client: client, reviewActive: AppModel.shared.managementPreview != nil)
-      {
-        AppModel.shared.finishWelcome()
-      }
+  func open(_ section: AppSection, client: String? = nil) {
+    if section.requiresWindow {
+      showPack()
+    } else if navigation.request(
+      section, client: client, reviewActive: AppModel.shared.managementPreview != nil)
+    {
+      AppModel.shared.finishWelcome()
     }
-    entryWindow?.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
   }
 
-  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
-  {
-    showMain()
+  private func showPack() {
+    if let entryWindow {
+      entryWindow.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
+    }
+    let window = NSWindow(
+      contentViewController: NSHostingController(
+        rootView: MainView(model: AppModel.shared)))
+    window.title = "Pack context — Kedvio"
+    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+    window.titlebarAppearsTransparent = true
+    window.isOpaque = false
+    window.backgroundColor = .windowBackgroundColor
+    window.toolbarStyle = .unifiedCompact
+    let chromeHeight = window.frame.height - window.contentLayoutRect.height
+    window.setContentSize(NSSize(width: 1040, height: 700 + chromeHeight))
+    window.contentMinSize = NSSize(width: 720, height: 540 + chromeHeight)
+    window.isReleasedWhenClosed = false
+    window.center()
+    applyAppearance()
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    entryWindow = window
+    applyAppearance()
+  }
+
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    // Reopening the app never creates an Overview window. Its status item remains available.
     return false
   }
 
@@ -93,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct KedvioBarApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
   @StateObject private var model: AppModel
+  @StateObject private var navigation = AppNavigation.shared
   private let instanceLock: InstanceLock
   init() {
     let identity = Bundle.main.bundleIdentifier ?? "com.kedvio.companion.dev"
@@ -112,8 +121,8 @@ struct KedvioBarApp: App {
   var body: some Scene {
     // TODO: replace "k.circle" with the final monochrome template asset once provided.
     MenuBarExtra("Kedvio", systemImage: "k.circle") {
-      MenuSummaryView(model: model) { section, client in
-        AppDelegate.current?.showMain(section: section, client: client)
+      MenuRootView(model: model, navigation: navigation) {
+        AppDelegate.current?.open(.pack)
       }
     }.menuBarExtraStyle(.window)
   }

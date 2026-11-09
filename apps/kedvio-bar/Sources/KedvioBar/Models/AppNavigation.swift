@@ -1,10 +1,12 @@
 import Combine
 import Foundation
 
-/// Destinations shared by the main window and menu shortcuts.
+/// Routine destinations live in the menu panel; packing has a dedicated window.
 enum AppSection: String, CaseIterable, Identifiable {
-  /// Main window home; local results and connections.
+  /// Menu home; local results and connections.
   case overview = "Overview"
+  /// Detailed local reports, presented inside the panel.
+  case measurements = "Measurements"
   /// Client and mechanism configuration.
   case integrations = "Integrations"
   /// Optional workspace-packing tool.
@@ -14,25 +16,21 @@ enum AppSection: String, CaseIterable, Identifiable {
   /// App-local preferences and connection settings.
   case settings = "Settings"
   var id: String { rawValue }
+  var requiresWindow: Bool { self == .pack }
   var symbol: String {
     switch self {
     case .overview: return "house"
+    case .measurements: return "chart.bar.xaxis"
     case .integrations: return "point.3.connected.trianglepath.dotted"
     case .pack: return "folder.badge.plus"
     case .diagnostics: return "stethoscope"
     case .settings: return "gearshape"
     }
   }
-  /// Primary destinations appear in the main sidebar list.
-  var isPrimary: Bool {
-    switch self {
-    case .overview, .integrations: return true
-    case .pack, .diagnostics, .settings: return false
-    }
-  }
 }
 
 final class AppNavigation: ObservableObject {
+  @MainActor static let shared = AppNavigation()
   @Published var setup = SetupSession()
   private var pending: (AppSection, String?)?
   @Published var section: AppSection?
@@ -62,7 +60,7 @@ final class AppNavigation: ObservableObject {
   }
 }
 
-/// Window-owned setup progress never substitutes for core configuration truth.
+/// App-owned setup progress survives closing the panel without implying configuration truth.
 struct SetupSession {
   enum Step { case connection, client, mechanism, result }
   var step: Step = .connection

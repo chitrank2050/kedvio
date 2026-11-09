@@ -4,6 +4,7 @@ import SwiftUI
 struct FirstRunView: View {
   @ObservedObject var model: AppModel
   @ObservedObject var navigation: AppNavigation
+  var compact = false
   let open: (AppSection, String?) -> Void
   private var step: SetupSession.Step { navigation.setup.step }
   private var groups: [ClientGroup] {
@@ -16,7 +17,7 @@ struct FirstRunView: View {
         Text("Setup").font(.system(size: 13, weight: .semibold))
         Spacer()
         Text(stepLabel).font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
-      }.padding(.horizontal, 32).padding(.vertical, 20)
+      }.padding(.horizontal, compact ? 16 : 32).padding(.vertical, compact ? 14 : 20)
       Divider()
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
@@ -28,7 +29,8 @@ struct FirstRunView: View {
             if let core = model.inspection.value,
               let group = groups.first(where: { $0.client == navigation.setup.client })
             {
-              ClientIntegrationView(model: model, group: group, core: core, showHeading: false)
+              ClientIntegrationView(
+                model: model, group: group, core: core, showHeading: false)
             } else {
               InlineNotice(message: "Refresh the connection before continuing setup.")
             }
@@ -48,7 +50,7 @@ struct FirstRunView: View {
               }.font(.system(size: 13))
             }
           }
-        }.frame(maxWidth: 680, alignment: .leading).padding(32)
+        }.frame(maxWidth: 680, alignment: .leading).padding(compact ? 16 : 32)
           .frame(maxWidth: .infinity)
       }
       Divider()
@@ -76,16 +78,18 @@ struct FirstRunView: View {
             .buttonStyle(KedvioPrimaryButtonStyle())
             .disabled(navigation.setup.client == nil || model.busy)
         case .mechanism:
-          Text("Review a supported mechanism above.").font(.system(size: 12))
-            .foregroundStyle(KedvioStyle.secondary)
+          if !compact {
+            Text("Review a supported mechanism above.").font(.system(size: 12))
+              .foregroundStyle(KedvioStyle.secondary)
+          }
         case .result:
           Button("Set up another client") {
             navigation.setup.restartIfCompleted(
               connected: model.inspection.value != nil && !model.inspection.isStale)
           }.buttonStyle(.borderless)
-          Button("Open Overview") { finish(.overview) }.buttonStyle(KedvioPrimaryButtonStyle())
+          Button("Overview") { finish(.overview) }.buttonStyle(KedvioPrimaryButtonStyle())
         }
-      }.padding(.horizontal, 32).padding(.vertical, 16)
+      }.padding(.horizontal, compact ? 16 : 32).padding(.vertical, 16)
     }
   }
   private var title: String {

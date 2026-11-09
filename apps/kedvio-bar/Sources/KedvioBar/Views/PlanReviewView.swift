@@ -3,6 +3,7 @@ import SwiftUI
 struct PlanReviewView: View {
   @ObservedObject var model: AppModel
   let preview: ManagementPreview
+  var compact = false
   @FocusState private var cancelFocused: Bool
   private var clientTitle: String {
     guard let client = preview.request.client else { return "Local core" }
@@ -84,8 +85,9 @@ struct PlanReviewView: View {
         }.padding(20)
       }
     }.frame(
-      minWidth: 480, idealWidth: 580, maxWidth: 620, minHeight: 360, idealHeight: 540,
-      maxHeight: 620
+      minWidth: compact ? 400 : 480, idealWidth: compact ? 400 : 580,
+      maxWidth: compact ? 400 : 620, minHeight: compact ? 240 : 360,
+      idealHeight: compact ? 600 : 540, maxHeight: compact ? .infinity : 620
     )
     .defaultFocus($cancelFocused, true)
     .background(KedvioStyle.surface).foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
