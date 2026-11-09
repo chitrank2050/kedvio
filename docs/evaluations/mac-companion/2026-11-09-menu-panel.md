@@ -137,3 +137,76 @@ Compact review rendering, keyboard traversal, multiple displays and backdrop
 contrast remain visual acceptance gates; intrinsic-size assertions alone do not
 prove them. The final app was left running on Overview. These checks establish
 functionality and observed layout, not user approval of the final aesthetics.
+
+## Shared component polish
+
+The user approved reducing translucency and applying consistent spacing, icons,
+controls and theme treatment across the existing native flows. `DesignTokens.swift`
+owns the shared 4/8/12/16/20/24 spacing scale, page/card insets, icon roles and text
+roles. The content canvas, header, reading surfaces and operation banner are now
+opaque; a single subdued native material remains in navigation. The unused custom
+glass modifier was removed. Setup no longer repeats the rail identity, and routine
+pages use the shared header instead of repeating the same heading below it.
+
+Settings, client controls, measurements, diagnostics, setup, reviews and Pack use
+shared geometry and typography. Custom buttons retain standard Button semantics
+with shared hover, pressed, disabled and reduced-motion treatment. Neutral status
+uses a static minus symbol rather than the spinner-like dotted circle. No core
+management, collection consent, grant or export contract changed.
+
+Native tests passed with zero failures against a fresh CLI installation under
+`/private/tmp/kedvio-polish-20261109/cli`. Rust formatting, Clippy, docs and 579 tests
+passed, with 2 ignored. Swift formatting and whitespace checks passed. Independent
+read-only review and a final follow-up found no important regression. Intrinsic
+layout checks do not prove hover, focus or composed appearance.
+
+The fresh CLI is 0.3.2 and retains SHA256
+`25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295`, matching
+the preceding clean-install candidate and its stable-artifact comparison.
+The initial polished app used test identity `com.kedvio.companion.test.polishfinal20261109` and a fresh
+synthetic home/state at `/private/tmp/kedvio-polish-20261109/home`. Its executable
+SHA256 is `1adcbecac514c45007898c30312ad7609d49ca8b310b1ae0d8e9c9a704424a67`;
+app-only executable size is 2,995,328 bytes. The prior test app was stopped before
+launch. An incidental closed-panel sample showed 78,240 KiB RSS, 0.0% CPU and no
+child process; this does not establish comparative performance.
+
+Installed-app checks of the initial polished artifact confirmed Settings and
+Overview in both appearances, setup replay/client selection, inline client
+controls, scrolling to the empty access editor's disabled Review action, the
+empty Measurements state, and manual Diagnostics output. A valid bundled-core
+review showed complete paths, disabled navigation and fixed Cancel/Apply actions;
+Escape cancelled it. No installation, client configuration or grant was applied.
+Tab did not expose a verifiable focus change in the native tree, so full keyboard
+focus and hover rendering remain unqualified.
+
+Opening Pack from the rail revealed a menu-dismissal defect: both windows stayed
+onscreen. Source tracing showed dismissal lived only in Overview's navigation
+wrapper, while the rail called the root handler directly. Dismissal now belongs
+to `MenuRootView.navigate` before opening Pack, and the redundant Overview
+dismissal was removed. Independent review found no issue; the final native suite
+again passed with zero failures. This is a routing correction, with no further
+visual style change.
+
+The replacement artifact is
+`/private/tmp/kedvio-polish-20261109/Kedvio-Polish-Acceptance.app`, identity
+`com.kedvio.companion.test.polishacceptance20261109`, with another fresh synthetic
+home/state at `/private/tmp/kedvio-polish-20261109/acceptance-home`. Executable
+SHA256 is `03072c5bf6acb8c73d74fce9144cd2dced96327bf7f85bbc8df91fa417fd5771`;
+app-only size is 2,994,704 bytes. The replacement's Pack window was visible while its menu window was explicitly
+not onscreen, confirming the dismissal correction. Native control then selected
+only `/private/tmp/kedvio-polish-20261109/fixture`, a generated two-file workspace.
+Budget `0` disabled Pack with an inline explanation; restoring `32000` enabled it.
+The installed CLI produced a complete 259-byte XML preview with credential
+screening enabled. Copy and Export became available but were not invoked. The
+final window-only capture showed the preview and its actions without clipping.
+The app is left running on that synthetic Pack preview.
+
+The initial polished artifact's composition checks remain applicable: the
+replacement changes only shared menu dismissal, not styling. Compact layouts,
+multiple displays, populated-report rendering and broader accessibility/resource
+gates remain outside the completed visual evidence. Full keyboard traversal and
+hover rendering are not claimed from Escape cancellation or still captures.
+
+### Indigo and neutral visual correction
+
+The approved correction separates action indigo, neutral selection and verified-success green. Overview now leads with an unboxed readiness heading and combines output/cache measurements into one surface. The isolated replacement `/private/tmp/Kedvio-Indigo-20261109.app` has executable SHA-256 `ec4fa84f49f8dddd2e76a0d12ca2781aeac468f3987737c5a2b74bc37d9e18c0`, fresh state under `/private/tmp/kedvio-indigo-20261109/home`, and the installed 0.3.2 candidate engine. The prior owned test process was stopped before replacement. Native integration checks passed with zero failures after rerunning outside sandbox process restrictions. Dark Overview was captured and checked; the combined measurements divider rendered within its group. Light Pack rendering was captured with fresh explicit light preferences and checked for shared surfaces, controls and empty preview. Light menu-panel rendering and the narrow stacked measurement fallback remain unqualified in this pass; menu-picker automation did not commit its selection. The final owned test process uses the `home-light` synthetic profile. Rust checks passed: formatting, Clippy, 579 tests passed with two ignored, and documentation. Independent source review found no important issue. Primary action text contrast computes to 6.90:1 light and 7.95:1 dark for the opaque palette pairs; this does not substitute for keyboard or visual accessibility acceptance.

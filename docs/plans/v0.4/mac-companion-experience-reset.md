@@ -14,7 +14,7 @@ The reset is successful when the actual app is coherent, understandable and visu
 
 ## 2. Reference comparison and evidence limits
 
-Research refreshed 2026-11-07. ExtraHeadroom refers specifically to [gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop) and [extraheadroom.com](https://extraheadroom.com/), not unrelated repositories named Headroom. Prior live inspection and the user’s onboarding screenshots cover the installed 0.9.55 experience; current vendor screenshots may represent a later build. Other entries below are documented reference patterns from primary sources, not claims that we installed and exhaustively tested those applications.
+Research refreshed 2026-11-09. ExtraHeadroom refers specifically to [gglucass/headroom-desktop](https://github.com/gglucass/headroom-desktop) and [extraheadroom.com](https://extraheadroom.com/), not unrelated repositories named Headroom. Prior live inspection and the user’s onboarding screenshots cover the installed 0.9.55 experience; current vendor screenshots may represent a later build. Other entries below are documented reference patterns from primary sources, not claims that we installed and exhaustively tested those applications.
 
 | Reference and evidence                                                                                                                                                | Useful pattern                                                                   | Kedvio decision                                                                                      | Boundary / cost                                                                                                                                                            |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -30,11 +30,11 @@ These references test particular decisions; popularity and attractive screenshot
 
 ## 3. Alternatives and selected direction
 
-| Direction                                                                                           | Benefit                                                                        | Cost / verdict                                                                                                       |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| **Native utility, selected:** neutral content, system materials in chrome, restrained mint emphasis | Fits macOS, keeps information legible, supports keyboard and older OS versions | Compositor output varies by OS and desktop; acceptance must assess native rendering rather than HTML pixel equality. |
-| Glass-heavy custom dashboard                                                                        | Strong first impression in a controlled screenshot                             | Text contrast, layered noise and rendering cost are harder to control. Rejected as the default.                      |
-| Custom opaque cross-platform dashboard                                                              | Highly predictable pixels                                                      | Recreates desktop behaviors and increases visual distance from macOS. Rejected for this native app.                  |
+| Direction                                                                                             | Benefit                                                                        | Cost / verdict                                                                                                       |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **Native utility, selected:** neutral content, system materials in chrome, restrained indigo emphasis | Fits macOS, keeps information legible, supports keyboard and older OS versions | Compositor output varies by OS and desktop; acceptance must assess native rendering rather than HTML pixel equality. |
+| Glass-heavy custom dashboard                                                                          | Strong first impression in a controlled screenshot                             | Text contrast, layered noise and rendering cost are harder to control. Rejected as the default.                      |
+| Custom opaque cross-platform dashboard                                                                | Highly predictable pixels                                                      | Recreates desktop behaviors and increases visual distance from macOS. Rejected for this native app.                  |
 
 The visual character is calm and precise: generous alignment, compact controls, confident headings, quiet containers and selective depth. No all-green canvas, gradients behind metrics, repeated pills, enormous empty cards, decorative trend plots or dashboard marketing copy.
 
@@ -48,7 +48,7 @@ Supported client surfaces stay Claude Code, Codex, OpenCode, VS Code and Antigra
 
 ## 5. Theme and color system
 
-**Default: follow System.** Appearance offers System, Light and Dark as an app-local preference. A choice affects all Kedvio windows, sheets and menu content consistently, never the Mac’s global appearance. Respect system accent conventions for native controls/focus; use the Kedvio mint for explicitly branded emphasis. Appearance cannot enable collection or change integration configuration.
+**Default: follow System.** Appearance offers System, Light and Dark as an app-local preference. A choice affects all Kedvio windows, sheets and menu content consistently, never the Mac’s global appearance. Respect system accent conventions for native controls/focus; use indigo for primary actions, neutral fills for navigation selection and green only for verified success. Appearance cannot enable collection or change integration configuration.
 
 These are named **opaque sRGB targets**, not arbitrary component-local colors. Native semantic chrome and its system foregrounds adapt to appearance; the targets define content surfaces and solid fallbacks. Any divergence requires a recorded accessibility/platform reason, not ad hoc styling.
 
@@ -60,9 +60,10 @@ These are named **opaque sRGB targets**, not arbitrary component-local colors. N
 | Secondary text   | `#565962` | `#C3C5CF` | Essential supporting copy                                      |
 | Quiet separator  | `#D2D4D8` | `#51535A` | Decorative grouping, never the only essential control boundary |
 | Control boundary | `#7C808A` | `#8A8D99` | Where a custom control needs a visible boundary                |
-| Brand action     | `#176B50` | `#A7E6CB` | Primary action or deliberate emphasis                          |
-| On brand action  | `#FFFFFF` | `#143527` | Primary button foreground                                      |
-| Selected fill    | `#E2EEE9` | `#2E453D` | Selected navigation / related tool shortcut                    |
+| Brand action     | `#4B48C6` | `#BAB8FF` | Primary action or deliberate emphasis                          |
+| On brand action  | `#FFFFFF` | `#24205B` | Primary button foreground                                      |
+| Selected fill    | `#E5E6EB` | `#373941` | Selected navigation / related tool shortcut                    |
+| Verified success | `#18704C` | `#86D4A8` | Confirmed status, always accompanied by text and symbol        |
 | Warning text     | `#825214` | `#EBC58B` | Needs attention, with symbol and text                          |
 | Error text       | `#B42318` | `#FDA29B` | Failure, with affected action and recovery                     |
 
@@ -72,18 +73,18 @@ Opaque primary/secondary pairs on reading surfaces measure 16.05:1/7.00:1 in lig
 
 ## 6. Material, translucency and depth
 
-Use functional layers, not a global transparency percentage. Apple’s guidance places Liquid Glass in navigation and controls rather than report content. Native `glassEffect` is available from macOS 26; the macOS 14 minimum remains. Availability guards and standard-material fallbacks are mandatory. [API reference](<https://developer.apple.com/documentation/swiftui/view/glasseffect(_:in:)>).
+The approved polish pass confines the native material to the navigation rail. The content canvas, task header, reading groups and operation banner are opaque. One subdued `NSVisualEffectView` sidebar backdrop supplies context without making report legibility depend on the desktop. Reduced transparency and increased contrast use an opaque sidebar. The unused custom glass modifier has been removed; no macOS 26-only glass API is needed.
 
-| Layer                | Current supported macOS                                                 | macOS 14/15 fallback             | Reduced transparency / increased contrast                              |
-| -------------------- | ----------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
-| Titlebar and toolbar | System-owned native chrome, consistent with app appearance              | Native AppKit titlebar/toolbar   | Follow system treatment; no custom frosted overlay over traffic lights |
-| Sidebar/navigation   | Standard native navigation material; inherit current system treatment   | Semantic AppKit sidebar material | Solid canvas + visible selected fill and necessary separators          |
-| Menu                 | One native popover material behind content; regular system treatment    | Semantic popover material        | Solid canvas; no desktop bleed behind text                             |
-| Report/preview/group | Stable reading surface; standard content materials only where warranted | Same reading surface             | Same hierarchy, stronger boundaries as needed                          |
-| Review sheet         | Native sheet presentation and system scrim                              | Native sheet                     | Solid readable content; native focus/default actions                   |
-| Controls             | Prefer standard controls that adopt the current system                  | Standard native controls         | System accessible equivalents                                          |
+| Layer                | Current treatment                                   | Reduced transparency / increased contrast             |
+| -------------------- | --------------------------------------------------- | ----------------------------------------------------- |
+| Pack titlebar        | Native AppKit window chrome                         | Follow system treatment                               |
+| Sidebar/navigation   | One subdued native sidebar material                 | Opaque sidebar, selected fill and stronger boundaries |
+| Panel canvas/header  | Opaque semantic canvas                              | Same opaque canvas                                    |
+| Report/preview/group | Opaque semantic reading surface                     | Same surface, stronger boundaries                     |
+| Inline review        | Opaque content; scrolling effects and fixed actions | Same reading hierarchy and native focus               |
+| Controls             | Native inputs/pickers plus shared button styling    | Standard interaction behavior and stronger boundaries |
 
-No clear-glass variant by default: Kedvio has dense text, not rich media. No nested glass surfaces, manually painted reflections, animated glow, stacked background blur or custom shadow on every group. Native window/popover shadow supplies elevation; content groups use fill and optional hairline. A menu may add a neutral backing where composed contrast requires it, but the backing must be tested across appearances rather than blindly fixing one alpha value.
+No clear-glass variant by default: Kedvio has dense text, not rich media. No nested glass surfaces, manually painted reflections, animated glow, stacked background blur or custom shadow on every group. Native window/popover shadow supplies elevation; content groups use fill and optional hairline. The rail adds a neutral backing to subdue its material. Composed rail contrast still needs testing in both appearances; dense text remains on opaque content surfaces.
 
 Translucency is most perceptible around chrome and quiet areas; data stays stable. Test bright white, dark, saturated and busy desktop backgrounds. A white titlebar patch, double border, muddy text, opaque rectangle around rounded corners or inconsistent active/inactive treatment fails acceptance. Pixel-identical tint across OS versions is not a requirement; matching hierarchy and legibility is.
 
@@ -91,21 +92,21 @@ Translucency is most perceptible around chrome and quiet areas; data stays stabl
 
 Use system SF typography and SF Symbols, no downloaded fonts or icon library. Native text rendering determines optical metrics; do not draw labels or traffic lights manually.
 
-| Role                              | Proposed default                                                                  |
-| --------------------------------- | --------------------------------------------------------------------------------- |
-| Page / setup title                | 24 pt semibold, natural line height; one per screen                               |
-| Section title                     | 14 pt semibold                                                                    |
-| Introduction                      | 14 pt regular, concise, naturally wrapping                                        |
-| Body / control                    | 13 pt regular or native control font                                              |
-| Essential supporting text         | 12 pt regular with full contrast                                                  |
-| Nonessential timestamp / metadata | 11 pt minimum; never the sole source of state                                     |
-| Primary measurement               | 28–32 pt semibold, tabular digits where useful; unit stays adjacent               |
-| Technical path / preview          | 12 pt system monospace; selectable, bounded scrolling, full value accessible      |
-| Icons                             | 16 pt sidebar, 18–20 pt content, consistent weight; status symbol always has text |
+| Role                              | Proposed default                                                                              |
+| --------------------------------- | --------------------------------------------------------------------------------------------- |
+| Page / setup title                | 24 pt semibold, natural line height; one per screen                                           |
+| Section title                     | 14 pt semibold                                                                                |
+| Introduction                      | 14 pt regular, concise, naturally wrapping                                                    |
+| Body / control                    | 13 pt regular or native control font                                                          |
+| Essential supporting text         | 12 pt regular with full contrast                                                              |
+| Nonessential timestamp / metadata | 11 pt minimum; never the sole source of state                                                 |
+| Primary measurement               | 28–32 pt semibold, tabular digits where useful; unit stays adjacent                           |
+| Technical path / preview          | 12 pt system monospace; selectable, bounded scrolling, full value accessible                  |
+| Icons                             | 18 pt navigation, 16 pt content rows, consistent medium weight; status symbol always has text |
 
-Spacing scale: 4/8/12/16/24/32 points. Content inset 24; major section gap 24; related controls 8–12. Group radius 12, selection/custom control radius 8; native system controls keep their platform shape. No pill-shaped container unless its content/function benefits. One-pixel hairlines respect backing scale. Rounded groups do not stack inside other rounded groups without a distinct semantic boundary.
+Spacing scale: 4/8/12/16/20/24 points, owned by `DesignTokens.swift`. Page inset 20; card inset 16; major section gap 24; related controls 8–12; shared content rows use 16 horizontal and 12 vertical insets. Content icon tiles are 32 points with 16-point medium symbols; navigation uses 18-point medium symbols. Feature icons use a 44-point tile. Group/selection radius 12 and custom control radius 8; native system controls keep their platform shape. No pill-shaped container unless its content/function benefits. One-pixel hairlines respect backing scale. Rounded groups do not stack inside other rounded groups without a distinct semantic boundary.
 
-Default usable content is 1040 × 700 pt; minimum 820 × 600. Sidebar is 176 pt with horizontal labeled rows, minimum 36 pt. Two-line content rows are content-driven with minimum 44 pt; standard desktop buttons use native sizing, not blanket mobile touch dimensions. One main scroll owner; fixed footers cannot cover focus or the last row. Longer labels, paths and localization may grow rows rather than shrink fonts.
+Pack uses a 1040 × 700 pt preferred window and 720 × 540 minimum; routine work remains in the panel described below. Two-line content rows are content-driven. Custom desktop buttons share a 32-point minimum height and the same padding, hover, pressed and disabled treatment; multiline labels can grow. One main scroll owner; fixed footers cannot cover focus or the last row. Longer labels, paths and localization may grow rows rather than shrink fonts.
 
 Readings share a compact group; stack below 640 pt available reading width. Pack options and preview stack below 760 pt available width. At minimum size, content may scroll; navigation and primary task controls remain available. At larger sizes, cap prose reading width near 680 pt and expand useful preview space rather than stretching paragraphs or creating larger empty cards.
 
@@ -115,7 +116,7 @@ Menu geometry follows the menu-first amendment below: up to 760 × 600 pt, clamp
 
 Retain the Kedvio K identity; this scope is not a logo redesign. The app icon uses the existing mark with platform-appropriate assets, never a web-font glyph. The status item uses one crisp monochrome template glyph, readable in both menu-bar appearances and at Retina/non-Retina scales. No colored savings number, animated badge or extra icon per feature. Do not imply background optimization simply because the icon exists.
 
-Wordmark appears once in the browsing sidebar or once in the compact setup/menu header. Content headers name the task. Use SF Symbols for client/mechanism functions unless a licensed, consistent provider asset already exists; do not mix unrelated logo styles or rely on logo recognition for labels. Tooltips supplement icon-only controls; they do not replace accessible names. Keep the existing native traffic lights and titlebar behavior.
+The identity mark appears in the navigation rail; compact setup does not repeat it in its task header. Content headers name the task. Use SF Symbols for client/mechanism functions unless a licensed, consistent provider asset already exists; do not mix unrelated logo styles or rely on logo recognition for labels. Tooltips supplement icon-only controls; they do not replace accessible names. Keep the existing native traffic lights and titlebar behavior.
 
 ## 8. Information architecture and window lifecycle
 
@@ -185,13 +186,13 @@ Grouped Connection, Appearance, Report refresh and Measurement information. Conn
 
 Selected-core context, short explanation, Run diagnostics; actual output appears after the request. Idle/running/completed/failure are explicit. Do not derive a health score or invented pass/fail checks from free-form text. Preserve selectable output. A Terminal dashboard launcher is secondary and explicitly named “Open Terminal dashboard…”; it is not the native Overview.
 
-### Review and recovery sheet
+### Inline review and recovery
 
 Action/client/mechanism, trusted connection, effects, affected paths and any network activity precede Apply. Fix Cancel/Apply at the bottom; scroll long effects. Cancel receives safe initial focus; Return never accidentally applies because a text field or unrelated control was focused. Escape cancels a pending review and restores focus, never rolls back a running write. Expiry replaces Apply with Regenerate review. Partial outcome describes confirmed and uncertain effects before inspection/review.
 
 ## 11. Session ownership, continuity and interaction
 
-One window-owned setup session retains origin/return route, client, mechanism, grant draft, step, preview identity and operation identity. Navigating is not configuration success. A pending review owns the window: other routes raise it and queue only the latest destination until Cancel/completion. Do not stack review sheets.
+One app-owned setup session retains origin/return route, client, mechanism, grant draft, step, preview identity and operation identity. Navigating is not configuration success. A pending review owns the panel content: navigation controls are disabled until Cancel/completion. Programmatic navigation retains only the latest queued destination. Reviews never stack.
 
 A running mutation cannot be duplicated. Navigating away preserves its status and a route to the eventual result; completion does not steal navigation. Restart reconstructs truth from inspection, not stored UI optimism or replaying Apply. Refresh and stale responses cannot overwrite a newer selected connection/review. Review expiry, drift and partial completion preserve the safety behavior of the core.
 
@@ -300,3 +301,7 @@ Historical review resolution (superseded by the approved menu-first reference re
 Skills applied across the review: posture-core, ui-ux-pro-max, apple-design, frontend-design, posture-testing, requesting-code-review, writing-plans and dispatching-parallel-agents. Skill discovery checked the directory and CLI search, then inspected [AvdLee’s SwiftUI Expert skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) and its macOS scene/window references. Use its state ownership, view invalidation, availability and native-host guidance selectively; validate platform API details with current Apple documentation at implementation time. No extra skill, dependency or framework was installed, and skill popularity is not evidence of design correctness.
 
 If a blocking defect survives the correction batch, report its exact reproduction and fix only that defect, then rerun affected evidence. Do not restart style research or reopen completed screens. Stop when the named gates pass and the user accepts the complete native experience. A new user-requested visual direction is an explicit scope revision.
+
+### Approved visual direction correction — November 9, 2026
+
+The earlier mint palette was retained without adequate comparison. The approved correction separates indigo actions, neutral selection and green success; it keeps opaque graphite/white reading surfaces and subdued navigation material. Overview removes the readiness container and combines measurements into one group, so readiness leads without competing with several equally weighted cards. These are Kedvio design choices, not Apple-prescribed colors. Existing review, consent and configuration boundaries remain in place.
