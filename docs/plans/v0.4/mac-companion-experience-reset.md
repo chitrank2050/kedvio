@@ -54,11 +54,11 @@ These are named **opaque sRGB targets**, not arbitrary component-local colors. N
 
 | Token            | Light     | Dark      | Meaning                                                        |
 | ---------------- | --------- | --------- | -------------------------------------------------------------- |
-| Canvas           | `#F5F5F7` | `#1D1E23` | Quiet page ground                                              |
-| Reading surface  | `#FFFFFF` | `#25262D` | Report, preview and grouped content                            |
+| Canvas           | `#F5F5F4` | `#202123` | Quiet page ground                                              |
+| Reading surface  | `#FFFFFF` | `#2B2C30` | Report, preview and grouped content                            |
 | Primary text     | `#202127` | `#F4F4F6` | Titles, values and actions                                     |
 | Secondary text   | `#565962` | `#C3C5CF` | Essential supporting copy                                      |
-| Quiet separator  | `#C8CBD2` | `#5D606C` | Decorative grouping, never the only essential control boundary |
+| Quiet separator  | `#D2D4D8` | `#51535A` | Decorative grouping, never the only essential control boundary |
 | Control boundary | `#7C808A` | `#8A8D99` | Where a custom control needs a visible boundary                |
 | Brand action     | `#176B50` | `#A7E6CB` | Primary action or deliberate emphasis                          |
 | On brand action  | `#FFFFFF` | `#143527` | Primary button foreground                                      |
@@ -68,7 +68,7 @@ These are named **opaque sRGB targets**, not arbitrary component-local colors. N
 
 Rules: accent is not universal health; configured uses a check plus precise text, not a bright success card. Unknown uses a dash or explicit label, not a zero. Avoid reducing opacity on essential labels to manufacture hierarchy. Disabled appearance comes from native control behavior, not turning an actionable error into unreadable gray. Native keyboard focus remains visible independently of brand accent.
 
-Opaque primary/secondary pairs on reading surfaces measure 16.05:1/7.00:1 in light and 13.72:1/8.76:1 in dark. These calculations do not qualify a translucent backdrop. Check actual composed normal text at ≥4.5:1 and essential custom-control/focus boundaries at ≥3:1; large text at ≥3:1. Native high-contrast settings must strengthen the whole composition.
+Opaque primary/secondary pairs on reading surfaces measure 16.05:1/7.00:1 in light and 12.70:1/8.11:1 in dark. These calculations do not qualify a translucent backdrop. Check actual composed normal text at ≥4.5:1 and essential custom-control/focus boundaries at ≥3:1; large text at ≥3:1. Native high-contrast settings must strengthen the whole composition.
 
 ## 6. Material, translucency and depth
 
@@ -109,7 +109,7 @@ Default usable content is 1040 × 700 pt; minimum 820 × 600. Sidebar is 176 pt 
 
 Readings share a compact group; stack below 640 pt available reading width. Pack options and preview stack below 760 pt available width. At minimum size, content may scroll; navigation and primary task controls remain available. At larger sizes, cap prose reading width near 680 pt and expand useful preview space rather than stretching paragraphs or creating larger empty cards.
 
-Menu width 360 pt, preferred content height up to 500 pt, clamped to visible screen space excluding the anchor/margins. Scrolling belongs to the middle; footer actions stay visible. Position against the actual status item using native APIs on the active display. Test notch, menu-bar auto-hide, multiple displays and changed desktop appearance.
+Menu geometry follows the menu-first amendment below: up to 760 × 600 pt, clamped to the host display. Scrolling belongs to the task body; navigation stays available. Test notch, menu-bar auto-hide, multiple displays and changed desktop appearance.
 
 ### Identity and small-screen chrome
 
@@ -119,13 +119,13 @@ Wordmark appears once in the browsing sidebar or once in the compact setup/menu 
 
 ## 8. Information architecture and window lifecycle
 
-The menu panel is the main interface, following the user's approved menu-first amendment on 2026-11-09. Overview, measurement details, client configuration, Settings, Diagnostics and first-run setup stay inside it. Client shortcuts select their controls in place; Back returns to the client list or Overview. There is no Open Overview handoff or browsing sidebar.
+The menu panel is the main interface, following the user's approved menu-first amendment on 2026-11-09. Overview, measurement details, client configuration, Settings, Diagnostics and first-run setup stay inside it. Client shortcuts select their controls in place; Back returns from a client to the integration list. Persistent labeled navigation switches routine destinations without returning home. There is no Open Overview handoff.
 
 Only **Pack context…** creates a standalone window, lazily, and repeated requests reuse it. Ordinary launch and application reopen create no main window. The status item remains available with no persistent Dock icon. Closing Pack leaves the panel, core and configured integrations available; Quit ends the app without uninstalling anything.
 
 Reviews replace panel content with bounded inline effects and fixed Cancel/Apply controls. Review expiry and explicit regeneration remain enforced. Closing the panel neither applies nor cancels a review. App-owned navigation, setup and grant drafts survive dismissal; operation completion is reconciled when the panel reappears. No detached process, extra scene, or third-party menu-control dependency is introduced.
 
-The panel is 400 points wide, up to 640 points tall and clamped to available screen height. Its task body scrolls; navigation and applicable action controls stay reachable. Earlier sidebar/main-window compositions in this document are historical and are superseded by this amendment.
+Following installed Headroom reference inspection, the panel is up to 760 × 600 points, with an 82-point persistent navigation rail and a shared task header. Its dimensions are bounded by the host window’s display, not the global pointer. At less than 560 points in either panel dimension, a compact horizontal navigation strip replaces the rail. Task bodies scroll; review actions stay outside their scroll region. Pack remains a separate tool window. Earlier full-window compositions are historical and superseded by this amendment.
 
 ## 9. Readiness and shared states
 
@@ -157,11 +157,11 @@ Values explain source, units, scope and freshness. Monetary estimates appear onl
 
 ### Menu panel
 
-Identity and secondary Refresh → concise readiness/primary recovery → Claude Code/Codex/OpenCode shortcuts → More clients disclosure for VS Code/Antigravity → available measurement summary → fixed Pack context / Diagnostics / Settings / Quit actions. A shortcut opens the selected client summary; it does not pretend to deep-link a mechanism the navigation model cannot represent. Routine pages are composed for the panel instead of opening a separate browsing window.
+Persistent navigation provides Overview, Integrations and Measurements; Pack, Diagnostics and Settings remain reachable below. Quit belongs to More actions. A shared header names the destination and offers Refresh. Overview composes readiness → side-by-side output/cache readings when space permits → all five grouped client rows. Unknown readings remain dashes; no synthetic chart or billing claim is introduced. Client rows open the selected client in place.
 
 ### First launch and setup
 
-A compact task header replaces the browsing sidebar. First step already asks the useful question: connect a trusted existing CLI or review a bundled durable installation. Detected executables are candidates, not automatically trusted/executed. Explain independent CLI ownership in one sentence; show paths in details.
+Setup uses its own compact task header inside the shared panel; navigation remains visible. First step already asks the useful question: connect a trusted existing CLI or review a bundled durable installation. Detected executables are candidates, not automatically trusted/executed. Explain independent CLI ownership in one sentence; show paths in details.
 
 After connection verification, select client and supported mechanism in the same journey. Keep grants next to the mechanism that needs them. Review actual effects inline in the panel; Apply owns progress and verification. Result states what was configured, what the mechanism enables, what has not been observed, and the next supported action in the client. **Overview** finishes; Pack context is secondary. No fabricated launch-client button.
 
@@ -295,7 +295,7 @@ Five independent reviewers challenged the original plan without editing product 
 | Accessibility        | Generic focus/VoiceOver/fallback assertions without journeys or outcomes                 | Concrete input, announcement, safety, adaptive-layout and native-setting acceptance contracts                        |
 | Delivery/performance | Unlimited state combinations, multi-build evidence, unmeasured lightweight claim         | Finite A1–A12 matrix, fresh/stable comparison, one final artifact set, fixed resource protocol and stop rule         |
 
-Resolution of disagreement: use a 176-point horizontal labeled sidebar rather than preserving the current vertical icon rail; make packing a secondary tool rather than equal primary navigation. Recover partial/drifted existing work before adding an integration. These are proposed design decisions for the complete package, not claims of prior user approval.
+Historical review resolution (superseded by the approved menu-first reference revision above): use a 176-point horizontal labeled sidebar rather than preserving the current vertical icon rail; make packing a secondary tool rather than equal primary navigation. Recover partial/drifted existing work before adding an integration. These are proposed design decisions for the complete package, not claims of prior user approval.
 
 Skills applied across the review: posture-core, ui-ux-pro-max, apple-design, frontend-design, posture-testing, requesting-code-review, writing-plans and dispatching-parallel-agents. Skill discovery checked the directory and CLI search, then inspected [AvdLee’s SwiftUI Expert skill](https://github.com/AvdLee/SwiftUI-Agent-Skill) and its macOS scene/window references. Use its state ownership, view invalidation, availability and native-host guidance selectively; validate platform API details with current Apple documentation at implementation time. No extra skill, dependency or framework was installed, and skill popularity is not evidence of design correctness.
 

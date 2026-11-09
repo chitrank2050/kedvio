@@ -80,3 +80,60 @@ screen/state combinations, close/reopen during a real apply, minimum-OS runtime
 and paired resource qualification remain broader acceptance gates. Session
 retention has source/model coverage; the complete native dismissal/reopen matrix
 has not been qualified here. This record does not approve merge or release.
+
+## Wider panel follow-up
+
+The user approved a Headroom-informed revision after inspecting its installed
+Home, Optimize, Activity, Addons and Settings screens. Docs opens externally.
+The useful reference was its consistent, wide menu layout and persistent
+navigation, rather than its trial messaging or optimization claims.
+
+The revised native candidate uses a 760 × 600 point maximum panel, an 82-point
+navigation rail, side-by-side summary cards and all five grouped client rows.
+Smaller or shorter displays use a compact horizontal navigation strip. Task
+bodies scroll; review actions remain outside their scroll region. Navigation is
+disabled during review, and Pack remains the only separate window destination.
+One native backdrop supports the shared shell; reading surfaces remain opaque.
+
+Independent review identified rail overflow on short displays and sizing that
+followed the pointer across displays. Both were fixed: the rail requires at least
+560 points of height and width, its intrinsic height is tested, and a scoped
+AppKit observer now follows the host window's display. Re-review found no further
+important source-level issue. Constrained root sizing, retained setup, reviewed
+operations and single-instance checks passed in the native suite with zero
+failures. Rust formatting, Clippy, docs and 579 tests passed, with 2 ignored.
+Loopback fixture tests and lock subprocesses needed execution outside the sandbox;
+the initial restricted runs did not pass and are not counted as acceptance.
+
+A fresh CLI was installed at
+`/private/tmp/kedvio-wide-panel-20261109/cli/bin/kedvio`, version 0.3.2, SHA256
+`25c2ae52757a67202c2b266a849cd93c739e7058e91438da29b2f475fdbfe295`.
+Its hash matches the preceding clean-install candidate whose XML, Markdown, JSON
+and failed-budget behavior was compared with the checksum-verified stable
+artifact. The Rust source is unchanged by this UI revision.
+
+Final test identity: `com.kedvio.companion.test.widefinal20261109`, with a fresh
+synthetic home/state under `/private/tmp/kedvio-wide-panel-20261109/final-home`.
+The previous owned test process was stopped before launch. The test app executable
+SHA256 is `f83ff26ceb30e2f7be2895ed1d3e74b5ae5244e8ac0948a01931596e25f6a362`
+and its size is 3,057,808 bytes; no package dependency or web runtime was added. One incidental
+process sample showed 103,456 KiB RSS and 0.0% CPU, with no child process after
+refresh; this is not paired resource qualification.
+
+Native inspection returned the preliminary setup accessibility tree, then timed
+out. With explicit user authorization, a window-only capture of the final
+candidate showed Overview at 760 × 600 points, an unclipped navigation footer,
+side-by-side cards and a scrolling client list. The capture is local temporary
+evidence, not a committed image. Settings was captured in dark and light appearances. A later successful native
+attachment confirmed the five-client integration list, inline Codex controls,
+Measurements navigation and Diagnostics. A light-appearance bundled-core review
+showed the complete long paths and fixed Cancel/Apply controls; navigation was
+disabled during review. Cancel returned to Settings, then navigation returned to
+Overview. Apply was never selected. Attempting a terminal-link review with this
+unmanaged test CLI produced the core's ownership/path-boundary error in the
+operation banner; no terminal link was created.
+
+Compact review rendering, keyboard traversal, multiple displays and backdrop
+contrast remain visual acceptance gates; intrinsic-size assertions alone do not
+prove them. The final app was left running on Overview. These checks establish
+functionality and observed layout, not user approval of the final aesthetics.
