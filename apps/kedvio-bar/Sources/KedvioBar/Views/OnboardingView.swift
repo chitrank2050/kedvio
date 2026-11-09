@@ -5,24 +5,20 @@ struct OnboardingView: View {
   var embedded = false
   @StateObject private var details = DisclosureState()
   var body: some View {
-    if embedded { content.padding(16) } else { KedvioPanel { content } }
+    if embedded { content.padding(KedvioSpacing.content) } else { KedvioPanel { content } }
   }
   private var content: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 12) {
-        Image(systemName: "cpu").font(.system(size: 16)).foregroundStyle(KedvioStyle.accent)
-          .frame(width: 32, height: 32).background(
-            KedvioStyle.soft, in: RoundedRectangle(cornerRadius: 10)
-          )
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+      HStack(spacing: KedvioSpacing.medium) {
+        KedvioIcon(symbol: "cpu", tint: KedvioStyle.accent)
+        VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
           Text(model.inspection.value == nil ? "Set up your core" : "Kedvio core").font(
             .system(size: 13, weight: .semibold))
           Text(
             model.inspection.value.map { "Version \($0.coreVersion) · independent CLI" }
               ?? "One core for the app and terminal"
           )
-          .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         }.frame(maxWidth: .infinity, alignment: .leading)
         if model.inspection.value != nil {
           StatusPill(
@@ -33,7 +29,7 @@ struct OnboardingView: View {
           details.expanded.toggle()
         } label: {
           Image(systemName: details.expanded ? "chevron.up" : "ellipsis")
-            .font(.system(size: 13, weight: .medium)).frame(width: 26, height: 26)
+            .font(KedvioTypography.bodyEmphasis).frame(width: 26, height: 26)
         }.buttonStyle(.borderless).accessibilityLabel(
           details.expanded ? "Hide core details" : "Show core details")
       }
@@ -42,7 +38,7 @@ struct OnboardingView: View {
           Text(
             "Install the bundled core outside this app. Existing terminal commands and measurement choices stay intact."
           )
-          .font(.callout).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
           Button("Review installation…") { model.reviewEngineInstallation() }.buttonStyle(
             KedvioPrimaryButtonStyle())
         } else {
@@ -51,16 +47,16 @@ struct OnboardingView: View {
       }
       if details.expanded {
         Divider()
-        VStack(alignment: .leading, spacing: 8) {
-          Text("Executable").font(.caption.weight(.medium))
+        VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+          Text("Executable").font(KedvioTypography.caption.weight(.medium))
           SelectablePath(path: model.executable)
-          Text("State directory").font(.caption.weight(.medium))
+          Text("State directory").font(KedvioTypography.caption.weight(.medium))
           SelectablePath(path: model.root)
           if let engine = model.packagedEngine {
             Text(
               "Bundled version \(engine.version). The installed core and integrations remain usable after app removal."
             )
-            .font(.caption).foregroundStyle(KedvioStyle.secondary)
+            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
             if model.inspection.value != nil {
               Button("Review bundled installation…") { model.reviewEngineInstallation() }
             }

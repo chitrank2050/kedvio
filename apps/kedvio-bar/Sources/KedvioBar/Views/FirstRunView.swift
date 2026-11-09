@@ -13,14 +13,15 @@ struct FirstRunView: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack {
-        KedvioBrand(compact: true)
-        Text("Setup").font(.system(size: 13, weight: .semibold))
+        if !compact { KedvioBrand(compact: true) }
+        Text("Setup").font(KedvioTypography.toolbar)
         Spacer()
-        Text(stepLabel).font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
-      }.padding(.horizontal, compact ? 16 : 32).padding(.vertical, compact ? 14 : 20)
+        Text(stepLabel).font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
+      }.frame(minHeight: KedvioGeometry.controlHeight)
+        .padding(.horizontal, KedvioSpacing.page).padding(.vertical, KedvioSpacing.small)
       Divider()
       ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.section) {
           PageHeading(title: title, subtitle: subtitle)
           switch step {
           case .connection: connection
@@ -36,7 +37,7 @@ struct FirstRunView: View {
             }
           case .result:
             KedvioPanel {
-              VStack(alignment: .leading, spacing: 12) {
+              VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
                 Label("Configuration verified", systemImage: "checkmark.circle")
                   .foregroundStyle(KedvioStyle.accent)
                 Text(navigation.setup.action?.title ?? "Client configuration")
@@ -47,14 +48,14 @@ struct FirstRunView: View {
                 )
                 .foregroundStyle(KedvioStyle.secondary)
                 Text("Measurement consent was not changed.").foregroundStyle(KedvioStyle.secondary)
-              }.font(.system(size: 13))
+              }.font(KedvioTypography.body)
             }
           }
-        }.frame(maxWidth: 680, alignment: .leading).padding(compact ? 16 : 32)
+        }.frame(maxWidth: 680, alignment: .leading).padding(KedvioSpacing.page)
           .frame(maxWidth: .infinity)
       }
       Divider()
-      HStack(spacing: 12) {
+      HStack(spacing: KedvioSpacing.medium) {
         if step == .client || step == .mechanism {
           Button("Back") {
             navigation.setup.invalidateReview()
@@ -79,7 +80,7 @@ struct FirstRunView: View {
             .disabled(navigation.setup.client == nil || model.busy)
         case .mechanism:
           if !compact {
-            Text("Review a supported mechanism above.").font(.system(size: 12))
+            Text("Review a supported mechanism above.").font(KedvioTypography.caption)
               .foregroundStyle(KedvioStyle.secondary)
           }
         case .result:
@@ -89,7 +90,7 @@ struct FirstRunView: View {
           }.buttonStyle(.borderless)
           Button("Overview") { finish(.overview) }.buttonStyle(KedvioPrimaryButtonStyle())
         }
-      }.padding(.horizontal, compact ? 16 : 32).padding(.vertical, 16)
+      }.padding(.horizontal, KedvioSpacing.page).padding(.vertical, 16)
     }
   }
   private var title: String {
@@ -121,13 +122,13 @@ struct FirstRunView: View {
     }
   }
   private var connection: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: KedvioSpacing.content) {
       OnboardingView(model: model)
       if model.inspection.value == nil {
         ForEach(model.existingEngines, id: \.path) { candidate in
           KedvioPanel {
-            VStack(alignment: .leading, spacing: 10) {
-              Text("Detected CLI · not yet trusted").font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+              Text("Detected CLI · not yet trusted").font(KedvioTypography.section)
               SelectablePath(path: candidate.path)
               Button("Trust and inspect this CLI") { model.selectExistingEngine(candidate) }
                 .disabled(model.busy)
@@ -155,11 +156,12 @@ struct FirstRunView: View {
             navigation.setup.client = group.client
             navigation.setup.invalidateReview()
           } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: KedvioSpacing.medium) {
               ClientGlyph(client: group.client)
-              VStack(alignment: .leading, spacing: 4) {
+              VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
                 Text(group.title).fontWeight(.semibold)
-                Text(group.summary).font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+                Text(group.summary).font(KedvioTypography.caption).foregroundStyle(
+                  KedvioStyle.secondary)
               }
               Spacer()
               Image(
@@ -167,8 +169,8 @@ struct FirstRunView: View {
                   ? "checkmark.circle.fill" : "circle"
               )
               .foregroundStyle(KedvioStyle.accent)
-            }.padding(16).contentShape(Rectangle())
-          }.buttonStyle(.plain).accessibilityAddTraits(
+            }.padding(KedvioSpacing.content).contentShape(Rectangle())
+          }.buttonStyle(KedvioRowButtonStyle()).accessibilityAddTraits(
             navigation.setup.client == group.client ? [.isSelected] : [])
           if group.id != groups.last?.id { Divider().padding(.horizontal, 16) }
         }

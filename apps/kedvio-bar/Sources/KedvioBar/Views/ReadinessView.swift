@@ -36,15 +36,15 @@ struct ReadinessView: View {
     return "Choose your first integration"
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text(title).font(.system(size: compact ? 17 : 15, weight: .semibold))
+    VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+      Text(title).font(.system(size: compact ? 19 : 22, weight: .semibold))
         .accessibilityAddTraits(.isHeader)
       Text(
         model.inspection.value == nil
           ? "Review a local CLI installation or select a trusted command."
           : "Configuration verifies setup. Observed activity and measurement are separate."
       )
-      .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+      .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
       .fixedSize(horizontal: false, vertical: true)
       if let target = destination {
         Button(

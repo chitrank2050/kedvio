@@ -12,14 +12,14 @@ struct PanelNavigationView: View {
   var body: some View {
     Group {
       if compact {
-        HStack(spacing: 4) {
+        HStack(spacing: KedvioSpacing.tight) {
           ForEach(primary + [.diagnostics, .settings]) { destination in
             item(destination)
           }
           tools
         }.padding(8)
       } else {
-        VStack(spacing: 8) {
+        VStack(spacing: KedvioSpacing.small) {
           KedvioBrand(compact: true, markOnly: true).padding(.top, 12).padding(.bottom, 8)
             .accessibilityLabel("Kedvio")
           ForEach(primary) { destination in item(destination) }
@@ -31,7 +31,6 @@ struct PanelNavigationView: View {
         }.padding(.horizontal, 8).frame(width: 82)
       }
     }
-    .background(KedvioStyle.sidebar.opacity(0.42))
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Navigation")
   }
@@ -40,8 +39,8 @@ struct PanelNavigationView: View {
     Button {
       navigate(destination, nil)
     } label: {
-      VStack(spacing: 5) {
-        Image(systemName: destination.symbol).font(.system(size: 18, weight: .medium))
+      VStack(spacing: KedvioSpacing.tight) {
+        Image(systemName: destination.symbol).font(KedvioTypography.navigationIcon)
           .frame(height: 22)
         Text(destination == .pack ? "Pack" : destination.rawValue)
           .font(.system(size: 10, weight: section == destination ? .semibold : .medium))
@@ -51,14 +50,14 @@ struct PanelNavigationView: View {
       .frame(maxWidth: .infinity).frame(height: compact ? 44 : 48)
       .background {
         if section == destination {
-          RoundedRectangle(cornerRadius: 12).fill(KedvioStyle.selected)
+          RoundedRectangle(cornerRadius: KedvioGeometry.surfaceRadius).fill(KedvioStyle.selected)
             .overlay(
-              RoundedRectangle(cornerRadius: 12).strokeBorder(
+              RoundedRectangle(cornerRadius: KedvioGeometry.surfaceRadius).strokeBorder(
                 KedvioStyle.quietSeparator.opacity(0.5)))
         }
-      }.contentShape(RoundedRectangle(cornerRadius: 12))
+      }.contentShape(RoundedRectangle(cornerRadius: KedvioGeometry.surfaceRadius))
     }
-    .buttonStyle(.plain)
+    .buttonStyle(KedvioRowButtonStyle())
     .disabled(reviewActive || (destination == .pack && packUnavailable))
     .accessibilityLabel(
       destination == .pack ? "Pack context in a separate window" : destination.rawValue

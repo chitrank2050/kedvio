@@ -6,14 +6,15 @@ struct ClientIntegrationView: View {
   let core: CoreInspection
   var showHeading = true
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: KedvioSpacing.content) {
       if showHeading {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+          HStack(spacing: KedvioSpacing.medium) {
             ClientGlyph(client: group.client)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
               Text(group.title).font(.system(size: 18, weight: .semibold))
-              Text("Tools and workspace access").font(.caption).foregroundStyle(KedvioStyle.secondary)
+              Text("Tools and workspace access").font(KedvioTypography.caption).foregroundStyle(
+                KedvioStyle.secondary)
             }
             Spacer()
           }
@@ -24,15 +25,17 @@ struct ClientIntegrationView: View {
         }
       }
       KedvioPanel {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.content) {
           if core.managementActions?.contains("setup-client") == true,
             ["claude", "codex", "opencode"].contains(group.client)
           {
-            VStack(alignment: .leading, spacing: 12) {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("Recommended tools").font(.callout.weight(.semibold))
-                Text("Install supported tools and review downloads first.").font(.caption)
-                  .foregroundStyle(KedvioStyle.secondary)
+            VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+              VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
+                Text("Recommended tools").font(KedvioTypography.section)
+                Text("Install supported tools and review downloads first.").font(
+                  KedvioTypography.caption
+                )
+                .foregroundStyle(KedvioStyle.secondary)
               }.frame(maxWidth: .infinity, alignment: .leading)
               Button("Review setup…", action: reviewSetup).disabled(unavailable)
             }
@@ -83,33 +86,41 @@ private struct IntegrationMechanismView: View {
     }
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
       ViewThatFits(in: .horizontal) {
-        HStack(alignment: .top, spacing: 16) {
-          VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .top, spacing: KedvioSpacing.content) {
+          VStack(alignment: .leading, spacing: KedvioSpacing.small) {
             mechanismHeading
-            Text(integration.reason).font(.callout).foregroundStyle(KedvioStyle.secondary)
-              .textSelection(
-                .enabled)
+            Text(integration.reason).font(KedvioTypography.body).foregroundStyle(
+              KedvioStyle.secondary
+            )
+            .textSelection(
+              .enabled)
             if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
-              Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
-                .foregroundStyle(KedvioStyle.secondary)
+              Text("Shared optimization setting: \(enabled ? "on" : "off")").font(
+                KedvioTypography.caption
+              )
+              .foregroundStyle(KedvioStyle.secondary)
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
-          VStack(alignment: .trailing, spacing: 10) {
+          VStack(alignment: .trailing, spacing: KedvioSpacing.medium) {
             StatusPill(title: integration.status.label, tone: integration.status.tone)
             actions
           }.fixedSize(horizontal: true, vertical: false)
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           mechanismHeading
           StatusPill(title: integration.status.label, tone: integration.status.tone)
-          Text(integration.reason).font(.callout).foregroundStyle(KedvioStyle.secondary)
-            .textSelection(
-              .enabled)
+          Text(integration.reason).font(KedvioTypography.body).foregroundStyle(
+            KedvioStyle.secondary
+          )
+          .textSelection(
+            .enabled)
           if let enabled = integration.enabled, integration.mechanism != "scoped_mcp" {
-            Text("Shared optimization setting: \(enabled ? "on" : "off")").font(.caption)
-              .foregroundStyle(KedvioStyle.secondary)
+            Text("Shared optimization setting: \(enabled ? "on" : "off")").font(
+              KedvioTypography.caption
+            )
+            .foregroundStyle(KedvioStyle.secondary)
           }
           actions
         }
@@ -123,7 +134,7 @@ private struct IntegrationMechanismView: View {
     Text(
       integration.mechanism == "scoped_mcp" ? "Workspace tools · MCP" : integration.mechanismLabel
     )
-    .font(.callout.weight(.semibold))
+    .font(KedvioTypography.section)
   }
   private var actions: some View {
     HStack {

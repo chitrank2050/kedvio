@@ -5,13 +5,13 @@ struct DiagnosticsView: View {
   var body: some View {
     ScrollView {
       PageContent {
-        PageHeading(
-          title: "Diagnostics", subtitle: "Check the selected installation when you need to.")
+        Text("Check the selected installation when you need to.")
+          .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
         OperationHistoryView(operations: model.visibleOperations)
         KedvioPanel {
-          VStack(alignment: .leading, spacing: 18) {
+          VStack(alignment: .leading, spacing: KedvioSpacing.content) {
             HStack {
-              Label("Installation check", systemImage: "stethoscope").font(.headline)
+              Label("Installation check", systemImage: "stethoscope").font(KedvioTypography.section)
               Spacer()
               Button(model.diagnostics == nil ? "Run diagnostics" : "Run again") {
                 model.runDiagnostics()
@@ -34,10 +34,10 @@ struct DiagnosticsView: View {
           }
         }
         KedvioPanel {
-          VStack(alignment: .leading, spacing: 12) {
-            Label("Prefer the terminal?", systemImage: "terminal").font(.headline)
+          VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+            Label("Prefer the terminal?", systemImage: "terminal").font(KedvioTypography.section)
             Text("Open the CLI dashboard with the same selected core and state directory.")
-              .font(.callout).foregroundStyle(KedvioStyle.secondary)
+              .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
             Button("Open terminal dashboard") { model.openDashboard() }.disabled(!model.configured)
             if let error = model.actionError {
               InlineNotice(message: error, symbol: "exclamationmark.circle")

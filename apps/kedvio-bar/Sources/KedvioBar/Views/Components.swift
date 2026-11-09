@@ -13,12 +13,14 @@ enum KedvioStyle {
   static let quietSeparator = adaptive(0xD2D4D8, 0x51535A)
   /// Where a custom control needs a visible boundary.
   static let controlBoundary = adaptive(0x7C808A, 0x8A8D99)
-  static let selected = adaptive(0xE2EEE9, 0x2E453D)
-  static let accent = adaptive(0x176B50, 0xA7E6CB)
+  static let selected = adaptive(0xE5E6EB, 0x373941)
+  static let accent = adaptive(0x4B48C6, 0xBAB8FF)
   /// Foreground on top of a brand-action background.
-  static let onBrandAction = adaptive(0xFFFFFF, 0x143527)
-  static let soft = adaptive(0xEDF5F1, 0x23352E)
-  static let meter = adaptive(0x469B79, 0x83D9B2)
+  static let onBrandAction = adaptive(0xFFFFFF, 0x24205B)
+  static let soft = adaptive(0xEEEEFA, 0x2D2B40)
+  static let meter = adaptive(0x625ED4, 0xA7A3F2)
+  /// Confirmed success is distinct from action and selection colors.
+  static let success = adaptive(0x18704C, 0x86D4A8)
   static let warning = adaptive(0x825214, 0xEBC58B)
   static let errorText = adaptive(0xB42318, 0xFDA29B)
   private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
@@ -32,35 +34,17 @@ enum KedvioStyle {
   }
 }
 
-/// Material belongs to navigation and controls, with opaque accessibility and older-system fallbacks.
-struct KedvioGlass: ViewModifier {
-  var radius: CGFloat = 12
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.colorSchemeContrast) private var contrast
-  @ViewBuilder func body(content: Content) -> some View {
-    if reduceTransparency || contrast == .increased {
-      content.background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: radius))
-        .overlay(
-          RoundedRectangle(cornerRadius: radius).strokeBorder(KedvioStyle.secondary.opacity(0.6)))
-    } else if #available(macOS 26.0, *) {
-      content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius))
-    } else {
-      content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius))
-    }
-  }
-}
-
-/// One system backdrop blends with the desktop, rather than simulating glass with a flat tint.
+/// A subdued native backdrop is reserved for navigation; reading content stays opaque.
 struct WindowMaterial: View {
-  var material: NSVisualEffectView.Material = .windowBackground
+  var material: NSVisualEffectView.Material = .sidebar
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   var body: some View {
     if reduceTransparency || contrast == .increased {
-      KedvioStyle.canvas
+      KedvioStyle.sidebar
     } else {
       NativeWindowMaterial(material: material)
-        .overlay(KedvioStyle.canvas.opacity(material == .popover ? 0.16 : 0.10))
+        .overlay(KedvioStyle.sidebar.opacity(0.65))
     }
   }
 }
@@ -79,8 +63,7 @@ private struct NativeWindowMaterial: NSViewRepresentable {
 
 /// Content groups inherit the window's depth without stacking extra blur passes.
 struct ReadingSurface: View {
-  var radius: CGFloat = 12
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  var radius: CGFloat = KedvioGeometry.surfaceRadius
   @Environment(\.colorSchemeContrast) private var contrast
   var body: some View {
     RoundedRectangle(cornerRadius: radius)
@@ -101,50 +84,79 @@ struct SettingsRow<Control: View>: View {
   var subtitle: String? = nil
   @ViewBuilder var control: Control
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: symbol).font(.system(size: 15, weight: .medium))
-        .foregroundStyle(KedvioStyle.secondary).frame(width: 30, height: 30)
-        .background(KedvioStyle.canvas, in: RoundedRectangle(cornerRadius: 9))
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title).font(.system(size: 13, weight: .medium))
+    HStack(spacing: KedvioSpacing.medium) {
+      KedvioIcon(symbol: symbol)
+      VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
+        Text(title).font(KedvioTypography.bodyEmphasis)
         if let subtitle {
-          Text(subtitle).font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+          Text(subtitle).font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         }
       }.frame(maxWidth: .infinity, alignment: .leading)
       control
-    }.padding(.horizontal, 16).padding(.vertical, 13)
+    }.padding(.horizontal, KedvioSpacing.content).padding(.vertical, KedvioSpacing.medium)
   }
 }
 
-/// Native button semantics with stable semantic colors in both appearances.
+/// Standard Button actions and keyboard behavior share one visual treatment.
 struct KedvioPrimaryButtonStyle: ButtonStyle {
-  @Environment(\.isEnabled) private var enabled
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 13, weight: .medium))
-      .padding(.horizontal, 12).padding(.vertical, 7)
-      .foregroundStyle(KedvioStyle.onBrandAction)
-      .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 8))
-      .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    KedvioButtonSurface(role: .primary, pressed: configuration.isPressed) { configuration.label }
   }
 }
 
 struct KedvioSecondaryButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    KedvioButtonSurface(role: .secondary, pressed: configuration.isPressed) { configuration.label }
+  }
+}
+
+struct KedvioRowButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    KedvioButtonSurface(role: .row, pressed: configuration.isPressed) { configuration.label }
+  }
+}
+
+private final class ButtonHoverState: ObservableObject {
+  @Published var active = false
+}
+
+private struct KedvioButtonSurface<Content: View>: View {
+  enum Role { case primary, secondary, row }
+  let role: Role
+  let pressed: Bool
+  @ViewBuilder var content: Content
+  @StateObject private var hover = ButtonHoverState()
   @Environment(\.isEnabled) private var enabled
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label.font(.system(size: 13, weight: .medium))
-      .padding(.horizontal, 11).padding(.vertical, 6)
-      .foregroundStyle(KedvioStyle.ink)
-      .background(
-        configuration.isPressed ? KedvioStyle.selected : KedvioStyle.surface,
-        in: RoundedRectangle(cornerRadius: 8)
-      )
-      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(KedvioStyle.controlBoundary))
-      .opacity(enabled ? 1 : 0.4)
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+  @Environment(\.colorSchemeContrast) private var contrast
+  private var highlighted: Bool { enabled && (pressed || hover.active) }
+  var body: some View {
+    content.font(KedvioTypography.bodyEmphasis)
+      .padding(.horizontal, role == .row ? 0 : KedvioSpacing.medium)
+      .padding(.vertical, role == .row ? 0 : KedvioSpacing.small)
+      .frame(minHeight: role == .row ? 0 : KedvioGeometry.controlHeight)
+      .foregroundStyle(role == .primary ? KedvioStyle.onBrandAction : KedvioStyle.ink)
+      .background {
+        RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius).fill(
+          role == .primary
+            ? KedvioStyle.accent
+            : highlighted ? KedvioStyle.selected : role == .row ? Color.clear : KedvioStyle.surface)
+      }
+      .overlay {
+        if role == .secondary {
+          RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius).strokeBorder(
+            KedvioStyle.controlBoundary.opacity(contrast == .increased || highlighted ? 1 : 0.7))
+        } else if role == .primary && highlighted {
+          RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius).fill(
+            KedvioStyle.onBrandAction.opacity(pressed ? 0.12 : 0.06)
+          )
+          .allowsHitTesting(false)
+        }
+      }
+      .contentShape(RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius))
+      .opacity(enabled ? 1 : 0.45)
+      .onHover { hover.active = $0 }
+      .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: highlighted)
   }
 }
 
@@ -153,8 +165,8 @@ struct PageContent<Content: View>: View {
   var maximumWidth: CGFloat = 1000
   @ViewBuilder var content: Content
   var body: some View {
-    VStack(alignment: .leading, spacing: 24) { content }
-      .padding(.horizontal, 24).padding(.vertical, 24)
+    VStack(alignment: .leading, spacing: KedvioSpacing.section) { content }
+      .padding(KedvioSpacing.page)
       .frame(maxWidth: maximumWidth, alignment: .leading).frame(maxWidth: .infinity)
   }
 }
@@ -166,7 +178,7 @@ final class DisclosureState: ObservableObject {
 
 /// Shared reading groups retain separation and accessible opaque fallbacks.
 struct KedvioPanel<Content: View>: View {
-  var inset: CGFloat = 18
+  var inset: CGFloat = KedvioSpacing.content
   @ViewBuilder var content: Content
   var body: some View {
     content.padding(inset).frame(maxWidth: .infinity, alignment: .leading)
@@ -178,9 +190,9 @@ struct PageHeading: View {
   let title: String
   let subtitle: String
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
-      Text(subtitle).font(.callout).foregroundStyle(KedvioStyle.secondary).fixedSize(
+    VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+      Text(title).font(KedvioTypography.title).accessibilityAddTraits(.isHeader)
+      Text(subtitle).font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary).fixedSize(
         horizontal: false, vertical: true)
     }
   }
@@ -191,14 +203,14 @@ enum StatusTone {
   var color: Color {
     switch self {
     case .neutral: return KedvioStyle.secondary
-    case .verified: return KedvioStyle.accent
+    case .verified: return KedvioStyle.success
     case .warning: return KedvioStyle.warning
     case .error: return KedvioStyle.errorText
     }
   }
   var symbol: String {
     switch self {
-    case .neutral: return "circle.dotted"
+    case .neutral: return "minus.circle"
     case .verified: return "checkmark.circle.fill"
     case .warning: return "exclamationmark.circle.fill"
     case .error: return "xmark.circle.fill"
@@ -211,9 +223,11 @@ struct StatusPill: View {
   var tone: StatusTone = .neutral
   var body: some View {
     Label(title, systemImage: tone.symbol)
-      .font(.system(size: 11, weight: .medium)).foregroundStyle(tone.color)
-      .padding(.horizontal, 8).padding(.vertical, 4)
-      .background(tone.color.opacity(0.11), in: RoundedRectangle(cornerRadius: 6))
+      .font(KedvioTypography.detail.weight(.medium)).foregroundStyle(tone.color)
+      .padding(.horizontal, KedvioSpacing.small).padding(.vertical, KedvioSpacing.tight)
+      .background(
+        tone.color.opacity(0.11), in: RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius)
+      )
       .accessibilityElement(children: .combine)
   }
 }
@@ -227,7 +241,8 @@ struct InlineNotice: View {
     } icon: {
       Image(systemName: symbol).foregroundStyle(KedvioStyle.secondary)
     }
-    .font(.callout).foregroundStyle(KedvioStyle.secondary).accessibilityElement(children: .combine)
+    .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary).accessibilityElement(
+      children: .combine)
   }
 }
 
@@ -236,12 +251,9 @@ struct EmptyState: View {
   let message: String
   let symbol: String
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      Image(systemName: symbol).font(.system(size: 25, weight: .medium))
-        .foregroundStyle(.tint).padding(14)
-        .background(KedvioStyle.soft, in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityHidden(true)
-      Text(title).font(.title2.weight(.semibold))
+    VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+      KedvioIcon(symbol: symbol, prominent: true, tint: KedvioStyle.accent)
+      Text(title).font(.system(size: 18, weight: .semibold))
       Text(message).foregroundStyle(KedvioStyle.secondary).fixedSize(
         horizontal: false, vertical: true)
     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -271,12 +283,12 @@ struct KedvioBrand: View {
   var compact = false
   var markOnly = false
   var body: some View {
-    HStack(spacing: 9) {
+    HStack(spacing: KedvioSpacing.small) {
       Text("K").font(.system(size: compact ? 18 : 21, weight: .bold, design: .rounded))
         .foregroundStyle(KedvioStyle.ink).frame(width: compact ? 28 : 32, height: compact ? 28 : 32)
         .background(KedvioStyle.surface, in: RoundedRectangle(cornerRadius: 9))
         .overlay(alignment: .bottom) {
-          Capsule().fill(KedvioStyle.meter).frame(width: 13, height: 2).padding(.bottom, 5)
+          Capsule().fill(KedvioStyle.accent).frame(width: 13, height: 2).padding(.bottom, 5)
         }.accessibilityHidden(true)
       if !markOnly { Text("Kedvio").font(.system(size: compact ? 16 : 18, weight: .semibold)) }
     }
@@ -290,13 +302,13 @@ struct ClientGlyph: View {
     case "claude": return "sun.max"
     case "codex": return "command"
     case "opencode": return "chevron.left.forwardslash.chevron.right"
+    case "vscode": return "curlybraces"
+    case "antigravity": return "sparkles"
     default: return "app.connected.to.app.below.fill"
     }
   }
   var body: some View {
-    Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-      .foregroundStyle(client == "claude" ? Color.orange : Color.primary)
-      .frame(width: 28).accessibilityHidden(true)
+    KedvioIcon(symbol: symbol, tint: client == "claude" ? .orange : KedvioStyle.secondary)
   }
 }
 

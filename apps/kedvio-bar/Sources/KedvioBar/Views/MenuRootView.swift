@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuRootView: View {
   @ObservedObject var model: AppModel
   @ObservedObject var navigation: AppNavigation
+  @Environment(\.dismiss) private var dismiss
   var availableScreen: CGSize? = nil
   @StateObject private var hostScreen = PanelScreenState()
   var openPack: () -> Void = {}
@@ -30,10 +31,10 @@ struct MenuRootView: View {
       }
     }
     .frame(width: layout.size.width, height: layout.size.height)
-    .background { WindowMaterial(material: .popover) }
+    .background(KedvioStyle.canvas)
     .background { PanelScreenReader { hostScreen.size = $0 }.frame(width: 0, height: 0) }
     .foregroundStyle(KedvioStyle.ink)
-    .font(.system(size: 13))
+    .font(KedvioTypography.body)
     .buttonStyle(KedvioSecondaryButtonStyle())
     .tint(KedvioStyle.accent)
     .task {
@@ -59,7 +60,9 @@ struct MenuRootView: View {
   private func navigationBar(compact: Bool) -> some View {
     PanelNavigationView(
       section: section, compact: compact, reviewActive: model.managementPreview != nil,
-      packUnavailable: !model.configured || model.busy, navigate: navigate)
+      packUnavailable: !model.configured || model.busy, navigate: navigate
+    )
+    .background { WindowMaterial() }
   }
 
   private var taskContent: some View {
@@ -83,8 +86,8 @@ struct MenuRootView: View {
         case .measurements:
           ScrollView {
             PageContent {
-              PageHeading(
-                title: "Measurements", subtitle: "Local estimates and observed cache usage.")
+              Text("Local estimates and observed cache usage.")
+                .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
               OverviewView(model: model)
             }
           }
@@ -93,40 +96,42 @@ struct MenuRootView: View {
       if model.managementBusy || model.managementStatus != nil {
         ManagementBanner(model: model)
       }
-    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    }.frame(maxWidth: .infinity, maxHeight: .infinity).background(KedvioStyle.canvas)
   }
 
   private var header: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: KedvioSpacing.medium) {
       if section == .integrations && navigation.client != nil {
         Button {
           navigate(.integrations, nil)
         } label: {
-          Image(systemName: "chevron.left").frame(width: 24, height: 24)
+          Image(systemName: "chevron.left").frame(
+            width: KedvioGeometry.controlHeight, height: KedvioGeometry.controlHeight)
         }.buttonStyle(.borderless).accessibilityLabel("All integrations")
           .keyboardShortcut(.leftArrow, modifiers: .command)
       }
       Text(section == .pack ? "Overview" : section.rawValue)
-        .font(.system(size: 14, weight: .semibold)).accessibilityAddTraits(.isHeader)
+        .font(KedvioTypography.toolbar).accessibilityAddTraits(.isHeader)
       Spacer()
       Text(
         model.inspection.value == nil
           ? "Core unavailable" : model.inspection.isStale ? "Stale inspection" : "Local core"
       )
-      .font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
+      .font(KedvioTypography.detail).foregroundStyle(KedvioStyle.secondary)
       if model.refreshing { ProgressView().controlSize(.small) }
       Button {
         model.refresh()
       } label: {
-        Image(systemName: "arrow.clockwise").frame(width: 28, height: 28)
+        Image(systemName: "arrow.clockwise").frame(
+          width: KedvioGeometry.controlHeight, height: KedvioGeometry.controlHeight)
       }.buttonStyle(.borderless).disabled(!model.configured || model.refreshing)
         .accessibilityLabel("Refresh local reports")
-    }.padding(.horizontal, 20).padding(.vertical, 10)
+    }.padding(.horizontal, 20).padding(.vertical, KedvioSpacing.small)
   }
 
   private var integrations: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 20) {
+      VStack(alignment: .leading, spacing: KedvioSpacing.page) {
         if model.inspection.isStale {
           InlineNotice(message: "Inspection is stale. Refresh before reviewing changes.")
         }
@@ -135,23 +140,25 @@ struct MenuRootView: View {
           if let group = groups.first(where: { $0.client == navigation.client }) {
             ClientIntegrationView(model: model, group: group, core: core)
           } else {
-            PageHeading(
-              title: "Your integrations",
-              subtitle: "Choose a tool to review its configuration and workspace access.")
+            Text("Choose a tool to review its configuration and workspace access.")
+              .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
             KedvioPanel(inset: 4) {
               VStack(spacing: 0) {
                 ForEach(groups) { group in
                   Button {
                     navigate(.integrations, group.client)
                   } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: KedvioSpacing.medium) {
                       ClientGlyph(client: group.client)
                       Text(group.title).fontWeight(.medium)
                       Spacer()
-                      Text(group.summary).font(.caption).foregroundStyle(KedvioStyle.secondary)
-                      Image(systemName: "chevron.right").font(.caption)
-                    }.padding(.horizontal, 14).padding(.vertical, 16).contentShape(Rectangle())
-                  }.buttonStyle(.plain)
+                      Text(group.summary).font(KedvioTypography.caption).foregroundStyle(
+                        KedvioStyle.secondary)
+                      Image(systemName: "chevron.right").font(KedvioTypography.caption)
+                    }.padding(.horizontal, KedvioSpacing.content).padding(
+                      .vertical, KedvioSpacing.medium
+                    ).contentShape(Rectangle())
+                  }.buttonStyle(KedvioRowButtonStyle())
                 }
               }
             }
@@ -159,21 +166,22 @@ struct MenuRootView: View {
           Text(
             "Changes are reviewed before applying. Configuration does not establish recent activity."
           )
-          .font(.caption).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         } else {
-          Text("Connect your CLI first").font(.headline)
+          Text("Connect your CLI first").font(KedvioTypography.section)
           Text("Install the bundled core or select a trusted command in Settings.")
           Button("Connection settings") { navigate(.settings, nil) }
         }
         if navigation.setup.resumeAvailable && navigation.setup.step != .result {
           Button("Resume setup") { model.replayWelcome() }
         }
-      }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+      }.padding(KedvioSpacing.page).frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 
   private func navigate(_ section: AppSection, _ client: String?) {
     if section.requiresWindow {
+      dismiss()
       openPack()
     } else if navigation.request(
       section, client: client, reviewActive: model.managementPreview != nil)

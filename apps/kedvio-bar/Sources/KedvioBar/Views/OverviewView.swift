@@ -3,40 +3,40 @@ import SwiftUI
 struct OverviewView: View {
   @ObservedObject var model: AppModel
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
       if ResultPresentation.showsEmptyState(
         ordinary: model.ordinary.value, cache: model.cache.value),
         model.ordinary.error == nil, model.cache.error == nil
       {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: KedvioSpacing.content) {
           Image(systemName: "chart.bar.xaxis").font(.system(size: 16)).foregroundStyle(
             KedvioStyle.accent
           )
           .accessibilityHidden(true)
           .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 6) {
+          VStack(alignment: .leading, spacing: KedvioSpacing.small) {
             Text(
               model.inspection.value?.consent.ordinary == .enabled
                 ? "No readings yet" : "Measurements are optional"
-            ).font(.system(size: 13, weight: .semibold))
+            ).font(KedvioTypography.section)
             Text(
               model.inspection.value?.consent.ordinary == .enabled
                 ? "Results appear after measured output. Configured tools work independently."
                 : "Measurement is optional. Configured tools still work."
             )
-            .font(.callout).foregroundStyle(KedvioStyle.secondary)
+            .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
           }
-        }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(KedvioSpacing.content).frame(maxWidth: .infinity, alignment: .leading)
           .background { ReadingSurface() }
       } else {
         KedvioPanel(inset: 16) {
           ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: KedvioSpacing.page) {
               outputCard.frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
               Divider()
               cacheCard.frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
             }.fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.page) {
               outputCard
               Divider()
               cacheCard
@@ -48,9 +48,9 @@ struct OverviewView: View {
   }
   private var outputCard: some View {
     Group {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
         Text("Output reduction").font(.system(size: 14, weight: .semibold))
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
           Text(
             model.ordinary.value?.estimatedTokens.map {
               $0.formatted(
@@ -58,11 +58,12 @@ struct OverviewView: View {
                   Locale(identifier: "en_US")))
             } ?? "—"
           )
-          .font(.system(size: 32, weight: .semibold, design: .default)).monospacedDigit()
-          Text("estimated tokens reduced").font(.callout).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.metric).monospacedDigit()
+          Text("estimated tokens reduced").font(KedvioTypography.body).foregroundStyle(
+            KedvioStyle.secondary)
         }
         if let report = model.ordinary.value {
-          HStack(spacing: 6) {
+          HStack(spacing: KedvioSpacing.small) {
             Text("\(report.eventCount.formatted()) recorded events")
             if let state = model.inspection.value?.consent.ordinary {
               Text("·")
@@ -71,9 +72,9 @@ struct OverviewView: View {
                   ? "Measurement on"
                   : state == .unavailable ? "Consent unavailable" : "Measurement off")
             }
-          }.font(.caption).foregroundStyle(KedvioStyle.secondary)
+          }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
           DisclosureGroup("How this is calculated") {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.small) {
               Text(
                 "Input: \(count(report.measuredInput)) · Output: \(count(report.measuredOutput))")
               Text("Ledger: \(report.ledgerStatus.replacingOccurrences(of: "_", with: " "))")
@@ -88,14 +89,15 @@ struct OverviewView: View {
               Text(
                 "Recorded output reduction is an estimate, not provider billing or remaining context capacity."
               )
-            }.font(.caption).foregroundStyle(KedvioStyle.secondary).padding(.top, 8).textSelection(
-              .enabled)
-          }.font(.callout)
+            }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary).padding(.top, 8)
+              .textSelection(
+                .enabled)
+          }.font(KedvioTypography.body)
         } else {
           Text(
             "A report will appear here after the selected core can provide one. Missing data is not zero."
           )
-          .font(.callout).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
         }
         freshness(model.ordinary)
       }
@@ -103,12 +105,13 @@ struct OverviewView: View {
   }
   private var cacheCard: some View {
     Group {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
         Text("Prompt cache observations").font(.system(size: 14, weight: .semibold))
-        Text("Covered cache-read input share").font(.callout).foregroundStyle(KedvioStyle.secondary)
+        Text("Covered cache-read input share").font(KedvioTypography.body).foregroundStyle(
+          KedvioStyle.secondary)
         if let report = model.cache.value {
           ForEach(report.clients) { client in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.small) {
               HStack {
                 Text(client.client == "codex" ? "Codex" : "Claude Code").font(
                   .callout.weight(.medium))
@@ -122,7 +125,7 @@ struct OverviewView: View {
               }
               if client.status != "enabled" {
                 Text(client.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                  .font(.caption).foregroundStyle(KedvioStyle.secondary)
+                  .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
               }
               if client.partial || client.observations?.coverage.incomplete == true {
                 StatusPill(title: "Partial coverage", tone: .warning)
@@ -130,7 +133,7 @@ struct OverviewView: View {
             }
           }
           DisclosureGroup("Coverage details") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.small) {
               if let read = model.cache.collectedAt {
                 Text("Cache report read \(read.formatted(date: .abbreviated, time: .shortened))")
               }
@@ -145,14 +148,15 @@ struct OverviewView: View {
               Text(
                 "This is not a request hit rate, live KV-memory meter or remaining quota. Opening the app enables no collection."
               )
-            }.font(.caption).foregroundStyle(KedvioStyle.secondary).padding(.top, 8).textSelection(
-              .enabled)
-          }.font(.callout)
+            }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary).padding(.top, 8)
+              .textSelection(
+                .enabled)
+          }.font(KedvioTypography.body)
         } else {
           Text(
             "No cache report available. Collection is optional and controlled separately for each source."
           )
-          .font(.callout).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
         }
         freshness(model.cache)
       }
@@ -166,7 +170,7 @@ struct OverviewView: View {
         symbol: "exclamationmark.circle")
       if let read = outcome.collectedAt {
         Text("Last successful read \(read.formatted(date: .abbreviated, time: .shortened))")
-          .font(.caption).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
       }
 
     }

@@ -6,11 +6,12 @@ struct WorkspaceView: View {
   var body: some View {
     GeometryReader { geometry in
       ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.section) {
           PageHeading(
-            title: "Pack context", subtitle: "Prepare focused context. Inspect it. Export when ready.")
+            title: "Pack context",
+            subtitle: "Prepare focused context. Inspect it. Export when ready.")
           if geometry.size.width >= 740 {
-            HStack(alignment: .top, spacing: 20) {
+            HStack(alignment: .top, spacing: KedvioSpacing.page) {
               controls.frame(width: 260)
               preview.frame(height: max(400, geometry.size.height - 160))
             }
@@ -21,31 +22,33 @@ struct WorkspaceView: View {
           if let status = model.workspaceStatus {
             InlineNotice(message: status).accessibilityIdentifier("workspace-status")
           }
-        }.padding(.horizontal, 32).padding(.vertical, 28).frame(maxWidth: 1100, alignment: .leading)
+        }.padding(KedvioSpacing.page).frame(maxWidth: 1100, alignment: .leading)
           .frame(maxWidth: .infinity)
       }
     }.frame(minWidth: 480, minHeight: 500)
   }
   private var controls: some View {
     KedvioPanel {
-      VStack(alignment: .leading, spacing: 18) {
-        VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: KedvioSpacing.content) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           Image(systemName: "folder").font(.title2).foregroundStyle(.tint)
             .accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 4) {
-            Text(model.workspace?.lastPathComponent ?? "Choose a workspace").font(.headline)
+          VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
+            Text(model.workspace?.lastPathComponent ?? "Choose a workspace").font(
+              KedvioTypography.section)
             if let workspace = model.workspace {
               SelectablePath(path: workspace.path)
             } else {
-              Text("Only the folder you select is packed.").font(.callout).foregroundStyle(
-                .secondary)
+              Text("Only the folder you select is packed.").font(KedvioTypography.body)
+                .foregroundStyle(
+                  .secondary)
             }
           }.frame(maxWidth: .infinity, alignment: .leading)
           Button(
             model.workspace == nil ? "Choose folder…" : "Change…", action: chooseWorkspace)
         }.disabled(model.busy)
         Divider()
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.content) {
           formatPicker
           budgetField
         }.disabled(model.busy)
@@ -54,7 +57,7 @@ struct WorkspaceView: View {
             message: "Enter a budget from 1 to 524,288 estimated tokens.",
             symbol: "exclamationmark.circle")
         }
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           if model.artifact == nil {
             packButton.buttonStyle(KedvioPrimaryButtonStyle())
           } else {
@@ -72,7 +75,7 @@ struct WorkspaceView: View {
         Text(
           "Budget is approximate. Credential screening stays enabled; inspect the bundle before sharing."
         )
-        .font(.caption).foregroundStyle(KedvioStyle.secondary)
+        .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         if !model.configured {
           InlineNotice(message: "Connect a core in Settings before packing.")
         }
@@ -81,16 +84,17 @@ struct WorkspaceView: View {
   }
   private var budgetValid: Bool { Int(model.budget).map { (1...524288).contains($0) } ?? false }
   private var formatPicker: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Format").font(.caption.weight(.medium)).foregroundStyle(KedvioStyle.secondary)
+    VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+      Text("Format").font(KedvioTypography.caption.weight(.medium)).foregroundStyle(
+        KedvioStyle.secondary)
       Picker("Bundle format", selection: $model.format) {
         ForEach(PackFormat.allCases) { Text($0.rawValue.uppercased()).tag($0) }
       }.pickerStyle(.segmented).labelsHidden().accessibilityLabel("Bundle format")
     }
   }
   private var budgetField: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Estimated token budget").font(.caption.weight(.medium)).foregroundStyle(
+    VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+      Text("Estimated token budget").font(KedvioTypography.caption.weight(.medium)).foregroundStyle(
         KedvioStyle.secondary)
       TextField("Estimated token budget", text: $model.budget).textFieldStyle(.roundedBorder)
         .accessibilityLabel("Estimated token budget")
@@ -103,9 +107,9 @@ struct WorkspaceView: View {
   }
   private var preview: some View {
     KedvioPanel {
-      VStack(alignment: .leading, spacing: 14) {
+      VStack(alignment: .leading, spacing: KedvioSpacing.content) {
         HStack {
-          Text("context.\(model.format.fileExtension)").font(.callout.weight(.semibold))
+          Text("context.\(model.format.fileExtension)").font(KedvioTypography.section)
           Spacer()
           if model.artifact != nil {
             Button("Copy") { model.copyBundle() }.disabled(model.busy)
@@ -120,11 +124,13 @@ struct WorkspaceView: View {
               ? "Showing the first 64 KiB. Copy and Export include the full bundle."
               : "Showing the complete bundle."
           )
-          .font(.caption).foregroundStyle(KedvioStyle.secondary)
+          .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
           ScrollView([.vertical, .horizontal]) {
             Text(verbatim: artifact.preview).font(.system(.caption, design: .monospaced))
-              .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-          }.background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+              .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(
+                KedvioSpacing.content)
+          }.background(
+            KedvioStyle.canvas, in: RoundedRectangle(cornerRadius: KedvioGeometry.controlRadius))
         } else {
           Spacer(minLength: 0)
           EmptyState(
@@ -137,8 +143,9 @@ struct WorkspaceView: View {
         if model.artifact != nil {
           Divider()
           HStack {
-            Text("Full bundle used for Copy and Export.").font(.caption).foregroundStyle(
-              KedvioStyle.secondary)
+            Text("Full bundle used for Copy and Export.").font(KedvioTypography.caption)
+              .foregroundStyle(
+                KedvioStyle.secondary)
             Spacer()
             Button("Discard") { model.dismissWorkspace() }.disabled(model.busy)
           }

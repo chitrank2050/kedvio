@@ -13,12 +13,12 @@ struct McpGrantView: View {
     grant = model.grant(for: client)
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text("Workspace access").font(.callout.weight(.semibold))
+    VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
+      Text("Workspace access").font(KedvioTypography.section)
       Text(
         "Choose one to eight folders for read-only access. The MCP entry is stored in this client’s global settings."
       )
-      .font(.caption).foregroundStyle(KedvioStyle.secondary)
+      .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
       ForEach(grant.roots, id: \.path) { root in SelectablePath(path: root.path) }
       Button(grant.roots.isEmpty ? "Choose folders…" : "Change folders…") {
         let panel = NSOpenPanel()
@@ -34,18 +34,20 @@ struct McpGrantView: View {
           symbol: "exclamationmark.circle")
       }
       DisclosureGroup("Optional artifact access") {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.small) {
           TextField("Immutable artifact IDs", text: $grant.artifactIds).textFieldStyle(
             .roundedBorder)
           Text("Only these exact IDs are granted. Leave empty for no artifact access.")
-            .font(.caption).foregroundStyle(KedvioStyle.secondary)
+            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         }.padding(.top, 8)
-      }.font(.callout)
+      }.font(KedvioTypography.body)
       Button("Review connection…") {
         model.mcpArtifactIds = grant.artifactIds
         model.reviewIntegration(.connectMcp, client: client, roots: grant.roots)
       }.disabled(grant.roots.isEmpty || grant.roots.count > 8)
-    }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
-      .disabled(unavailable)
+    }.padding(KedvioSpacing.content).background(
+      KedvioStyle.canvas, in: RoundedRectangle(cornerRadius: KedvioGeometry.surfaceRadius)
+    )
+    .disabled(unavailable)
   }
 }

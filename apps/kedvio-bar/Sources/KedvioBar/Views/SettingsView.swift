@@ -8,14 +8,15 @@ struct SettingsView: View {
   var body: some View {
     ScrollView {
       PageContent(maximumWidth: 800) {
-        PageHeading(title: "Settings", subtitle: "Make Kedvio work your way.")
-        VStack(alignment: .leading, spacing: 10) {
+        Text("Your installation, appearance and measurement choices.")
+          .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Installation")
           KedvioPanel(inset: 0) {
             VStack(spacing: 0) {
               OnboardingView(model: model, embedded: true)
               if model.inspection.value?.managementActions?.contains("link-terminal") == true {
-                Divider().padding(.leading, 60)
+                Divider().padding(.leading, KedvioGeometry.rowTextInset)
                 SettingsRow(
                   symbol: "terminal", title: "Terminal command",
                   subtitle: "Optional user-local link"
@@ -27,7 +28,7 @@ struct SettingsView: View {
             }
           }
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Appearance")
           KedvioPanel(inset: 0) {
             SettingsRow(
@@ -42,7 +43,7 @@ struct SettingsView: View {
             }
           }
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Refresh")
           KedvioPanel(inset: 0) {
             SettingsRow(
@@ -56,37 +57,38 @@ struct SettingsView: View {
             }
           }
         }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Measurement")
           KedvioPanel(inset: 0) {
             VStack(spacing: 0) {
               if let consent = model.inspection.value?.consent {
                 consentRow(
                   "Output reduction", symbol: "line.3.horizontal.decrease", consent.ordinary)
-                Divider().padding(.leading, 60)
+                Divider().padding(.leading, KedvioGeometry.rowTextInset)
                 consentRow("Claude cache observations", symbol: "sun.max", consent.claude)
-                Divider().padding(.leading, 60)
+                Divider().padding(.leading, KedvioGeometry.rowTextInset)
                 consentRow("Codex cache observations", symbol: "command", consent.codex)
               } else {
-                InlineNotice(message: "Inspect a core to read measurement choices.").padding(16)
+                InlineNotice(message: "Inspect a core to read measurement choices.").padding(
+                  KedvioSpacing.content)
               }
             }
           }
           Text("Managed through the CLI. Opening or refreshing the app enables no collection.")
-            .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
+            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         }
         HStack {
           Text("New to Kedvio?").foregroundStyle(KedvioStyle.secondary)
           Spacer()
           Button("Getting started…") { model.replayWelcome() }.disabled(model.busy)
-        }.font(.system(size: 12))
+        }.font(KedvioTypography.caption)
         DisclosureGroup("Advanced connection") {
           KedvioPanel {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: KedvioSpacing.content) {
               Text(
                 "Select a trusted executable. Listed candidates are not executed until you choose one."
               )
-              .font(.callout).foregroundStyle(KedvioStyle.secondary)
+              .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
               ForEach(model.existingEngines, id: \.path) { candidate in
                 HStack {
                   SelectablePath(path: candidate.path)
@@ -94,8 +96,8 @@ struct SettingsView: View {
                   Button("Use and inspect") { model.selectExistingEngine(candidate) }
                 }
               }
-              VStack(alignment: .leading, spacing: 8) {
-                Text("CLI executable").font(.callout.weight(.medium))
+              VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+                Text("CLI executable").font(KedvioTypography.bodyEmphasis)
                 TextField("Absolute CLI path", text: $model.executable)
                   .textFieldStyle(.roundedBorder).accessibilityIdentifier("cli-path")
                 Button("Choose executable…") {
@@ -105,8 +107,8 @@ struct SettingsView: View {
                   if panel.runModal() == .OK, let url = panel.url { model.executable = url.path }
                 }
               }
-              VStack(alignment: .leading, spacing: 8) {
-                Text("State directory").font(.callout.weight(.medium))
+              VStack(alignment: .leading, spacing: KedvioSpacing.small) {
+                Text("State directory").font(KedvioTypography.bodyEmphasis)
                 TextField("Kedvio state root", text: $model.root).textFieldStyle(.roundedBorder)
                 Button("Choose directory…") {
                   let panel = NSOpenPanel()
@@ -118,22 +120,22 @@ struct SettingsView: View {
               Text(
                 "App-bundle and staging paths cannot be used for ordinary management. Selecting a different core or root discards stale reviews."
               )
-              .font(.caption).foregroundStyle(KedvioStyle.secondary)
+              .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
             }.padding(.top, 16)
           }
-        }.font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary).disabled(model.busy)
+        }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary).disabled(model.busy)
       }
     }
   }
   private func sectionTitle(_ title: String) -> some View {
-    Text(title.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1)
-      .foregroundStyle(KedvioStyle.secondary).accessibilityAddTraits(.isHeader)
+    Text(title).font(KedvioTypography.section)
+      .foregroundStyle(KedvioStyle.ink).accessibilityAddTraits(.isHeader)
   }
   private func consentRow(_ title: String, symbol: String, _ state: CollectionState) -> some View {
     SettingsRow(symbol: symbol, title: title) {
       Text(state == .enabled ? "On" : state == .unavailable ? "Unavailable" : "Off")
         .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(state == .enabled ? KedvioStyle.accent : KedvioStyle.secondary)
+        .foregroundStyle(state == .enabled ? KedvioStyle.success : KedvioStyle.secondary)
         .help(state.label)
     }
   }
