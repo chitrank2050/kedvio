@@ -119,11 +119,13 @@ Wordmark appears once in the browsing sidebar or once in the compact setup/menu 
 
 ## 8. Information architecture and window lifecycle
 
-One retained main window, one status item and a shared model. Keep the menu-first accessory-app model with no persistent Dock icon or new Dock preference; opening its window must still activate it and support normal keyboard/window operations. Primary navigation: **Overview, Integrations**. Optional tool below: **Pack context…**. Lower secondary destinations: **Diagnostics, Settings**. No tall vertical icon rail, separate duplicate settings/dashboard scene or repeated full branding in content headers.
+The menu panel is the main interface, following the user's approved menu-first amendment on 2026-11-09. Overview, measurement details, client configuration, Settings, Diagnostics and first-run setup stay inside it. Client shortcuts select their controls in place; Back returns to the client list or Overview. There is no Open Overview handoff or browsing sidebar.
 
-Left click the status item opens/closes a useful panel directly. Open Overview raises the retained window; client shortcuts select the appropriate client there. Reopening an already running app raises the existing instance. Closing the main window leaves the opted-in menu app available; Quit ends the app without removing core configuration. App upgrades/relaunches must not accumulate icons or orphan workers.
+Only **Pack context…** creates a standalone window, lazily, and repeated requests reuse it. Ordinary launch and application reopen create no main window. The status item remains available with no persistent Dock icon. Closing Pack leaves the panel, core and configured integrations available; Quit ends the app without uninstalling anything.
 
-Prefer the standard contextual status-item menu for secondary click where feasible; it contains Open Overview, Settings and Quit, without creating a second rich panel. Menu dismissal returns focus appropriately; opening a native review in the main window closes the transient menu. No mandatory Open Kedvio button before useful information/actions.
+Reviews replace panel content with bounded inline effects and fixed Cancel/Apply controls. Review expiry and explicit regeneration remain enforced. Closing the panel neither applies nor cancels a review. App-owned navigation, setup and grant drafts survive dismissal; operation completion is reconciled when the panel reappears. No detached process, extra scene, or third-party menu-control dependency is introduced.
+
+The panel is 400 points wide, up to 640 points tall and clamped to available screen height. Its task body scrolls; navigation and applicable action controls stay reachable. Earlier sidebar/main-window compositions in this document are historical and are superseded by this amendment.
 
 ## 9. Readiness and shared states
 
@@ -155,13 +157,13 @@ Values explain source, units, scope and freshness. Monetary estimates appear onl
 
 ### Menu panel
 
-Identity and secondary Refresh → concise readiness/primary recovery → Claude Code/Codex/OpenCode shortcuts → More clients disclosure for VS Code/Antigravity → available measurement summary → fixed Pack context / Open Overview / Settings / Quit actions. A shortcut opens the selected client summary; it does not pretend to deep-link a mechanism the navigation model cannot represent. The menu does not become a miniature Settings app.
+Identity and secondary Refresh → concise readiness/primary recovery → Claude Code/Codex/OpenCode shortcuts → More clients disclosure for VS Code/Antigravity → available measurement summary → fixed Pack context / Diagnostics / Settings / Quit actions. A shortcut opens the selected client summary; it does not pretend to deep-link a mechanism the navigation model cannot represent. Routine pages are composed for the panel instead of opening a separate browsing window.
 
 ### First launch and setup
 
 A compact task header replaces the browsing sidebar. First step already asks the useful question: connect a trusted existing CLI or review a bundled durable installation. Detected executables are candidates, not automatically trusted/executed. Explain independent CLI ownership in one sentence; show paths in details.
 
-After connection verification, select client and supported mechanism in the same journey. Keep grants next to the mechanism that needs them. Review actual effects in the native sheet; Apply owns progress and verification. Result states what was configured, what the mechanism enables, what has not been observed, and the next supported action in the client. **Open Overview** finishes; Pack context is secondary. No fabricated launch-client button.
+After connection verification, select client and supported mechanism in the same journey. Keep grants next to the mechanism that needs them. Review actual effects inline in the panel; Apply owns progress and verification. Result states what was configured, what the mechanism enables, what has not been observed, and the next supported action in the client. **Overview** finishes; Pack context is secondary. No fabricated launch-client button.
 
 Back edits earlier drafts and invalidates obsolete previews. Skip leaves work unconfigured without marking it successful. Existing compatible configured users go straight to Overview. A user may revisit setup from Integrations/Settings without resetting onboarding history. Measurement consent is separate and stays CLI-managed unless an independently approved core contract changes it.
 
@@ -229,12 +231,12 @@ These are proposed responsibility boundaries over existing files, not authorizat
 
 | Existing touchpoint                                                                      | Responsibility in the reset                                                                                                     |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `App.swift`, `Views/MainView.swift`                                                      | One native window/status item, titlebar safe area, compact navigation and route ownership                                       |
+| `App.swift`, `Views/MainView.swift`, `Views/MenuRootView.swift`                          | One status item, app-owned panel navigation, lazy retained Pack window                                                          |
 | `Views/Components.swift`                                                                 | Shared semantic colors, reading surfaces, material roles, typography and control states; split focused helpers only when needed |
 | `Services/Preferences.swift`                                                             | App-local System/Light/Dark preference; preserve existing core/consent behavior                                                 |
 | `Services/AppModel.swift`, `Models/AppNavigation.swift`                                  | Shared route and setup-session continuity, review/operation ownership; avoid duplicating service state in views                 |
 | `Views/FirstRunView.swift`, `Views/OnboardingView.swift`, `Views/IntegrationsView.swift` | One end-to-end setup path, selected mechanism and truthful result; reconcile existing entry points                              |
-| `Views/MenuSummaryView.swift`, `Views/DashboardView.swift`, `Views/OverviewView.swift`   | Shared readiness/data semantics, two useful densities, no fake dashboard history                                                |
+| `Views/MenuSummaryView.swift`, `Views/OverviewView.swift`                                | Shared readiness/data semantics, two useful densities, no fake dashboard history                                                |
 | `Views/WorkspaceView.swift`, `Views/PlanReviewView.swift`, `Views/McpGrantView.swift`    | Complete artifact actions, native review/recovery and contextual grants                                                         |
 | `Views/SettingsView.swift`, `Views/DiagnosticsView.swift`                                | Grouped preferences, local appearance, manual diagnostics and explicit terminal handoff                                         |
 | Existing management/process/pack/report services                                         | Preserve their boundary; change only when a demonstrated UI contract requires it                                                |
