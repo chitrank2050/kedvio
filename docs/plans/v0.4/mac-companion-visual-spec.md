@@ -1,6 +1,6 @@
 # Kedvio native UI refinement proposal
 
-Status: the 2026-11-03 reference was approved for implementation, but the user rejected its native presentation on 2026-11-04. After live Headroom inspection, the user approved a further inline refinement: a native behind-window shell, 96-point labeled navigation rail, layered reading groups and skippable first-run flow. Final user visual acceptance remains open. This proposal changes presentation and interaction detail over existing flows, not the Rust/app boundary or committed feature scope. The user has authorized implementation in the existing PR #31.
+Status: **historical reference**, superseded by [the native experience plan](mac-companion-experience-reset.md). The native candidate is implemented in PR #31; final user visual acceptance remains open. The discarded HTML prototype and separate design-reference harness are excluded from the repository. The Rust/app boundary and committed feature scope are unchanged.
 
 The earlier [visual review pack](visual-review/index.html) is retained as a historical reference; the current refinement is shown in [source-rendered previews](../../evaluations/mac-companion/previews/refinement/settings-dark-sample.png). It is a standalone, CSS-only design artifact: no JavaScript, package manifest, external fonts, network calls or real actions. It is not the installed app or evidence of native acceptance. Its external screen/state controls are review aids, not proposed app preferences.
 
