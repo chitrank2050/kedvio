@@ -85,8 +85,8 @@ struct PlanReviewView: View {
         }.padding(20)
       }
     }.frame(
-      minWidth: compact ? 400 : 480, idealWidth: compact ? 400 : 580,
-      maxWidth: compact ? 400 : 620, minHeight: compact ? 240 : 360,
+      minWidth: compact ? 0 : 480, idealWidth: compact ? nil : 580,
+      maxWidth: compact ? .infinity : 620, minHeight: compact ? 240 : 360,
       idealHeight: compact ? 600 : 540, maxHeight: compact ? .infinity : 620
     )
     .defaultFocus($cancelFocused, true)

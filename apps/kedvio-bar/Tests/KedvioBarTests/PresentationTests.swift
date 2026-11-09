@@ -14,24 +14,43 @@ struct PresentationTests {
     defer { try? FileManager.default.removeItem(at: base) }
     let model = AppModel(
       preferences: Preferences(defaults: defaults), stagingBase: base, packagedEngine: nil)
-    let host = NSHostingView(rootView: MenuSummaryView(model: model, openSection: { _, _ in }))
-    let fitted = host.fittingSize
-    checkEqual(Int(fitted.width), 360)
-    let expectedHeight = min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64))
-    checkEqual(Int(fitted.height), Int(expectedHeight))
+    let desktop = MenuPanelLayout(available: CGSize(width: 1440, height: 900))
+    checkEqual(desktop.size, CGSize(width: 760, height: 600))
+    checkTrue(desktop.usesRail)
+    let rail = NSHostingView(
+      rootView: PanelNavigationView(section: .overview, navigate: { _, _ in }))
+    checkLess(rail.fittingSize.height, 561)
+    let constrained = MenuPanelLayout(available: CGSize(width: 540, height: 480))
+    checkEqual(constrained.size, CGSize(width: 508, height: 416))
+    checkTrue(!constrained.usesRail)
+    let short = MenuPanelLayout(available: CGSize(width: 1440, height: 480))
+    checkTrue(!short.usesRail)
+    let tiny = MenuPanelLayout(available: CGSize(width: 300, height: 200))
+    checkLess(tiny.size.width, 300)
+    checkLess(tiny.size.height, 200)
     model.finishWelcome()
     let navigation = AppNavigation()
     for section in [AppSection.overview, .measurements, .settings, .integrations, .diagnostics] {
       navigation.select(section)
-      let panel = NSHostingView(rootView: MenuRootView(model: model, navigation: navigation))
-      checkEqual(Int(panel.fittingSize.width), 400)
-      let panelHeight = min(640, max(240, (NSScreen.main?.visibleFrame.height ?? 704) - 64))
-      checkEqual(Int(panel.fittingSize.height), Int(panelHeight))
+      let panel = NSHostingView(
+        rootView: MenuRootView(
+          model: model, navigation: navigation, availableScreen: CGSize(width: 1440, height: 900)))
+      checkEqual(Int(panel.fittingSize.width), 760)
+      checkEqual(Int(panel.fittingSize.height), 600)
+      let compact = NSHostingView(
+        rootView: MenuRootView(
+          model: model, navigation: navigation,
+          availableScreen: CGSize(width: 540, height: 480)))
+      checkEqual(Int(compact.fittingSize.width), 508)
+      checkEqual(Int(compact.fittingSize.height), 416)
+
     }
     navigation.setup.client = "codex"
     navigation.setup.step = .mechanism
-    let reopened = NSHostingView(rootView: MenuRootView(model: model, navigation: navigation))
-    checkEqual(Int(reopened.fittingSize.width), 400)
+    let reopened = NSHostingView(
+      rootView: MenuRootView(
+        model: model, navigation: navigation, availableScreen: CGSize(width: 1440, height: 900)))
+    checkEqual(Int(reopened.fittingSize.width), 760)
     checkEqual(navigation.setup.client, "codex")
     checkEqual(navigation.setup.step, .mechanism)
     await model.shutdown()

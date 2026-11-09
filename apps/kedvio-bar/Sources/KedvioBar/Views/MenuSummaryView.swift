@@ -1,199 +1,126 @@
 import SwiftUI
 
+/// A glanceable home keeps measurements and client configuration distinct.
 struct MenuSummaryView: View {
   @ObservedObject var model: AppModel
   let openSection: (AppSection, String?) -> Void
-  var embedded = false
   var resumeSetup: (() -> Void)? = nil
   @Environment(\.dismiss) private var dismiss
+
   var body: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 10) {
-        KedvioBrand(compact: true)
-        Spacer()
-        if model.refreshing { ProgressView().controlSize(.small) }
-        Button {
-          model.refresh()
-        } label: {
-          Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .medium)).frame(
-            width: 28, height: 28)
-        }.buttonStyle(.borderless).disabled(!model.configured || model.refreshing)
-          .accessibilityLabel("Refresh local reports")
-      }.padding(.horizontal, 18).padding(.vertical, 12)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          HStack(spacing: 6) {
-            Circle().fill(
-              model.inspection.value == nil || model.inspection.isStale
-                ? KedvioStyle.secondary : KedvioStyle.meter
-            )
-            .frame(width: 5, height: 5).accessibilityHidden(true)
-            Text(
-              model.inspection.value == nil
-                ? "Core unavailable"
-                : model.inspection.isStale ? "Inspection is stale" : "Core available")
-            Spacer()
-            if let date = model.ordinary.collectedAt {
-              Text(date.formatted(date: .omitted, time: .shortened)).help(
-                "Output report read at this time")
-            }
-          }.font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
-          ReadinessView(model: model, compact: true) { section, client in
-            navigate(section, client: client)
-          }
+    ScrollView {
+      PageContent {
+        KedvioPanel {
+          ReadinessView(model: model, navigate: openSection)
           if let resumeSetup {
-            Button("Resume setup", action: resumeSetup).buttonStyle(.borderless)
+            Button("Resume setup", action: resumeSetup).buttonStyle(.borderless).padding(.top, 8)
           }
-          if let core = model.inspection.value {
-            HStack {
-              Text("Integrations").font(.system(size: 12, weight: .semibold))
-              Spacer()
-              Button("Manage") { navigate(.integrations) }.font(.system(size: 11)).buttonStyle(
-                .borderless)
+        }
+        VStack(alignment: .leading, spacing: 12) {
+          sectionHeading("At a glance", action: "Details", destination: .measurements)
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+              outputSummary.frame(minWidth: 240, maxWidth: .infinity, alignment: .topLeading)
+              cacheCard.frame(minWidth: 240, maxWidth: .infinity, alignment: .topLeading)
             }
-            KedvioPanel(inset: 4) {
+            VStack(spacing: 12) {
+              outputSummary
+              cacheCard
+            }
+          }
+          Text("Measurements are optional. Configured integrations work independently of this app.")
+            .font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
+        }
+        if let core = model.inspection.value {
+          VStack(alignment: .leading, spacing: 12) {
+            sectionHeading("Your tools", action: "Manage", destination: .integrations)
+            KedvioPanel(inset: 0) {
               VStack(spacing: 0) {
                 let groups = ClientGroup.group(core.integrations)
-                ForEach(groups.filter { ["claude", "codex", "opencode"].contains($0.client) }) {
-                  group in
+                ForEach(groups) { group in
                   clientRow(group)
-                }
-                let additional = groups.filter {
-                  !["claude", "codex", "opencode"].contains($0.client)
-                }
-                if !additional.isEmpty {
-                  Menu {
-                    ForEach(additional) { group in
-                      Button(group.title + " · " + group.summary) {
-                        navigate(.integrations, client: group.client)
-                      }
-                    }
-                  } label: {
-                    HStack {
-                      Text("More clients").font(.system(size: 11))
-                      Spacer()
-                      Text("\(additional.count)").font(.system(size: 10)).foregroundStyle(
-                        KedvioStyle.secondary)
-                    }.padding(.horizontal, 10).padding(.vertical, 7)
-                  }.menuStyle(.borderlessButton)
+                  if group.id != groups.last?.id { Divider().padding(.leading, 54) }
                 }
               }
             }
           }
-          results
-          if model.inspection.value != nil {
-            Button("Measurement details") { navigate(.measurements) }.buttonStyle(.borderless)
-              .font(.system(size: 12))
-          }
-        }.padding(16)
+        }
+        if let date = model.ordinary.collectedAt {
+          Text("Output report read \(date.formatted(date: .abbreviated, time: .shortened))")
+            .font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
+        }
       }
-      VStack(spacing: 12) {
-        Button {
-          navigate(.pack)
-        } label: {
-          HStack(spacing: 10) {
-            Image(systemName: "folder").foregroundStyle(KedvioStyle.accent)
-            Text("Pack context…").font(.system(size: 13, weight: .medium))
-            Spacer()
-            Image(systemName: "arrow.up.right").font(.system(size: 11))
-          }.padding(.horizontal, 14).frame(height: 38)
-            .modifier(KedvioGlass(radius: 12))
-        }.buttonStyle(.plain).disabled(!model.configured || model.busy)
-          .opacity(!model.configured || model.busy ? 0.4 : 1)
-        HStack {
-          Button {
-            navigate(.diagnostics)
-          } label: {
-            HStack(spacing: 6) {
-              Image(systemName: "stethoscope")
-              Text("Diagnostics")
-            }
-          }
-          Spacer()
-          Button {
-            navigate(.settings)
-          } label: {
-            Image(systemName: "gearshape").frame(width: 24, height: 24)
-          }
-          .accessibilityLabel("Settings")
-          Button {
-            NSApp.terminate(nil)
-          } label: {
-            Image(systemName: "power").frame(width: 24, height: 24)
-          }
-          .accessibilityLabel("Quit Kedvio")
-        }.font(.system(size: 11)).buttonStyle(.borderless).foregroundStyle(KedvioStyle.secondary)
-      }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
     }
-    // A preferred height keeps the native menu window from collapsing around its scrolling middle.
-    .frame(
-      width: embedded ? nil : 360,
-      height: embedded ? nil : min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64)))
-    .background { WindowMaterial(material: .popover) }
-    .foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
-  @ViewBuilder private var results: some View {
-    if model.inspection.value == nil
-      || (ResultPresentation.showsEmptyState(
-        ordinary: model.ordinary.value, cache: model.cache.value)
-        && model.ordinary.error == nil && model.cache.error == nil)
-    {
-      Text("Measurements are optional. Integrations work independently.")
-        .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
-    } else {
-      HStack(alignment: .top, spacing: 16) {
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Output reduction").font(.system(size: 11, weight: .medium))
+
+  private func sectionHeading(_ title: String, action: String, destination: AppSection) -> some View
+  {
+    HStack {
+      Text(title).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+      Spacer()
+      Button(action) { navigate(destination) }.buttonStyle(.borderless)
+        .font(.system(size: 12))
+    }
+  }
+
+  private var outputSummary: some View {
+    KedvioPanel(inset: 16) {
+      VStack(alignment: .leading, spacing: 10) {
+        Label("Output reduction", systemImage: "line.3.horizontal.decrease")
+          .font(.system(size: 12, weight: .medium)).foregroundStyle(KedvioStyle.secondary)
+        Text(
+          model.ordinary.value?.estimatedTokens.map {
+            $0.formatted(
+              .number.notation(.compactName).precision(.fractionLength(0...1)).locale(
+                Locale(identifier: "en_US")))
+          } ?? "—"
+        ).font(.system(size: 34, weight: .semibold)).monospacedDigit()
+        Text("estimated tokens reduced").font(.system(size: 11)).foregroundStyle(
+          KedvioStyle.secondary)
+        if let consent = model.inspection.value?.consent.ordinary {
           Text(
-            model.ordinary.value?.estimatedTokens.map {
-              $0.formatted(
-                .number.notation(.compactName).precision(.fractionLength(0...1)).locale(
-                  Locale(identifier: "en_US")))
-            } ?? "—"
-          ).font(.system(size: 30, weight: .semibold)).monospacedDigit()
-          Text("estimated tokens").font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
-          if let consent = model.inspection.value?.consent.ordinary, consent != .enabled {
-            Text(consent == .unavailable ? "Consent unavailable" : "Measurement off").font(
-              .system(size: 10)
-            ).foregroundStyle(KedvioStyle.secondary)
-          }
-        }.frame(maxWidth: .infinity, alignment: .leading)
-        cacheSummary.frame(maxWidth: .infinity, alignment: .leading)
-      }
-      if let report = model.ordinary.value,
-        !["missing", "empty", "available"].contains(report.ledgerStatus)
-      {
-        InlineNotice(
-          message: "Output ledger " + report.ledgerStatus + ". Inspect results in Dashboard.",
-          symbol: "exclamationmark.circle")
-      }
-      if let error = model.ordinary.error {
-        InlineNotice(
-          message: (model.ordinary.isStale ? "Stale output report. " : "Output unavailable. ")
-            + error)
-      }
+            consent == .enabled
+              ? "Measurement on"
+              : consent == .unavailable ? "Consent unavailable" : "Measurement off"
+          )
+          .font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
+        }
+        if let report = model.ordinary.value,
+          !["missing", "empty", "available"].contains(report.ledgerStatus)
+        {
+          InlineNotice(
+            message: "Output ledger " + report.ledgerStatus + ". Inspect measurement details.")
+        }
+        if let error = model.ordinary.error {
+          InlineNotice(
+            message: (model.ordinary.isStale ? "Stale output report. " : "Output unavailable. ")
+              + error)
+        }
+      }.frame(maxWidth: .infinity, minHeight: 134, alignment: .topLeading)
     }
   }
+
+  private var cacheCard: some View {
+    KedvioPanel(inset: 16) {
+      cacheSummary.frame(maxWidth: .infinity, minHeight: 134, alignment: .topLeading)
+    }
+  }
+
   private func clientRow(_ group: ClientGroup) -> some View {
     Button {
       navigate(.integrations, client: group.client)
     } label: {
-      HStack(spacing: 9) {
+      HStack(spacing: 12) {
         ClientGlyph(client: group.client)
-        Text(group.title).font(.system(size: 12, weight: .medium))
-        Spacer(minLength: 4)
-        if group.needsReview || group.unavailable {
-          Image(systemName: "exclamationmark.circle.fill").foregroundStyle(KedvioStyle.warning)
-            .font(.system(size: 10))
-        }
-        Text(
-          group.configuredCount == 0 && !group.needsReview && !group.unavailable
-            ? "Set up" : group.summary
-        )
-        .font(.system(size: 10)).foregroundStyle(KedvioStyle.secondary)
-        Image(systemName: "chevron.right").font(.system(size: 9)).foregroundStyle(
-          KedvioStyle.secondary)
-      }.padding(.horizontal, 8).frame(minHeight: 38).contentShape(Rectangle())
+        Text(group.title).font(.system(size: 13, weight: .medium))
+        Spacer(minLength: 8)
+        StatusPill(
+          title: group.summary,
+          tone: group.needsReview || group.unavailable
+            ? .warning : group.configuredCount > 0 ? .verified : .neutral)
+        Image(systemName: "chevron.right").font(.system(size: 10, weight: .medium))
+          .foregroundStyle(KedvioStyle.secondary)
+      }.padding(.horizontal, 14).padding(.vertical, 12).contentShape(Rectangle())
     }.buttonStyle(.plain).help(group.summary + ". Configuration does not confirm recent execution.")
   }
   private var cacheSummary: some View {

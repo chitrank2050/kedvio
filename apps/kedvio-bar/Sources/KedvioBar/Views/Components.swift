@@ -6,11 +6,11 @@ enum KedvioStyle {
   // Shared opaque content colors keep the reading layer consistent.
   static let ink = adaptive(0x202127, 0xF4F4F6)
   static let secondary = adaptive(0x565962, 0xC3C5CF)
-  static let canvas = adaptive(0xF5F5F7, 0x1D1E23)
-  static let surface = adaptive(0xFFFFFF, 0x25262D)
-  static let sidebar = adaptive(0xEEEEF2, 0x191A1F)
+  static let canvas = adaptive(0xF5F5F4, 0x202123)
+  static let surface = adaptive(0xFFFFFF, 0x2B2C30)
+  static let sidebar = adaptive(0xECEDEB, 0x1C1D1F)
   /// Decorative grouping — never the only essential control boundary.
-  static let quietSeparator = adaptive(0xC8CBD2, 0x5D606C)
+  static let quietSeparator = adaptive(0xD2D4D8, 0x51535A)
   /// Where a custom control needs a visible boundary.
   static let controlBoundary = adaptive(0x7C808A, 0x8A8D99)
   static let selected = adaptive(0xE2EEE9, 0x2E453D)
@@ -60,7 +60,7 @@ struct WindowMaterial: View {
       KedvioStyle.canvas
     } else {
       NativeWindowMaterial(material: material)
-        .overlay(KedvioStyle.canvas.opacity(material == .popover ? 0.45 : 0.10))
+        .overlay(KedvioStyle.canvas.opacity(material == .popover ? 0.16 : 0.10))
     }
   }
 }
@@ -82,7 +82,6 @@ struct ReadingSurface: View {
   var radius: CGFloat = 12
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.colorScheme) private var scheme
   var body: some View {
     RoundedRectangle(cornerRadius: radius)
       .fill(
@@ -90,7 +89,7 @@ struct ReadingSurface: View {
       )
       .overlay {
         RoundedRectangle(cornerRadius: radius).strokeBorder(
-          contrast == .increased ? KedvioStyle.secondary : KedvioStyle.quietSeparator.opacity(0.7))
+          contrast == .increased ? KedvioStyle.secondary : KedvioStyle.quietSeparator.opacity(0.55))
       }
   }
 }
