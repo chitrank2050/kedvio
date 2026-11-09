@@ -17,7 +17,8 @@ struct PresentationTests {
     let host = NSHostingView(rootView: MenuSummaryView(model: model, openSection: { _, _ in }))
     let fitted = host.fittingSize
     checkEqual(Int(fitted.width), 360)
-    checkEqual(Int(fitted.height), 500)
+    let expectedHeight = min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64))
+    checkEqual(Int(fitted.height), Int(expectedHeight))
     await model.shutdown()
   }
 
@@ -117,8 +118,8 @@ struct PresentationTests {
     navigation.select(.integrations, client: "codex")
     checkTrue(first != navigation.requestID)
     checkEqual(navigation.client, "codex")
-    navigation.select(.workspace)
-    checkEqual(navigation.section, .workspace)
+    navigation.select(.pack)
+    checkEqual(navigation.section, .pack)
     checkNil(navigation.client)
     navigation.select(.integrations, client: "claude")
     navigation.select(.settings)

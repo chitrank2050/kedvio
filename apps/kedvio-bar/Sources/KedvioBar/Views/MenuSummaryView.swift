@@ -36,7 +36,9 @@ struct MenuSummaryView: View {
                 "Output report read at this time")
             }
           }.font(.system(size: 11)).foregroundStyle(KedvioStyle.secondary)
-          results
+          ReadinessView(model: model, compact: true) { section, client in
+            navigate(section, client: client)
+          }
           if let core = model.inspection.value {
             HStack {
               Text("Integrations").font(.system(size: 12, weight: .semibold))
@@ -73,15 +75,16 @@ struct MenuSummaryView: View {
               }
             }
           }
+          results
         }.padding(16)
       }
       VStack(spacing: 12) {
         Button {
-          navigate(.workspace)
+          navigate(.pack)
         } label: {
           HStack(spacing: 10) {
             Image(systemName: "folder").foregroundStyle(KedvioStyle.accent)
-            Text("Pack a workspace").font(.system(size: 13, weight: .medium))
+            Text("Pack context…").font(.system(size: 13, weight: .medium))
             Spacer()
             Image(systemName: "arrow.up.right").font(.system(size: 11))
           }.padding(.horizontal, 14).frame(height: 38)
@@ -90,11 +93,11 @@ struct MenuSummaryView: View {
           .opacity(!model.configured || model.busy ? 0.4 : 1)
         HStack {
           Button {
-            navigate(.dashboard)
+            navigate(.overview)
           } label: {
             HStack(spacing: 6) {
               Image(systemName: "rectangle.inset.filled")
-              Text("Dashboard")
+              Text("Open Overview")
               Text("⌘1").font(.system(size: 10)).foregroundStyle(KedvioStyle.secondary)
             }
           }.keyboardShortcut("1")
@@ -115,33 +118,18 @@ struct MenuSummaryView: View {
       }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
     }
     // A preferred height keeps the native menu window from collapsing around its scrolling middle.
-    .frame(width: 360, height: 500).background { WindowMaterial(material: .popover) }
+    .frame(width: 360, height: min(560, max(240, (NSScreen.main?.visibleFrame.height ?? 600) - 64)))
+    .background { WindowMaterial(material: .popover) }
     .foregroundStyle(KedvioStyle.ink).tint(KedvioStyle.accent)
   }
   @ViewBuilder private var results: some View {
-    if model.inspection.value == nil {
-      VStack(alignment: .leading, spacing: 10) {
-        Text("Bring your tools together").font(.system(size: 17, weight: .semibold))
-        Text("Install a core or choose your existing CLI.").font(.system(size: 12)).foregroundStyle(
-          KedvioStyle.secondary)
-        Button("Set up Kedvio…") { navigate(.settings) }.buttonStyle(KedvioPrimaryButtonStyle())
-        if let error = model.inspection.error { InlineNotice(message: error) }
-      }.padding(.vertical, 4)
-    } else if ResultPresentation.showsEmptyState(
-      ordinary: model.ordinary.value, cache: model.cache.value),
-      model.ordinary.error == nil, model.cache.error == nil
+    if model.inspection.value == nil
+      || (ResultPresentation.showsEmptyState(
+        ordinary: model.ordinary.value, cache: model.cache.value)
+        && model.ordinary.error == nil && model.cache.error == nil)
     {
-      VStack(alignment: .leading, spacing: 7) {
-        Text("No measurements yet").font(.system(size: 17, weight: .semibold))
-        Text(
-          model.inspection.value?.consent.ordinary == .enabled
-            ? "Results appear after measured output."
-            : "Recording is optional. Your tools stay independent."
-        )
+      Text("Measurements are optional. Integrations work independently.")
         .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
-        Button("Measurement settings") { navigate(.settings) }.font(.system(size: 12)).buttonStyle(
-          .borderless)
-      }.padding(.vertical, 4)
     } else {
       HStack(alignment: .top, spacing: 16) {
         VStack(alignment: .leading, spacing: 6) {

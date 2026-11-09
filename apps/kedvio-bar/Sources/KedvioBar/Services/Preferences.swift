@@ -1,4 +1,17 @@
+import AppKit
 import Foundation
+
+/// App-local appearance preference; never changes macOS system appearance.
+enum AppearancePreference: String {
+  case system, light, dark
+  @MainActor func apply() {
+    switch self {
+    case .system: NSApplication.shared.appearance = nil
+    case .light: NSApplication.shared.appearance = NSAppearance(named: .aqua)
+    case .dark: NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+    }
+  }
+}
 
 struct Preferences {
   private let defaults: UserDefaults
@@ -22,5 +35,12 @@ struct Preferences {
   var automaticRefresh: Bool {
     get { defaults.bool(forKey: "automaticRefresh") }
     nonmutating set { defaults.set(newValue, forKey: "automaticRefresh") }
+  }
+  var appearancePreference: AppearancePreference {
+    get {
+      AppearancePreference(rawValue: defaults.string(forKey: "appearancePreference") ?? "system")
+        ?? .system
+    }
+    nonmutating set { defaults.set(newValue.rawValue, forKey: "appearancePreference") }
   }
 }

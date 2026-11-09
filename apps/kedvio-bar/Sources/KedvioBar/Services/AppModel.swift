@@ -117,6 +117,14 @@ final class AppModel: ObservableObject {
     if automaticRefresh { refresh() }
   }
 
+  private var grants: [String: ConnectionGrant] = [:]
+  func grant(for client: String) -> ConnectionGrant {
+    if let existing = grants[client] { return existing }
+    let draft = ConnectionGrant()
+    grants[client] = draft
+    return draft
+  }
+  var welcomeWasCompleted: Bool { preferences.welcomeCompleted }
   func finishWelcome() {
     preferences.welcomeCompleted = true
     showingWelcome = false
@@ -431,6 +439,26 @@ final class AppModel: ObservableObject {
         }
       } catch { if current == generation { managementStatus = managementMessage(error) } }
       managementBusy = false
+    }
+  }
+
+  func regenerateReview(_ preview: ManagementPreview) {
+    guard !busy, managementPreview?.id == preview.id else { return }
+    managementPreview = nil
+    managementStatus = "Preparing a new review against the current connection…"
+    switch preview.request.action {
+    case .installCore: reviewEngineInstallation()
+    case .linkTerminal: reviewTerminalLink()
+    default:
+      guard let client = preview.request.client else { return }
+      mcpArtifactIds = (preview.request.artifactIds ?? []).joined(separator: " ")
+      reviewIntegration(
+        preview.request.action, client: client,
+        roots: (preview.request.workspaceRoots ?? []).map { URL(fileURLWithPath: $0) },
+        clientExecutable: preview.request.clientExecutable.map { URL(fileURLWithPath: $0) })
+    }
+    if !managementBusy {
+      managementStatus = "The connection is no longer ready. Refresh and review the action again."
     }
   }
 

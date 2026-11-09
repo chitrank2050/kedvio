@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private let navigation = AppNavigation()
   private var entryWindow: NSWindow?
   private var observers: [NSObjectProtocol] = []
+  private var appearanceObserver: NSObjectProtocol?
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     Self.current = self
     let center = NSWorkspace.shared.notificationCenter
@@ -22,9 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let arguments = CommandLine.arguments
     let initial: AppSection =
       arguments.contains("--workspace")
-      ? .workspace : arguments.contains("--settings") ? .settings : .dashboard
+      ? .pack : arguments.contains("--settings") ? .settings : .overview
     navigation.select(initial)
-    if initial != .dashboard { AppModel.shared.finishWelcome() }
+    if initial != .overview { AppModel.shared.finishWelcome() }
     let window = NSWindow(
       contentViewController: NSHostingController(
         rootView: MainView(model: AppModel.shared, navigation: navigation)))
@@ -32,28 +34,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.titlebarAppearsTransparent = true
     window.isOpaque = false
-    window.backgroundColor = .clear
+    window.backgroundColor = .windowBackgroundColor
     window.toolbarStyle = .unifiedCompact
-    window.setContentSize(NSSize(width: 1040, height: 700))
+    let chromeHeight = window.frame.height - window.contentLayoutRect.height
+    window.setContentSize(NSSize(width: 1040, height: 700 + chromeHeight))
+    window.contentMinSize = NSSize(width: 820, height: 600 + chromeHeight)
     window.isReleasedWhenClosed = false
     window.center()
+    applyAppearance()
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     entryWindow = window
+    applyAppearance()
+    // Reapply when UserDefaults change (e.g. from SettingsView picker).
+    appearanceObserver = NotificationCenter.default.addObserver(
+      forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      Task { @MainActor in
+        self?.applyAppearance()
+      }
+    }
   }
+
+  /// Applies the local appearance to all windows, views and popovers without
+  /// touching the system appearance.
+  private func applyAppearance() {
+    Preferences().appearancePreference.apply()
+  }
+
   func showMain(section: AppSection? = nil, client: String? = nil) {
     if let section {
-      AppModel.shared.finishWelcome()
-      navigation.select(section, client: client)
+      if navigation.request(
+        section, client: client, reviewActive: AppModel.shared.managementPreview != nil)
+      {
+        AppModel.shared.finishWelcome()
+      }
     }
     entryWindow?.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
   }
+
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     showMain()
     return false
   }
+
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     Task {
       await AppModel.shared.shutdown()
@@ -82,24 +108,13 @@ struct KedvioBarApp: App {
     }
     _model = StateObject(wrappedValue: AppModel.shared)
   }
+
   var body: some Scene {
-    MenuBarExtra("Kedvio", systemImage: "shippingbox") {
+    // TODO: replace "k.circle" with the final monochrome template asset once provided.
+    MenuBarExtra("Kedvio", systemImage: "k.circle") {
       MenuSummaryView(model: model) { section, client in
         AppDelegate.current?.showMain(section: section, client: client)
       }
     }.menuBarExtraStyle(.window)
-    Window("Workspace context", id: "workspace") { WorkspaceView(model: model) }
-    Window("Kedvio settings", id: "settings") { SettingsView(model: model) }.windowResizability(
-      .contentSize)
-    Window("Kedvio diagnostics", id: "diagnostics") {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
-          Text("Manual diagnostics").font(.title2)
-          if model.diagnosticBusy { ProgressView("Checking selected installation…") }
-          Text(model.diagnostics ?? "Choose Diagnostics to check the selected installation.")
-            .textSelection(.enabled)
-        }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-      }.frame(width: 550, height: 420)
-    }
   }
 }

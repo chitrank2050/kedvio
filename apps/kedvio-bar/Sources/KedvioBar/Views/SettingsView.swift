@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
   @ObservedObject var model: AppModel
+  /// Mirrors Preferences.appearancePreference via the same UserDefaults key.
+  @AppStorage("appearancePreference") private var appearance: String = "system"
   var body: some View {
     ScrollView {
       PageContent(maximumWidth: 800) {
@@ -22,6 +24,21 @@ struct SettingsView: View {
                     .disabled(model.busy || model.inspection.isStale)
                 }
               }
+            }
+          }
+        }
+        VStack(alignment: .leading, spacing: 10) {
+          sectionTitle("Appearance")
+          KedvioPanel(inset: 0) {
+            SettingsRow(
+              symbol: "paintbrush", title: "App appearance",
+              subtitle: "Applies to all Kedvio windows"
+            ) {
+              Picker("Appearance", selection: $appearance) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
+              }.labelsHidden().frame(width: 110)
             }
           }
         }

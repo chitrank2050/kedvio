@@ -8,7 +8,7 @@ struct WorkspaceView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 24) {
           PageHeading(
-            title: "Workspace", subtitle: "Prepare focused context. Inspect it. Export when ready.")
+            title: "Pack context", subtitle: "Prepare focused context. Inspect it. Export when ready.")
           if geometry.size.width >= 740 {
             HStack(alignment: .top, spacing: 20) {
               controls.frame(width: 260)

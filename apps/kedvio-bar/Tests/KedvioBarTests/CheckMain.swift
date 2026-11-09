@@ -42,6 +42,7 @@ struct CheckMain {
   }
   static func main() async {
     InstanceLockTests.runProbeIfRequested()
+    await run("setup result identity, review routing and shared appearance") { SetupSessionTests.run() }
     await run("client presentation preserves mechanisms and uncertainty") {
       PresentationTests().testClientGroupingPreservesMechanismsAndUncertainty()
     }

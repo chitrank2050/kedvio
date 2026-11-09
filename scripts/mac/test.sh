@@ -8,7 +8,6 @@ app="$repo/apps/kedvio-bar"
 swiftc -parse-as-library -target arm64-apple-macos14.0 \
   "$app"/Sources/KedvioBar/Models/*.swift \
   "$app"/Sources/KedvioBar/Services/*.swift \
-  "$app"/Sources/KedvioBar/Views/Components.swift \
-  "$app"/Sources/KedvioBar/Views/MenuSummaryView.swift \
+  "$app"/Sources/KedvioBar/Views/*.swift \
   "$app"/Tests/KedvioBarTests/*.swift -o "$scratch/checks"
 "$scratch/checks"

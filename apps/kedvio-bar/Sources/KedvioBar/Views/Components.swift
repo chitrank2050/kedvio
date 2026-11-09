@@ -3,17 +3,24 @@ import SwiftUI
 
 /// Semantic colors adapt together instead of depending on a user's accent preference.
 enum KedvioStyle {
+  // Shared opaque content colors keep the reading layer consistent.
   static let ink = adaptive(0x202127, 0xF4F4F6)
-  static let secondary = adaptive(0x62646C, 0xB0B1BA)
-  static let canvas = adaptive(0xF5F5F7, 0x111215)
-  static let surface = adaptive(0xFFFFFF, 0x1D1E23)
+  static let secondary = adaptive(0x565962, 0xC3C5CF)
+  static let canvas = adaptive(0xF5F5F7, 0x1D1E23)
+  static let surface = adaptive(0xFFFFFF, 0x25262D)
   static let sidebar = adaptive(0xEEEEF2, 0x191A1F)
-  static let border = adaptive(0xE3E3E9, 0x32333B)
-  static let selected = adaptive(0xE2EEE9, 0x263B34)
+  /// Decorative grouping — never the only essential control boundary.
+  static let quietSeparator = adaptive(0xC8CBD2, 0x5D606C)
+  /// Where a custom control needs a visible boundary.
+  static let controlBoundary = adaptive(0x7C808A, 0x8A8D99)
+  static let selected = adaptive(0xE2EEE9, 0x2E453D)
   static let accent = adaptive(0x176B50, 0xA7E6CB)
+  /// Foreground on top of a brand-action background.
+  static let onBrandAction = adaptive(0xFFFFFF, 0x143527)
   static let soft = adaptive(0xEDF5F1, 0x23352E)
   static let meter = adaptive(0x469B79, 0x83D9B2)
   static let warning = adaptive(0x825214, 0xEBC58B)
+  static let errorText = adaptive(0xB42318, 0xFDA29B)
   private static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
     Color(
       nsColor: NSColor(name: nil) { appearance in
@@ -72,19 +79,18 @@ private struct NativeWindowMaterial: NSViewRepresentable {
 
 /// Content groups inherit the window's depth without stacking extra blur passes.
 struct ReadingSurface: View {
-  var radius: CGFloat = 18
+  var radius: CGFloat = 12
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
   @Environment(\.colorScheme) private var scheme
   var body: some View {
     RoundedRectangle(cornerRadius: radius)
       .fill(
-        KedvioStyle.surface.opacity(
-          reduceTransparency || contrast == .increased ? 1 : scheme == .dark ? 0.58 : 0.74)
+        KedvioStyle.surface
       )
       .overlay {
         RoundedRectangle(cornerRadius: radius).strokeBorder(
-          contrast == .increased ? KedvioStyle.secondary : KedvioStyle.border.opacity(0.7))
+          contrast == .increased ? KedvioStyle.secondary : KedvioStyle.quietSeparator.opacity(0.7))
       }
   }
 }
@@ -119,8 +125,8 @@ struct KedvioPrimaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label.font(.system(size: 13, weight: .medium))
       .padding(.horizontal, 12).padding(.vertical, 7)
-      .foregroundStyle(KedvioStyle.surface)
-      .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 10))
+      .foregroundStyle(KedvioStyle.onBrandAction)
+      .background(KedvioStyle.accent, in: RoundedRectangle(cornerRadius: 8))
       .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
       .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
   }
@@ -135,9 +141,9 @@ struct KedvioSecondaryButtonStyle: ButtonStyle {
       .foregroundStyle(KedvioStyle.ink)
       .background(
         configuration.isPressed ? KedvioStyle.selected : KedvioStyle.surface,
-        in: RoundedRectangle(cornerRadius: 10)
+        in: RoundedRectangle(cornerRadius: 8)
       )
-      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(KedvioStyle.border))
+      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(KedvioStyle.controlBoundary))
       .opacity(enabled ? 1 : 0.4)
       .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
   }
@@ -149,7 +155,7 @@ struct PageContent<Content: View>: View {
   @ViewBuilder var content: Content
   var body: some View {
     VStack(alignment: .leading, spacing: 24) { content }
-      .padding(.horizontal, 32).padding(.vertical, 28)
+      .padding(.horizontal, 24).padding(.vertical, 24)
       .frame(maxWidth: maximumWidth, alignment: .leading).frame(maxWidth: .infinity)
   }
 }
@@ -174,7 +180,7 @@ struct PageHeading: View {
   let subtitle: String
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: 26, weight: .bold)).accessibilityAddTraits(.isHeader)
+      Text(title).font(.system(size: 24, weight: .semibold)).accessibilityAddTraits(.isHeader)
       Text(subtitle).font(.callout).foregroundStyle(KedvioStyle.secondary).fixedSize(
         horizontal: false, vertical: true)
     }
@@ -188,7 +194,7 @@ enum StatusTone {
     case .neutral: return KedvioStyle.secondary
     case .verified: return KedvioStyle.accent
     case .warning: return KedvioStyle.warning
-    case .error: return .red
+    case .error: return KedvioStyle.errorText
     }
   }
   var symbol: String {

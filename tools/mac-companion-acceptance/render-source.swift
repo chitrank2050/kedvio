@@ -64,7 +64,7 @@ import SwiftUI
         MainView(model: model, navigation: AppNavigation()).environment(\.colorScheme, scheme),
         size: NSSize(width: 1040, height: 700),
         to: base.appendingPathComponent("overview-\(name)-sample.png"))
-      for section in [AppSection.integrations, .workspace, .settings, .diagnostics] {
+      for section in [AppSection.integrations, .pack, .settings, .diagnostics] {
         try draw(
           MainView(model: model, navigation: AppNavigation(section: section)).environment(
             \.colorScheme, scheme),
@@ -72,7 +72,7 @@ import SwiftUI
           to: base.appendingPathComponent("\(section.rawValue.lowercased())-\(name)-sample.png"))
       }
       try draw(
-        MainView(model: model, navigation: AppNavigation(section: .workspace)).environment(
+        MainView(model: model, navigation: AppNavigation(section: .pack)).environment(
           \.colorScheme, scheme),
         size: NSSize(width: 820, height: 600),
         to: base.appendingPathComponent("workspace-\(name)-minimum.png"))

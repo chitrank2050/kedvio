@@ -1,16 +1,17 @@
 import SwiftUI
 
-private final class McpGrantState: ObservableObject {
-  @Published var roots: [URL] = []
-  @Published var artifactIds = ""
-}
-
 /// Grants belong to this client connection; opening the editor never mutates configuration.
 struct McpGrantView: View {
   @ObservedObject var model: AppModel
   let client: String
   let unavailable: Bool
-  @StateObject private var grant = McpGrantState()
+  @ObservedObject private var grant: ConnectionGrant
+  init(model: AppModel, client: String, unavailable: Bool) {
+    self.model = model
+    self.client = client
+    self.unavailable = unavailable
+    grant = model.grant(for: client)
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Text("Workspace access").font(.callout.weight(.semibold))

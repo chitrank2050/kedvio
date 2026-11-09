@@ -3,6 +3,7 @@ import SwiftUI
 struct DashboardView: View {
   @ObservedObject var model: AppModel
   let showSettings: () -> Void
+  var showDiagnostics: () -> Void = {}
   let showIntegrations: (String?) -> Void
   let showWorkspace: () -> Void
   var body: some View {
@@ -16,30 +17,17 @@ struct DashboardView: View {
               .font(.caption).foregroundStyle(KedvioStyle.secondary).padding(.top, 8)
           }
         }
+        ReadinessView(model: model) { target, client in
+          if target == .settings {
+            showSettings()
+          } else if target == .diagnostics {
+            showDiagnostics()
+          } else {
+            showIntegrations(client)
+          }
+        }
         if let core = model.inspection.value {
-          if model.inspection.isStale {
-            InlineNotice(
-              message: "Inspection is stale. Refresh before reviewing changes.",
-              symbol: "exclamationmark.circle")
-          }
           let groups = ClientGroup.group(core.integrations)
-          if !groups.isEmpty
-            && groups.allSatisfy({ $0.configuredCount == 0 && !$0.needsReview && !$0.unavailable })
-          {
-            KedvioPanel {
-              HStack(alignment: .center, spacing: 20) {
-                VStack(alignment: .leading, spacing: 7) {
-                  Text("Start with your coding tools").font(.system(size: 18, weight: .semibold))
-                  Text(
-                    "Choose a client, inspect its options and review the changes before you connect."
-                  )
-                  .font(.system(size: 12)).foregroundStyle(KedvioStyle.secondary)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Button("Set up integrations") { showIntegrations(nil) }
-                  .buttonStyle(KedvioPrimaryButtonStyle())
-              }
-            }
-          }
           OverviewView(model: model)
           VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -74,31 +62,10 @@ struct DashboardView: View {
             Text("Configuration status verifies setup, not recent execution.")
               .font(.caption).foregroundStyle(KedvioStyle.secondary)
           }
-        } else {
-          KedvioPanel {
-            VStack(alignment: .leading, spacing: 22) {
-              EmptyState(
-                title: "Make room for better context",
-                message:
-                  "Connect Kedvio to set up your tools, inspect local results and prepare workspace context. A workspace is only needed when you pack one.",
-                symbol: "shippingbox")
-              Button("Set up Kedvio", action: showSettings).buttonStyle(KedvioPrimaryButtonStyle())
-                .controlSize(.large)
-              if let error = model.inspection.error {
-                InlineNotice(message: error, symbol: "exclamationmark.circle")
-              }
-            }
-          }
-          KedvioPanel {
-            InlineNotice(
-              message:
-                "Opening this app starts no collection. Your CLI and configured integrations work independently of the app.",
-              symbol: "lock.shield")
-          }
         }
         Divider()
         HStack {
-          Button(action: showWorkspace) { Label("Pack a workspace…", systemImage: "folder") }
+          Button(action: showWorkspace) { Label("Pack context…", systemImage: "folder") }
             .buttonStyle(.borderless).disabled(!model.configured || model.busy)
           Spacer()
           Text("A workspace is only needed for packing.").font(.caption).foregroundStyle(

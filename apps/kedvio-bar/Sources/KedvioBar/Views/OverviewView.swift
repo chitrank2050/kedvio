@@ -9,13 +9,16 @@ struct OverviewView: View {
         model.ordinary.error == nil, model.cache.error == nil
       {
         HStack(alignment: .center, spacing: 16) {
-          Image(systemName: "chart.bar.xaxis").font(.system(size: 24)).foregroundStyle(
+          Image(systemName: "chart.bar.xaxis").font(.system(size: 16)).foregroundStyle(
             KedvioStyle.accent
           )
-          .padding(14).background(KedvioStyle.soft, in: RoundedRectangle(cornerRadius: 11))
+          .accessibilityHidden(true)
           .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 6) {
-            Text("No recorded results yet").font(.system(size: 17, weight: .semibold))
+            Text(
+              model.inspection.value?.consent.ordinary == .enabled
+                ? "No readings yet" : "Measurements are optional"
+            ).font(.system(size: 13, weight: .semibold))
             Text(
               model.inspection.value?.consent.ordinary == .enabled
                 ? "Results appear after measured output. Configured tools work independently."
@@ -26,16 +29,18 @@ struct OverviewView: View {
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
           .background { ReadingSurface() }
       } else {
-        ViewThatFits(in: .horizontal) {
-          HStack(alignment: .top, spacing: 16) {
-            KedvioPanel { outputCard.frame(minHeight: 190, alignment: .topLeading) }
-              .frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
-            KedvioPanel { cacheCard.frame(minHeight: 190, alignment: .topLeading) }
-              .frame(minWidth: 260, maxWidth: .infinity, alignment: .topLeading)
-          }.fixedSize(horizontal: false, vertical: true)
-          VStack(spacing: 16) {
-            KedvioPanel { outputCard }
-            KedvioPanel { cacheCard }
+        KedvioPanel(inset: 16) {
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 20) {
+              outputCard.frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
+              Divider()
+              cacheCard.frame(minWidth: 300, maxWidth: .infinity, alignment: .topLeading)
+            }.fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 20) {
+              outputCard
+              Divider()
+              cacheCard
+            }
           }
         }
       }
@@ -53,7 +58,7 @@ struct OverviewView: View {
                   Locale(identifier: "en_US")))
             } ?? "—"
           )
-          .font(.system(size: 42, weight: .semibold, design: .default)).monospacedDigit()
+          .font(.system(size: 32, weight: .semibold, design: .default)).monospacedDigit()
           Text("estimated tokens reduced").font(.callout).foregroundStyle(KedvioStyle.secondary)
         }
         if let report = model.ordinary.value {
@@ -99,7 +104,7 @@ struct OverviewView: View {
   private var cacheCard: some View {
     Group {
       VStack(alignment: .leading, spacing: 12) {
-        Text("Prompt cache").font(.system(size: 14, weight: .semibold))
+        Text("Prompt cache observations").font(.system(size: 14, weight: .semibold))
         Text("Covered cache-read input share").font(.callout).foregroundStyle(KedvioStyle.secondary)
         if let report = model.cache.value {
           ForEach(report.clients) { client in

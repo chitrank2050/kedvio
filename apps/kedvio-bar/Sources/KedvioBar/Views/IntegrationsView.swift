@@ -82,23 +82,26 @@ struct IntegrationsView: View {
   }
 }
 
-private struct ClientIntegrationView: View {
+struct ClientIntegrationView: View {
   @ObservedObject var model: AppModel
   let group: ClientGroup
   let core: CoreInspection
+  var showHeading = true
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      HStack(spacing: 12) {
-        ClientGlyph(client: group.client)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(group.title).font(.system(size: 18, weight: .semibold))
-          Text("Tools and workspace access").font(.caption).foregroundStyle(KedvioStyle.secondary)
+      if showHeading {
+        HStack(spacing: 12) {
+          ClientGlyph(client: group.client)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(group.title).font(.system(size: 18, weight: .semibold))
+            Text("Tools and workspace access").font(.caption).foregroundStyle(KedvioStyle.secondary)
+          }
+          Spacer()
+          StatusPill(
+            title: group.summary,
+            tone: group.needsReview || group.unavailable
+              ? .warning : group.configuredCount > 0 ? .verified : .neutral)
         }
-        Spacer()
-        StatusPill(
-          title: group.summary,
-          tone: group.needsReview || group.unavailable
-            ? .warning : group.configuredCount > 0 ? .verified : .neutral)
       }
       KedvioPanel {
         VStack(alignment: .leading, spacing: 16) {

@@ -1,0 +1,44 @@
+import AppKit
+import Foundation
+
+struct SetupSessionTests {
+  @MainActor static func run() {
+    var setup = SetupSession()
+    setup.client = "codex"
+    setup.step = .mechanism
+    setup.reviewID = "current-review"
+    setup.receiveOperation(id: "old-review", status: "completed")
+    checkEqual(setup.step, .mechanism)
+    setup.receiveOperation(id: "current-review", status: "partial")
+    checkEqual(setup.step, .mechanism)
+    setup.receiveOperation(id: "current-review", status: "completed")
+    checkEqual(setup.step, .result)
+    setup.restartIfCompleted(connected: true)
+    checkEqual(setup.step, .client)
+    checkNil(setup.client)
+    checkNil(setup.reviewID)
+    setup.step = .result
+    setup.invalidateReview()
+    checkEqual(setup.step, .mechanism)
+    checkNil(setup.reviewID)
+    let navigation = AppNavigation()
+    checkTrue(!navigation.request(.pack, reviewActive: true))
+    checkEqual(navigation.section, .overview)
+    checkTrue(!navigation.request(.integrations, client: "codex", reviewActive: true))
+    navigation.resolveReview()
+    checkEqual(navigation.section, .integrations)
+    checkEqual(navigation.client, "codex")
+    checkTrue(!navigation.resolveReview())
+    checkTrue(navigation.request(.pack, reviewActive: false))
+    checkEqual(navigation.section, .pack)
+    checkNil(navigation.client)
+    let original = NSApplication.shared.appearance
+    defer { NSApplication.shared.appearance = original }
+    AppearancePreference.dark.apply()
+    checkEqual(NSApplication.shared.appearance?.name, .darkAqua)
+    AppearancePreference.light.apply()
+    checkEqual(NSApplication.shared.appearance?.name, .aqua)
+    AppearancePreference.system.apply()
+    checkNil(NSApplication.shared.appearance)
+  }
+}
