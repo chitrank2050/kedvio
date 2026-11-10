@@ -1,6 +1,6 @@
 # Kedvio Mac app: product and experience specification
 
-Status: proposed for user review, November 10, 2026. This is the consolidated scope revision requested after the committed UI checkpoint `3b2a896` / `2389162`; it is not an implementation or acceptance claim. Once approved, it takes precedence over conflicting presentation and scope choices in `mac-companion-experience-reset.md` and the historical companion implementation plan. Keep delivery in the existing PR; do not create another planning-only PR.
+Status: approved by the user, November 10, 2026. This is the consolidated scope revision requested after the committed UI checkpoint `3b2a896` / `2389162`; it is not an implementation or acceptance claim. It takes precedence over conflicting presentation and scope choices in `mac-companion-experience-reset.md` and the historical companion implementation plan. Keep delivery in the existing PR; do not create another planning-only PR.
 
 ## Purpose and success
 
