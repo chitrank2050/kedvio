@@ -19,7 +19,8 @@ pub fn run(paths: &KedvioPaths, command: ManagementCommand) -> Result<bool, Kedv
         | ManagementCommand::Apply { json, .. }
         | ManagementCommand::Operation { json, .. }
         | ManagementCommand::Cancel { json, .. }
-        | ManagementCommand::Release { json } => *json,
+        | ManagementCommand::Release { json }
+        | ManagementCommand::Query { json, .. } => *json,
     };
     match execute(paths, command) {
         Ok((value, success)) => {
@@ -58,6 +59,22 @@ fn execute(
     let home = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let (value, success, json) = match command {
+        ManagementCommand::Query { kind, json } => {
+            let request = match kind {
+                crate::cli::ManagementQueryKind::Tools => {
+                    crate::management::query::QueryRequest::Tools
+                }
+            };
+            (
+                serde_json::to_value(crate::management::query::run(
+                    paths,
+                    home.home_dir(),
+                    request,
+                )?)?,
+                true,
+                json,
+            )
+        }
         ManagementCommand::Release { json } => (
             serde_json::to_value(crate::management::releases::resolve(
                 paths,
@@ -68,6 +85,8 @@ fn execute(
         ),
         ManagementCommand::Plan {
             action,
+            tool_id,
+            clients,
             client,
             client_executable,
             seed,
@@ -78,6 +97,29 @@ fn execute(
             artifact_ids,
             json,
         } => {
+            let tool_action = matches!(
+                action,
+                ManagementAction::InstallTool
+                    | ManagementAction::UpdateTool
+                    | ManagementAction::RepairTool
+                    | ManagementAction::RollbackTool
+                    | ManagementAction::RemoveTool
+            );
+            let bulk = matches!(action, ManagementAction::RemoveAllManaged);
+            if (bulk && client.is_some())
+                || ((!tool_action && tool_id.is_some())
+                    || (!tool_action && !bulk && !clients.is_empty()))
+                || (tool_action
+                    && (client.is_some()
+                        || seed.is_some()
+                        || expected_sha256.is_some()
+                        || selection_id.is_some()
+                        || destination.is_some()
+                        || !workspace_roots.is_empty()
+                        || !artifact_ids.is_empty()))
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
             let extra = (selection_id.is_some()
                 && !matches!(action, ManagementAction::InstallRelease))
                 || match &action {
@@ -114,11 +156,41 @@ fn execute(
                     }
                 };
             if extra
-                || (client_executable.is_some() && !matches!(action, ManagementAction::SetupClient))
+                || (client_executable.is_some()
+                    && !tool_action
+                    && !matches!(action, ManagementAction::SetupClient))
             {
                 return Err(crate::management::error::Error::InvalidPlan.into());
             }
             let request = match action {
+                ManagementAction::RemoveAllManaged => {
+                    ManagementRequest::RemoveAllManaged { clients }
+                }
+                ManagementAction::InstallTool => ManagementRequest::InstallTool {
+                    tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    clients,
+                    client_executable,
+                },
+                ManagementAction::UpdateTool => ManagementRequest::UpdateTool {
+                    tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    clients,
+                    client_executable,
+                },
+                ManagementAction::RepairTool => ManagementRequest::RepairTool {
+                    tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    clients,
+                    client_executable,
+                },
+                ManagementAction::RollbackTool => ManagementRequest::RollbackTool {
+                    tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    clients,
+                    client_executable,
+                },
+                ManagementAction::RemoveTool => ManagementRequest::RemoveTool {
+                    tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    clients,
+                    client_executable,
+                },
                 ManagementAction::InstallRelease => ManagementRequest::InstallRelease {
                     selection_id: selection_id
                         .ok_or(crate::management::error::Error::InvalidPlan)?,

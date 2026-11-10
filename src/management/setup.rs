@@ -22,7 +22,7 @@ use std::{
     time::Instant,
 };
 
-fn adapter(
+pub(super) fn adapter(
     paths: &KedvioPaths,
     home: &Path,
     client: ManagedClient,
@@ -65,6 +65,9 @@ fn files(
     if client == ManagedClient::Codex {
         files.push((false, ".codex/RTK.md".into()));
     }
+    if let Some(skill) = context7_skill(client) {
+        files.push((false, skill));
+    }
     files.push((true, "receipts".into()));
     Ok(files)
 }
@@ -73,6 +76,24 @@ pub(super) fn preflight(
     home: &Path,
     client: ManagedClient,
     client_executable: Option<&Path>,
+) -> Result<Vec<Fingerprint>, Error> {
+    preflight_plan(
+        paths,
+        home,
+        client,
+        client_executable,
+        &recipe(paths, client)?,
+        true,
+    )
+}
+
+pub(super) fn preflight_plan(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+    plan: &SetupPlan,
+    reconcile_guidance: bool,
 ) -> Result<Vec<Fingerprint>, Error> {
     // Existing shell installers interpolate these paths into shell-profile exports.
     for path in [&paths.root, home] {
@@ -87,14 +108,10 @@ pub(super) fn preflight(
         root: true,
         path: "catalog-and-setup-intent".into(),
         sha256: Some(hex::encode(Sha256::digest(
-            serde_json::to_vec(&recipe(paths, client)?).map_err(|_| Error::Storage)?,
+            serde_json::to_vec(plan).map_err(|_| Error::Storage)?,
         ))),
     }];
-    if recipe(paths, client)?
-        .tool_steps
-        .iter()
-        .any(|step| step.name == "Ponytail")
-    {
+    if plan.tool_steps.iter().any(|step| step.name == "Ponytail") {
         let executable = client_executable
             .ok_or(Error::Prerequisite)?
             .canonicalize()
@@ -110,7 +127,12 @@ pub(super) fn preflight(
         });
     }
     let mut total = 0;
+    let include_guidance =
+        reconcile_guidance || plan.tool_steps.iter().any(|step| step.name == "Context7");
     for (root, path) in files(paths, home, client)? {
+        if !include_guidance && context7_skill(client).as_ref() == Some(&path) {
+            continue;
+        }
         let base = if root { &paths.root } else { home };
         let absolute = base.join(&path);
         if absolute.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
@@ -120,28 +142,49 @@ pub(super) fn preflight(
                 path: path.clone(),
                 sha256: Some("directory".into()),
             });
-            let mut children = std::fs::read_dir(&absolute)
-                .map_err(|_| Error::Storage)?
-                .take(257)
-                .map(|entry| entry.map(|entry| entry.file_name()))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|_| Error::Storage)?;
-            if children.len() > 256 {
-                return Err(Error::UnsafePath);
-            }
-            children.sort();
-            for name in children {
-                let child = path.join(name);
-                let bytes = super::read::bounded(base, &child).map_err(|_| Error::UnsafePath)?;
-                total += bytes.as_ref().map_or(0, Vec::len);
-                if total > 4 * 1024 * 1024 {
+            let mut pending = vec![path.clone()];
+            let mut count = 0;
+            while let Some(directory) = pending.pop() {
+                if directory.components().count() > 8 {
                     return Err(Error::UnsafePath);
                 }
-                result.push(Fingerprint {
-                    root,
-                    path: child,
-                    sha256: bytes.map(|bytes| hex::encode(Sha256::digest(bytes))),
-                });
+                let mut children = std::fs::read_dir(base.join(&directory))
+                    .map_err(|_| Error::Storage)?
+                    .take(257)
+                    .map(|entry| entry.map(|entry| entry.file_name()))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| Error::Storage)?;
+                children.sort();
+                count += children.len();
+                if count > 256 {
+                    return Err(Error::UnsafePath);
+                }
+                for name in children {
+                    let child = directory.join(name);
+                    let metadata =
+                        std::fs::symlink_metadata(base.join(&child)).map_err(|_| Error::Storage)?;
+                    if metadata.is_dir() {
+                        private::directory(&base.join(&child), false)?;
+                        result.push(Fingerprint {
+                            root,
+                            path: child.clone(),
+                            sha256: Some("directory".into()),
+                        });
+                        pending.push(child);
+                    } else {
+                        let bytes =
+                            super::read::bounded(base, &child).map_err(|_| Error::UnsafePath)?;
+                        total += bytes.as_ref().map_or(0, Vec::len);
+                        if total > 4 * 1024 * 1024 {
+                            return Err(Error::UnsafePath);
+                        }
+                        result.push(Fingerprint {
+                            root,
+                            path: child,
+                            sha256: bytes.map(|bytes| hex::encode(Sha256::digest(bytes))),
+                        });
+                    }
+                }
             }
         } else {
             let bytes = super::read::bounded(base, &path).map_err(|_| Error::UnsafePath)?;
@@ -216,17 +259,26 @@ fn boundary(paths: &KedvioPaths, id: &str, began: Instant) -> Result<(), Error> 
         Ok(())
     }
 }
-fn backup(
+pub(super) fn backup(
     paths: &KedvioPaths,
     home: &Path,
     client: ManagedClient,
     client_executable: Option<&Path>,
     id: &str,
+    plan: &SetupPlan,
+    reconcile_guidance: bool,
 ) -> Result<(), Error> {
-    let fingerprints = preflight(paths, home, client, client_executable)?;
+    let fingerprints = preflight_plan(
+        paths,
+        home,
+        client,
+        client_executable,
+        plan,
+        reconcile_guidance,
+    )?;
     let store = Store::open(paths)?;
-    let mut manifest = Vec::new();
-    for (index, entry) in fingerprints.iter().enumerate() {
+    let mut manifest: Vec<serde_json::Value> = store.read("backups", id)?.unwrap_or_default();
+    for entry in &fingerprints {
         if entry.path.is_absolute()
             || entry.sha256.is_none()
             || entry.sha256.as_deref() == Some("directory")
@@ -235,10 +287,18 @@ fn backup(
             continue;
         }
         let base = if entry.root { &paths.root } else { home };
+        if manifest.iter().any(|value| {
+            value.get("path").and_then(|path| path.as_str()) == base.join(&entry.path).to_str()
+        }) {
+            continue;
+        }
+        if manifest.len() >= 1024 {
+            return Err(Error::Storage);
+        }
         if let Some(bytes) =
             super::read::bounded(base, &entry.path).map_err(|_| Error::UnsafePath)?
         {
-            let name = format!("{id}-{index}.backup");
+            let name = format!("{id}-{}.backup", manifest.len());
             store.bytes("backups", &name, &bytes)?;
             manifest.push(serde_json::json!({"path":base.join(&entry.path),"backup":name}));
         }
@@ -253,17 +313,53 @@ pub(super) fn apply(
     client_executable: Option<&Path>,
     result: &mut OperationResult,
 ) -> Result<(), Error> {
+    apply_plan(
+        paths,
+        home,
+        client,
+        client_executable,
+        result,
+        recipe(paths, client)?,
+        true,
+    )
+}
+
+pub(super) fn apply_plan(
+    paths: &KedvioPaths,
+    home: &Path,
+    client: ManagedClient,
+    client_executable: Option<&Path>,
+    result: &mut OperationResult,
+    plan: SetupPlan,
+    reconcile_guidance: bool,
+) -> Result<(), Error> {
     if tokio::runtime::Handle::try_current().is_ok() {
         return Err(Error::Unsupported);
     }
-    let plan = recipe(paths, client)?;
+    // Legacy runtime installers also consult HOME for their native child processes.
+    // Refuse an embedded caller's different home before any installation side effect.
+    if directories::BaseDirs::new().and_then(|base| base.home_dir().canonicalize().ok())
+        != home.canonicalize().ok()
+    {
+        return Err(Error::UnsafePath);
+    }
+    let sync_context7 =
+        reconcile_guidance || plan.tool_steps.iter().any(|step| step.name == "Context7");
     let adapter = adapter(paths, home, client)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|_| Error::Storage)?;
     let began = Instant::now();
-    backup(paths, home, client, client_executable, &result.id)?;
+    backup(
+        paths,
+        home,
+        client,
+        client_executable,
+        &result.id,
+        &plan,
+        reconcile_guidance,
+    )?;
     for directory in [
         &paths.runtimes,
         &paths.tools,
@@ -331,10 +427,11 @@ pub(super) fn apply(
             Store::open(paths)?.write("operations", &result.id, result)?;
         }
         boundary(paths, &result.id, began)?;
-        if adapter
-            .read_mcp_entry("context7")
-            .map_err(|_| Error::UnsafePath)?
-            .is_some()
+        if sync_context7
+            && adapter
+                .read_mcp_entry("context7")
+                .map_err(|_| Error::UnsafePath)?
+                .is_some()
         {
             adapter
                 .sync_mcp_guidance("context7")
@@ -342,4 +439,13 @@ pub(super) fn apply(
         }
         Ok(())
     })
+}
+
+pub(super) fn context7_skill(client: ManagedClient) -> Option<PathBuf> {
+    match client {
+        ManagedClient::Claude => Some(".claude/skills/context7-mcp/SKILL.md".into()),
+        ManagedClient::Codex => Some(".agents/skills/context7-mcp/SKILL.md".into()),
+        ManagedClient::Opencode => Some(".config/opencode/skills/context7-mcp/SKILL.md".into()),
+        _ => None,
+    }
 }

@@ -6,6 +6,43 @@ struct ManagementService {
   var home: URL? = nil
   var operationDeadline: TimeInterval = 600
 
+  func planManagedRemoval(clients: [String]) async throws -> ManagementPreview {
+    guard !clients.isEmpty, clients.count <= 5, Set(clients).count == clients.count,
+      clients.allSatisfy({ ["claude", "codex", "opencode", "vscode", "antigravity"].contains($0) })
+    else { throw ManagementError.incompatible }
+    try connection.validateLocation()
+    var arguments = ["plan", "--action", ManagementAction.removeAllManaged.rawValue]
+    for client in clients { arguments += ["--managed-client", client] }
+    let result = try await run(arguments)
+    let preview = try CoreDecoder.preview(result.stdout)
+    guard preview.request.action == .removeAllManaged, preview.request.clients == clients,
+      preview.request.client == nil, preview.request.toolId == nil,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
+  func planTool(
+    _ action: ManagementAction, toolID: String, clients: [String], clientExecutable: URL? = nil
+  ) async throws -> ManagementPreview {
+    guard action.isToolAction, CoreDecoder.validTool(toolID), !clients.isEmpty, clients.count <= 3,
+      Set(clients).count == clients.count,
+      clients.allSatisfy({ ["claude", "codex", "opencode"].contains($0) })
+    else { throw ManagementError.incompatible }
+    try connection.validateLocation()
+    var arguments = ["plan", "--action", action.rawValue, "--tool-id", toolID]
+    for client in clients { arguments += ["--managed-client", client] }
+    if let clientExecutable { arguments += ["--client-executable", clientExecutable.path] }
+    let result = try await run(arguments)
+    let preview = try CoreDecoder.preview(result.stdout)
+    guard preview.request.action == action, preview.request.toolId == toolID,
+      preview.request.clients == clients, preview.request.client == nil,
+      preview.request.clientExecutable == clientExecutable?.path,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
   func plan(
     _ action: ManagementAction, client: String, roots: [URL] = [], artifactIds: [String] = [],
     clientExecutable: URL? = nil

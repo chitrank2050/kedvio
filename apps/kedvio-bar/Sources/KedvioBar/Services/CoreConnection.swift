@@ -26,7 +26,7 @@ struct CoreConnection {
     else { throw ManagementError.mismatchedContext }
   }
 
-  private func validateLocation() throws {
+  func validateLocation() throws {
     guard
       [executable, root].allSatisfy({ selected in
         [selected.standardizedFileURL, selected.resolvingSymlinksInPath()].allSatisfy { path in

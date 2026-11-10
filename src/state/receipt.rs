@@ -45,11 +45,7 @@ impl Receipt {
     /// Serializes the receipt to a path under the receipts directory.
     pub fn save(&self, receipts_dir: &Path) -> Result<PathBuf, std::io::Error> {
         std::fs::create_dir_all(receipts_dir)?;
-        let path = receipts_dir.join(format!(
-            "{}-{}.json",
-            self.tool,
-            sanitize_component(&self.version)
-        ));
+        let path = receipts_dir.join(receipt_file_name(&self.tool, &self.version));
         let rendered = serde_json::to_string_pretty(self);
         if rendered.is_err() {
             return Err(std::io::Error::new(
@@ -70,7 +66,7 @@ impl Receipt {
 
     /// Loads the receipt for a tool/version from the receipts directory.
     pub fn load(receipts_dir: &Path, tool: &str, version: &str) -> Result<Self, std::io::Error> {
-        let path = receipts_dir.join(format!("{}-{}.json", tool, sanitize_component(version)));
+        let path = receipts_dir.join(receipt_file_name(tool, version));
         if !path.exists() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
@@ -89,7 +85,7 @@ impl Receipt {
 
     /// Deletes the receipt (used after successful uninstall).
     pub fn remove(receipts_dir: &Path, tool: &str, version: &str) -> Result<(), std::io::Error> {
-        let path = receipts_dir.join(format!("{}-{}.json", tool, sanitize_component(version)));
+        let path = receipts_dir.join(receipt_file_name(tool, version));
         match path.exists() {
             true => std::fs::remove_file(path),
             false => Ok(()),
@@ -126,4 +122,9 @@ pub fn migrate_receipt(mut receipt: Receipt) -> Result<Receipt, std::io::Error> 
         ));
     }
     Ok(receipt)
+}
+
+/// Canonical ledger filename shared with bounded inspection and reviewed lifecycle.
+pub(crate) fn receipt_file_name(tool: &str, version: &str) -> String {
+    format!("{}-{}.json", tool, sanitize_component(version))
 }

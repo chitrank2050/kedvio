@@ -418,6 +418,18 @@ pub enum OptimizeCommand {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ManagementAction {
+    /// Remove owned selected-client integrations; retain the CLI and data.
+    RemoveAllManaged,
+    /// Install one catalog tool for explicit clients.
+    InstallTool,
+    /// Update one owned tool to its catalog version.
+    UpdateTool,
+    /// Repair one receipt-owned tool.
+    RepairTool,
+    /// Activate a receipt-backed retained version.
+    RollbackTool,
+    /// Remove selected owned tool registrations.
+    RemoveTool,
     /// Install the exact explicitly resolved official release.
     InstallRelease,
     /// Review catalog installation and configuration for one CLI client.
@@ -436,10 +448,27 @@ pub enum ManagementAction {
     DisableOptimizer,
 }
 
+/// Passive native report kinds.
+#[cfg(unix)]
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum ManagementQueryKind {
+    /// Embedded catalog and local registration evidence.
+    Tools,
+}
+
 /// Review, apply, inspect or cancel a core-owned management operation.
 #[cfg(unix)]
 #[derive(Subcommand, Debug)]
 pub enum ManagementCommand {
+    /// Read bounded local reports without changing configuration or collecting data.
+    Query {
+        /// Explicit report kind.
+        #[arg(long, value_enum)]
+        kind: ManagementQueryKind,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Resolve official release metadata without installing or changing client configuration.
     Release {
         /// Emit the versioned release selection or controlled error JSON.
@@ -451,6 +480,12 @@ pub enum ManagementCommand {
         /// Requested operation.
         #[arg(long, value_enum)]
         action: ManagementAction,
+        /// Exact embedded catalog tool for tool lifecycle actions.
+        #[arg(long)]
+        tool_id: Option<String>,
+        /// Explicit clients for tool lifecycle actions; repeat to select multiple.
+        #[arg(long = "managed-client", value_enum)]
+        clients: Vec<crate::management::plan::ManagedClient>,
         /// Explicit supported client.
         #[arg(long, value_enum)]
         client: Option<crate::management::plan::ManagedClient>,

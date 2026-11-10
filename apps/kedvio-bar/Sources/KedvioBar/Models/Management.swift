@@ -71,6 +71,12 @@ struct CoreInspection: Decodable {
 }
 
 enum ManagementAction: String, CaseIterable, Decodable {
+  case removeAllManaged = "remove-all-managed"
+  case installTool = "install-tool"
+  case updateTool = "update-tool"
+  case repairTool = "repair-tool"
+  case rollbackTool = "rollback-tool"
+  case removeTool = "remove-tool"
   case installRelease = "install-release"
   case enableOptimizer = "enable-optimizer"
   case disableOptimizer = "disable-optimizer"
@@ -79,8 +85,17 @@ enum ManagementAction: String, CaseIterable, Decodable {
   case setupClient = "setup-client"
   case connectMcp = "connect-mcp"
   case disconnectMcp = "disconnect-mcp"
+  var isToolAction: Bool {
+    [.installTool, .updateTool, .repairTool, .rollbackTool, .removeTool].contains(self)
+  }
   var title: String {
     switch self {
+    case .removeAllManaged: return "Remove managed integrations"
+    case .installTool: return "Install tool"
+    case .updateTool: return "Update tool"
+    case .repairTool: return "Repair tool"
+    case .rollbackTool: return "Roll back tool"
+    case .removeTool: return "Remove tool"
     case .enableOptimizer: return "Enable"
     case .disableOptimizer: return "Disable"
     case .installCore: return "Install engine"
@@ -102,6 +117,8 @@ struct ReviewedRequest: Decodable {
   let destination: String?
   let workspaceRoots: [String]?
   let artifactIds: [String]?
+  var toolId: String? = nil
+  var clients: [String]? = nil
 }
 struct ManagementEffect: Decodable {
   let path: String
@@ -202,10 +219,7 @@ enum CoreDecoder {
     guard value.schema == 1, validID(value.id), value.root.hasPrefix("/"),
       value.executable.hasPrefix("/"),
       !value.effects.isEmpty, value.effects.allSatisfy({ $0.path.hasPrefix("/") }),
-      value.request.action == .installCore || value.request.action == .linkTerminal
-        || (value.request.action == .installRelease && validID(value.request.selectionId ?? ""))
-        || ["claude", "codex", "opencode", "vscode", "antigravity"].contains(
-          value.request.client ?? "")
+      validRequest(value.request)
     else { throw ManagementError.incompatible }
     return value
   }
@@ -219,6 +233,34 @@ enum CoreDecoder {
       ].contains(value.status)
     else { throw ManagementError.incompatible }
     return value
+  }
+  private static func validRequest(_ request: ReviewedRequest) -> Bool {
+    switch request.action {
+    case .installCore, .linkTerminal: return true
+    case .installRelease: return validID(request.selectionId ?? "")
+    case .installTool, .updateTool, .repairTool, .rollbackTool, .removeTool:
+      return request.client == nil && validTool(request.toolId ?? "")
+        && validClients(request.clients, maximum: 3, allowed: ["claude", "codex", "opencode"])
+    case .removeAllManaged:
+      return request.client == nil && request.toolId == nil
+        && validClients(
+          request.clients, maximum: 5,
+          allowed: ["claude", "codex", "opencode", "vscode", "antigravity"])
+    default:
+      return ["claude", "codex", "opencode", "vscode", "antigravity"].contains(request.client ?? "")
+    }
+  }
+  private static func validClients(_ clients: [String]?, maximum: Int, allowed: [String]) -> Bool {
+    clients.map({
+      !$0.isEmpty && $0.count <= maximum && Set($0).count == $0.count
+        && $0.allSatisfy({ allowed.contains($0) })
+    }) == true
+  }
+  static func validTool(_ value: String) -> Bool {
+    !value.isEmpty && value.utf8.count <= 64 && value != "." && value != ".."
+      && value.utf8.allSatisfy({
+        (48...57).contains($0) || (97...122).contains($0) || $0 == 45 || $0 == 95
+      })
   }
   static func failure(_ data: Data) throws {
     if let value = try? decoder.decode(ManagementFailure.self, from: data) {

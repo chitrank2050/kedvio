@@ -295,6 +295,22 @@ impl ClientAdapter for CodexAdapter {
         }
     }
 
+    fn remove_plugin_with_executable(
+        &self,
+        addon: &PluginAddon,
+        executable: &std::path::Path,
+        should_stop: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<(), KedvioError> {
+        super::native_plugin::remove(
+            &self.home,
+            &self.receipts_dir,
+            self.id(),
+            addon,
+            executable,
+            should_stop,
+        )
+    }
+
     fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
         Err(KedvioError::UnsupportedOperation {
             client: "Codex".into(),

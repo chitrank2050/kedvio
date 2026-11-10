@@ -67,7 +67,18 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
         root: paths.root.clone(),
         management_schema: if cfg!(unix) { Some(1) } else { None },
         management_actions: if cfg!(unix) {
-            let mut actions = vec!["install-core", "link-terminal", "setup-client"];
+            let mut actions = vec![
+                "install-core",
+                "link-terminal",
+                "setup-client",
+                "query-tools",
+                "install-tool",
+                "update-tool",
+                "repair-tool",
+                "rollback-tool",
+                "remove-tool",
+                "remove-all-managed",
+            ];
             if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
                 actions.push("install-release");
             }

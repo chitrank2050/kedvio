@@ -11,7 +11,7 @@ use crate::config::json;
 use crate::core::error::KedvioError;
 
 /// Normalize a raw mcpServers value, handling the legacy string-encoded form.
-fn normalize_mcp_entry(raw: &Value, server_id: &str) -> Result<Value, KedvioError> {
+pub(crate) fn normalize_mcp_entry(raw: &Value, server_id: &str) -> Result<Value, KedvioError> {
     if let Some(s) = raw.as_str() {
         serde_json::from_str(s).map_err(|e| {
             KedvioError::InvalidConfig(format!(
@@ -283,6 +283,22 @@ impl ClientAdapter for ClaudeCodeAdapter {
             .args(["plugin", "remove", marketplace])
             .status();
         Ok(())
+    }
+
+    fn remove_plugin_with_executable(
+        &self,
+        addon: &PluginAddon,
+        executable: &std::path::Path,
+        should_stop: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<(), KedvioError> {
+        super::native_plugin::remove(
+            &self.home,
+            &self.receipts_dir,
+            self.id(),
+            addon,
+            executable,
+            should_stop,
+        )
     }
 
     fn install_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {

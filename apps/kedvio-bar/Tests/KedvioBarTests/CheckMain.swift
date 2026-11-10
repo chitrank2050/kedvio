@@ -61,6 +61,11 @@ struct CheckMain {
     await run("four destinations retain nested routes and constrained geometry") {
       AppRoutingTests.run()
     }
+    await run("query envelope binds schema kind and selected connection") {
+      try CoreQueryTests.run()
+      try CoreQueryTests.toolPreview()
+      try await CoreQueryTests.installedTools()
+    }
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()

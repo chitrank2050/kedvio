@@ -100,7 +100,21 @@ fn apply_inner(
         record.request,
         ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
     );
+    let tool_operation = super::tool_plan::intent(&record.request).is_some()
+        || matches!(record.request, ManagementRequest::RemoveAllManaged { .. });
     let outcome = match record.request {
+        ManagementRequest::RemoveAllManaged { clients } => {
+            super::remove_all::apply(paths, &record.home, &clients, &mut result)
+                .map_err(Into::<KedvioError>::into)
+        }
+        request @ (ManagementRequest::InstallTool { .. }
+        | ManagementRequest::UpdateTool { .. }
+        | ManagementRequest::RepairTool { .. }
+        | ManagementRequest::RollbackTool { .. }
+        | ManagementRequest::RemoveTool { .. }) => {
+            super::tool_apply::apply(paths, &record.home, &request, &mut result)
+                .map_err(Into::<KedvioError>::into)
+        }
         ManagementRequest::InstallRelease { selection_id } => prepared
             .ok_or(Error::InvalidPlan)
             .and_then(|prepared| {
@@ -150,7 +164,9 @@ fn apply_inner(
     } else if outcome.is_ok() {
         result.status = "completed".into();
         result.committed.push(
-            if setup_client {
+            if tool_operation {
+                "selected_tool_lifecycle"
+            } else if setup_client {
                 "client_setup"
             } else if scoped_mcp {
                 "scoped_mcp_configuration"

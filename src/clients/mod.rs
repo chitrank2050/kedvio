@@ -8,6 +8,7 @@ pub mod detection;
 /// Scoped JSON editor MCP adapters.
 pub mod editors;
 pub mod instructions;
+mod native_plugin;
 pub mod opencode;
 pub mod shell;
 pub mod trait_def;
@@ -208,6 +209,19 @@ pub trait ClientAdapter {
 
     /// Remove a previously installed plugin.
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
+
+    /// Remove a native plugin through an explicitly selected command with bounded cancellation.
+    /// Adapters without a qualified native lifecycle return an explicit unsupported error.
+    fn remove_plugin_with_executable(
+        &self,
+        _addon: &PluginAddon,
+        _executable: &std::path::Path,
+        _should_stop: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<(), KedvioError> {
+        Err(KedvioError::Other(
+            "Native plugin removal is unavailable for this client".into(),
+        ))
+    }
 
     /// Install a hook entry.
     fn install_hook(&self, hook: &HookSpec) -> Result<(), KedvioError>;

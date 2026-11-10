@@ -44,6 +44,61 @@ impl ManagedClient {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ManagementRequest {
+    /// Remove only owned integrations for explicit clients while retaining core and data.
+    RemoveAllManaged {
+        /// Explicit clients; native plugins require separate executable-bound removal first.
+        clients: Vec<ManagedClient>,
+    },
+    /// Install one catalog tool for explicit clients.
+    InstallTool {
+        /// Exact embedded catalog identifier.
+        tool_id: String,
+        /// Explicit affected clients; empty or duplicate selections are rejected.
+        clients: Vec<ManagedClient>,
+        /// Trusted native client executable when plugin lifecycle requires it.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
+    /// Update one owned tool to its embedded catalog version.
+    UpdateTool {
+        /// Exact embedded catalog identifier.
+        tool_id: String,
+        /// Explicit affected clients; empty or duplicate selections are rejected.
+        clients: Vec<ManagedClient>,
+        /// Trusted native client executable when plugin lifecycle requires it.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
+    /// Reinstall and reconfigure one owned catalog tool.
+    RepairTool {
+        /// Exact embedded catalog identifier.
+        tool_id: String,
+        /// Explicit affected clients; empty or duplicate selections are rejected.
+        clients: Vec<ManagedClient>,
+        /// Trusted native client executable when plugin lifecycle requires it.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
+    /// Activate the reviewed receipt-backed retained version.
+    RollbackTool {
+        /// Exact embedded catalog identifier.
+        tool_id: String,
+        /// Explicit affected clients; empty or duplicate selections are rejected.
+        clients: Vec<ManagedClient>,
+        /// Trusted native client executable when plugin lifecycle requires it.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
+    /// Remove selected owned registrations and retain shared installations.
+    RemoveTool {
+        /// Exact embedded catalog identifier.
+        tool_id: String,
+        /// Explicit affected clients; empty or duplicate selections are rejected.
+        clients: Vec<ManagedClient>,
+        /// Trusted native client executable when plugin lifecycle requires it.
+        #[serde(default)]
+        client_executable: Option<PathBuf>,
+    },
     /// Install the exact official release from an authenticated expiring selection.
     InstallRelease {
         /// Opaque selection identifier produced by explicit release resolution.
@@ -102,9 +157,15 @@ impl ManagementRequest {
             | Self::DisableOptimizer { client }
             | Self::ConnectMcp { client, .. }
             | Self::DisconnectMcp { client } => Some(*client),
-            Self::InstallCore { .. } | Self::InstallRelease { .. } | Self::LinkTerminal { .. } => {
-                None
-            }
+            Self::RemoveAllManaged { .. }
+            | Self::InstallTool { .. }
+            | Self::UpdateTool { .. }
+            | Self::RepairTool { .. }
+            | Self::RollbackTool { .. }
+            | Self::RemoveTool { .. }
+            | Self::InstallCore { .. }
+            | Self::InstallRelease { .. }
+            | Self::LinkTerminal { .. } => None,
         }
     }
 }
@@ -225,7 +286,11 @@ fn plan_inner(
     };
     let mut record = record;
     record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
-    let effects = if let ManagementRequest::SetupClient {
+    let effects = if let ManagementRequest::RemoveAllManaged { clients } = &record.request {
+        super::remove_all::effects(paths, &record.home, clients)?
+    } else if super::tool_plan::intent(&record.request).is_some() {
+        super::tool_plan::effects(paths, &record.home, &record.request)?
+    } else if let ManagementRequest::SetupClient {
         client,
         client_executable,
     } = &record.request
@@ -281,6 +346,12 @@ pub(super) fn fingerprints_for(
     home: &Path,
     request: &ManagementRequest,
 ) -> Result<Vec<Fingerprint>, Error> {
+    if let ManagementRequest::RemoveAllManaged { clients } = request {
+        return super::remove_all::preflight(paths, home, clients);
+    }
+    if super::tool_plan::intent(request).is_some() {
+        return super::tool_plan::preflight(paths, home, request);
+    }
     match request {
         ManagementRequest::InstallRelease { selection_id } => {
             super::releases::preflight(paths, home, selection_id)
@@ -334,7 +405,7 @@ pub(super) fn fingerprints(
         .collect()
 }
 
-fn targets(client: ManagedClient) -> Vec<(bool, PathBuf)> {
+pub(super) fn targets(client: ManagedClient) -> Vec<(bool, PathBuf)> {
     let mut targets = vec![(true, PathBuf::from("optimizer.enabled"))];
     let (file, receipt) = match client {
         ManagedClient::Codex => (".codex/AGENTS.md", None),

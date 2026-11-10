@@ -16,6 +16,30 @@ pub enum Error {
         "missing_prerequisite: choose the trusted installed client CLI before reviewing plugin setup"
     )]
     Prerequisite,
+    /// No eligible install receipt establishes ownership for the selected tool/client.
+    #[error(
+        "tool_not_owned: no eligible owned installation or registration; inspect tool details before changing it"
+    )]
+    ToolOwnership,
+    /// A retained owned version is required for rollback.
+    #[error("rollback_unavailable: no receipt-backed previous version is available")]
+    NoRetainedVersion,
+    /// A global version change affects other recorded clients.
+    #[error(
+        "shared_installation: select every recorded client before changing the shared active tool version"
+    )]
+    SharedTool,
+    /// Repair and install must not silently upgrade an existing active version.
+    #[error("catalog_mismatch: use Update to review the embedded catalog version first")]
+    CatalogMismatch,
+    /// No upgrade exists relative to the embedded catalog.
+    #[error("already_current: the active tool already matches the embedded catalog")]
+    AlreadyCurrent,
+    /// Native plugin commands require their own executable-bound review before bulk removal.
+    #[error(
+        "native_plugin_review_required: remove native plugins individually with their selected client executable before reviewing bulk removal"
+    )]
+    NativeRemovalFirst,
     /// A pending step was explicitly cancelled before its commit.
     #[error("cancelled: pending step was cancelled before commit")]
     Cancelled,
@@ -52,6 +76,12 @@ impl Error {
             Self::ReleaseUnavailable => "release_unavailable",
             Self::InvalidRelease => "invalid_release",
             Self::Prerequisite => "missing_prerequisite",
+            Self::ToolOwnership => "tool_not_owned",
+            Self::NoRetainedVersion => "rollback_unavailable",
+            Self::SharedTool => "shared_installation",
+            Self::CatalogMismatch => "catalog_mismatch",
+            Self::AlreadyCurrent => "already_current",
+            Self::NativeRemovalFirst => "native_plugin_review_required",
             Self::Cancelled => "cancelled",
             Self::InvalidPlan => "invalid_plan",
             Self::StalePlan => "stale_plan",

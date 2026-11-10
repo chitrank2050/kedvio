@@ -378,7 +378,10 @@ impl OpenCodeAdapter {
         Value::Object(obj)
     }
 
-    fn parse_opencode_entry(raw: &Value, server_id: &str) -> Result<McpEntry, KedvioError> {
+    pub(crate) fn parse_opencode_entry(
+        raw: &Value,
+        server_id: &str,
+    ) -> Result<McpEntry, KedvioError> {
         let obj = raw.as_object().ok_or_else(|| {
             KedvioError::InvalidConfig(format!("mcp.{server_id} is not an object"))
         })?;

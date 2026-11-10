@@ -38,3 +38,18 @@ mod release_probe;
 
 #[cfg(unix)]
 mod release_install;
+
+/// Bounded passive native reports.
+#[cfg(unix)]
+pub mod query;
+/// Catalog and local installation evidence.
+#[cfg(unix)]
+pub mod tools;
+
+#[cfg(unix)]
+mod tool_apply;
+#[cfg(unix)]
+mod tool_plan;
+
+#[cfg(unix)]
+mod remove_all;

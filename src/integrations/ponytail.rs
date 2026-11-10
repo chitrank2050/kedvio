@@ -43,6 +43,7 @@ pub struct PonytailIntegration {
     plugin_ref: String,
     claude_bin: String,
     codex_bin: String,
+    home: Option<std::path::PathBuf>,
     command_timeout: Duration,
     should_stop: Arc<dyn Fn() -> bool + Send + Sync>,
 }
@@ -68,6 +69,7 @@ impl PonytailIntegration {
             plugin_ref: DEFAULT_PLUGIN_REF.to_string(),
             claude_bin: "claude".to_string(),
             codex_bin: "codex".to_string(),
+            home: None,
             command_timeout: Duration::from_secs(120),
             should_stop: Arc::new(|| false),
         }
@@ -87,9 +89,16 @@ impl PonytailIntegration {
             plugin_ref: DEFAULT_PLUGIN_REF.to_string(),
             claude_bin: claude_bin.into(),
             codex_bin: codex_bin.into(),
+            home: None,
             command_timeout: Duration::from_secs(120),
             should_stop: Arc::new(|| false),
         }
+    }
+
+    /// Binds native client commands to an explicitly selected installation home.
+    pub fn with_home(mut self, home: std::path::PathBuf) -> Self {
+        self.home = Some(home);
+        self
     }
 
     /// Bounds each native client command and checks cooperative cancellation while it runs.
@@ -125,6 +134,9 @@ impl PonytailIntegration {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if let Some(home) = &self.home {
+            command.env("HOME", home);
+        }
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -331,6 +343,25 @@ impl PonytailIntegration {
             &["plugin", "marketplace", "remove", &self.marketplace_name],
         )?;
         Ok(())
+    }
+
+    /// Removes only the selected Ponytail registration through a bounded native client command.
+    /// The shared marketplace and unrelated plugins remain client-owned.
+    ///
+    /// # Errors
+    /// Returns client failure or cancellation without claiming rollback of its plugin store.
+    pub fn remove_selected_plugin(&self, client: &str) -> Result<(), KedvioError> {
+        match client {
+            "claude" => self
+                .run_cli_cmd(&self.claude_bin, &["plugin", "uninstall", &self.plugin_ref])
+                .map(|_| ()),
+            "codex" => self
+                .run_cli_cmd(&self.codex_bin, &["plugin", "remove", &self.plugin_ref])
+                .map(|_| ()),
+            _ => Err(KedvioError::Other(
+                "Unsupported native plugin client".into(),
+            )),
+        }
     }
 
     /// Installs Ponytail into supported clients via client-native plugin CLI commands,
