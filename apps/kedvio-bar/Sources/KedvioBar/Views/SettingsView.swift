@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
   @ObservedObject var model: AppModel
+  @ObservedObject var navigation: AppNavigation = .shared
+  var navigate: (AppSection, String?) -> Void = { _, _ in }
   /// Mirrors Preferences.appearancePreference via the same UserDefaults key.
   @AppStorage("appearancePreference") private var appearance: String = "system"
   var body: some View {
@@ -27,7 +29,7 @@ struct SettingsView: View {
               }
             }
           }
-        }
+        }.id("installation")
         VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Appearance")
           KedvioPanel(inset: 0) {
@@ -42,7 +44,7 @@ struct SettingsView: View {
               }.labelsHidden().frame(width: 110)
             }
           }
-        }
+        }.id("appearance")
         VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Refresh")
           KedvioPanel(inset: 0) {
@@ -56,7 +58,7 @@ struct SettingsView: View {
               }.labelsHidden().frame(width: 155)
             }
           }
-        }
+        }.id("refresh")
         VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
           sectionTitle("Measurement")
           KedvioPanel(inset: 0) {
@@ -76,7 +78,12 @@ struct SettingsView: View {
           }
           Text("Managed through the CLI. Opening or refreshing the app enables no collection.")
             .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
-        }
+        }.id("measurement")
+        HStack {
+          Button("Measurement details") { navigate(.measurements, nil) }
+          Spacer()
+          Button("Diagnostics") { navigate(.diagnostics, nil) }
+        }.id("support")
         HStack {
           Text("New to Kedvio?").foregroundStyle(KedvioStyle.secondary)
           Spacer()
@@ -108,7 +115,10 @@ struct SettingsView: View {
           }
         }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary).disabled(model.busy)
       }
-    }
+    }.scrollPosition(
+      id: Binding(
+        get: { navigation.scrollAnchors[.settings] },
+        set: { navigation.scrollAnchors[.settings] = $0 }))
   }
   private func sectionTitle(_ title: String) -> some View {
     Text(title).font(KedvioTypography.section)

@@ -20,7 +20,7 @@ enum KedvioGeometry {
 
 /// Text and symbol roles are shared; metrics and navigation retain their distinct hierarchy.
 enum KedvioTypography {
-  static let title = Font.system(size: 24, weight: .semibold)
+  static let title = Font.system(size: 22, weight: .semibold)
   static let toolbar = Font.system(size: 14, weight: .semibold)
   static let section = Font.system(size: 13, weight: .semibold)
   static let body = Font.system(size: 13)
@@ -33,7 +33,7 @@ enum KedvioTypography {
   static let navigationIcon = Font.system(size: 18, weight: .medium)
 }
 
-/// Decorative symbols share a tile size and optical weight across all content rows.
+/// Ordinary symbols share an alignment slot; prominent illustrations alone use a tile.
 struct KedvioIcon: View {
   let symbol: String
   var prominent = false
@@ -47,7 +47,7 @@ struct KedvioIcon: View {
         height: prominent ? 44 : KedvioGeometry.rowIconSize
       )
       .background(
-        prominent ? KedvioStyle.soft : KedvioStyle.canvas,
+        prominent ? KedvioStyle.soft : Color.clear,
         in: RoundedRectangle(
           cornerRadius: prominent ? KedvioGeometry.surfaceRadius : KedvioGeometry.controlRadius)
       )

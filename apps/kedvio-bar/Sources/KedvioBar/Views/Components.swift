@@ -165,7 +165,7 @@ struct PageContent<Content: View>: View {
   var maximumWidth: CGFloat = 1000
   @ViewBuilder var content: Content
   var body: some View {
-    VStack(alignment: .leading, spacing: KedvioSpacing.section) { content }
+    VStack(alignment: .leading, spacing: KedvioSpacing.section) { content }.scrollTargetLayout()
       .padding(KedvioSpacing.page)
       .frame(maxWidth: maximumWidth, alignment: .leading).frame(maxWidth: .infinity)
   }

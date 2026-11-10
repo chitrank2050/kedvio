@@ -13,9 +13,10 @@ struct ReadinessView: View {
     if model.inspection.value == nil { return .settings }
     if model.managementOperation?.status == "partial" { return .diagnostics }
     if model.inspection.isStale { return .integrations }
-    if groups.contains(where: { $0.needsReview || $0.unavailable || $0.configuredCount == 0 }) {
+    if groups.contains(where: { $0.needsReview || $0.unavailable }) {
       return .integrations
     }
+    if !groups.contains(where: { $0.configuredCount > 0 }) { return .integrations }
     return nil
   }
   private var client: String? {

@@ -11,6 +11,7 @@ enum AppSection: String, CaseIterable, Identifiable {
   case integrations = "Integrations"
   /// Optional workspace-packing tool.
   case pack = "Pack context…"
+  case context = "Context"
   /// Manual diagnostics for the selected installation.
   case diagnostics = "Diagnostics"
   /// App-local preferences and connection settings.
@@ -23,40 +24,111 @@ enum AppSection: String, CaseIterable, Identifiable {
     case .measurements: return "chart.bar.xaxis"
     case .integrations: return "point.3.connected.trianglepath.dotted"
     case .pack: return "folder.badge.plus"
+    case .context: return "doc.text.magnifyingglass"
     case .diagnostics: return "stethoscope"
     case .settings: return "gearshape"
     }
   }
 }
 
+/// Primary navigation is stable; reports and recovery remain contextual tasks.
+enum AppDestination: String, CaseIterable, Identifiable {
+  case home = "Home"
+  case tools = "Tools"
+  case context = "Context"
+  case settings = "Settings"
+  var id: String { rawValue }
+  var symbol: String {
+    switch self {
+    case .home: return "house"
+    case .tools: return "wrench.and.screwdriver"
+    case .context: return "doc.text.magnifyingglass"
+    case .settings: return "gearshape"
+    }
+  }
+}
+
+enum AppTask: String, Hashable {
+  case diagnostics, measurements, pack, outline, map, expand, learn, benchmark
+}
+
+struct AppRoute: Equatable {
+  var destination: AppDestination
+  var task: AppTask? = nil
+  var client: String? = nil
+}
+
 final class AppNavigation: ObservableObject {
   @MainActor static let shared = AppNavigation()
   @Published var setup = SetupSession()
-  private var pending: (AppSection, String?)?
-  @Published var section: AppSection?
+  @Published private(set) var route = AppRoute(destination: .home)
   @Published var requestID = UUID()
-  @Published var client: String?
-  init(section: AppSection = .overview) { self.section = section }
+  @Published var scrollAnchors: [AppDestination: String] = [:]
+  private var pending: AppRoute?
+  private var history: [AppRoute] = []
+  var canGoBack: Bool { !history.isEmpty && (route.task != nil || route.client != nil) }
+  var client: String? { route.client }
+  // Existing mechanism views share the same route while they migrate to task-oriented content.
+  var section: AppSection? {
+    if route.task == .diagnostics { return .diagnostics }
+    if route.task == .measurements { return .measurements }
+    if route.task == .pack { return .pack }
+    switch route.destination {
+    case .home: return .overview
+    case .tools: return .integrations
+    case .context: return .context
+    case .settings: return .settings
+    }
+  }
+  init(section: AppSection = .overview) { route = Self.route(for: section, client: nil) }
   @discardableResult
-  func request(_ section: AppSection, client: String? = nil, reviewActive: Bool) -> Bool {
+  func request(_ route: AppRoute, reviewActive: Bool) -> Bool {
     guard !reviewActive else {
-      pending = (section, client)
+      pending = route
       return false
     }
-    select(section, client: client)
+    if route.task != nil || route.client != nil {
+      history.append(self.route)
+    } else {
+      history.removeAll()
+    }
+    selectRoute(route)
     return true
+  }
+  @discardableResult
+  func request(_ section: AppSection, client: String? = nil, reviewActive: Bool) -> Bool {
+    var next = Self.route(for: section, client: client)
+    if section == .diagnostics || section == .measurements { next.destination = route.destination }
+    return request(next, reviewActive: reviewActive)
   }
   @discardableResult
   func resolveReview() -> Bool {
-    guard let route = pending else { return false }
+    guard let next = pending else { return false }
     pending = nil
-    select(route.0, client: route.1)
-    return true
+    return request(next, reviewActive: false)
   }
   func select(_ section: AppSection, client: String? = nil) {
-    self.client = section == .integrations ? client : nil
-    self.section = section
+    history.removeAll()
+    selectRoute(Self.route(for: section, client: client))
+  }
+  func goBack() {
+    guard let previous = history.popLast() else { return }
+    selectRoute(previous)
+  }
+  private func selectRoute(_ next: AppRoute) {
+    route = next
     requestID = UUID()
+  }
+  private static func route(for section: AppSection, client: String?) -> AppRoute {
+    switch section {
+    case .overview: return AppRoute(destination: .home)
+    case .integrations: return AppRoute(destination: .tools, client: client)
+    case .context: return AppRoute(destination: .context)
+    case .settings: return AppRoute(destination: .settings)
+    case .diagnostics: return AppRoute(destination: .settings, task: .diagnostics)
+    case .measurements: return AppRoute(destination: .home, task: .measurements)
+    case .pack: return AppRoute(destination: .context, task: .pack)
+    }
   }
 }
 

@@ -15,16 +15,16 @@ struct PresentationTests {
     let model = AppModel(
       preferences: Preferences(defaults: defaults), stagingBase: base, packagedEngine: nil)
     let desktop = MenuPanelLayout(available: CGSize(width: 1440, height: 900))
-    checkEqual(desktop.size, CGSize(width: 760, height: 600))
-    checkTrue(desktop.usesRail)
+    checkEqual(desktop.size, CGSize(width: 620, height: 640))
+    checkTrue(!desktop.usesGrid)
     let rail = NSHostingView(
-      rootView: PanelNavigationView(section: .overview, navigate: { _, _ in }))
+      rootView: PanelNavigationView(destination: .home, navigate: { _ in }))
     checkLess(rail.fittingSize.height, 561)
     let constrained = MenuPanelLayout(available: CGSize(width: 540, height: 480))
-    checkEqual(constrained.size, CGSize(width: 508, height: 416))
-    checkTrue(!constrained.usesRail)
+    checkEqual(constrained.size, CGSize(width: 508, height: 448))
+    checkTrue(constrained.usesGrid)
     let short = MenuPanelLayout(available: CGSize(width: 1440, height: 480))
-    checkTrue(!short.usesRail)
+    checkTrue(!short.usesGrid)
     let tiny = MenuPanelLayout(available: CGSize(width: 300, height: 200))
     checkLess(tiny.size.width, 300)
     checkLess(tiny.size.height, 200)
@@ -35,14 +35,14 @@ struct PresentationTests {
       let panel = NSHostingView(
         rootView: MenuRootView(
           model: model, navigation: navigation, availableScreen: CGSize(width: 1440, height: 900)))
-      checkEqual(Int(panel.fittingSize.width), 760)
-      checkEqual(Int(panel.fittingSize.height), 600)
+      checkEqual(Int(panel.fittingSize.width), 620)
+      checkEqual(Int(panel.fittingSize.height), 640)
       let compact = NSHostingView(
         rootView: MenuRootView(
           model: model, navigation: navigation,
           availableScreen: CGSize(width: 540, height: 480)))
       checkEqual(Int(compact.fittingSize.width), 508)
-      checkEqual(Int(compact.fittingSize.height), 416)
+      checkEqual(Int(compact.fittingSize.height), 448)
 
     }
     navigation.setup.client = "codex"
@@ -50,7 +50,7 @@ struct PresentationTests {
     let reopened = NSHostingView(
       rootView: MenuRootView(
         model: model, navigation: navigation, availableScreen: CGSize(width: 1440, height: 900)))
-    checkEqual(Int(reopened.fittingSize.width), 760)
+    checkEqual(Int(reopened.fittingSize.width), 620)
     checkEqual(navigation.setup.client, "codex")
     checkEqual(navigation.setup.step, .mechanism)
     await model.shutdown()

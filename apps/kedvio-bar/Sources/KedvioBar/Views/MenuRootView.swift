@@ -15,20 +15,22 @@ struct MenuRootView: View {
   }
 
   var body: some View {
-    Group {
-      if layout.usesRail {
-        HStack(spacing: 0) {
-          navigationBar(compact: false)
-          Divider()
-          taskContent
+    VStack(spacing: 0) {
+      VStack(spacing: 0) {
+        header
+        PanelNavigationView(
+          destination: navigation.route.destination, usesGrid: layout.usesGrid,
+          reviewActive: model.managementPreview != nil
+        ) { destination in
+          if navigation.request(
+            AppRoute(destination: destination), reviewActive: model.managementPreview != nil)
+          {
+            model.finishWelcome()
+          }
         }
-      } else {
-        VStack(spacing: 0) {
-          navigationBar(compact: true)
-          Divider()
-          taskContent
-        }
-      }
+      }.background { WindowMaterial() }
+      Divider()
+      taskContent
     }
     .frame(width: layout.size.width, height: layout.size.height)
     .background(KedvioStyle.canvas)
@@ -57,14 +59,6 @@ struct MenuRootView: View {
     .onChange(of: model.inspection.value?.coreVersion) { _, _ in synchronizeSetup() }
   }
 
-  private func navigationBar(compact: Bool) -> some View {
-    PanelNavigationView(
-      section: section, compact: compact, reviewActive: model.managementPreview != nil,
-      packUnavailable: !model.configured || model.busy, navigate: navigate
-    )
-    .background { WindowMaterial() }
-  }
-
   private var taskContent: some View {
     VStack(spacing: 0) {
       if let preview = model.managementPreview {
@@ -72,16 +66,16 @@ struct MenuRootView: View {
       } else if model.showingWelcome {
         FirstRunView(model: model, navigation: navigation, compact: true, open: navigate)
       } else {
-        header
-        Divider()
         switch section {
         case .overview, .pack:
-          MenuSummaryView(
-            model: model, openSection: navigate,
+          HomeView(
+            model: model, navigation: navigation, openSection: navigate,
             resumeSetup: navigation.setup.resumeAvailable && navigation.setup.step != .result
               ? { model.replayWelcome() } : nil)
+        case .context:
+          ContextView(model: model, navigation: navigation, openPack: { navigate(.pack, nil) })
         case .integrations: integrations
-        case .settings: SettingsView(model: model)
+        case .settings: SettingsView(model: model, navigation: navigation, navigate: navigate)
         case .diagnostics: DiagnosticsView(model: model)
         case .measurements:
           ScrollView {
@@ -101,23 +95,32 @@ struct MenuRootView: View {
 
   private var header: some View {
     HStack(spacing: KedvioSpacing.medium) {
-      if section == .integrations && navigation.client != nil {
+      if navigation.canGoBack {
         Button {
-          navigate(.integrations, nil)
+          navigation.goBack()
         } label: {
           Image(systemName: "chevron.left").frame(
             width: KedvioGeometry.controlHeight, height: KedvioGeometry.controlHeight)
-        }.buttonStyle(.borderless).accessibilityLabel("All integrations")
+        }.buttonStyle(.borderless).accessibilityLabel("Back")
           .keyboardShortcut(.leftArrow, modifiers: .command)
       }
-      Text(section == .pack ? "Overview" : section.rawValue)
-        .font(KedvioTypography.toolbar).accessibilityAddTraits(.isHeader)
+      if navigation.canGoBack {
+        Text(
+          ClientGroup.group(model.inspection.value?.integrations ?? []).first(where: {
+            $0.client == navigation.client
+          })?.title ?? section.rawValue
+        ).font(KedvioTypography.toolbar)
+      } else {
+        KedvioBrand(compact: true)
+      }
       Spacer()
-      Text(
+      Button(
         model.inspection.value == nil
-          ? "Core unavailable" : model.inspection.isStale ? "Stale inspection" : "Local core"
-      )
-      .font(KedvioTypography.detail).foregroundStyle(KedvioStyle.secondary)
+          ? "Connect CLI" : model.inspection.isStale ? "Refresh needed" : "CLI connected"
+      ) {
+        navigate(.settings, nil)
+      }.buttonStyle(.borderless).font(KedvioTypography.caption)
+        .disabled(model.managementPreview != nil)
       if model.refreshing { ProgressView().controlSize(.small) }
       Button {
         model.refresh()
@@ -126,6 +129,14 @@ struct MenuRootView: View {
           width: KedvioGeometry.controlHeight, height: KedvioGeometry.controlHeight)
       }.buttonStyle(.borderless).disabled(!model.configured || model.refreshing)
         .accessibilityLabel("Refresh local reports")
+      Menu {
+        Button("Diagnostics") { navigate(.diagnostics, nil) }.disabled(
+          model.managementPreview != nil)
+        Divider()
+        Button("Quit Kedvio") { NSApp.terminate(nil) }.keyboardShortcut("q")
+      } label: {
+        Image(systemName: "ellipsis").frame(width: 32, height: 32)
+      }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("More actions")
     }.padding(.horizontal, 20).padding(.vertical, KedvioSpacing.small)
   }
 
@@ -138,7 +149,7 @@ struct MenuRootView: View {
         if let core = model.inspection.value {
           let groups = ClientGroup.group(core.integrations)
           if let group = groups.first(where: { $0.client == navigation.client }) {
-            ClientIntegrationView(model: model, group: group, core: core)
+            ClientIntegrationView(model: model, group: group, core: core).id(group.client)
           } else {
             Text("Choose a tool to review its configuration and workspace access.")
               .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
@@ -158,7 +169,7 @@ struct MenuRootView: View {
                     }.padding(.horizontal, KedvioSpacing.content).padding(
                       .vertical, KedvioSpacing.medium
                     ).contentShape(Rectangle())
-                  }.buttonStyle(KedvioRowButtonStyle())
+                  }.buttonStyle(KedvioRowButtonStyle()).id(group.client)
                 }
               }
             }
@@ -176,7 +187,10 @@ struct MenuRootView: View {
           Button("Resume setup") { model.replayWelcome() }
         }
       }.padding(KedvioSpacing.page).frame(maxWidth: .infinity, alignment: .leading)
-    }
+        .scrollTargetLayout()
+    }.scrollPosition(
+      id: Binding(
+        get: { navigation.scrollAnchors[.tools] }, set: { navigation.scrollAnchors[.tools] = $0 }))
   }
 
   private func navigate(_ section: AppSection, _ client: String?) {

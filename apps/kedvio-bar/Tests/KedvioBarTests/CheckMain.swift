@@ -58,6 +58,9 @@ struct CheckMain {
     await run("welcome progress is local and replayable") {
       try await PresentationTests().testWelcomeProgressIsLocalAndReplayable()
     }
+    await run("four destinations retain nested routes and constrained geometry") {
+      AppRoutingTests.run()
+    }
     let reports = ReportsTests()
     let processes = ProcessTests()
     let artifacts = ArtifactTests()

@@ -5,7 +5,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
   static weak var current: AppDelegate?
   private let navigation = AppNavigation.shared
-  private var entryWindow: NSWindow?
+  private let taskWindows = TaskWindows()
   private var observers: [NSObjectProtocol] = []
   private var appearanceObserver: NSObjectProtocol?
 
@@ -57,33 +57,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func showPack() {
-    if let entryWindow {
-      entryWindow.makeKeyAndOrderFront(nil)
-      NSApp.activate(ignoringOtherApps: true)
-      return
+    let window = taskWindows.window(for: .pack) {
+      let window = NSWindow(
+        contentViewController: NSHostingController(rootView: MainView(model: AppModel.shared)))
+      window.title = "Pack context — Kedvio"
+      window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+      window.titlebarAppearsTransparent = true
+      window.isOpaque = false
+      window.backgroundColor = .windowBackgroundColor
+      window.toolbarStyle = .unifiedCompact
+      let chromeHeight = window.frame.height - window.contentLayoutRect.height
+      window.setContentSize(NSSize(width: 900, height: 640 + chromeHeight))
+      window.contentMinSize = NSSize(width: 720, height: 540 + chromeHeight)
+      window.center()
+      return window
     }
-    let window = NSWindow(
-      contentViewController: NSHostingController(
-        rootView: MainView(model: AppModel.shared)))
-    window.title = "Pack context — Kedvio"
-    window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    window.titlebarAppearsTransparent = true
-    window.isOpaque = false
-    window.backgroundColor = .windowBackgroundColor
-    window.toolbarStyle = .unifiedCompact
-    let chromeHeight = window.frame.height - window.contentLayoutRect.height
-    window.setContentSize(NSSize(width: 1040, height: 700 + chromeHeight))
-    window.contentMinSize = NSSize(width: 720, height: 540 + chromeHeight)
-    window.isReleasedWhenClosed = false
-    window.center()
     applyAppearance()
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
-    entryWindow = window
-    applyAppearance()
   }
 
-  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+  {
     // Reopening the app never creates an Overview window. Its status item remains available.
     return false
   }
