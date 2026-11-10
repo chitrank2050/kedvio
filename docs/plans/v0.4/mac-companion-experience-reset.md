@@ -1,5 +1,7 @@
 # Kedvio native app design and delivery plan
 
+**Pending scope revision:** [Mac app product specification](mac-app-product-spec.md) consolidates the newly requested CLI-first/app-first installation, task-oriented navigation and CLI capability coverage. It is proposed for user review; do not mix its unimplemented requirements with the acceptance record for this earlier design.
+
 **Status — 2026-11-09:** native implementation authorized by the user's request to finish the remaining issues. The candidate implements shared setup/navigation, app-wide appearance, readiness, measurement grouping and review safeguards. See [implementation evidence](../../evaluations/mac-companion/2026-11-09-native-reset.md) for checks and outstanding acceptance. Earlier HTML and material specimens are historical references. Work stays in PR #31, targeting the v0.4 scope; no merge, release, manifest bump or manual changelog changes.
 
 **Intent:** an optional, lightweight native dashboard and integration manager over Kedvio’s independent CLI. Someone should understand what is installed, which clients are configured, what was actually measured and what to do next without choosing a workspace or knowing CLI terminology.
