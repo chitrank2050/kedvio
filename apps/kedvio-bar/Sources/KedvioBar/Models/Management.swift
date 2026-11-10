@@ -71,6 +71,7 @@ struct CoreInspection: Decodable {
 }
 
 enum ManagementAction: String, CaseIterable, Decodable {
+  case installRelease = "install-release"
   case enableOptimizer = "enable-optimizer"
   case disableOptimizer = "disable-optimizer"
   case installCore = "install-core"
@@ -83,6 +84,7 @@ enum ManagementAction: String, CaseIterable, Decodable {
     case .enableOptimizer: return "Enable"
     case .disableOptimizer: return "Disable"
     case .installCore: return "Install engine"
+    case .installRelease: return "Install CLI release"
     case .linkTerminal: return "Link terminal command"
     case .setupClient: return "Set up catalog tools"
     case .connectMcp: return "Connect MCP"
@@ -96,6 +98,7 @@ struct ReviewedRequest: Decodable {
   let clientExecutable: String?
   let seed: String?
   let expectedSha256: String?
+  let selectionId: String?
   let destination: String?
   let workspaceRoots: [String]?
   let artifactIds: [String]?
@@ -117,6 +120,7 @@ struct ManagementPreview: Decodable, Identifiable {
 struct ManagementOperation: Decodable {
   let schema: Int
   let id: String
+  let phase: String?
   let status: String
   let committed: [String]
   let message: String?
@@ -145,6 +149,11 @@ enum ManagementError: Error, LocalizedError {
     case .expired: return "This review has expired. Generate a new plan."
     case .backend(let code):
       switch code {
+      case "release_unavailable":
+        return
+          "The official release is unavailable. Retry, choose an existing CLI, or explicitly install the bundled version."
+      case "invalid_release":
+        return "The release could not be verified. Your previous CLI is preserved."
       case "missing_prerequisite":
         return "Choose the trusted installed client CLI before reviewing native plugin setup."
       case "stale_plan": return "Configuration changed after the preview. Review a new plan."
@@ -194,6 +203,7 @@ enum CoreDecoder {
       value.executable.hasPrefix("/"),
       !value.effects.isEmpty, value.effects.allSatisfy({ $0.path.hasPrefix("/") }),
       value.request.action == .installCore || value.request.action == .linkTerminal
+        || (value.request.action == .installRelease && validID(value.request.selectionId ?? ""))
         || ["claude", "codex", "opencode", "vscode", "antigravity"].contains(
           value.request.client ?? "")
     else { throw ManagementError.incompatible }
@@ -210,13 +220,13 @@ enum CoreDecoder {
     else { throw ManagementError.incompatible }
     return value
   }
-  private static func failure(_ data: Data) throws {
+  static func failure(_ data: Data) throws {
     if let value = try? decoder.decode(ManagementFailure.self, from: data) {
       guard value.schema == 1 else { throw ManagementError.incompatible }
       throw ManagementError.backend(value.error.code)
     }
   }
-  private static func validID(_ value: String) -> Bool {
+  static func validID(_ value: String) -> Bool {
     value.utf8.count == 32
       && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
   }

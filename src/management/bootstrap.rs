@@ -17,12 +17,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const RECEIPT: &str = "00000000000000000000000000000001";
+pub(super) const RECEIPT: &str = "00000000000000000000000000000001";
 const LIMIT: u64 = 256 * 1024 * 1024;
 #[derive(Serialize, Deserialize)]
-struct Ownership {
-    root: PathBuf,
-    sha256: String,
+pub(super) struct Ownership {
+    pub root: PathBuf,
+    pub sha256: String,
 }
 
 pub(super) fn validate_root(root: &Path) -> Result<(), Error> {
@@ -87,6 +87,11 @@ pub(super) fn preflight(
     {
         return Err(Error::StalePlan);
     }
+    destination_preflight(paths)
+}
+
+pub(super) fn destination_preflight(paths: &KedvioPaths) -> Result<Vec<Fingerprint>, Error> {
+    validate_root(&paths.root)?;
     let existing = installed(paths)?;
     if let Some(hash) = &existing {
         let receipt = Store::open(paths)?

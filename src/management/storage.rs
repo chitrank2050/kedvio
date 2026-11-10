@@ -28,6 +28,7 @@ impl Store {
         let dir = private::child(&root, "management", true)?;
         for name in [
             "plans",
+            "releases",
             "operations",
             "cancellations",
             "backups",

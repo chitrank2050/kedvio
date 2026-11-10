@@ -18,7 +18,8 @@ pub fn run(paths: &KedvioPaths, command: ManagementCommand) -> Result<bool, Kedv
         ManagementCommand::Plan { json, .. }
         | ManagementCommand::Apply { json, .. }
         | ManagementCommand::Operation { json, .. }
-        | ManagementCommand::Cancel { json, .. } => *json,
+        | ManagementCommand::Cancel { json, .. }
+        | ManagementCommand::Release { json } => *json,
     };
     match execute(paths, command) {
         Ok((value, success)) => {
@@ -57,48 +58,71 @@ fn execute(
     let home = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let (value, success, json) = match command {
+        ManagementCommand::Release { json } => (
+            serde_json::to_value(crate::management::releases::resolve(
+                paths,
+                home.home_dir(),
+            )?)?,
+            true,
+            json,
+        ),
         ManagementCommand::Plan {
             action,
             client,
             client_executable,
             seed,
             expected_sha256,
+            selection_id,
             destination,
             workspace_roots,
             artifact_ids,
             json,
         } => {
-            let extra = match &action {
-                ManagementAction::InstallCore => {
-                    client.is_some()
-                        || destination.is_some()
-                        || !workspace_roots.is_empty()
-                        || !artifact_ids.is_empty()
-                }
-                ManagementAction::LinkTerminal => {
-                    client.is_some()
-                        || seed.is_some()
-                        || expected_sha256.is_some()
-                        || !workspace_roots.is_empty()
-                        || !artifact_ids.is_empty()
-                }
-                ManagementAction::ConnectMcp => {
-                    seed.is_some() || expected_sha256.is_some() || destination.is_some()
-                }
-                _ => {
-                    seed.is_some()
-                        || expected_sha256.is_some()
-                        || destination.is_some()
-                        || !workspace_roots.is_empty()
-                        || !artifact_ids.is_empty()
-                }
-            };
+            let extra = (selection_id.is_some()
+                && !matches!(action, ManagementAction::InstallRelease))
+                || match &action {
+                    ManagementAction::InstallRelease => {
+                        client.is_some()
+                            || destination.is_some()
+                            || seed.is_some()
+                            || expected_sha256.is_some()
+                            || !workspace_roots.is_empty()
+                            || !artifact_ids.is_empty()
+                    }
+                    ManagementAction::InstallCore => {
+                        client.is_some()
+                            || destination.is_some()
+                            || !workspace_roots.is_empty()
+                            || !artifact_ids.is_empty()
+                    }
+                    ManagementAction::LinkTerminal => {
+                        client.is_some()
+                            || seed.is_some()
+                            || expected_sha256.is_some()
+                            || !workspace_roots.is_empty()
+                            || !artifact_ids.is_empty()
+                    }
+                    ManagementAction::ConnectMcp => {
+                        seed.is_some() || expected_sha256.is_some() || destination.is_some()
+                    }
+                    _ => {
+                        seed.is_some()
+                            || expected_sha256.is_some()
+                            || destination.is_some()
+                            || !workspace_roots.is_empty()
+                            || !artifact_ids.is_empty()
+                    }
+                };
             if extra
                 || (client_executable.is_some() && !matches!(action, ManagementAction::SetupClient))
             {
                 return Err(crate::management::error::Error::InvalidPlan.into());
             }
             let request = match action {
+                ManagementAction::InstallRelease => ManagementRequest::InstallRelease {
+                    selection_id: selection_id
+                        .ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
                 ManagementAction::SetupClient => ManagementRequest::SetupClient {
                     client: client.ok_or(crate::management::error::Error::InvalidPlan)?,
                     client_executable,

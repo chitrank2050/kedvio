@@ -27,3 +27,14 @@ mod mcp;
 
 #[cfg(unix)]
 mod setup;
+
+#[cfg(unix)]
+mod release_http;
+#[cfg(unix)]
+pub mod releases;
+
+#[cfg(unix)]
+mod release_probe;
+
+#[cfg(unix)]
+mod release_install;

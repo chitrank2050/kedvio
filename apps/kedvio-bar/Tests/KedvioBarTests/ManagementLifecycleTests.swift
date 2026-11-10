@@ -105,7 +105,7 @@ final class ManagementLifecycleTests {
       checkEqual(
         model.managementOperation?.status, committedBeforeCancellation ? "completed" : "cancelled")
       let partial = ManagementOperation(
-        schema: 1, id: id, status: "partial", committed: ["synthetic_configuration"],
+        schema: 1, id: id, phase: nil, status: "partial", committed: ["synthetic_configuration"],
         message: "Synthetic recovery instruction")
       model.managementOperation = partial
       model.inspection.update(.failure(ReportError.incompatible))

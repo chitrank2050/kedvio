@@ -119,6 +119,10 @@ struct CheckMain {
       try await ConnectionSelectionTests().testBusySwitchIsDeferred()
       try await ConnectionSelectionTests().testShutdownCancelsConnectionInspection()
     }
+    await run("release selections reject incompatible or unavailable data") {
+      try CoreReleaseTests().testReleaseSelectionIsBoundedAndRootBound()
+      try await CoreReleaseTests().testChangedBootstrapIsNotExecuted()
+    }
     await run("core inspection schemas/independent state") {
       try ManagementTests().testInspectionStatesAndSchemas()
     }

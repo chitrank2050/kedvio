@@ -544,7 +544,9 @@ final class AppModel: ObservableObject {
       do {
         let result = try await service.apply(preview)
         if current == generation { managementOperation = result }
-        if result.status == "completed" && preview.request.action == .installCore {
+        if result.status == "completed"
+          && (preview.request.action == .installCore || preview.request.action == .installRelease)
+        {
           let installed = service.connection.root.appendingPathComponent("bin/kedvio")
           let installedInspection = try await CoreConnection(
             executable: installed, root: service.connection.root, home: managementHome

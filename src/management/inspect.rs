@@ -67,10 +67,11 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
         root: paths.root.clone(),
         management_schema: if cfg!(unix) { Some(1) } else { None },
         management_actions: if cfg!(unix) {
-            vec!["install-core", "link-terminal", "setup-client"]
-                .into_iter()
-                .map(String::from)
-                .collect()
+            let mut actions = vec!["install-core", "link-terminal", "setup-client"];
+            if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+                actions.push("install-release");
+            }
+            actions.into_iter().map(String::from).collect()
         } else {
             vec![]
         },

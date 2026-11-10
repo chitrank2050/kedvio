@@ -418,6 +418,8 @@ pub enum OptimizeCommand {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ManagementAction {
+    /// Install the exact explicitly resolved official release.
+    InstallRelease,
     /// Review catalog installation and configuration for one CLI client.
     SetupClient,
     /// Configure the scoped Kedvio MCP server with explicit grants.
@@ -438,6 +440,12 @@ pub enum ManagementAction {
 #[cfg(unix)]
 #[derive(Subcommand, Debug)]
 pub enum ManagementCommand {
+    /// Resolve official release metadata without installing or changing client configuration.
+    Release {
+        /// Emit the versioned release selection or controlled error JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Generate a sanitized review plan without changing client configuration.
     Plan {
         /// Requested operation.
@@ -452,6 +460,9 @@ pub enum ManagementCommand {
         /// Exact trusted running seed for install-core.
         #[arg(long)]
         seed: Option<PathBuf>,
+        /// Opaque official release selection for install-release.
+        #[arg(long)]
+        selection_id: Option<String>,
         /// Packaged seed SHA-256 for install-core.
         #[arg(long)]
         expected_sha256: Option<String>,

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct PackagedEngine {
+struct PackagedEngine: Sendable {
   let executable: URL
   let sha256: String
   let version: String
@@ -30,6 +30,11 @@ struct PackagedEngine {
     else { return nil }
     return PackagedEngine(executable: executable, sha256: value.sha256, version: value.coreVersion)
   }
+  func verifiedExecutable() throws -> URL {
+    guard Self.digest(executable) == sha256 else { throw ManagementError.incompatible }
+    return executable
+  }
+
   private static func digest(_ url: URL) -> String? {
     guard let metadata = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
       metadata.isRegularFile == true, metadata.isSymbolicLink == false,

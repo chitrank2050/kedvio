@@ -18,6 +18,9 @@ pub struct OperationResult {
     pub id: String,
     /// Running, completed, failed, cancelled or partial.
     pub status: String,
+    /// Optional content-free preparation or commit stage; absent for legacy operations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
     /// Verified committed steps, not arbitrary command text.
     pub committed: Vec<String>,
     /// Controlled failure/recovery explanation.
@@ -29,45 +32,51 @@ pub struct OperationResult {
 /// # Errors
 /// Rejects stale, expired, tampered, foreign or unsupported plans before mutation.
 pub fn apply(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationResult, KedvioError> {
-    apply_inner(paths, home, id).map_err(Into::into)
+    let prepared = super::release_install::prepare(paths, home, id)?;
+    apply_prepared(paths, home, id, prepared.as_ref()).map_err(Into::into)
 }
-fn apply_inner(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationResult, Error> {
+
+pub(super) fn apply_prepared(
+    paths: &KedvioPaths,
+    home: &Path,
+    id: &str,
+    prepared: Option<&super::release_install::PreparedRelease>,
+) -> Result<OperationResult, Error> {
+    let result = apply_inner(paths, home, id, prepared);
+    if result.is_err() && prepared.is_some() {
+        super::release_install::record_failure(paths, id, false)?;
+    }
+    result
+}
+fn apply_inner(
+    paths: &KedvioPaths,
+    home: &Path,
+    id: &str,
+    prepared: Option<&super::release_install::PreparedRelease>,
+) -> Result<OperationResult, Error> {
     let store = Store::open(paths)?;
     let _lock = store.lock()?;
     let record: Record = store.read("plans", id)?.ok_or(Error::InvalidPlan)?;
-    if record.schema != 1
-        || record.id != id
-        || home.canonicalize().map_err(|_| Error::UnsafePath)? != record.home
-        || paths.root.canonicalize().map_err(|_| Error::UnsafePath)? != record.root
-    {
-        return Err(Error::StalePlan);
-    }
+    validate_identity(paths, home, id, &record)?;
     if let Some(result) = store.read::<OperationResult>("operations", id)? {
         if result.status == "running" {
-            return Err(Error::Recovery);
+            if prepared.is_none() {
+                return Err(Error::Recovery);
+            }
+        } else {
+            return Ok(result);
         }
-        return Ok(result);
     }
-    let now = plan::now()?;
-    if now > record.expires
-        || record.issued.checked_add(900) != Some(record.expires)
-        || now < record.issued
-    {
-        return Err(Error::ExpiredPlan);
-    }
-    let engine = std::env::current_exe()
-        .and_then(|p| p.canonicalize())
-        .map_err(|_| Error::Storage)?;
-    if engine != record.engine
-        || plan::engine_hash(&engine)? != record.engine_sha256
-        || plan::fingerprints_for(paths, &record.home, &record.request)? != record.fingerprints
-    {
-        return Err(Error::StalePlan);
-    }
+    validate_pending(paths, home, id, &record)?;
     let mut result = OperationResult {
         schema: 1,
         id: id.into(),
         status: "running".into(),
+        phase: if matches!(record.request, ManagementRequest::InstallRelease { .. }) {
+            Some("prepare".into())
+        } else {
+            None
+        },
         committed: vec![],
         message: None,
     };
@@ -77,14 +86,27 @@ fn apply_inner(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRe
         store.write("operations", id, &result)?;
         return Ok(result);
     }
+    if result.phase.is_some() {
+        result.phase = Some("commit".into());
+        store.write("operations", id, &result)?;
+    }
     let terminal_link = matches!(record.request, ManagementRequest::LinkTerminal { .. });
-    let installed_core = matches!(record.request, ManagementRequest::InstallCore { .. });
+    let installed_core = matches!(
+        record.request,
+        ManagementRequest::InstallCore { .. } | ManagementRequest::InstallRelease { .. }
+    );
     let setup_client = matches!(record.request, ManagementRequest::SetupClient { .. });
     let scoped_mcp = matches!(
         record.request,
         ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
     );
     let outcome = match record.request {
+        ManagementRequest::InstallRelease { selection_id } => prepared
+            .ok_or(Error::InvalidPlan)
+            .and_then(|prepared| {
+                super::release_install::commit(paths, &record.home, &selection_id, prepared)
+            })
+            .map_err(Into::<KedvioError>::into),
         ManagementRequest::SetupClient {
             client,
             client_executable,
@@ -171,6 +193,7 @@ pub fn operation(
         schema: 1,
         id: id.into(),
         status: "pending".into(),
+        phase: None,
         committed: vec![],
         message: None,
     }))
@@ -193,8 +216,11 @@ pub fn cancel(paths: &KedvioPaths, home: &Path, id: &str) -> Result<OperationRes
     match store.lock() {
         Ok(_lock) => {
             let mut after = operation(paths, home, id)?;
-            if after.status == "pending" {
+            if after.status == "pending"
+                || (after.status == "running" && after.phase.as_deref() == Some("prepare"))
+            {
                 after.status = "cancelled".into();
+                after.message = Some("Cancelled before the next commit".into());
                 store.write("operations", id, &after)?;
             } else if after.status == "running" {
                 after.status = "partial".into();
@@ -247,4 +273,47 @@ pub fn recent(paths: &KedvioPaths, home: &Path) -> Result<Vec<OperationResult>, 
         .take(8)
         .map(|(_, result)| result)
         .collect())
+}
+
+// Shared validation also reserves release operations before network work outside the state lock.
+pub(super) fn validate_identity(
+    paths: &KedvioPaths,
+    home: &Path,
+    id: &str,
+    record: &Record,
+) -> Result<(), Error> {
+    if record.schema != 1
+        || record.id != id
+        || home.canonicalize().map_err(|_| Error::UnsafePath)? != record.home
+        || paths.root.canonicalize().map_err(|_| Error::UnsafePath)? != record.root
+    {
+        return Err(Error::StalePlan);
+    }
+    Ok(())
+}
+
+pub(super) fn validate_pending(
+    paths: &KedvioPaths,
+    home: &Path,
+    id: &str,
+    record: &Record,
+) -> Result<(), Error> {
+    validate_identity(paths, home, id, record)?;
+    let now = plan::now()?;
+    if now > record.expires
+        || record.issued.checked_add(900) != Some(record.expires)
+        || now < record.issued
+    {
+        return Err(Error::ExpiredPlan);
+    }
+    let engine = std::env::current_exe()
+        .and_then(|p| p.canonicalize())
+        .map_err(|_| Error::Storage)?;
+    if engine != record.engine
+        || plan::engine_hash(&engine)? != record.engine_sha256
+        || plan::fingerprints_for(paths, &record.home, &record.request)? != record.fingerprints
+    {
+        return Err(Error::StalePlan);
+    }
+    Ok(())
 }

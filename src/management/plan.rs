@@ -44,6 +44,11 @@ impl ManagedClient {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ManagementRequest {
+    /// Install the exact official release from an authenticated expiring selection.
+    InstallRelease {
+        /// Opaque selection identifier produced by explicit release resolution.
+        selection_id: String,
+    },
     /// Install and configure the selected client using reviewed catalog steps.
     SetupClient {
         /// Explicit supported CLI client.
@@ -97,7 +102,9 @@ impl ManagementRequest {
             | Self::DisableOptimizer { client }
             | Self::ConnectMcp { client, .. }
             | Self::DisconnectMcp { client } => Some(*client),
-            Self::InstallCore { .. } | Self::LinkTerminal { .. } => None,
+            Self::InstallCore { .. } | Self::InstallRelease { .. } | Self::LinkTerminal { .. } => {
+                None
+            }
         }
     }
 }
@@ -173,7 +180,10 @@ fn plan_inner(
     let selected_engine = std::env::current_exe()
         .and_then(|p| p.canonicalize())
         .map_err(|_| Error::Storage)?;
-    if !matches!(request, ManagementRequest::InstallCore { .. }) {
+    if !matches!(
+        request,
+        ManagementRequest::InstallCore { .. } | ManagementRequest::InstallRelease { .. }
+    ) {
         super::bootstrap::validate_root(&selected_engine)?;
     }
     let store = Store::open(paths)?;
@@ -226,6 +236,8 @@ fn plan_inner(
         ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
     ) {
         super::mcp::effects(paths, &record.home, &record.request)?
+    } else if matches!(record.request, ManagementRequest::InstallRelease { .. }) {
+        vec![Effect { path: paths.root.join("bin/kedvio"), change: "Download and verify the selected official release; install the durable CLI without changing terminal PATH, client configuration or collection consent".into(), network: true }]
     } else if let Some(client) = record.request.client() {
         let change = match &record.request {
             ManagementRequest::EnableOptimizer { .. } => {
@@ -270,6 +282,9 @@ pub(super) fn fingerprints_for(
     request: &ManagementRequest,
 ) -> Result<Vec<Fingerprint>, Error> {
     match request {
+        ManagementRequest::InstallRelease { selection_id } => {
+            super::releases::preflight(paths, home, selection_id)
+        }
         ManagementRequest::SetupClient {
             client,
             client_executable,

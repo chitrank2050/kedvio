@@ -52,6 +52,18 @@ struct ManagementService {
     return preview
   }
 
+  func planReleaseInstallation(selectionID: String) async throws -> ManagementPreview {
+    guard CoreDecoder.validID(selectionID) else { throw ManagementError.incompatible }
+    let reply = try await run([
+      "plan", "--action", "install-release", "--selection-id", selectionID, "--json",
+    ])
+    let preview = try CoreDecoder.preview(reply.stdout)
+    guard preview.request.action == .installRelease, preview.request.selectionId == selectionID,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
   func planInstallation(seed: URL, sha256: String) async throws -> ManagementPreview {
     let reply = try await run([
       "plan", "--action", "install-core", "--seed", seed.path, "--expected-sha256", sha256,

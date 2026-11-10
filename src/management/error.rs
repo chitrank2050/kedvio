@@ -3,6 +3,14 @@
 /// Reviewed-operation failure categories.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Official release metadata or downloads cannot currently be reached.
+    #[error(
+        "release_unavailable: official release could not be retrieved; retry or choose an existing CLI"
+    )]
+    ReleaseUnavailable,
+    /// Release metadata, checksum or archive failed the bounded validation contract.
+    #[error("invalid_release: official release metadata or archive could not be verified")]
+    InvalidRelease,
     /// Native plugin setup requires an explicitly selected installed client CLI.
     #[error(
         "missing_prerequisite: choose the trusted installed client CLI before reviewing plugin setup"
@@ -41,6 +49,8 @@ impl Error {
     /// Stable code for machine-readable operation failures.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::ReleaseUnavailable => "release_unavailable",
+            Self::InvalidRelease => "invalid_release",
             Self::Prerequisite => "missing_prerequisite",
             Self::Cancelled => "cancelled",
             Self::InvalidPlan => "invalid_plan",
