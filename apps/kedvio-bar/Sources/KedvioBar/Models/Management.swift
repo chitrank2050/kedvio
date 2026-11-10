@@ -71,6 +71,13 @@ struct CoreInspection: Decodable {
 }
 
 enum ManagementAction: String, CaseIterable, Decodable {
+  case setOutputRecording = "set-output-recording"
+  case enableTranscriptAccounting = "enable-transcript-accounting"
+  case disableTranscriptAccounting = "disable-transcript-accounting"
+  case refreshTranscriptAccounting = "refresh-transcript-accounting"
+  case resetMeasurements = "reset-measurements"
+  case pruneMeasurements = "prune-measurements"
+  case pruneArtifacts = "prune-artifacts"
   case removeAllManaged = "remove-all-managed"
   case installTool = "install-tool"
   case updateTool = "update-tool"
@@ -90,6 +97,13 @@ enum ManagementAction: String, CaseIterable, Decodable {
   }
   var title: String {
     switch self {
+    case .setOutputRecording: return "Output recording"
+    case .enableTranscriptAccounting: return "Enable prompt-cache observations"
+    case .disableTranscriptAccounting: return "Disable prompt-cache observations"
+    case .refreshTranscriptAccounting: return "Read consented observations"
+    case .resetMeasurements: return "Reset measurements"
+    case .pruneMeasurements: return "Prune measurements"
+    case .pruneArtifacts: return "Clean artifacts"
     case .removeAllManaged: return "Remove managed integrations"
     case .installTool: return "Install tool"
     case .updateTool: return "Update tool"
@@ -117,6 +131,14 @@ struct ReviewedRequest: Decodable {
   let destination: String?
   let workspaceRoots: [String]?
   let artifactIds: [String]?
+  var enabled: Bool? = nil
+  var sourceRoot: String? = nil
+  var history: String? = nil
+  var target: String? = nil
+  var includeRtk: Bool? = nil
+  var before: String? = nil
+  var days: UInt64? = nil
+  var maxMb: UInt64? = nil
   var toolId: String? = nil
   var clients: [String]? = nil
 }
@@ -235,6 +257,12 @@ enum CoreDecoder {
     return value
   }
   private static func validRequest(_ request: ReviewedRequest) -> Bool {
+    let measurement = MeasurementRequest.from(request)
+    if request.action.isMeasurementAction { return measurement != nil }
+    guard request.enabled == nil, request.sourceRoot == nil, request.history == nil,
+      request.target == nil, request.includeRtk == nil, request.before == nil,
+      request.days == nil, request.maxMb == nil
+    else { return false }
     switch request.action {
     case .installCore, .linkTerminal: return true
     case .installRelease: return validID(request.selectionId ?? "")

@@ -15,8 +15,8 @@ use crate::{
 /// Returns controlled core errors for invalid, stale or unsafe operations.
 pub fn run(paths: &KedvioPaths, command: ManagementCommand) -> Result<bool, KedvioError> {
     let json = match &command {
-        ManagementCommand::Plan { json, .. }
-        | ManagementCommand::Apply { json, .. }
+        ManagementCommand::Plan(plan) => plan.json,
+        ManagementCommand::Apply { json, .. }
         | ManagementCommand::Operation { json, .. }
         | ManagementCommand::Cancel { json, .. }
         | ManagementCommand::Release { json }
@@ -59,8 +59,26 @@ fn execute(
     let home = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let (value, success, json) = match command {
-        ManagementCommand::Query { kind, json } => {
+        ManagementCommand::Query {
+            kind,
+            artifact_id,
+            json,
+        } => {
+            if artifact_id.is_some() != matches!(kind, crate::cli::ManagementQueryKind::Artifact) {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
             let request = match kind {
+                crate::cli::ManagementQueryKind::Artifact => {
+                    crate::management::query::QueryRequest::Artifact {
+                        id: artifact_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    }
+                }
+                crate::cli::ManagementQueryKind::MeasurementSettings => {
+                    crate::management::query::QueryRequest::MeasurementSettings
+                }
+                crate::cli::ManagementQueryKind::Storage => {
+                    crate::management::query::QueryRequest::Storage
+                }
                 crate::cli::ManagementQueryKind::Tools => {
                     crate::management::query::QueryRequest::Tools
                 }
@@ -83,20 +101,72 @@ fn execute(
             true,
             json,
         ),
-        ManagementCommand::Plan {
-            action,
-            tool_id,
-            clients,
-            client,
-            client_executable,
-            seed,
-            expected_sha256,
-            selection_id,
-            destination,
-            workspace_roots,
-            artifact_ids,
-            json,
-        } => {
+        ManagementCommand::Plan(arguments) => {
+            let crate::cli::ManagementPlanArgs {
+                action,
+                enabled,
+                source_root,
+                history,
+                target,
+                include_rtk,
+                before,
+                days,
+                max_mb,
+                tool_id,
+                clients,
+                client,
+                client_executable,
+                seed,
+                expected_sha256,
+                selection_id,
+                destination,
+                workspace_roots,
+                artifact_ids,
+                json,
+            } = *arguments;
+            let prune_artifacts = matches!(action, ManagementAction::PruneArtifacts);
+            if days.is_some() != prune_artifacts
+                || max_mb.is_some() != prune_artifacts
+                || (prune_artifacts && client.is_some())
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
+            let transcript_action = matches!(
+                action,
+                ManagementAction::EnableTranscriptAccounting
+                    | ManagementAction::DisableTranscriptAccounting
+                    | ManagementAction::RefreshTranscriptAccounting
+            );
+            let source_action = matches!(
+                action,
+                ManagementAction::EnableTranscriptAccounting
+                    | ManagementAction::RefreshTranscriptAccounting
+            );
+            let measurement_action = transcript_action
+                || matches!(
+                    action,
+                    ManagementAction::ResetMeasurements
+                        | ManagementAction::PruneMeasurements
+                        | ManagementAction::SetOutputRecording
+                );
+            if (source_root.is_some() != source_action)
+                || (history.is_some()
+                    != matches!(action, ManagementAction::EnableTranscriptAccounting))
+                || (target.is_some() != matches!(action, ManagementAction::ResetMeasurements))
+                || (before.is_some() != matches!(action, ManagementAction::PruneMeasurements))
+                || (include_rtk && !matches!(action, ManagementAction::ResetMeasurements))
+                || (measurement_action && !transcript_action && client.is_some())
+                || (transcript_action
+                    && !matches!(
+                        client,
+                        Some(
+                            crate::management::plan::ManagedClient::Codex
+                                | crate::management::plan::ManagedClient::Claude
+                        )
+                    ))
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
             let tool_action = matches!(
                 action,
                 ManagementAction::InstallTool
@@ -105,6 +175,11 @@ fn execute(
                     | ManagementAction::RollbackTool
                     | ManagementAction::RemoveTool
             );
+            if enabled.is_some() != matches!(action, ManagementAction::SetOutputRecording)
+                || (matches!(action, ManagementAction::SetOutputRecording) && client.is_some())
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
             let bulk = matches!(action, ManagementAction::RemoveAllManaged);
             if (bulk && client.is_some())
                 || ((!tool_action && tool_id.is_some())
@@ -162,7 +237,50 @@ fn execute(
             {
                 return Err(crate::management::error::Error::InvalidPlan.into());
             }
+            let provider = || match client {
+                Some(crate::management::plan::ManagedClient::Claude) => {
+                    Ok(crate::metrics::transcripts::Client::Claude)
+                }
+                Some(crate::management::plan::ManagedClient::Codex) => {
+                    Ok(crate::metrics::transcripts::Client::Codex)
+                }
+                _ => Err(crate::management::error::Error::InvalidPlan),
+            };
             let request = match action {
+                ManagementAction::PruneArtifacts => ManagementRequest::PruneArtifacts {
+                    days: days.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    max_mb: max_mb.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::EnableTranscriptAccounting => {
+                    ManagementRequest::EnableTranscriptAccounting {
+                        client: provider()?,
+                        source_root: source_root
+                            .ok_or(crate::management::error::Error::InvalidPlan)?,
+                        history: history.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    }
+                }
+                ManagementAction::DisableTranscriptAccounting => {
+                    ManagementRequest::DisableTranscriptAccounting {
+                        client: provider()?,
+                    }
+                }
+                ManagementAction::RefreshTranscriptAccounting => {
+                    ManagementRequest::RefreshTranscriptAccounting {
+                        client: provider()?,
+                        source_root: source_root
+                            .ok_or(crate::management::error::Error::InvalidPlan)?,
+                    }
+                }
+                ManagementAction::ResetMeasurements => ManagementRequest::ResetMeasurements {
+                    target: target.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    include_rtk,
+                },
+                ManagementAction::PruneMeasurements => ManagementRequest::PruneMeasurements {
+                    before: before.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
+                ManagementAction::SetOutputRecording => ManagementRequest::SetOutputRecording {
+                    enabled: enabled.ok_or(crate::management::error::Error::InvalidPlan)?,
+                },
                 ManagementAction::RemoveAllManaged => {
                     ManagementRequest::RemoveAllManaged { clients }
                 }

@@ -6,6 +6,16 @@ struct ManagementService {
   var home: URL? = nil
   var operationDeadline: TimeInterval = 600
 
+  func planMeasurement(_ request: MeasurementRequest) async throws -> ManagementPreview {
+    try connection.validateLocation()
+    let result = try await run(request.arguments())
+    let preview = try CoreDecoder.preview(result.stdout)
+    guard MeasurementRequest.from(preview.request) == request,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
   func planManagedRemoval(clients: [String]) async throws -> ManagementPreview {
     guard !clients.isEmpty, clients.count <= 5, Set(clients).count == clients.count,
       clients.allSatisfy({ ["claude", "codex", "opencode", "vscode", "antigravity"].contains($0) })

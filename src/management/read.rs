@@ -5,13 +5,21 @@ use std::io::{self, Read};
 use std::path::{Component, Path};
 
 pub(super) fn bounded(base: &Path, relative: &Path) -> io::Result<Option<Vec<u8>>> {
-    match read(base, relative) {
+    bounded_with_limit(base, relative, 2 * 1024 * 1024)
+}
+
+pub(super) fn bounded_with_limit(
+    base: &Path,
+    relative: &Path,
+    limit: u64,
+) -> io::Result<Option<Vec<u8>>> {
+    match read(base, relative, limit) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         value => value.map(Some),
     }
 }
 
-fn read(base: &Path, relative: &Path) -> io::Result<Vec<u8>> {
+fn read(base: &Path, relative: &Path, limit: u64) -> io::Result<Vec<u8>> {
     if !base.is_absolute() || relative.is_absolute() {
         return Err(io::Error::other("inspection requires explicit paths"));
     }
@@ -50,14 +58,13 @@ fn read(base: &Path, relative: &Path) -> io::Result<Vec<u8>> {
         }
         File::open(path)?
     };
-    const LIMIT: u64 = 2 * 1024 * 1024;
     let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > LIMIT {
+    if !metadata.is_file() || metadata.len() > limit {
         return Err(io::Error::other("inspection file unavailable or oversized"));
     }
     let mut bytes = Vec::new();
-    file.take(LIMIT + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > LIMIT {
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
         return Err(io::Error::other("inspection limit exceeded"));
     }
     Ok(bytes)

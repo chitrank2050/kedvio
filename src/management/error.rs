@@ -3,6 +3,13 @@
 /// Reviewed-operation failure categories.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Artifact selection is absent, ambiguous or invalid.
+    #[error("invalid_artifact: select one existing artifact by exact ID or unambiguous prefix")]
+    InvalidArtifact,
+    /// Native artifact results are deliberately bounded.
+    #[error("artifact_too_large: artifact exceeds the one MiB native preview limit")]
+    ArtifactTooLarge,
+
     /// Official release metadata or downloads cannot currently be reached.
     #[error(
         "release_unavailable: official release could not be retrieved; retry or choose an existing CLI"
@@ -73,6 +80,8 @@ impl Error {
     /// Stable code for machine-readable operation failures.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::InvalidArtifact => "invalid_artifact",
+            Self::ArtifactTooLarge => "artifact_too_large",
             Self::ReleaseUnavailable => "release_unavailable",
             Self::InvalidRelease => "invalid_release",
             Self::Prerequisite => "missing_prerequisite",

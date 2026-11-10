@@ -53,3 +53,9 @@ mod tool_plan;
 
 #[cfg(unix)]
 mod remove_all;
+
+#[cfg(unix)]
+mod measurement_settings;
+
+#[cfg(unix)]
+mod artifact_actions;

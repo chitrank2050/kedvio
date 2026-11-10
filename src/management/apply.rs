@@ -100,9 +100,24 @@ fn apply_inner(
         record.request,
         ManagementRequest::ConnectMcp { .. } | ManagementRequest::DisconnectMcp { .. }
     );
+    let artifact_operation = matches!(record.request, ManagementRequest::PruneArtifacts { .. });
+    let measurement_operation = super::measurement_settings::handles(&record.request);
     let tool_operation = super::tool_plan::intent(&record.request).is_some()
         || matches!(record.request, ManagementRequest::RemoveAllManaged { .. });
     let outcome = match record.request {
+        ManagementRequest::PruneArtifacts { days, max_mb } => {
+            super::artifact_actions::apply(paths, days, max_mb, &record.fingerprints, &mut result)
+                .map_err(Into::<KedvioError>::into)
+        }
+        request @ (ManagementRequest::SetOutputRecording { .. }
+        | ManagementRequest::EnableTranscriptAccounting { .. }
+        | ManagementRequest::DisableTranscriptAccounting { .. }
+        | ManagementRequest::RefreshTranscriptAccounting { .. }
+        | ManagementRequest::ResetMeasurements { .. }
+        | ManagementRequest::PruneMeasurements { .. }) => {
+            super::measurement_settings::apply(paths, &record.home, &request, &record.fingerprints)
+                .map_err(Into::<KedvioError>::into)
+        }
         ManagementRequest::RemoveAllManaged { clients } => {
             super::remove_all::apply(paths, &record.home, &clients, &mut result)
                 .map_err(Into::<KedvioError>::into)
@@ -164,7 +179,11 @@ fn apply_inner(
     } else if outcome.is_ok() {
         result.status = "completed".into();
         result.committed.push(
-            if tool_operation {
+            if artifact_operation {
+                "reviewed_artifact_cleanup"
+            } else if measurement_operation {
+                "selected_measurement_control"
+            } else if tool_operation {
                 "selected_tool_lifecycle"
             } else if setup_client {
                 "client_setup"

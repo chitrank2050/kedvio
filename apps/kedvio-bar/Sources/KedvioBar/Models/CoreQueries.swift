@@ -52,3 +52,41 @@ enum CoreQueryDecoder {
     return value.data
   }
 }
+
+struct MeasurementSettingsSnapshot: Decodable {
+  let outputRecording: Bool
+  let rtkResetAvailable: Bool
+  let rtkResetUnavailableReason: String?
+  let claude: TranscriptSettingsSnapshot
+  let codex: TranscriptSettingsSnapshot
+}
+struct TranscriptSettingsSnapshot: Decodable {
+  let report: MeasurementObservation?
+  let sourceRoot: String?
+  let history: String?
+  let error: String?
+}
+struct MeasurementObservation: Decodable {
+  let schema: Int
+  let enabled: Bool
+  let accepted: UInt64
+  let conflicts: UInt64
+  let counts: Counts
+  let coveredInput: UInt64
+  let coveredRead: UInt64
+  let coverage: Coverage
+  let consentAt: String?
+  let refreshedAt: String?
+}
+struct StorageSnapshot: Decodable {
+  let artifactCount: UInt64
+  let artifactBytes: UInt64
+  let defaultRetentionDays: UInt64
+  let defaultMaxMb: UInt64
+  let automaticCleanup: Bool
+}
+struct ArtifactSnapshot: Decodable {
+  let id: String
+  let byteCount: Int
+  let content: String
+}

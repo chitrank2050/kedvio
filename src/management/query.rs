@@ -5,9 +5,18 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Read-only requests never install tools, execute clients or enable collection.
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum QueryRequest {
+    /// Explicit bounded artifact content.
+    Artifact {
+        /// Exact content ID or unambiguous supported prefix.
+        id: String,
+    },
+    /// Independent consent and aggregate coverage, without source reads.
+    MeasurementSettings,
+    /// Bounded artifact counts and bytes, without contents.
+    Storage,
     /// Embedded catalog, local installation evidence and client registrations.
     Tools,
 }
@@ -38,6 +47,14 @@ pub fn run(
 ) -> Result<QueryEnvelope, KedvioError> {
     super::bootstrap::validate_root(&paths.root)?;
     let (kind, data) = match request {
+        QueryRequest::Artifact { id } => {
+            ("artifact", super::artifact_actions::artifact(paths, &id)?)
+        }
+        QueryRequest::MeasurementSettings => (
+            "measurement-settings",
+            super::measurement_settings::snapshot(paths, home)?,
+        ),
+        QueryRequest::Storage => ("storage", super::measurement_settings::storage(paths)?),
         QueryRequest::Tools => (
             "tools",
             serde_json::to_value(super::tools::snapshot(paths, home)?)?,

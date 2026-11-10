@@ -418,6 +418,20 @@ pub enum OptimizeCommand {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ManagementAction {
+    /// Clean reviewed active artifact candidates with recovery copies.
+    PruneArtifacts,
+    /// Enable separately consented provider accounting.
+    EnableTranscriptAccounting,
+    /// Stop provider ingestion while preserving counts.
+    DisableTranscriptAccounting,
+    /// Refresh an explicitly consented transcript source.
+    RefreshTranscriptAccounting,
+    /// Reset one independently selected measurement ledger.
+    ResetMeasurements,
+    /// Prune output observations before a supplied cutoff.
+    PruneMeasurements,
+    /// Change only local output recording consent after review.
+    SetOutputRecording,
     /// Remove owned selected-client integrations; retain the CLI and data.
     RemoveAllManaged,
     /// Install one catalog tool for explicit clients.
@@ -452,8 +466,80 @@ pub enum ManagementAction {
 #[cfg(unix)]
 #[derive(clap::ValueEnum, Debug, Clone, Copy)]
 pub enum ManagementQueryKind {
+    /// Explicitly requested bounded artifact text.
+    Artifact,
+    /// Independent measurement consent and aggregate coverage.
+    MeasurementSettings,
+    /// Bounded local artifact storage summary.
+    Storage,
     /// Embedded catalog and local registration evidence.
     Tools,
+}
+
+/// Explicit review arguments shared by the terminal and native management gateway.
+#[cfg(unix)]
+#[derive(clap::Args, Debug)]
+pub struct ManagementPlanArgs {
+    /// Requested operation.
+    #[arg(long, value_enum)]
+    pub action: ManagementAction,
+    /// Explicit consent value for set-output-recording.
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub enabled: Option<bool>,
+    /// Explicit transcript source directory; never inferred from private sessions.
+    #[arg(long)]
+    pub source_root: Option<PathBuf>,
+    /// Include existing history or baseline existing sources.
+    #[arg(long, value_enum)]
+    pub history: Option<crate::metrics::transcripts::History>,
+    /// Independent ledger for reset-measurements.
+    #[arg(long, value_enum)]
+    pub target: Option<crate::management::plan::MeasurementTarget>,
+    /// Also reset verified RTK history, only with output reset.
+    #[arg(long)]
+    pub include_rtk: bool,
+    /// Explicit cutoff for prune-measurements.
+    #[arg(long)]
+    pub before: Option<String>,
+    /// Explicit artifact retention age in days.
+    #[arg(long)]
+    pub days: Option<u64>,
+    /// Explicit artifact active-store quota in MiB.
+    #[arg(long)]
+    pub max_mb: Option<u64>,
+    /// Exact embedded catalog tool for tool lifecycle actions.
+    #[arg(long)]
+    pub tool_id: Option<String>,
+    /// Explicit clients for tool lifecycle actions; repeat to select multiple.
+    #[arg(long = "managed-client", value_enum)]
+    pub clients: Vec<crate::management::plan::ManagedClient>,
+    /// Explicit supported client.
+    #[arg(long, value_enum)]
+    pub client: Option<crate::management::plan::ManagedClient>,
+    /// Trusted installed client CLI for reviewed native plugin setup.
+    #[arg(long)]
+    pub client_executable: Option<PathBuf>,
+    /// Exact trusted running seed for install-core.
+    #[arg(long)]
+    pub seed: Option<PathBuf>,
+    /// Opaque official release selection for install-release.
+    #[arg(long)]
+    pub selection_id: Option<String>,
+    /// Packaged seed SHA-256 for install-core.
+    #[arg(long)]
+    pub expected_sha256: Option<String>,
+    /// Explicit user-local terminal command destination.
+    #[arg(long)]
+    pub destination: Option<PathBuf>,
+    /// Explicit read-only workspace grants for connect-mcp.
+    #[arg(long = "workspace-root")]
+    pub workspace_roots: Vec<PathBuf>,
+    /// Exact immutable artifact grant identifiers.
+    #[arg(long = "artifact-id")]
+    pub artifact_ids: Vec<String>,
+    /// Emit versioned JSON.
+    #[arg(long)]
+    pub json: bool,
 }
 
 /// Review, apply, inspect or cancel a core-owned management operation.
@@ -465,6 +551,9 @@ pub enum ManagementCommand {
         /// Explicit report kind.
         #[arg(long, value_enum)]
         kind: ManagementQueryKind,
+        /// Exact artifact ID or an unambiguous hexadecimal prefix of at least eight characters.
+        #[arg(long)]
+        artifact_id: Option<String>,
         /// Emit versioned JSON.
         #[arg(long)]
         json: bool,
@@ -476,44 +565,7 @@ pub enum ManagementCommand {
         json: bool,
     },
     /// Generate a sanitized review plan without changing client configuration.
-    Plan {
-        /// Requested operation.
-        #[arg(long, value_enum)]
-        action: ManagementAction,
-        /// Exact embedded catalog tool for tool lifecycle actions.
-        #[arg(long)]
-        tool_id: Option<String>,
-        /// Explicit clients for tool lifecycle actions; repeat to select multiple.
-        #[arg(long = "managed-client", value_enum)]
-        clients: Vec<crate::management::plan::ManagedClient>,
-        /// Explicit supported client.
-        #[arg(long, value_enum)]
-        client: Option<crate::management::plan::ManagedClient>,
-        /// Trusted installed client CLI for reviewed native plugin setup.
-        #[arg(long)]
-        client_executable: Option<PathBuf>,
-        /// Exact trusted running seed for install-core.
-        #[arg(long)]
-        seed: Option<PathBuf>,
-        /// Opaque official release selection for install-release.
-        #[arg(long)]
-        selection_id: Option<String>,
-        /// Packaged seed SHA-256 for install-core.
-        #[arg(long)]
-        expected_sha256: Option<String>,
-        /// Explicit user-local terminal command destination.
-        #[arg(long)]
-        destination: Option<PathBuf>,
-        /// Explicit read-only workspace grants for connect-mcp.
-        #[arg(long = "workspace-root")]
-        workspace_roots: Vec<PathBuf>,
-        /// Exact immutable artifact grant identifiers.
-        #[arg(long = "artifact-id")]
-        artifact_ids: Vec<String>,
-        /// Emit versioned JSON.
-        #[arg(long)]
-        json: bool,
-    },
+    Plan(Box<ManagementPlanArgs>),
     /// Apply a previously reviewed opaque plan ID.
     Apply {
         /// Reviewed plan identifier.

@@ -40,10 +40,68 @@ impl ManagedClient {
     }
 }
 
+/// Explicit ledger selected for a reviewed reset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "snake_case")]
+pub enum MeasurementTarget {
+    /// Kedvio output reduction observations.
+    Output,
+    /// Claude's independently consented transcript observations.
+    Claude,
+    /// Codex's independently consented transcript observations.
+    Codex,
+}
+
 /// Reviewed operation request, never arbitrary file writes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ManagementRequest {
+    /// Remove only reviewed artifact candidates from the active store, retaining a backup.
+    PruneArtifacts {
+        /// Explicit maximum age in days; zero selects all current artifacts.
+        days: u64,
+        /// Explicit active-store quota in MiB.
+        max_mb: u64,
+    },
+    /// Enable one provider with an explicit source and history choice.
+    EnableTranscriptAccounting {
+        /// Explicit provider.
+        client: crate::metrics::transcripts::Client,
+        /// User-selected transcript directory.
+        source_root: PathBuf,
+        /// Include existing history or baseline it.
+        history: crate::metrics::transcripts::History,
+    },
+    /// Disable ingestion while preserving aggregate observations.
+    DisableTranscriptAccounting {
+        /// Explicit provider.
+        client: crate::metrics::transcripts::Client,
+    },
+    /// Ingest one bounded slice after separate consent.
+    RefreshTranscriptAccounting {
+        /// Explicit provider.
+        client: crate::metrics::transcripts::Client,
+        /// Previously consented source directory.
+        source_root: PathBuf,
+    },
+    /// Reset counts while preserving consent and source logs.
+    ResetMeasurements {
+        /// Independent ledger selection.
+        target: MeasurementTarget,
+        /// Separately requested external RTK history reset.
+        include_rtk: bool,
+    },
+    /// Prune only output observations before an explicit UTC cutoff.
+    PruneMeasurements {
+        /// RFC 3339 or Unix-second cutoff.
+        before: String,
+    },
+
+    /// Change only explicit local output measurement consent.
+    SetOutputRecording {
+        /// Whether future output events may be recorded.
+        enabled: bool,
+    },
     /// Remove only owned integrations for explicit clients while retaining core and data.
     RemoveAllManaged {
         /// Explicit clients; native plugins require separate executable-bound removal first.
@@ -157,7 +215,14 @@ impl ManagementRequest {
             | Self::DisableOptimizer { client }
             | Self::ConnectMcp { client, .. }
             | Self::DisconnectMcp { client } => Some(*client),
-            Self::RemoveAllManaged { .. }
+            Self::PruneArtifacts { .. }
+            | Self::EnableTranscriptAccounting { .. }
+            | Self::DisableTranscriptAccounting { .. }
+            | Self::RefreshTranscriptAccounting { .. }
+            | Self::ResetMeasurements { .. }
+            | Self::PruneMeasurements { .. }
+            | Self::SetOutputRecording { .. }
+            | Self::RemoveAllManaged { .. }
             | Self::InstallTool { .. }
             | Self::UpdateTool { .. }
             | Self::RepairTool { .. }
@@ -286,7 +351,11 @@ fn plan_inner(
     };
     let mut record = record;
     record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
-    let effects = if let ManagementRequest::RemoveAllManaged { clients } = &record.request {
+    let effects = if let ManagementRequest::PruneArtifacts { days, max_mb } = &record.request {
+        super::artifact_actions::effects(paths, *days, *max_mb)?
+    } else if super::measurement_settings::handles(&record.request) {
+        super::measurement_settings::effects(paths, &record.request)?
+    } else if let ManagementRequest::RemoveAllManaged { clients } = &record.request {
         super::remove_all::effects(paths, &record.home, clients)?
     } else if super::tool_plan::intent(&record.request).is_some() {
         super::tool_plan::effects(paths, &record.home, &record.request)?
@@ -346,6 +415,12 @@ pub(super) fn fingerprints_for(
     home: &Path,
     request: &ManagementRequest,
 ) -> Result<Vec<Fingerprint>, Error> {
+    if let ManagementRequest::PruneArtifacts { days, max_mb } = request {
+        return super::artifact_actions::preflight(paths, *days, *max_mb);
+    }
+    if super::measurement_settings::handles(request) {
+        return super::measurement_settings::preflight(paths, request);
+    }
     if let ManagementRequest::RemoveAllManaged { clients } = request {
         return super::remove_all::preflight(paths, home, clients);
     }
@@ -353,6 +428,9 @@ pub(super) fn fingerprints_for(
         return super::tool_plan::preflight(paths, home, request);
     }
     match request {
+        ManagementRequest::SetOutputRecording { .. } => {
+            super::measurement_settings::recording_fingerprint(paths)
+        }
         ManagementRequest::InstallRelease { selection_id } => {
             super::releases::preflight(paths, home, selection_id)
         }
