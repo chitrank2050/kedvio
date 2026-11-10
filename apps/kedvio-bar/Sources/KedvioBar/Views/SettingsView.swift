@@ -82,7 +82,10 @@ struct SettingsView: View {
           Spacer()
           Button("Getting started…") { model.replayWelcome() }.disabled(model.busy)
         }.font(KedvioTypography.caption)
-        DisclosureGroup("Advanced connection") {
+        if let error = model.connectionError {
+          InlineNotice(message: error, symbol: "exclamationmark.circle")
+        }
+        DisclosureGroup("Change CLI location and state…") {
           KedvioPanel {
             VStack(alignment: .leading, spacing: KedvioSpacing.content) {
               Text(
@@ -96,27 +99,7 @@ struct SettingsView: View {
                   Button("Use and inspect") { model.selectExistingEngine(candidate) }
                 }
               }
-              VStack(alignment: .leading, spacing: KedvioSpacing.small) {
-                Text("CLI executable").font(KedvioTypography.bodyEmphasis)
-                TextField("Absolute CLI path", text: $model.executable)
-                  .textFieldStyle(.roundedBorder).accessibilityIdentifier("cli-path")
-                Button("Choose executable…") {
-                  let panel = NSOpenPanel()
-                  panel.canChooseDirectories = false
-                  panel.allowsMultipleSelection = false
-                  if panel.runModal() == .OK, let url = panel.url { model.executable = url.path }
-                }
-              }
-              VStack(alignment: .leading, spacing: KedvioSpacing.small) {
-                Text("State directory").font(KedvioTypography.bodyEmphasis)
-                TextField("Kedvio state root", text: $model.root).textFieldStyle(.roundedBorder)
-                Button("Choose directory…") {
-                  let panel = NSOpenPanel()
-                  panel.canChooseDirectories = true
-                  panel.canChooseFiles = false
-                  if panel.runModal() == .OK, let url = panel.url { model.root = url.path }
-                }
-              }
+              ConnectionEditorView(model: model)
               Text(
                 "App-bundle and staging paths cannot be used for ordinary management. Selecting a different core or root discards stale reviews."
               )

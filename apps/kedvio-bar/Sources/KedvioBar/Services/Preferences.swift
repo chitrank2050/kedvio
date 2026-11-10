@@ -22,9 +22,13 @@ struct Preferences {
   }
   var root: String {
     get {
-      defaults.string(forKey: "selectedRoot")
-        ?? FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Kedvio").path
+      let saved = defaults.string(forKey: "selectedRoot")
+      let environment = ProcessInfo.processInfo.environment
+      return
+        (try? ConnectionRoot.resolve(
+          saved: saved, environment: environment,
+          home: FileManager.default.homeDirectoryForCurrentUser
+        ))?.path ?? saved ?? environment["KEDVIO_ROOT"] ?? ""
     }
     nonmutating set { defaults.set(newValue, forKey: "selectedRoot") }
   }

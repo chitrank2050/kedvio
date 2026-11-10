@@ -7,6 +7,7 @@ struct CoreConnection {
   var home: URL? = nil
 
   func inspect() async throws -> CoreInspection {
+    try validateLocation()
     var request = CLIRequest(executable: executable, arguments: ["inspect", "--json"], root: root)
     request.home = home
     let result = try await CLIProcessRunner().run(request)
@@ -19,6 +20,13 @@ struct CoreConnection {
     func canonical(_ path: URL) -> String {
       path.standardizedFileURL.resolvingSymlinksInPath().path
     }
+    try validateLocation()
+    guard canonical(URL(fileURLWithPath: inspection.executable)) == canonical(executable),
+      canonical(URL(fileURLWithPath: inspection.root)) == canonical(root)
+    else { throw ManagementError.mismatchedContext }
+  }
+
+  private func validateLocation() throws {
     guard
       [executable, root].allSatisfy({ selected in
         [selected.standardizedFileURL, selected.resolvingSymlinksInPath()].allSatisfy { path in
@@ -28,8 +36,5 @@ struct CoreConnection {
         }
       })
     else { throw ManagementError.incompatible }
-    guard canonical(URL(fileURLWithPath: inspection.executable)) == canonical(executable),
-      canonical(URL(fileURLWithPath: inspection.root)) == canonical(root)
-    else { throw ManagementError.mismatchedContext }
   }
 }

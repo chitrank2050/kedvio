@@ -42,7 +42,9 @@ struct CheckMain {
   }
   static func main() async {
     InstanceLockTests.runProbeIfRequested()
-    await run("setup result identity, review routing and shared appearance") { SetupSessionTests.run() }
+    await run("setup result identity, review routing and shared appearance") {
+      SetupSessionTests.run()
+    }
     await run("client presentation preserves mechanisms and uncertainty") {
       PresentationTests().testClientGroupingPreservesMechanismsAndUncertainty()
     }
@@ -106,6 +108,16 @@ struct CheckMain {
     }
     await run("pack settings invalidate synchronously") {
       try await LifecycleTests().testPackSettingsInvalidateWithoutViewCallbacks()
+    }
+    await run("failed CLI switch preserves validated connection") {
+      try await ConnectionSelectionTests().testInvalidSwitchPreservesConnection()
+    }
+    await run("connection root precedence and racing selection") {
+      try ConnectionSelectionTests().testRootPrecedence()
+      try await ConnectionSelectionTests().testUnsafeLocationIsRejectedBeforeExecution()
+      try await ConnectionSelectionTests().testConcurrentSwitchDiscardsOlderReply()
+      try await ConnectionSelectionTests().testBusySwitchIsDeferred()
+      try await ConnectionSelectionTests().testShutdownCancelsConnectionInspection()
     }
     await run("core inspection schemas/independent state") {
       try ManagementTests().testInspectionStatesAndSchemas()

@@ -66,7 +66,7 @@ final class LifecycleTests {
     checkTrue(!model.refreshScheduled)
     model.refresh()
     try await eventually { gate.pending.count == 1 }
-    model.executable = "/different/cli"
+    model.invalidate()
     gate.complete()
     try await eventually { !model.refreshing }
     checkNil(model.ordinary.value)

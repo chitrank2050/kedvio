@@ -144,6 +144,10 @@ struct FirstRunView: View {
           if panel.runModal() == .OK, let url = panel.url { model.selectExistingEngine(url) }
         }.disabled(model.busy)
       }
+      if let error = model.connectionError { InlineNotice(message: error) }
+      if model.selectingConnection {
+        ProgressView("Validating the proposed connection…").controlSize(.small)
+      }
       if model.refreshing { ProgressView("Inspecting the selected CLI…").controlSize(.small) }
       if let error = model.inspection.error { InlineNotice(message: error) }
     }

@@ -16,18 +16,13 @@ final class AppModel: ObservableObject {
         await ReportService(executable: executable, root: root, home: home).refresh()
       })
   }()
-  @Published var executable: String {
-    didSet {
-      preferences.executable = executable
-      invalidate()
-    }
-  }
-  @Published var root: String {
-    didSet {
-      preferences.root = root
-      invalidate()
-    }
-  }
+  @Published private(set) var executable: String
+  @Published private(set) var root: String
+  @Published private(set) var selectingConnection = false
+  @Published private(set) var connectionError: String?
+  private var connectionGeneration = UUID()
+  private var connectionJob: Task<ConnectionSnapshot, Error>?
+  private let connectionInspector: (ConnectionCandidate, URL?) async throws -> ConnectionSnapshot
   @Published var automaticRefresh: Bool {
     didSet {
       preferences.automaticRefresh = automaticRefresh
@@ -94,9 +89,14 @@ final class AppModel: ObservableObject {
   init(
     preferences: Preferences = Preferences(), stagingBase: URL? = nil, managementHome: URL? = nil,
     packagedEngine: PackagedEngine? = PackagedEngine.load(),
-    reportLoader: ((URL, URL) async -> ReportSnapshot)? = nil
+    reportLoader: ((URL, URL) async -> ReportSnapshot)? = nil,
+    connectionInspector: ((ConnectionCandidate, URL?) async throws -> ConnectionSnapshot)? = nil
   ) {
     self.preferences = preferences
+    self.connectionInspector =
+      connectionInspector ?? { candidate, home in
+        try await ConnectionSelection().validate(candidate, home: home)
+      }
     self.managementHome = managementHome
     self.packagedEngine = packagedEngine
     self.reportLoader =
@@ -105,6 +105,9 @@ final class AppModel: ObservableObject {
       }
     executable = preferences.executable
     root = preferences.root
+    if !preferences.root.hasPrefix("/") {
+      connectionError = ConnectionSelectionError.invalidPath.localizedDescription
+    }
     automaticRefresh = preferences.automaticRefresh
     showingWelcome = !preferences.welcomeCompleted
     let staging =
@@ -150,12 +153,71 @@ final class AppModel: ObservableObject {
       root: rootURL, home: managementHome ?? FileManager.default.homeDirectoryForCurrentUser)
   }
   func selectExistingEngine(_ url: URL) {
-    guard !busy else { return }
-    executable = url.path
+    selectConnection(executablePath: url.path, rootPath: root)
+  }
+
+  func selectConnection(executablePath: String, rootPath: String) {
+    do {
+      let candidate = try ConnectionCandidate(executablePath: executablePath, rootPath: rootPath)
+      Task { await selectConnection(candidate) }
+    } catch { connectionError = error.localizedDescription }
+  }
+
+  func selectConnection(_ candidate: ConnectionCandidate) async {
+    guard !packing, !exporting, !managementBusy, !shuttingDown else {
+      connectionError = "Wait for the current operation before changing the CLI connection."
+      return
+    }
+    let request = UUID()
+    connectionGeneration = request
+    selectingConnection = true
+    connectionError = nil
+    connectionJob?.cancel()
+    let inspector = connectionInspector
+    let home = managementHome
+    let job = Task { try await inspector(candidate, home) }
+    connectionJob = job
+    defer {
+      if connectionGeneration == request {
+        selectingConnection = false
+        connectionJob = nil
+      }
+    }
+    do {
+      let snapshot = try await withTaskCancellationHandler {
+        try await job.value
+      } onCancel: {
+        job.cancel()
+      }
+      guard connectionGeneration == request, !Task.isCancelled, !shuttingDown else { return }
+      guard !packing, !exporting, !managementBusy else {
+        throw CLIError.cancelled
+      }
+      try CoreConnection(executable: candidate.executable, root: candidate.root).validate(
+        snapshot.inspection)
+      guard snapshot.candidate == candidate else { throw ManagementError.mismatchedContext }
+      commitConnection(snapshot)
+    } catch {
+      guard connectionGeneration == request, !shuttingDown else { return }
+      connectionError =
+        (error as? LocalizedError)?.errorDescription
+        ?? "The proposed CLI connection could not be verified."
+    }
+  }
+
+  private func commitConnection(_ snapshot: ConnectionSnapshot) {
+    invalidate()
+    executable = snapshot.candidate.executable.path
+    root = snapshot.candidate.root.path
+    preferences.executable = executable
+    preferences.root = root
+    inspection.update(.success(snapshot.inspection))
+    version = snapshot.inspection.coreVersion
+    connectionError = nil
     refresh()
   }
   var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
-  var busy: Bool { packing || exporting || managementBusy }
+  var busy: Bool { packing || exporting || managementBusy || selectingConnection }
   var managementCanCancel: Bool { activeManagement != nil }
   private var executableURL: URL { URL(fileURLWithPath: executable) }
   private var rootURL: URL { URL(fileURLWithPath: root) }
@@ -164,6 +226,9 @@ final class AppModel: ObservableObject {
     generation = UUID()
     packGeneration = UUID()
     reportJob?.cancel()
+    refreshing = false
+    refreshOnCompletion = false
+    diagnosticBusy = false
     packJob?.cancel()
     diagnosticJob?.cancel()
     terminalJob?.cancel()
@@ -192,7 +257,8 @@ final class AppModel: ObservableObject {
     let root = rootURL
     reportJob = Task {
       let snapshot = await reportLoader(executable, root)
-      if current == generation && !Task.isCancelled {
+      guard current == generation else { return }
+      if !Task.isCancelled {
         ordinary.update(snapshot.ordinary)
         cache.update(snapshot.cache)
         inspection.update(snapshot.inspection)
@@ -474,16 +540,18 @@ final class AppModel: ObservableObject {
     activeManagement = (service, preview.id, current)
     managementStatus = "Applying reviewed changes. A commit already in progress will finish safely."
     managementJob = Task {
-      var installedEngine: URL?
+      var installedConnection: ConnectionSnapshot?
       do {
         let result = try await service.apply(preview)
         if current == generation { managementOperation = result }
         if result.status == "completed" && preview.request.action == .installCore {
           let installed = service.connection.root.appendingPathComponent("bin/kedvio")
-          _ = try await CoreConnection(
+          let installedInspection = try await CoreConnection(
             executable: installed, root: service.connection.root, home: managementHome
           ).inspect()
-          installedEngine = installed
+          installedConnection = ConnectionSnapshot(
+            candidate: ConnectionCandidate(executable: installed, root: service.connection.root),
+            inspection: installedInspection)
         }
         if current == generation {
           switch result.status {
@@ -502,8 +570,8 @@ final class AppModel: ObservableObject {
       activeManagement = nil
       managementBusy = false
       if current == generation {
-        if let installedEngine {
-          executable = installedEngine.path
+        if let installedConnection {
+          commitConnection(installedConnection)
           managementStatus =
             "Durable engine installed and connected. The CLI and configured integrations remain usable if you remove the app."
         }
@@ -536,6 +604,9 @@ final class AppModel: ObservableObject {
 
   func shutdown() async {
     shuttingDown = true
+    connectionGeneration = UUID()
+    connectionJob?.cancel()
+    selectingConnection = false
     refreshTimer?.invalidate()
     refreshOnCompletion = false
     reportJob?.cancel()
@@ -544,6 +615,8 @@ final class AppModel: ObservableObject {
     terminalJob?.cancel()
     exportControl?.cancel()
     await cancelManagement()
+    _ = await connectionJob?.result
+    connectionJob = nil
     await managementJob?.value
     await reportJob?.value
     await packJob?.value
