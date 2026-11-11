@@ -56,6 +56,7 @@ struct AppRoute: Equatable {
   var destination: AppDestination
   var task: AppTask? = nil
   var client: String? = nil
+  var toolID: String? = nil
 }
 
 final class AppNavigation: ObservableObject {
@@ -66,7 +67,9 @@ final class AppNavigation: ObservableObject {
   @Published var scrollAnchors: [AppDestination: String] = [:]
   private var pending: AppRoute?
   private var history: [AppRoute] = []
-  var canGoBack: Bool { !history.isEmpty && (route.task != nil || route.client != nil) }
+  var canGoBack: Bool {
+    !history.isEmpty && (route.task != nil || route.client != nil || route.toolID != nil)
+  }
   var client: String? { route.client }
   // Existing mechanism views share the same route while they migrate to task-oriented content.
   var section: AppSection? {
@@ -87,7 +90,7 @@ final class AppNavigation: ObservableObject {
       pending = route
       return false
     }
-    if route.task != nil || route.client != nil {
+    if route.task != nil || route.client != nil || route.toolID != nil {
       history.append(self.route)
     } else {
       history.removeAll()
@@ -134,25 +137,68 @@ final class AppNavigation: ObservableObject {
 
 /// App-owned setup progress survives closing the panel without implying configuration truth.
 struct SetupSession {
-  enum Step { case connection, client, mechanism, result }
+  enum Step { case connection, client, capabilities, review, result }
   var step: Step = .connection
   var client: String?
+  var selectedCapabilities: [String] = []
+  var completedCapabilities: [String: String] = [:]
+  var pendingCapability: String?
   var reviewID: String?
   var resumeAvailable = false
   var action: ManagementAction?
+  var lastStatus: String?
+  var remainingCapabilities: [String] {
+    selectedCapabilities.filter { completedCapabilities[$0] == nil }
+  }
+  mutating func beginReview(capability: String, id: String, action: ManagementAction) {
+    guard step == .capabilities || (step == .review && pendingCapability == capability),
+      remainingCapabilities.contains(capability)
+    else { return }
+    pendingCapability = capability
+    reviewID = id
+    self.action = action
+    lastStatus = nil
+    step = .review
+  }
   mutating func receiveOperation(id: String, status: String) {
-    guard step == .mechanism, id == reviewID, status == "completed" else { return }
+    guard step == .review, id == reviewID,
+      ["completed", "partial", "cancelled", "failed"].contains(status)
+    else { return }
+    lastStatus = status
+    if status == "completed", let pendingCapability {
+      completedCapabilities[pendingCapability] = id
+    }
     step = .result
   }
+  mutating func continueSelection() {
+    reviewID = nil
+    action = nil
+    pendingCapability = nil
+    lastStatus = nil
+    step = .capabilities
+  }
   mutating func restartIfCompleted(connected: Bool) {
+    if step == .result && !remainingCapabilities.isEmpty {
+      continueSelection()
+      return
+    }
     guard step == .result else { return }
     self = SetupSession()
     step = connected ? .client : .connection
   }
+  private var connectionIdentity: [String]? = nil
+  mutating func bindConnection(executable: String, root: String) {
+    let identity = [executable, root]
+    guard identity != connectionIdentity else { return }
+    self = SetupSession()
+    connectionIdentity = identity
+    step = executable.hasPrefix("/") && root.hasPrefix("/") ? .client : .connection
+  }
   mutating func invalidateReview() {
     reviewID = nil
     action = nil
-    if step == .result { step = .mechanism }
+    pendingCapability = nil
+    if step == .review || step == .result { step = .capabilities }
   }
 }
 

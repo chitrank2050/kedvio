@@ -8,6 +8,7 @@ struct MenuRootView: View {
   var availableScreen: CGSize? = nil
   @StateObject private var hostScreen = PanelScreenState()
   var openPack: () -> Void = {}
+  var openContextTask: (AppTask) -> Void = { _ in }
   private var section: AppSection { navigation.section ?? .overview }
 
   private var layout: MenuPanelLayout {
@@ -25,7 +26,10 @@ struct MenuRootView: View {
           if navigation.request(
             AppRoute(destination: destination), reviewActive: model.managementPreview != nil)
           {
-            model.finishWelcome()
+            if model.showingWelcome {
+              navigation.setup.resumeAvailable = true
+              model.showingWelcome = false
+            }
           }
         }
       }.background { WindowMaterial() }
@@ -45,18 +49,27 @@ struct MenuRootView: View {
     }
     .onChange(of: model.managementPreview?.id) { _, id in
       synchronizeSetup()
-      if id == nil && navigation.resolveReview() { model.finishWelcome() }
+      if id == nil && navigation.resolveReview(), model.showingWelcome {
+        navigation.setup.resumeAvailable = true
+        model.showingWelcome = false
+      }
     }
     .onChange(of: model.managementOperation?.id) { _, _ in synchronizeSetup() }
+    .onChange(of: model.managementOperation?.status) { _, _ in synchronizeSetup() }
     .onChange(of: model.showingWelcome) { _, visible in
       if visible && !model.busy {
         navigation.setup.restartIfCompleted(
           connected: model.inspection.value != nil && !model.inspection.isStale)
       }
     }
-    .onChange(of: model.executable) { _, _ in navigation.setup.invalidateReview() }
-    .onChange(of: model.root) { _, _ in navigation.setup.invalidateReview() }
+    .onChange(of: model.executable) { _, _ in
+      navigation.setup.bindConnection(executable: model.executable, root: model.root)
+    }
+    .onChange(of: model.root) { _, _ in
+      navigation.setup.bindConnection(executable: model.executable, root: model.root)
+    }
     .onChange(of: model.inspection.value?.coreVersion) { _, _ in synchronizeSetup() }
+    .onChange(of: model.inspection.value?.executable) { _, _ in synchronizeSetup() }
   }
 
   private var taskContent: some View {
@@ -67,13 +80,18 @@ struct MenuRootView: View {
         FirstRunView(model: model, navigation: navigation, compact: true, open: navigate)
       } else {
         switch section {
-        case .overview, .pack:
+        case .overview:
           HomeView(
             model: model, navigation: navigation, openSection: navigate,
             resumeSetup: navigation.setup.resumeAvailable && navigation.setup.step != .result
               ? { model.replayWelcome() } : nil)
-        case .context:
-          ContextView(model: model, navigation: navigation, openPack: { navigate(.pack, nil) })
+        case .context, .pack:
+          ContextView(
+            model: model, navigation: navigation, openPack: { navigate(.pack, nil) },
+            openTask: { task in
+              dismiss()
+              openContextTask(task)
+            })
         case .integrations: integrations
         case .settings: SettingsView(model: model, navigation: navigation, navigate: navigate)
         case .diagnostics: DiagnosticsView(model: model)
@@ -141,56 +159,7 @@ struct MenuRootView: View {
   }
 
   private var integrations: some View {
-    ScrollView {
-      VStack(alignment: .leading, spacing: KedvioSpacing.page) {
-        if model.inspection.isStale {
-          InlineNotice(message: "Inspection is stale. Refresh before reviewing changes.")
-        }
-        if let core = model.inspection.value {
-          let groups = ClientGroup.group(core.integrations)
-          if let group = groups.first(where: { $0.client == navigation.client }) {
-            ClientIntegrationView(model: model, group: group, core: core).id(group.client)
-          } else {
-            Text("Choose a tool to review its configuration and workspace access.")
-              .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
-            KedvioPanel(inset: 4) {
-              VStack(spacing: 0) {
-                ForEach(groups) { group in
-                  Button {
-                    navigate(.integrations, group.client)
-                  } label: {
-                    HStack(spacing: KedvioSpacing.medium) {
-                      ClientGlyph(client: group.client)
-                      Text(group.title).fontWeight(.medium)
-                      Spacer()
-                      Text(group.summary).font(KedvioTypography.caption).foregroundStyle(
-                        KedvioStyle.secondary)
-                      Image(systemName: "chevron.right").font(KedvioTypography.caption)
-                    }.padding(.horizontal, KedvioSpacing.content).padding(
-                      .vertical, KedvioSpacing.medium
-                    ).contentShape(Rectangle())
-                  }.buttonStyle(KedvioRowButtonStyle()).id(group.client)
-                }
-              }
-            }
-          }
-          Text(
-            "Changes are reviewed before applying. Configuration does not establish recent activity."
-          )
-          .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
-        } else {
-          Text("Connect your CLI first").font(KedvioTypography.section)
-          Text("Install the bundled core or select a trusted command in Settings.")
-          Button("Connection settings") { navigate(.settings, nil) }
-        }
-        if navigation.setup.resumeAvailable && navigation.setup.step != .result {
-          Button("Resume setup") { model.replayWelcome() }
-        }
-      }.padding(KedvioSpacing.page).frame(maxWidth: .infinity, alignment: .leading)
-        .scrollTargetLayout()
-    }.scrollPosition(
-      id: Binding(
-        get: { navigation.scrollAnchors[.tools] }, set: { navigation.scrollAnchors[.tools] = $0 }))
+    ToolsView(model: model, navigation: navigation, open: navigate)
   }
 
   private func navigate(_ section: AppSection, _ client: String?) {
@@ -200,29 +169,43 @@ struct MenuRootView: View {
     } else if navigation.request(
       section, client: client, reviewActive: model.managementPreview != nil)
     {
-      model.finishWelcome()
+      if model.showingWelcome {
+        navigation.setup.resumeAvailable = true
+        model.showingWelcome = false
+      }
     }
   }
 
   private func synchronizeSetup() {
+    navigation.setup.bindConnection(executable: model.executable, root: model.root)
     if let preview = model.managementPreview,
-      navigation.setup.step == .mechanism,
-      preview.request.client == navigation.setup.client,
-      [.setupClient, .enableOptimizer, .connectMcp].contains(preview.request.action)
+      navigation.setup.step == .capabilities || navigation.setup.step == .review
     {
-      navigation.setup.reviewID = preview.id
-      navigation.setup.action = preview.request.action
+      let capability: String?
+      switch preview.request.action {
+      case .enableOptimizer: capability = "optimizer"
+      case .connectMcp: capability = "workspace_mcp"
+      case .installTool: capability = preview.request.toolId.map { "tool:" + $0 }
+      default: capability = nil
+      }
+      if let capability,
+        preview.request.client == navigation.setup.client
+          || preview.request.clients?.contains(navigation.setup.client ?? "") == true
+      {
+        navigation.setup.beginReview(
+          capability: capability, id: preview.id, action: preview.request.action)
+      }
     }
     if let operation = model.managementOperation {
       navigation.setup.receiveOperation(id: operation.id, status: operation.status)
     }
-    if model.showingWelcome && !model.welcomeWasCompleted,
-      navigation.setup.step == .connection, !model.inspection.isStale,
-      ClientGroup.group(model.inspection.value?.integrations ?? []).contains(where: {
-        $0.configuredCount > 0
-      })
+    if model.managementPreview == nil, !model.managementBusy, navigation.setup.step == .review {
+      navigation.setup.invalidateReview()
+    }
+    if model.showingWelcome, navigation.setup.step == .connection, !model.selectingConnection,
+      model.inspection.value != nil, !model.inspection.isStale
     {
-      model.finishWelcome()
+      navigation.setup.step = .client
     }
   }
 }

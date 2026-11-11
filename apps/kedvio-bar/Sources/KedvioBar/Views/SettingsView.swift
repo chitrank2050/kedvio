@@ -16,7 +16,7 @@ struct SettingsView: View {
           sectionTitle("Installation")
           KedvioPanel(inset: 0) {
             VStack(spacing: 0) {
-              OnboardingView(model: model, embedded: true)
+              CLIConnectionView(model: model)
               if model.inspection.value?.managementActions?.contains("link-terminal") == true {
                 Divider().padding(.leading, KedvioGeometry.rowTextInset)
                 SettingsRow(
@@ -59,26 +59,10 @@ struct SettingsView: View {
             }
           }
         }.id("refresh")
-        VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
-          sectionTitle("Measurement")
-          KedvioPanel(inset: 0) {
-            VStack(spacing: 0) {
-              if let consent = model.inspection.value?.consent {
-                consentRow(
-                  "Output reduction", symbol: "line.3.horizontal.decrease", consent.ordinary)
-                Divider().padding(.leading, KedvioGeometry.rowTextInset)
-                consentRow("Claude cache observations", symbol: "sun.max", consent.claude)
-                Divider().padding(.leading, KedvioGeometry.rowTextInset)
-                consentRow("Codex cache observations", symbol: "command", consent.codex)
-              } else {
-                InlineNotice(message: "Inspect a core to read measurement choices.").padding(
-                  KedvioSpacing.content)
-              }
-            }
-          }
-          Text("Managed through the CLI. Opening or refreshing the app enables no collection.")
-            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
-        }.id("measurement")
+        MeasurementSettingsView(model: model, settings: model.settings).id("measurement")
+        StorageSettingsView(model: model, settings: model.settings).id("storage")
+        if model.settings.loading { ProgressView("Reading local settings…").controlSize(.small) }
+        if let message = model.settings.message { InlineNotice(message: message) }
         HStack {
           Button("Measurement details") { navigate(.measurements, nil) }
           Spacer()
@@ -92,44 +76,53 @@ struct SettingsView: View {
         if let error = model.connectionError {
           InlineNotice(message: error, symbol: "exclamationmark.circle")
         }
-        DisclosureGroup("Change CLI location and state…") {
-          KedvioPanel {
-            VStack(alignment: .leading, spacing: KedvioSpacing.content) {
-              Text(
-                "Select a trusted executable. Listed candidates are not executed until you choose one."
-              )
-              .font(KedvioTypography.body).foregroundStyle(KedvioStyle.secondary)
-              ForEach(model.existingEngines, id: \.path) { candidate in
-                HStack {
-                  SelectablePath(path: candidate.path)
-                  Spacer()
-                  Button("Use and inspect") { model.selectExistingEngine(candidate) }
-                }
-              }
-              ConnectionEditorView(model: model)
-              Text(
-                "App-bundle and staging paths cannot be used for ordinary management. Selecting a different core or root discards stale reviews."
-              )
-              .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
-            }.padding(.top, 16)
-          }
-        }.font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary).disabled(model.busy)
+        DisclosureGroup("Advanced") {
+          VStack(alignment: .leading, spacing: KedvioSpacing.page) {
+            BenchmarkView(model: model, settings: model.settings)
+            Divider()
+            Text("Remove managed integrations").font(KedvioTypography.section)
+            Text(
+              "Review removal for selected clients. Preserves measurements and unowned customizations. Native plugins require their own explicit client CLI removal in Tools first."
+            )
+            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
+            ForEach(ClientGroup.group(model.inspection.value?.integrations ?? [])) { group in
+              Toggle(
+                group.title,
+                isOn: Binding(
+                  get: { model.settings.removalClients.contains(group.client) },
+                  set: { selected in
+                    if selected {
+                      model.settings.removalClients.insert(group.client)
+                    } else {
+                      model.settings.removalClients.remove(group.client)
+                    }
+                  })
+              ).toggleStyle(.checkbox)
+            }
+            Button("Review selected removal…") {
+              model.reviewRequest(.removeManaged(clients: model.settings.removalClients.sorted()))
+            }
+            .disabled(model.settings.removalClients.isEmpty || model.busy)
+            OperationHistoryView(operations: model.visibleOperations)
+          }.padding(.top, KedvioSpacing.content)
+        }.id("advanced")
+
       }
-    }.scrollPosition(
-      id: Binding(
-        get: { navigation.scrollAnchors[.settings] },
-        set: { navigation.scrollAnchors[.settings] = $0 }))
+    }.task { refreshSettings() }
+      .onChange(of: model.refreshing) { _, refreshing in if !refreshing { refreshSettings() } }
+      .scrollPosition(
+        id: Binding(
+          get: { navigation.scrollAnchors[.settings] },
+          set: { navigation.scrollAnchors[.settings] = $0 }))
   }
   private func sectionTitle(_ title: String) -> some View {
     Text(title).font(KedvioTypography.section)
       .foregroundStyle(KedvioStyle.ink).accessibilityAddTraits(.isHeader)
   }
-  private func consentRow(_ title: String, symbol: String, _ state: CollectionState) -> some View {
-    SettingsRow(symbol: symbol, title: title) {
-      Text(state == .enabled ? "On" : state == .unavailable ? "Unavailable" : "Off")
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(state == .enabled ? KedvioStyle.success : KedvioStyle.secondary)
-        .help(state.label)
-    }
+  private func refreshSettings() {
+    guard model.configured, !model.busy,
+      model.inspection.value?.managementActions?.contains("query-measurement-settings") == true
+    else { return }
+    model.settings.refresh(connection: model.currentConnection)
   }
 }

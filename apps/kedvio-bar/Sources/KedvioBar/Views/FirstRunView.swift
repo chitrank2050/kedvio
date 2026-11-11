@@ -1,164 +1,77 @@
 import SwiftUI
 
-/// A resumable setup task that uses the same inspected, reviewed operations as Integrations.
+/// Continuous setup records each selected capability's actual reviewed result.
 struct FirstRunView: View {
   @ObservedObject var model: AppModel
   @ObservedObject var navigation: AppNavigation
+  @ObservedObject private var tools: ToolsCoordinator
   var compact = false
   let open: (AppSection, String?) -> Void
-  private var step: SetupSession.Step { navigation.setup.step }
+  init(
+    model: AppModel, navigation: AppNavigation, compact: Bool = false,
+    open: @escaping (AppSection, String?) -> Void
+  ) {
+    self.model = model
+    self.navigation = navigation
+    self.compact = compact
+    self.open = open
+    tools = model.tools
+  }
+  private var session: SetupSession { navigation.setup }
   private var groups: [ClientGroup] {
     ClientGroup.group(model.inspection.value?.integrations ?? [])
+  }
+  private var options: [SetupCapability] {
+    SetupCapability.options(
+      client: session.client ?? "", core: model.inspection.value, tools: tools.snapshot)
+  }
+  private var next: SetupCapability? {
+    session.remainingCapabilities.first.flatMap { id in options.first { $0.id == id } }
+  }
+  private var nextRequest: NativeManagementRequest? {
+    guard let client = session.client, let next else { return nil }
+    let grant = model.grant(for: client)
+    return next.request(
+      client: client, roots: grant.roots, artifacts: grant.artifactIds,
+      executable: tools.clientExecutables[client] ?? "")
   }
   var body: some View {
     VStack(spacing: 0) {
       HStack {
-        if !compact { KedvioBrand(compact: true) }
-        Text("Setup").font(KedvioTypography.toolbar)
+        Text("Set up Kedvio").font(KedvioTypography.toolbar)
         Spacer()
         Text(stepLabel).font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
-      }.frame(minHeight: KedvioGeometry.controlHeight)
-        .padding(.horizontal, KedvioSpacing.page).padding(.vertical, KedvioSpacing.small)
+      }.padding(.horizontal, KedvioSpacing.page).padding(.vertical, KedvioSpacing.medium)
       Divider()
       ScrollView {
-        VStack(alignment: .leading, spacing: KedvioSpacing.section) {
+        PageContent {
           PageHeading(title: title, subtitle: subtitle)
-          switch step {
-          case .connection: connection
-          case .client: clients
-          case .mechanism:
-            if let core = model.inspection.value,
-              let group = groups.first(where: { $0.client == navigation.setup.client })
-            {
-              ClientIntegrationView(
-                model: model, group: group, core: core, showHeading: false)
-            } else {
-              InlineNotice(message: "Refresh the connection before continuing setup.")
-            }
-          case .result:
-            KedvioPanel {
-              VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
-                Label("Configuration verified", systemImage: "checkmark.circle")
-                  .foregroundStyle(KedvioStyle.accent)
-                Text(navigation.setup.action?.title ?? "Client configuration")
-                  .fontWeight(.semibold)
-                Text("Activity has not been observed by this setup task.")
-                Text(
-                  "Start a new client session to use the configured mechanism. Your CLI and integrations work when this app is closed."
-                )
-                .foregroundStyle(KedvioStyle.secondary)
-                Text("Measurement consent was not changed.").foregroundStyle(KedvioStyle.secondary)
-              }.font(KedvioTypography.body)
-            }
+          switch session.step {
+          case .connection: CLIConnectionView(model: model)
+          case .client: clientChoices
+          case .capabilities: capabilities
+          case .review:
+            InlineNotice(
+              message:
+                "The selected change is ready for review. Cancelling returns to your choices.")
+          case .result: result
           }
-        }.frame(maxWidth: 680, alignment: .leading).padding(KedvioSpacing.page)
-          .frame(maxWidth: .infinity)
+        }
       }
       Divider()
-      HStack(spacing: KedvioSpacing.medium) {
-        if step == .client || step == .mechanism {
-          Button("Back") {
-            navigation.setup.invalidateReview()
-            navigation.setup.step = step == .mechanism ? .client : .connection
-          }.disabled(model.busy)
-        }
-        if step != .result {
-          Button(model.busy ? "Return to Overview" : "Skip for now") { finish(.overview) }
-            .buttonStyle(.borderless)
-        }
-        Spacer()
-        switch step {
-        case .connection:
-          Button("Choose a client") { navigation.setup.step = .client }
-            .buttonStyle(KedvioPrimaryButtonStyle())
-            .disabled(
-              model.inspection.value == nil || model.inspection.isStale || model.refreshing
-                || model.busy)
-        case .client:
-          Button("Choose mechanism") { navigation.setup.step = .mechanism }
-            .buttonStyle(KedvioPrimaryButtonStyle())
-            .disabled(navigation.setup.client == nil || model.busy)
-        case .mechanism:
-          if !compact {
-            Text("Review a supported mechanism above.").font(KedvioTypography.caption)
-              .foregroundStyle(KedvioStyle.secondary)
-          }
-        case .result:
-          Button("Set up another client") {
-            navigation.setup.restartIfCompleted(
-              connected: model.inspection.value != nil && !model.inspection.isStale)
-          }.buttonStyle(.borderless)
-          Button("Overview") { finish(.overview) }.buttonStyle(KedvioPrimaryButtonStyle())
-        }
-      }.padding(.horizontal, KedvioSpacing.page).padding(.vertical, 16)
-    }
+      footer
+    }.task(id: model.inspection.value?.executable) { refreshCatalog() }
   }
-  private var title: String {
-    switch step {
-    case .connection: return "Connect your CLI"
-    case .client: return "Choose a client"
-    case .mechanism:
-      return
-        "Set up \(groups.first(where: { $0.client == navigation.setup.client })?.title ?? "your client")"
-    case .result: return "Your setup was verified"
-    }
-  }
-  private var subtitle: String {
-    switch step {
-    case .connection:
-      return
-        "Kedvio uses an independent local CLI. Review an installation or explicitly trust an existing command."
-    case .client: return "Select where you want to use Kedvio. Measurement stays separate."
-    case .mechanism: return "Choose a supported mechanism and review its effects before applying."
-    case .result: return "Configuration and observed activity are different."
-    }
-  }
-  private var stepLabel: String {
-    switch step {
-    case .connection: return "1 · Connection"
-    case .client: return "2 · Client"
-    case .mechanism: return "3 · Mechanism"
-    case .result: return "Verified result"
-    }
-  }
-  private var connection: some View {
-    VStack(alignment: .leading, spacing: KedvioSpacing.content) {
-      OnboardingView(model: model)
-      if model.inspection.value == nil {
-        ForEach(model.existingEngines, id: \.path) { candidate in
-          KedvioPanel {
-            VStack(alignment: .leading, spacing: KedvioSpacing.medium) {
-              Text("Detected CLI · not yet trusted").font(KedvioTypography.section)
-              SelectablePath(path: candidate.path)
-              Button("Trust and inspect this CLI") { model.selectExistingEngine(candidate) }
-                .disabled(model.busy)
-            }
-          }
-        }
-        Button("Choose a trusted CLI…") {
-          let panel = NSOpenPanel()
-          panel.canChooseDirectories = false
-          panel.canChooseFiles = true
-          panel.allowsMultipleSelection = false
-          panel.message = "Select a trusted Kedvio executable to run for inspection."
-          if panel.runModal() == .OK, let url = panel.url { model.selectExistingEngine(url) }
-        }.disabled(model.busy)
-      }
-      if let error = model.connectionError { InlineNotice(message: error) }
-      if model.selectingConnection {
-        ProgressView("Validating the proposed connection…").controlSize(.small)
-      }
-      if model.refreshing { ProgressView("Inspecting the selected CLI…").controlSize(.small) }
-      if let error = model.inspection.error { InlineNotice(message: error) }
-    }
-  }
-  private var clients: some View {
+  private var clientChoices: some View {
     KedvioPanel(inset: 0) {
       VStack(spacing: 0) {
         ForEach(groups) { group in
           Button {
+            if navigation.setup.client != group.client {
+              navigation.setup.selectedCapabilities = []
+              navigation.setup.completedCapabilities = [:]
+            }
             navigation.setup.client = group.client
-            navigation.setup.invalidateReview()
           } label: {
             HStack(spacing: KedvioSpacing.medium) {
               ClientGlyph(client: group.client)
@@ -168,22 +81,170 @@ struct FirstRunView: View {
                   KedvioStyle.secondary)
               }
               Spacer()
-              Image(
-                systemName: navigation.setup.client == group.client
-                  ? "checkmark.circle.fill" : "circle"
-              )
-              .foregroundStyle(KedvioStyle.accent)
+              Image(systemName: session.client == group.client ? "checkmark.circle.fill" : "circle")
             }.padding(KedvioSpacing.content).contentShape(Rectangle())
           }.buttonStyle(KedvioRowButtonStyle()).accessibilityAddTraits(
-            navigation.setup.client == group.client ? [.isSelected] : [])
-          if group.id != groups.last?.id { Divider().padding(.horizontal, 16) }
+            session.client == group.client ? [.isSelected] : [])
+          if group.id != groups.last?.id { Divider().padding(.horizontal, KedvioSpacing.content) }
         }
       }
     }
   }
-  private func finish(_ destination: AppSection) {
-    navigation.setup.resumeAvailable = model.busy || (step != .connection && step != .result)
+  private var capabilities: some View {
+    VStack(alignment: .leading, spacing: KedvioSpacing.content) {
+      if tools.loading { ProgressView("Reading the selected CLI's catalog…").controlSize(.small) }
+      if let message = tools.message { InlineNotice(message: message) }
+      ForEach(options) { capability in
+        Toggle(
+          isOn: Binding(
+            get: { session.selectedCapabilities.contains(capability.id) },
+            set: { selected in
+              if selected {
+                navigation.setup.selectedCapabilities.append(capability.id)
+              } else {
+                navigation.setup.selectedCapabilities.removeAll { $0 == capability.id }
+              }
+            })
+        ) {
+          VStack(alignment: .leading, spacing: KedvioSpacing.tight) {
+            Text(capability.title).font(KedvioTypography.bodyEmphasis)
+            Text(
+              capability.configured ? capability.detail + " Manage it in Tools." : capability.detail
+            )
+            .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
+            if !capability.available && !capability.configured {
+              Text("Unavailable for this connection; inspect the client in Tools.").font(
+                KedvioTypography.caption)
+            }
+          }
+        }.toggleStyle(.checkbox).disabled(
+          !capability.available || session.completedCapabilities[capability.id] != nil)
+      }
+      if session.remainingCapabilities.contains(where: { id in
+        !options.contains { $0.id == id && $0.available }
+      }) {
+        InlineNotice(
+          message:
+            "A selected capability is now configured or unavailable. Clear unavailable choices to continue; already completed receipts are preserved."
+        )
+        Button("Clear unavailable choices") {
+          navigation.setup.selectedCapabilities.removeAll { id in
+            session.completedCapabilities[id] == nil
+              && !options.contains { $0.id == id && $0.available }
+          }
+        }
+      }
+      if session.selectedCapabilities.contains("workspace_mcp"), let client = session.client {
+        McpGrantView(model: model, client: client, unavailable: model.busy, showsReview: false)
+      }
+      if options.contains(where: {
+        session.selectedCapabilities.contains($0.id) && $0.requiresClientExecutable
+      }), let client = session.client {
+        ClientExecutablePicker(client: client, tools: tools)
+      }
+      Text(
+        "Each selected capability has its own review. Existing configuration and measurement consent are preserved."
+      )
+      .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
+    }
+  }
+  private var result: some View {
+    VStack(alignment: .leading, spacing: KedvioSpacing.content) {
+      Label(
+        session.lastStatus == "completed"
+          ? "Selected change verified" : "This change needs attention",
+        systemImage: session.lastStatus == "completed"
+          ? "checkmark.circle" : "exclamationmark.circle"
+      )
+      .font(KedvioTypography.section)
+      Text(
+        "\(session.completedCapabilities.count) of \(session.selectedCapabilities.count) selected capabilities completed."
+      )
+      if session.lastStatus != "completed" {
+        Text("Some effects may have committed. Read the operation result before retrying.")
+          .foregroundStyle(KedvioStyle.secondary)
+      }
+      Text(
+        "Configuration is not observed activity. The CLI and integrations work independently of this app."
+      )
+      .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
+    }
+  }
+  private var footer: some View {
+    HStack {
+      if session.step == .client || session.step == .capabilities {
+        Button("Back") { navigation.setup.step = session.step == .client ? .connection : .client }
+      }
+      Button("Skip for now") { finish() }.buttonStyle(.borderless)
+      Spacer()
+      switch session.step {
+      case .connection:
+        Button("Continue") { navigation.setup.step = .client }.disabled(
+          model.inspection.value == nil || model.inspection.isStale)
+      case .client:
+        Button("Choose capabilities") {
+          navigation.setup.step = .capabilities
+          refreshCatalog()
+        }.disabled(session.client == nil)
+      case .capabilities:
+        if let next {
+          Button("Review \(next.title)…") {
+            if let request = nextRequest { model.reviewRequest(request) }
+          }
+          .buttonStyle(KedvioPrimaryButtonStyle()).disabled(nextRequest == nil)
+        } else {
+          Button("Done") { finish() }.buttonStyle(KedvioPrimaryButtonStyle())
+        }
+      case .review: EmptyView()
+      case .result:
+        if !session.remainingCapabilities.isEmpty {
+          Button("Continue setup") {
+            navigation.setup.continueSelection()
+            refreshCatalog()
+          }
+        }
+        Button("Done") { finish() }.buttonStyle(KedvioPrimaryButtonStyle())
+      }
+    }.padding(KedvioSpacing.content).disabled(model.busy)
+  }
+  private var title: String {
+    switch session.step {
+    case .connection: return "Your CLI, connected"
+    case .client: return "Choose your coding client"
+    case .capabilities: return "Choose what you need"
+    case .review: return "Review this change"
+    case .result:
+      return session.lastStatus == "completed" ? "Ready for the next step" : "Review the result"
+    }
+  }
+  private var subtitle: String {
+    switch session.step {
+    case .connection: return "Install the independent CLI or use the one you already have."
+    case .client: return "Your current configuration stays intact."
+    case .capabilities: return "Optional capabilities, with a separate review for each change."
+    case .review: return "Only the displayed effects will be requested."
+    case .result: return "Completed changes remain applied; pending choices are still yours."
+    }
+  }
+  private var stepLabel: String {
+    switch session.step {
+    case .connection: return "1 · CLI"
+    case .client: return "2 · Client"
+    case .capabilities: return "3 · Capabilities"
+    case .review: return "4 · Review"
+    case .result: return "Result"
+    }
+  }
+  private func refreshCatalog() {
+    if model.inspection.value?.managementActions?.contains("query-tools") == true,
+      !model.inspection.isStale, !tools.loading
+    {
+      tools.refresh(model.currentConnection)
+    }
+  }
+  private func finish() {
+    navigation.setup.resumeAvailable = !session.remainingCapabilities.isEmpty
     model.finishWelcome()
-    open(destination, nil)
+    open(.overview, nil)
   }
 }

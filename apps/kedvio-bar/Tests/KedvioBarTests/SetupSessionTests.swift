@@ -6,13 +6,17 @@ struct SetupSessionTests {
     checkEqual(AppSection.allCases.filter(\.requiresWindow), [.pack])
     var setup = SetupSession()
     setup.client = "codex"
-    setup.step = .mechanism
-    setup.reviewID = "current-review"
+    setup.step = .capabilities
+    setup.selectedCapabilities = ["optimizer"]
+    setup.beginReview(capability: "optimizer", id: "current-review", action: .enableOptimizer)
     setup.receiveOperation(id: "old-review", status: "completed")
-    checkEqual(setup.step, .mechanism)
+    checkEqual(setup.step, .review)
     setup.receiveOperation(id: "current-review", status: "partial")
-    checkEqual(setup.step, .mechanism)
-    setup.receiveOperation(id: "current-review", status: "completed")
+    checkEqual(setup.step, .result)
+    checkTrue(setup.completedCapabilities.isEmpty)
+    setup.continueSelection()
+    setup.beginReview(capability: "optimizer", id: "retry-review", action: .enableOptimizer)
+    setup.receiveOperation(id: "retry-review", status: "completed")
     checkEqual(setup.step, .result)
     setup.restartIfCompleted(connected: true)
     checkEqual(setup.step, .client)
@@ -20,7 +24,7 @@ struct SetupSessionTests {
     checkNil(setup.reviewID)
     setup.step = .result
     setup.invalidateReview()
-    checkEqual(setup.step, .mechanism)
+    checkEqual(setup.step, .capabilities)
     checkNil(setup.reviewID)
     let navigation = AppNavigation()
     checkTrue(!navigation.request(.pack, reviewActive: true))

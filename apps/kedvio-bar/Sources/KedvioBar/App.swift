@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       arguments.contains("--workspace")
       ? .pack : arguments.contains("--settings") ? .settings : .overview
     navigation.select(initial)
-    if initial != .overview { AppModel.shared.finishWelcome() }
+    if initial != .overview { AppModel.shared.showingWelcome = false }
     applyAppearance()
     AppModel.shared.refresh()
     if initial.requiresWindow { showPack() }
@@ -52,8 +52,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     } else if navigation.request(
       section, client: client, reviewActive: AppModel.shared.managementPreview != nil)
     {
-      AppModel.shared.finishWelcome()
+      AppModel.shared.showingWelcome = false
     }
+  }
+
+  func showContext(_ task: AppTask) {
+    let window = taskWindows.window(for: task) {
+      let coordinator = AppModel.shared.contextTask(task)
+      let window = NSWindow(
+        contentViewController: NSHostingController(
+          rootView: ContextTaskView(model: AppModel.shared, task: coordinator)))
+      window.title = "Context — Kedvio"
+      window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+      window.setContentSize(NSSize(width: 900, height: 640))
+      window.contentMinSize = NSSize(width: 720, height: 540)
+      window.center()
+      return window
+    }
+    applyAppearance()
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
   }
 
   private func showPack() {
@@ -116,9 +134,10 @@ struct KedvioBarApp: App {
   var body: some Scene {
     // TODO: replace "k.circle" with the final monochrome template asset once provided.
     MenuBarExtra("Kedvio", systemImage: "k.circle") {
-      MenuRootView(model: model, navigation: navigation) {
-        AppDelegate.current?.open(.pack)
-      }
+      MenuRootView(
+        model: model, navigation: navigation,
+        openPack: { AppDelegate.current?.open(.pack) },
+        openContextTask: { AppDelegate.current?.showContext($0) })
     }.menuBarExtraStyle(.window)
   }
 }

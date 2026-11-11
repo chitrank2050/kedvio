@@ -156,7 +156,8 @@ final class ManagementTests {
       checkEqual(model.managementPreview?.request.client, "codex")
       checkEqual(model.managementPreview?.request.action, .enableOptimizer)
       checkTrue(
-        !FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/AGENTS.md").path))
+        !FileManager.default.fileExists(
+          atPath: home.appendingPathComponent(".codex/AGENTS.md").path))
       let replacementID = model.managementPreview?.id
       model.regenerateReview(oldReview)
       checkEqual(model.managementPreview?.id, replacementID)

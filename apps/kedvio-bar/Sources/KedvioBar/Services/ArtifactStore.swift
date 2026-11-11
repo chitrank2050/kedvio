@@ -3,6 +3,7 @@ import Foundation
 
 final class ArtifactStore {
   let base: URL
+  private let ownershipLock = NSRecursiveLock()
   private var owned: Set<URL> = []
   private let lockFD: Int32
   private let owner: String
@@ -73,6 +74,8 @@ final class ArtifactStore {
   }
 
   func allocate() throws -> URL {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
     let directory = base.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(
       at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -82,6 +85,8 @@ final class ArtifactStore {
   }
 
   func stage(_ data: Data) throws -> StagedArtifact {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
     guard data.count <= 2 * 1024 * 1024 else { throw ArtifactError.invalid }
     let directory = try allocate()
     do {
@@ -95,6 +100,8 @@ final class ArtifactStore {
   }
 
   func artifact(in directory: URL) throws -> StagedArtifact {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
     guard owned.contains(directory) else { throw ArtifactError.invalid }
     let file = directory.appendingPathComponent("bundle")
     let values = try file.resourceValues(forKeys: [
@@ -113,6 +120,8 @@ final class ArtifactStore {
   func export(
     _ artifact: StagedArtifact, to destination: URL, control: ExportControl = ExportControl()
   ) throws {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
     try control.check()
     // Resolve the existing parent first: Foundation may leave a symlink parent
     // unresolved when the destination leaf does not exist yet.
@@ -142,6 +151,8 @@ final class ArtifactStore {
   }
 
   func discard(_ directory: URL) throws {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
     guard owned.contains(directory), directory.deletingLastPathComponent().path == base.path,
       (try directory.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true
     else { throw ArtifactError.invalid }
@@ -149,7 +160,11 @@ final class ArtifactStore {
     owned.remove(directory)
   }
 
-  func discardAll() { for directory in owned { try? discard(directory) } }
+  func discardAll() {
+    ownershipLock.lock()
+    defer { ownershipLock.unlock() }
+    for directory in owned { try? discard(directory) }
+  }
 
   private static func privateWrite(_ data: Data, to url: URL) throws {
     let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR)

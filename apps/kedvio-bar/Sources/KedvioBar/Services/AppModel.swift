@@ -21,6 +21,7 @@ final class AppModel: ObservableObject {
   @Published private(set) var selectingConnection = false
   @Published private(set) var connectionError: String?
   private var connectionGeneration = UUID()
+  private var connectionInspections: [UUID: Task<ConnectionSnapshot, Error>] = [:]
   private var connectionJob: Task<ConnectionSnapshot, Error>?
   private let connectionInspector: (ConnectionCandidate, URL?) async throws -> ConnectionSnapshot
   @Published var automaticRefresh: Bool {
@@ -47,8 +48,32 @@ final class AppModel: ObservableObject {
   @Published var exporting = false
   @Published var workspaceStatus: String?
   @Published var actionError: String?
+  let tools = ToolsCoordinator()
+  let settings = SettingsCoordinator()
+  private var contextJobs: [AppTask: ContextTaskCoordinator] = [:]
+  func supportsContext(_ kind: AppTask) -> Bool {
+    let action: String
+    switch kind {
+    case .outline: action = "query-outline"
+    case .map: action = "query-map"
+    case .expand: action = "query-artifact"
+    case .learn: action = "query-learn-preview"
+    default: return false
+    }
+    return inspection.value?.managementActions?.contains(action) == true && !inspection.isStale
+  }
+  func contextTask(_ kind: AppTask) -> ContextTaskCoordinator {
+    if let existing = contextJobs[kind] { return existing }
+    let coordinator = ContextTaskCoordinator()
+    coordinator.kind = kind
+    coordinator.activityChanged = { [weak self] in self?.objectWillChange.send() }
+    contextJobs[kind] = coordinator
+    return coordinator
+  }
+  let cliSetup: CLISetupCoordinator
   let packagedEngine: PackagedEngine?
   private var reviewService: ManagementService?
+  private var reviewIntent: NativeManagementRequest?
   @Published var mcpArtifactIds = "" {
     didSet {
       if mcpArtifactIds != oldValue {
@@ -72,6 +97,7 @@ final class AppModel: ObservableObject {
   private let managementHome: URL?
   private let preferences: Preferences
   private(set) var store: ArtifactStore?
+  private let jobs = NativeJobs()
   private var generation = UUID()
   private var packGeneration = UUID()
   private var reportJob: Task<Void, Never>?
@@ -93,6 +119,7 @@ final class AppModel: ObservableObject {
     connectionInspector: ((ConnectionCandidate, URL?) async throws -> ConnectionSnapshot)? = nil
   ) {
     self.preferences = preferences
+    self.cliSetup = CLISetupCoordinator(executable: preferences.executable, root: preferences.root)
     self.connectionInspector =
       connectionInspector ?? { candidate, home in
         try await ConnectionSelection().validate(candidate, home: home)
@@ -164,7 +191,9 @@ final class AppModel: ObservableObject {
   }
 
   func selectConnection(_ candidate: ConnectionCandidate) async {
-    guard !packing, !exporting, !managementBusy, !shuttingDown else {
+    guard !packing, !exporting, !managementBusy,
+      !contextJobs.values.contains(where: { $0.exporting }), !shuttingDown
+    else {
       connectionError = "Wait for the current operation before changing the CLI connection."
       return
     }
@@ -177,7 +206,9 @@ final class AppModel: ObservableObject {
     let home = managementHome
     let job = Task { try await inspector(candidate, home) }
     connectionJob = job
+    connectionInspections[request] = job
     defer {
+      connectionInspections.removeValue(forKey: request)
       if connectionGeneration == request {
         selectingConnection = false
         connectionJob = nil
@@ -190,7 +221,9 @@ final class AppModel: ObservableObject {
         job.cancel()
       }
       guard connectionGeneration == request, !Task.isCancelled, !shuttingDown else { return }
-      guard !packing, !exporting, !managementBusy else {
+      guard !packing, !exporting, !managementBusy,
+        !contextJobs.values.contains(where: { $0.exporting })
+      else {
         throw CLIError.cancelled
       }
       try CoreConnection(executable: candidate.executable, root: candidate.root).validate(
@@ -211,19 +244,30 @@ final class AppModel: ObservableObject {
     root = snapshot.candidate.root.path
     preferences.executable = executable
     preferences.root = root
+    cliSetup.useConnection(snapshot.candidate)
     inspection.update(.success(snapshot.inspection))
     version = snapshot.inspection.coreVersion
     connectionError = nil
     refresh()
   }
+  var currentConnection: CoreConnection {
+    CoreConnection(executable: executableURL, root: rootURL, home: managementHome)
+  }
   var configured: Bool { executable.hasPrefix("/") && root.hasPrefix("/") }
-  var busy: Bool { packing || exporting || managementBusy || selectingConnection }
+  var busy: Bool {
+    shuttingDown || packing || exporting || managementBusy || selectingConnection
+      || contextJobs.values.contains { $0.exporting }
+  }
   var managementCanCancel: Bool { activeManagement != nil }
   private var executableURL: URL { URL(fileURLWithPath: executable) }
   private var rootURL: URL { URL(fileURLWithPath: root) }
 
   func invalidate() {
+    settings.invalidate()
+    for coordinator in contextJobs.values { coordinator.invalidate() }
     generation = UUID()
+    tools.invalidate()
+    cliSetup.invalidate()
     packGeneration = UUID()
     reportJob?.cancel()
     refreshing = false
@@ -238,6 +282,7 @@ final class AppModel: ObservableObject {
     version = nil
     managementPreview = nil
     reviewService = nil
+    reviewIntent = nil
     managementStatus = nil
     managementOperation = nil
     diagnostics = nil
@@ -255,7 +300,7 @@ final class AppModel: ObservableObject {
     let current = generation
     let executable = executableURL
     let root = rootURL
-    reportJob = Task {
+    reportJob = jobs.start { [self] in
       let snapshot = await reportLoader(executable, root)
       guard current == generation else { return }
       if !Task.isCancelled {
@@ -292,7 +337,7 @@ final class AppModel: ObservableObject {
     let request = CLIRequest(
       executable: executableURL, arguments: ["doctor", "--json"], root: rootURL, deadline: 30,
       home: managementHome)
-    diagnosticJob = Task {
+    diagnosticJob = jobs.start { [self] in
       do {
         let result = try await CLIProcessRunner().run(request)
         let report = try JSONDecoder().decode(DoctorReport.self, from: result.stdout)
@@ -314,7 +359,7 @@ final class AppModel: ObservableObject {
         "-e", TerminalLaunch.script, "--", executable, root,
         (managementHome ?? FileManager.default.homeDirectoryForCurrentUser).path,
       ], root: rootURL, deadline: 30)
-    terminalJob = Task {
+    terminalJob = jobs.start { [self] in
       do { _ = try await CLIProcessRunner().run(request) } catch {
         if !Task.isCancelled {
           actionError =
@@ -343,7 +388,7 @@ final class AppModel: ObservableObject {
       executable: executableURL, root: rootURL, workspace: workspace, format: format, budget: budget
     )
     let current = packGeneration
-    packJob = Task {
+    packJob = jobs.start { [self] in
       do {
         let result = try await WorkspacePackService(store: store).pack(request)
         if current == packGeneration && !Task.isCancelled {
@@ -410,7 +455,7 @@ final class AppModel: ObservableObject {
     exporting = true
     let control = ExportControl()
     exportControl = control
-    exportJob = Task {
+    exportJob = jobs.start { [self] in
       do {
         try await Task.detached { try store.export(artifact, to: destination, control: control) }
           .value
@@ -429,103 +474,94 @@ final class AppModel: ObservableObject {
     }
   }
 
+  func reviewRequest(_ intent: NativeManagementRequest, service override: ManagementService? = nil)
+  {
+    guard !busy, !shuttingDown else { return }
+    if override == nil {
+      guard let core = inspection.value, !inspection.isStale, core.managementAvailable,
+        core.managementActions?.contains(intent.action.rawValue) == true
+          || core.integrations.contains(where: {
+            $0.client == intent.client && $0.supportedActions.contains(intent.action.rawValue)
+          })
+      else {
+        managementStatus =
+          "This CLI does not currently advertise that action. Refresh or choose a compatible CLI in Settings."
+        return
+      }
+    } else if intent.action != .installCore && intent.action != .installRelease {
+      return
+    }
+    let service = override ?? ManagementService(connection: currentConnection)
+    let current = generation
+    managementBusy = true
+    managementStatus = "Preparing the exact changes for review…"
+    managementJob = jobs.start { [self] in
+      do {
+        let preview = try await service.plan(intent)
+        if current == generation {
+          reviewService = service
+          reviewIntent = intent
+          managementPreview = preview
+          managementStatus = nil
+        }
+      } catch { if current == generation { managementStatus = managementMessage(error) } }
+      if current == generation { managementBusy = false }
+    }
+  }
+
   func reviewIntegration(
     _ action: ManagementAction, client: String, roots: [URL] = [], clientExecutable: URL? = nil
   ) {
-    guard !busy, let core = inspection.value, !inspection.isStale,
-      core.managementAvailable,
-      core.integrations.contains(where: {
-        $0.client == client && $0.supportedActions.contains(action.rawValue)
-      })
-        || (action == .setupClient && core.managementActions?.contains("setup-client") == true
-          && ["claude", "codex", "opencode"].contains(client))
-    else { return }
-    let service = ManagementService(
-      connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
-    let current = generation
-    managementBusy = true
-    managementStatus = "Preparing review…"
-    managementJob = Task {
-      do {
-        let preview = try await service.plan(
-          action, client: client, roots: roots,
-          artifactIds: action == .connectMcp
-            ? mcpArtifactIds.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(
-              String.init) : [], clientExecutable: clientExecutable)
-        if current == generation {
-          reviewService = service
-          managementPreview = preview
-          managementStatus = nil
-        }
-      } catch {
-        if current == generation { managementStatus = managementMessage(error) }
-      }
-      managementBusy = false
+    switch action {
+    case .enableOptimizer: reviewRequest(.optimizer(client: client, enabled: true))
+    case .disableOptimizer: reviewRequest(.optimizer(client: client, enabled: false))
+    case .connectMcp:
+      reviewRequest(
+        .connectMcp(
+          client: client, roots: roots,
+          artifacts: mcpArtifactIds.split(whereSeparator: { $0.isWhitespace || $0 == "," }).map(
+            String.init)))
+    case .disconnectMcp: reviewRequest(.disconnectMcp(client: client))
+    case .setupClient: reviewRequest(.setupClient(client: client, executable: clientExecutable))
+    default:
+      managementStatus = "Choose this action from its corresponding tool or settings control."
     }
   }
 
-  func reviewEngineInstallation() {
-    guard !busy, root.hasPrefix("/"), let seed = packagedEngine else { return }
+  func reviewEngineInstallation(rootPath: String? = nil) {
+    guard !busy, let seed = packagedEngine else { return }
+    do {
+      let candidate = try ConnectionCandidate(
+        executablePath: seed.executable.path, rootPath: rootPath ?? root)
+      let service = ManagementService(
+        connection: CoreConnection(
+          executable: candidate.executable, root: candidate.root, home: managementHome),
+        home: managementHome, bootstrapEngine: seed)
+      reviewRequest(
+        .installSeed(executable: seed.executable, sha256: seed.sha256), service: service)
+    } catch { managementStatus = error.localizedDescription }
+  }
+
+  func reviewReleaseInstallation(_ release: CoreRelease, root: URL) {
+    guard let seed = packagedEngine, !busy else { return }
     let service = ManagementService(
-      connection: CoreConnection(executable: seed.executable, root: rootURL), home: managementHome)
-    let current = generation
-    managementBusy = true
-    managementStatus = "Preparing engine installation review…"
-    managementJob = Task {
-      do {
-        let preview = try await service.planInstallation(seed: seed.executable, sha256: seed.sha256)
-        if current == generation {
-          reviewService = service
-          managementPreview = preview
-          managementStatus = nil
-        }
-      } catch { if current == generation { managementStatus = managementMessage(error) } }
-      managementBusy = false
-    }
+      connection: CoreConnection(executable: seed.executable, root: root, home: managementHome),
+      home: managementHome, bootstrapEngine: seed)
+    reviewRequest(.installRelease(selectionID: release.id), service: service)
   }
 
   func reviewTerminalLink() {
-    guard !busy, let core = inspection.value, !inspection.isStale,
-      core.managementActions?.contains("link-terminal") == true
-    else { return }
-    let service = ManagementService(
-      connection: CoreConnection(executable: executableURL, root: rootURL), home: managementHome)
-    let home = (managementHome ?? FileManager.default.homeDirectoryForCurrentUser)
-      .resolvingSymlinksInPath()
-    let current = generation
-    managementBusy = true
-    managementJob = Task {
-      do {
-        let preview = try await service.planTerminalLink(
-          destination: home.appendingPathComponent(".local/bin/kedvio"))
-        if current == generation {
-          reviewService = service
-          managementPreview = preview
-          managementStatus = nil
-        }
-      } catch { if current == generation { managementStatus = managementMessage(error) } }
-      managementBusy = false
-    }
+    let home = managementHome ?? FileManager.default.homeDirectoryForCurrentUser
+    reviewRequest(.terminalLink(destination: home.appendingPathComponent(".local/bin/kedvio")))
   }
 
   func regenerateReview(_ preview: ManagementPreview) {
-    guard !busy, managementPreview?.id == preview.id else { return }
+    guard !busy, managementPreview?.id == preview.id, let intent = reviewIntent,
+      let service = reviewService
+    else { return }
     managementPreview = nil
-    managementStatus = "Preparing a new review against the current connection…"
-    switch preview.request.action {
-    case .installCore: reviewEngineInstallation()
-    case .linkTerminal: reviewTerminalLink()
-    default:
-      guard let client = preview.request.client else { return }
-      mcpArtifactIds = (preview.request.artifactIds ?? []).joined(separator: " ")
-      reviewIntegration(
-        preview.request.action, client: client,
-        roots: (preview.request.workspaceRoots ?? []).map { URL(fileURLWithPath: $0) },
-        clientExecutable: preview.request.clientExecutable.map { URL(fileURLWithPath: $0) })
-    }
-    if !managementBusy {
-      managementStatus = "The connection is no longer ready. Refresh and review the action again."
-    }
+    reviewRequest(
+      intent, service: [.installCore, .installRelease].contains(intent.action) ? service : nil)
   }
 
   func applyReviewedIntegration() {
@@ -539,7 +575,24 @@ final class AppModel: ObservableObject {
     managementBusy = true
     activeManagement = (service, preview.id, current)
     managementStatus = "Applying reviewed changes. A commit already in progress will finish safely."
-    managementJob = Task {
+    managementJob = jobs.start { [self] in
+      let monitor = Task { [weak self] in
+        while !Task.isCancelled {
+          do {
+            try await Task.sleep(nanoseconds: 500_000_000)
+            let operation = try await service.operation(preview.id)
+            guard let self, current == self.generation, !Task.isCancelled else { return }
+            self.managementOperation = operation
+            if !operation.terminal, let phase = operation.phase {
+              self.managementStatus =
+                "Core stage: " + phase.replacingOccurrences(of: "_", with: " ")
+            }
+          } catch {
+            if Task.isCancelled { return }
+            // The durable operation may not exist until Apply begins; its final reply is authoritative.
+          }
+        }
+      }
       var installedConnection: ConnectionSnapshot?
       do {
         let result = try await service.apply(preview)
@@ -558,7 +611,7 @@ final class AppModel: ObservableObject {
         if current == generation {
           switch result.status {
           case "completed":
-            managementStatus = "Changes applied and verified. Measurement consent was not changed."
+            managementStatus = "Changes applied and verified."
           case "cancelled": managementStatus = "Cancelled before changes began."
           case "partial":
             managementStatus =
@@ -569,8 +622,11 @@ final class AppModel: ObservableObject {
       } catch {
         if current == generation { managementStatus = managementMessage(error) }
       }
+      monitor.cancel()
+      await monitor.value
       activeManagement = nil
       managementBusy = false
+      tools.invalidate(clear: false)
       if current == generation {
         if let installedConnection {
           commitConnection(installedConnection)
@@ -606,6 +662,10 @@ final class AppModel: ObservableObject {
 
   func shutdown() async {
     shuttingDown = true
+    await settings.shutdown()
+    await tools.shutdown()
+    await cliSetup.shutdown()
+    for coordinator in contextJobs.values { await coordinator.shutdown() }
     connectionGeneration = UUID()
     connectionJob?.cancel()
     selectingConnection = false
@@ -625,6 +685,10 @@ final class AppModel: ObservableObject {
     await diagnosticJob?.value
     await terminalJob?.value
     await exportJob?.value
+    for pending in connectionInspections.values { pending.cancel() }
+    let inspections = Array(connectionInspections.values)
+    for pending in inspections { _ = await pending.result }
+    await jobs.shutdown()
     store?.discardAll()
   }
 }

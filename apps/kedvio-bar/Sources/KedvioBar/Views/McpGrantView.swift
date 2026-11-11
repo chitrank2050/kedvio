@@ -5,11 +5,13 @@ struct McpGrantView: View {
   @ObservedObject var model: AppModel
   let client: String
   let unavailable: Bool
+  let showsReview: Bool
   @ObservedObject private var grant: ConnectionGrant
-  init(model: AppModel, client: String, unavailable: Bool) {
+  init(model: AppModel, client: String, unavailable: Bool, showsReview: Bool = true) {
     self.model = model
     self.client = client
     self.unavailable = unavailable
+    self.showsReview = showsReview
     grant = model.grant(for: client)
   }
   var body: some View {
@@ -41,10 +43,12 @@ struct McpGrantView: View {
             .font(KedvioTypography.caption).foregroundStyle(KedvioStyle.secondary)
         }.padding(.top, 8)
       }.font(KedvioTypography.body)
-      Button("Review connection…") {
-        model.mcpArtifactIds = grant.artifactIds
-        model.reviewIntegration(.connectMcp, client: client, roots: grant.roots)
-      }.disabled(grant.roots.isEmpty || grant.roots.count > 8)
+      if showsReview {
+        Button("Review connection…") {
+          model.mcpArtifactIds = grant.artifactIds
+          model.reviewIntegration(.connectMcp, client: client, roots: grant.roots)
+        }.disabled(grant.roots.isEmpty || grant.roots.count > 8)
+      }
     }.padding(KedvioSpacing.content).background(
       KedvioStyle.canvas, in: RoundedRectangle(cornerRadius: KedvioGeometry.surfaceRadius)
     )

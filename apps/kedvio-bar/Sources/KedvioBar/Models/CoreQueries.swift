@@ -22,6 +22,16 @@ struct ToolSnapshot: Decodable, Identifiable {
 struct ToolClientSnapshot: Decodable {
   let client: String
   let status: String
+  var statusLabel: String {
+    switch status {
+    case "configured": return "Configuration verified"
+    case "recorded": return "Installation recorded"
+    case "not-configured": return "Not configured"
+    case "unmanaged": return "Managed externally"
+    case "drifted": return "Needs review"
+    default: return "Inspection unavailable"
+    }
+  }
 }
 
 /// Results are accepted only for the selected executable, state and requested report kind.

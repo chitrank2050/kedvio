@@ -4,7 +4,31 @@ import Foundation
 struct ManagementService {
   let connection: CoreConnection
   var home: URL? = nil
+  var bootstrapEngine: PackagedEngine? = nil
   var operationDeadline: TimeInterval = 600
+
+  func plan(_ request: NativeManagementRequest) async throws -> ManagementPreview {
+    switch request {
+    case .optimizer(let client, let enabled):
+      return try await plan(enabled ? .enableOptimizer : .disableOptimizer, client: client)
+    case .connectMcp(let client, let roots, let artifacts):
+      return try await plan(.connectMcp, client: client, roots: roots, artifactIds: artifacts)
+    case .disconnectMcp(let client): return try await plan(.disconnectMcp, client: client)
+    case .setupClient(let client, let executable):
+      return try await plan(.setupClient, client: client, clientExecutable: executable)
+    case .tool(let action, let id, let clients, let executable):
+      return try await planTool(
+        action.action, toolID: id, clients: clients, clientExecutable: executable)
+    case .removeManaged(let clients): return try await planManagedRemoval(clients: clients)
+    case .installSeed(let executable, let sha256):
+      return try await planInstallation(seed: executable, sha256: sha256)
+    case .installRelease(let id): return try await planReleaseInstallation(selectionID: id)
+    case .terminalLink(let destination): return try await planTerminalLink(destination: destination)
+    case .measurement(let request): return try await planMeasurement(request)
+    case .learned(let snapshotID, let rules):
+      return try await planLearnedRules(snapshotID: snapshotID, ruleIDs: rules)
+    }
+  }
 
   func planLearnedRules(snapshotID: String, ruleIDs: [String]) async throws -> ManagementPreview {
     guard CoreDecoder.validID(snapshotID), !ruleIDs.isEmpty, ruleIDs.count <= 32,
@@ -188,7 +212,14 @@ struct ManagementService {
     var request = CLIRequest(
       executable: connection.executable, arguments: ["manage"] + arguments + ["--json"],
       root: connection.root, deadline: commit ? operationDeadline : 10)
-    request.home = home
+    if let bootstrapEngine {
+      let verified = try await Task.detached { try bootstrapEngine.verifiedExecutable() }.value
+      guard samePath(verified.path, connection.executable) else {
+        throw ManagementError.mismatchedContext
+      }
+      try Task.checkCancellation()
+    }
+    request.home = home ?? connection.home
     request.acceptNonzeroExit = true
     request.finishCommit = commit
     return try await CLIProcessRunner().run(request)

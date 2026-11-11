@@ -46,13 +46,13 @@ struct PresentationTests {
 
     }
     navigation.setup.client = "codex"
-    navigation.setup.step = .mechanism
+    navigation.setup.step = .capabilities
     let reopened = NSHostingView(
       rootView: MenuRootView(
         model: model, navigation: navigation, availableScreen: CGSize(width: 1440, height: 900)))
     checkEqual(Int(reopened.fittingSize.width), 620)
     checkEqual(navigation.setup.client, "codex")
-    checkEqual(navigation.setup.step, .mechanism)
+    checkEqual(navigation.setup.step, .capabilities)
     await model.shutdown()
   }
 
