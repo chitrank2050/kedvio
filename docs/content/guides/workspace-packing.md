@@ -37,6 +37,8 @@ JSON, YAML, TOML and CSV remain in their original format. Automatic TOON convers
 
 `--explain` prints a schema-1 JSON manifest with final selected file paths, full/outline/skipped modes, content byte/estimated-token counts and the complete bundle estimate. It exports no source bodies and does not modify `--output`; that destination is still excluded from selection. Budget validation uses the requested source bundle format, not the manifest size. The manifest enumerates selected records, not every ignored/binary/symlinked or otherwise omitted path. Reported paths and contents are screened under the ordinary redaction contract.
 
+A filename in the bundle does not prove its implementation details survived: outline mode omits bodies. Review `--explain` and use repeated `--include` options for files your task requires, with enough budget to retain their full contents. Additional retrieval consumes context beyond the initial bundle.
+
 ## Estimated budget and compaction
 
 Tokens are estimated as `ceil(UTF-8 bytes / 4)` over the complete serialized document, including paths, metadata and delimiters. This is an enforceable limit on the estimate, not a guarantee about a provider's tokenizer or remaining model window.

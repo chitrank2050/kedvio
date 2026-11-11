@@ -24,6 +24,8 @@ Ranking uses damping 0.85, uniform redistribution of dangling-node rank, at most
 
 `kedvio map . --focus src/main.rs --focus src/core.rs --max-tokens 1000` prioritizes selected supported files, then their immediate verified import dependencies and importers, then the remaining graph. Existing PageRank order is retained within each group and scores are unchanged. This changes digest selection under the existing complete-document budget; it does not add semantic search or compiler-resolved calls. Up to 128 focus files are accepted. Relative paths are resolved from the selected workspace; missing, unsupported/ignored or outside-workspace files fail before output. The graph still reads the ordinary eligible source workspace; focus is not a filesystem access grant or a persistent index.
 
+A focused map can still omit a file needed to answer your question because an import is unresolved or the budget excludes it. Review the selected paths, inspect the source, and explicitly include required files in a pack when you need function bodies. Focus alone does not establish complete task context.
+
 ## Supported resolution and deliberate limits
 
 - **Rust:** Conventional `lib.rs`/`main.rs` roots and explicit out-of-line `mod name;` declarations, including `name.rs` and `name/mod.rs`. Recognizes `crate`, `self`, `super`, grouped imports, aliases and globs. Imported module paths must exist in the declared module tree; terminal symbol imports must match a recognized declaration in their owner file. Custom `#[path]` modules, inline module imports, re-export chains, external crate names and ambiguous module files stay unlinked. Conditional compilation and Cargo target configuration are not evaluated.

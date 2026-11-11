@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "scope": "Reviewed file/fact availability on the existing pinned public source subsets; no model answers or automatic task-to-focus inference",
+  "map_estimated_budget": 500,
+  "pack_estimated_budget": 12000,
+  "questions": [
+    {
+      "id": "rust-set-expiration",
+      "language": "rust",
+      "commit": "3d93b42bc363220f85af4fc9e1bebd35b588a4a3",
+      "question": "How does SET parse a millisecond expiry, pass it to the database, and convert it into a deadline?",
+      "focus": "src/cmd/set.rs",
+      "required_files": ["src/cmd/set.rs", "src/db.rs"],
+      "facts": [
+        {"id": "milliseconds", "file": "src/cmd/set.rs", "text": "Duration::from_millis(ms)"},
+        {"id": "handoff", "file": "src/cmd/set.rs", "text": "db.set(self.key, self.value, self.expire)"},
+        {"id": "deadline", "file": "src/db.rs", "text": "Instant::now() + duration"}
+      ]
+    },
+    {
+      "id": "python-get-session",
+      "language": "python",
+      "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+      "question": "How does the public GET helper create a temporary session, prepare a request and send it?",
+      "focus": "src/requests/api.py",
+      "required_files": ["src/requests/api.py", "src/requests/sessions.py"],
+      "facts": [
+        {"id": "temporary-session", "file": "src/requests/api.py", "text": "with sessions.Session() as session:"},
+        {"id": "preparation", "file": "src/requests/sessions.py", "text": "prep = self.prepare_request(req)"},
+        {"id": "send", "file": "src/requests/sessions.py", "text": "resp = self.send(prep, **send_kwargs)"}
+      ]
+    },
+    {
+      "id": "typescript-priority-insertion",
+      "language": "typescript",
+      "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8",
+      "question": "How are equal-priority tasks appended and the insertion point for a higher priority found?",
+      "focus": "source/priority-queue.ts",
+      "required_files": ["source/priority-queue.ts", "source/lower-bound.ts"],
+      "facts": [
+        {"id": "tail-priority", "file": "source/priority-queue.ts", "text": "this.#queue.at(-1)!.priority! >= priority"},
+        {"id": "binary-insertion", "file": "source/priority-queue.ts", "text": "lowerBound(this.#queue, element"},
+        {"id": "equal-priority-position", "file": "source/lower-bound.ts", "text": "comparator(array[it]!, value) <= 0"}
+      ]
+    }
+  ]
+}
