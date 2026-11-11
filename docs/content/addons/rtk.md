@@ -16,3 +16,7 @@ slug: "addons/rtk"
    - **Codex & OpenCode:** Managed rules in workspace `AGENTS.md` instruct the agent to prefix verbose CLI tools directly.
 3. **Sub-Millisecond Fail-Open Execution:** If the RTK binary is missing, disabled, or encounters an internal execution error, the original command executes unmodified. The agent session is never interrupted.
 4. **Local Metrics Accounting:** When metrics recording is enabled (`kedvio metrics enable`), Kedvio tracks input and output byte sizes. View savings anytime via `kedvio savings --include-rtk` or interactively in `kedvio dashboard`.
+
+## Diagnostic limits
+
+Filtering can omit details such as exact file/line locations. Run the underlying command directly when complete diagnostics, source text or whitespace matter. Kedvio cannot recover information removed by RTK before its own optimizer receives the result. On already compact filtered output, another optimizer may add no reduction while still adding execution time.
