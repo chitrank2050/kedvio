@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "date": "2026-11-11",
+  "scope": "actual catalog-pinned RTK lifecycle in one disposable Mac home; no personal profiles or native client sessions",
+  "source_commit": "a4deea4",
+  "binary": "/private/tmp/kedvio-cli-tool-lifecycle-20261111/bin/kedvio",
+  "binary_version": "kedvio 0.3.2",
+  "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+  "installation_metadata_sha256": "cfcf55f3c239059ae6dbdae2e1ba25c56d24997805904a2451d618228976c0b3",
+  "source_provenance": "installed with cargo install --path target/package/kedvio-0.3.2 --locked --offline --target-dir target --root /private/tmp/kedvio-cli-tool-lifecycle-20261111; extracted archive provenance retained in package-followup.json",
+  "test_home": "/private/tmp/kedvio-real-tool-lifecycle-0_boz_vj",
+  "environment": {
+    "HOME": "/private/tmp/kedvio-real-tool-lifecycle-0_boz_vj",
+    "KEDVIO_ROOT": "/private/tmp/kedvio-real-tool-lifecycle-0_boz_vj/state",
+    "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+    "TMPDIR": "/private/tmp/kedvio-real-tool-lifecycle-0_boz_vj",
+    "SHELL": "/bin/zsh",
+    "NO_COLOR": "1"
+  },
+  "tool": {
+    "id": "rtk",
+    "version": "rtk 0.49.0",
+    "archive_sha256": "sha256:bbbfebabb22686993a80da731aa4d5d35116fb8ae24abb00608efa028e13ae01",
+    "checksum_matches": "embedded assets/catalog.toml aarch64-apple-darwin checksum",
+    "binary_sha256_before_fault": "055ef1cd1aa0afb96c854bddf43d24af10dcac5a6288ed44519cb1cc10b093a9",
+    "binary_sha256_after_repair": "055ef1cd1aa0afb96c854bddf43d24af10dcac5a6288ed44519cb1cc10b093a9",
+    "binary_sha256_retained_after_removal": "055ef1cd1aa0afb96c854bddf43d24af10dcac5a6288ed44519cb1cc10b093a9"
+  },
+  "commands": [
+    [
+      "manage",
+      "plan",
+      "--action",
+      "install-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "apply",
+      "--id",
+      "ceaabb3ef83cc2fb8914a69509a2cf99",
+      "--json"
+    ],
+    [
+      "manage",
+      "plan",
+      "--action",
+      "update-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "plan",
+      "--action",
+      "rollback-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "plan",
+      "--action",
+      "repair-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "apply",
+      "--id",
+      "ae4a49849025e9e7a531aa5c808c3925",
+      "--json"
+    ],
+    [
+      "manage",
+      "plan",
+      "--action",
+      "repair-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "apply",
+      "--id",
+      "a5b7bc770bc0d2f9feadb07836c712e5",
+      "--json"
+    ],
+    [
+      "manage",
+      "plan",
+      "--action",
+      "remove-tool",
+      "--tool-id",
+      "rtk",
+      "--managed-client",
+      "claude",
+      "--json"
+    ],
+    [
+      "manage",
+      "apply",
+      "--id",
+      "c11f3c537ba10ce9fbbb73391727dd16",
+      "--json"
+    ]
+  ],
+  "fixture_changes": [
+    "Before install: create .claude/settings.json with user_setting=KEEP in fresh home",
+    "After first repair plan: add unrelated after_review=PRESERVE setting; old apply must refuse stale_plan",
+    "After refusal: back up disposable rtk-bin bytes outside managed state, replace test-only binary with executable shell script exiting 9, then create a fresh repair plan",
+    "After repair: verify exact binary checksum and version before remove-tool"
+  ],
+  "results": [
+    {
+      "check": "install",
+      "exit_code": 0,
+      "result": {
+        "committed": [
+          "rtk",
+          "install-tool:rtk:claude",
+          "selected_tool_lifecycle"
+        ],
+        "id": "ceaabb3ef83cc2fb8914a69509a2cf99",
+        "message": null,
+        "schema": 1,
+        "status": "completed"
+      },
+      "elapsed_seconds": 90.741
+    },
+    {
+      "check": "reject_current_update",
+      "exit_code": 1,
+      "result": {
+        "error": {
+          "code": "already_current",
+          "message": "already_current: the active tool already matches the embedded catalog"
+        },
+        "schema": 1
+      }
+    },
+    {
+      "check": "reject_missing_rollback",
+      "exit_code": 1,
+      "result": {
+        "error": {
+          "code": "rollback_unavailable",
+          "message": "rollback_unavailable: no receipt-backed previous version is available"
+        },
+        "schema": 1
+      }
+    },
+    {
+      "check": "reject_stale_repair",
+      "exit_code": 1,
+      "result": {
+        "error": {
+          "code": "stale_plan",
+          "message": "stale_plan: state changed; review a new plan"
+        },
+        "schema": 1
+      }
+    },
+    {
+      "check": "repair",
+      "exit_code": 0,
+      "result": {
+        "committed": [
+          "rtk",
+          "repair-tool:rtk:claude",
+          "selected_tool_lifecycle"
+        ],
+        "id": "a5b7bc770bc0d2f9feadb07836c712e5",
+        "message": null,
+        "schema": 1,
+        "status": "completed"
+      },
+      "elapsed_seconds": 91.114
+    },
+    {
+      "check": "remove",
+      "exit_code": 0,
+      "result": {
+        "committed": [
+          "remove-tool:rtk:claude",
+          "retained-removed-tool:rtk",
+          "selected_tool_lifecycle"
+        ],
+        "id": "c11f3c537ba10ce9fbbb73391727dd16",
+        "message": null,
+        "schema": 1,
+        "status": "completed"
+      }
+    }
+  ],
+  "postconditions": {
+    "unrelated_user_settings_preserved": true,
+    "active_tool_absent": true,
+    "owned_tool_receipt_absent": true,
+    "owned_instructions_absent": true,
+    "hook_entries_removed": true,
+    "original_binary_retained_in_recovery_backup": true
+  },
+  "limitations": [
+    "One tool, catalog pin 0.49.0, macOS aarch64, Claude hook configuration only",
+    "Same-version update refusal is not a cross-version upgrade test; rollback refusal is not a real two-version rollback test",
+    "No real Claude session, other-client lifecycle, provider cache/billing, or savings qualification",
+    "Initial full Rust run was sandbox-blocked on local fixture listeners; rerun with fixture-server permissions required"
+  ],
+  "boundaries": {
+    "PLAN_md": "unchanged",
+    "app": "unchanged",
+    "public_distribution": "disabled"
+  },
+  "stable_command_surface": {
+    "stable_binary": "/private/tmp/kedvio-cli-gap-bench/stable/kedvio",
+    "stable_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "commands_compared": [
+      "--help"
+    ],
+    "removed_top_level_commands": [],
+    "additional_visible_commands": [
+      "inspect",
+      "manage",
+      "serve"
+    ],
+    "scope": "top-level command presence only; behavior compatibility checks are recorded separately in package-followup.json"
+  },
+  "validation": {
+    "cargo_fmt_check": "passed",
+    "cargo_clippy_all_targets_warnings_denied": "passed",
+    "cargo_test": {
+      "passed": 650,
+      "ignored": 3,
+      "suites": 76,
+      "seconds": 98.26
+    },
+    "cargo_doc_no_deps": "passed",
+    "docs_checker": "30 entrypoints / 94 links and fragments; PLAN/app byte hashes unchanged",
+    "git_diff_check": "passed"
+  }
+}
