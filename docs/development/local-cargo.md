@@ -151,3 +151,12 @@ rtk cargo clippy --all-targets
 rtk cargo test
 rtk cargo doc --no-deps
 ```
+
+## Check CLI source-package contents
+
+```sh
+python3 tests/release/package-contents.py
+cargo package --allow-dirty --offline
+```
+
+The manifest scopes source archives to CLI source, assets, Rust tests/fixtures, release history and licenses. The guard checks the actual Cargo file list; `cargo package` also builds the extracted archive. These commands create a local candidate only. `--allow-dirty` records the dirty source state; do not describe it as a published or clean release artifact. Public distribution remains governed by the release policy and explicit launch authorization.

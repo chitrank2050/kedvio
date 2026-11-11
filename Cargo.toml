@@ -10,6 +10,16 @@ license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["mcp", "claude", "codex", "developer-tools", "agent-tools"]
 categories = ["command-line-utilities", "development-tools"]
+# Source archives contain the CLI, embedded assets and reproducible Rust tests.
+include = [
+    "/src/**",
+    "/assets/**",
+    "/tests/*.rs",
+    "/tests/fixtures/**",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+]
 
 [dependencies]
 rmcp = { version = "=3.8.0", default-features = false, features = ["server", "transport-async-rw"] }
