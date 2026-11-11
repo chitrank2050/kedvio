@@ -29,3 +29,13 @@ See [Rust](rust-results.json), [TypeScript](typescript-results.json), and [Pytho
 ## Verification
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` and `cargo doc --no-deps` passed. The final Rust suite reports **648 passed, 3 ignored across 75 suites**. Python comparison harness: 9 tests passed; acceptance scripts compile and document links resolve. Independent source review found no remaining concrete high/medium blockers; a separate evidence review verified receipt values and current source hashes.
+
+## CLI stability follow-up
+
+Commit `0c484bc` fixes both optimizer paths returning shortened output after an artifact-store failure. New regressions first failed for Claude and OpenCode; after the fix, Claude emits no replacement and OpenCode retains the original. A fresh installation at `/private/tmp/kedvio-cli-recovery-20261111` has SHA-256 `a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5`. The source was built before the commit and matches its recorded source bytes. Full gates pass: **650 passed, 3 ignored across 76 suites**.
+
+[The follow-up receipt](stability-followup.json) retains exact CLI/client versions, hashes, commands and timings. Installed synthetic-client folding/retrieval and Codex guidance checks passed again. The installed generated OpenCode plugin passed supported/unsupported data checks under Node 24.14.0 without relaxing its production 250ms helper deadline. A deliberately slow helper returned the original and was reaped; the observed 284.6ms includes Node startup. This is an installed plugin boundary check, not native-client coverage under every load.
+
+The expanded isolated lifecycle checks cover setup preview, customized-hook refusal and retry, independent output/transcript consent, synthetic retained-version rollback, repair preview and uninstall preserving user settings/source logs. They do not qualify real tool download/update/repair or arbitrary client versions. Public CLI Markdown now lives under `docs/content`; old paths forward to it so frozen plan and historical evidence links remain usable. PLAN.md and app files were checked byte-for-byte unchanged.
+
+The subsequent local benchmark still reports transforming spawned optimizer p95 about **14.1–16.8ms**. Non-document added-over-control p95 was 3.8ms, but total p95 was 6.5ms: this does not close the sub-5ms target. A local diagnostic measured roughly 4ms per dirty `sync_data`; two such writes contribute to artifact persistence cost. No persistence guarantee or target was weakened to claim success. Earlier receipts remain historical results for their original binary, not substituted results for this follow-up.

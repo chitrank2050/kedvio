@@ -8,6 +8,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from plugin_acceptance import check_plugin
+from lifecycle_acceptance import check_lifecycle
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -70,9 +73,13 @@ def main():
         declined = subprocess.run([str(binary), "encode-toon"], input=unsupported.encode(), env=env, capture_output=True, timeout=10, check=True)
         assert not declined.stdout
         checks["shared_scalar_table_encoder"] = "pass"
+        plugin = check_plugin(binary, home)
+        lifecycle = check_lifecycle(binary, home)
         version = run("--version").stdout.decode().strip()
     result = {"schema": 1, "version": version, "binary": str(binary), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "install_receipt_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(), "checks": checks,
+              "plugin_acceptance": plugin,
+              "lifecycle_acceptance": lifecycle,
               "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + "\n")

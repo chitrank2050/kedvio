@@ -55,7 +55,7 @@ The setup wizard detects installed agents (Claude Code, OpenAI Codex CLI, OpenCo
 To run setup non-interactively in automation or container pipelines:
 
 ```bash
-# Preview actions without modifying disk
+# Preview setup without changing client configuration
 kedvio plan --client opencode
 
 # Apply setup non-interactively

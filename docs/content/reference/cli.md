@@ -24,7 +24,7 @@ Detects AI coding clients, downloads catalog-pinned tools into an isolated sandb
 
 - `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
 - `--yes`, `-y`: Non-interactive mode (skips confirmation prompts).
-- `--dry-run`: Preview planned actions without writing changes to disk.
+- `--dry-run`: Preview planned setup actions without applying installation or client-configuration changes.
 
 ```bash
 kedvio setup --client claude --yes
@@ -43,7 +43,7 @@ kedvio doctor
 Restores missing symlinks, fixes drifted client configurations, re-aligns prompt cache order, and repairs damaged tool installations back to catalog state.
 
 - `--yes`, `-y`: Automatically apply all repairs without interactive prompts.
-- `--dry-run`: Preview repair steps without modifying disk.
+- `--dry-run`: Preview repair steps without applying repairs.
 
 ```bash
 kedvio repair --yes
@@ -84,7 +84,7 @@ kedvio tools
 
 ### `kedvio plan`
 
-Displays the execution plan `kedvio setup` would execute without making changes to disk.
+Displays the execution plan `kedvio setup` would execute without applying the setup actions. Ordinary CLI startup may create Kedvio state directories.
 
 ```bash
 kedvio plan
@@ -344,7 +344,7 @@ Reverts all Kedvio-managed client configurations and removes tool packages from 
 
 - `--purge`: Also deletes the `kedvio` executable binary itself from `~/.local/bin`.
 - `--keep-cache`: Preserves the download cache directory under `~/.kedvio/cache`.
-- `--dry-run`: Previews uninstallation steps without making disk changes.
+- `--dry-run`: Previews uninstallation steps without removing installed tools or client configuration.
 - `--yes`, `-y`: Skips confirmation prompts.
 
 ```bash
