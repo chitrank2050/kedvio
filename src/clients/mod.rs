@@ -163,6 +163,19 @@ pub trait ClientAdapter {
         Vec::new()
     }
 
+    /// Compacts embedded configuration metadata or restores an unchanged owned snapshot.
+    /// `Some` selects compaction aggressiveness; `None` requests restoration.
+    fn compact_configuration(
+        &self,
+        _receipts: &std::path::Path,
+        _compact: Option<bool>,
+    ) -> Result<usize, KedvioError> {
+        Err(KedvioError::UnsupportedOperation {
+            client: self.id().into(),
+            operation: "embedded configuration compaction".into(),
+        })
+    }
+
     /// Stable client identifier (e.g. `"claude"`, `"codex"`).
     fn id(&self) -> &str;
 

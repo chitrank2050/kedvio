@@ -215,6 +215,9 @@ pub enum Command {
         /// Emit a bounded JSON digest.
         #[arg(long)]
         json: bool,
+        /// Prioritize a workspace-relative source file and immediate import neighbors.
+        #[arg(long)]
+        focus: Vec<PathBuf>,
         /// Maximum source-file bytes; larger files are omitted.
         #[arg(long, default_value_t = 1_048_576)]
         max_file_size: u64,
@@ -236,6 +239,18 @@ pub enum Command {
         /// Maximum bytes per file; larger files receive skip markers.
         #[arg(long, default_value_t = 1_048_576)]
         max_file_size: u64,
+        /// Include matching gitignore-style patterns; repeat to select several patterns.
+        #[arg(long)]
+        include: Vec<String>,
+        /// Exclude matching patterns after workspace ignores and explicit inclusion.
+        #[arg(long)]
+        exclude: Vec<String>,
+        /// Select tracked worktree files changed since a local commit (Git root only).
+        #[arg(long)]
+        changed_since: Option<String>,
+        /// Print a schema-1 selection manifest without exporting source content.
+        #[arg(long)]
+        explain: bool,
         /// Disable targeted credential masking.
         #[arg(long)]
         no_redact: bool,
@@ -263,6 +278,9 @@ pub enum Command {
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
+    /// Internal bounded scalar-table encoder shared with the OpenCode plugin.
+    #[command(hide = true)]
+    EncodeToon,
     /// Record one aggregate hook event.
     #[command(hide = true)]
     MetricsRecord {
@@ -783,6 +801,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             Err(_) => ExitCode::FAILURE,
         };
     }
+    if matches!(&cli.command, Command::EncodeToon) {
+        crate::optimizer::toon::encode_stdin();
+        return ExitCode::SUCCESS;
+    }
     if matches!(&cli.command, Command::OptimizeHook) {
         crate::commands::optimize::hook(paths);
         return ExitCode::SUCCESS;
@@ -1095,6 +1117,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             max_tokens,
             json,
             max_file_size,
+            focus,
         } => {
             let options = crate::commands::map::MapOptions {
                 dir,
@@ -1102,7 +1125,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 json,
                 max_file_size,
             };
-            match crate::commands::map::run(&options) {
+            match crate::commands::map::run_focused(&options, &focus) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("Error generating module map: {error}");
@@ -1117,6 +1140,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             format,
             max_file_size,
             no_redact,
+            include,
+            exclude,
+            changed_since,
+            explain,
         } => {
             let options = crate::commands::pack::PackOptions {
                 dir,
@@ -1126,7 +1153,23 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 max_file_size,
                 no_redact,
             };
-            match crate::commands::pack::run(paths, options) {
+            let selection = crate::commands::pack::PackSelection {
+                include,
+                exclude,
+                changed_since,
+            };
+            let result = if explain {
+                crate::commands::pack::explain_selected(&options, &selection).and_then(|manifest| {
+                    use std::io::Write;
+                    std::io::stdout()
+                        .lock()
+                        .write_all(manifest.as_bytes())
+                        .map_err(Into::into)
+                })
+            } else {
+                crate::commands::pack::run_selected(paths, options, &selection)
+            };
+            match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("Error packing workspace: {error}");
@@ -1145,7 +1188,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::OptimizeHook => unreachable!("internal hook handled before runtime setup"),
+        Command::EncodeToon | Command::OptimizeHook => {
+            unreachable!("internal hook handled before runtime setup")
+        }
         Command::Uninstall {
             keep_cache,
             dry_run,

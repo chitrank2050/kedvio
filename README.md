@@ -37,7 +37,7 @@
 
 ---
 
-**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It eliminates **40–80% of prompt and tool output tokens** across **Claude Code**, **OpenAI Codex**, and **OpenCode** using native transient hooks, deterministic prompt cache alignment, lexical symbol outlines, MCP schema compacting, and TOON tabular formatting—with **no installed background daemon or proxy**. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached; [explicit client setup](docs/reference/mcp-clients.md) preserves existing configuration and separates local connectivity from editor acceptance.
+**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached.
 
 > [!IMPORTANT]
 > **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no background process after ordinary commands. The optional stdio MCP session remains attached to its client and uses memory while active.
@@ -61,12 +61,10 @@
 
 Running agentic coding tools (like Claude Code, Codex, or OpenCode with local models) quickly hits two major context bottlenecks:
 
-1. **Schema Bloat:** Loading 4–5 MCP servers dumps 15,000–25,000 tokens of JSON schemas into every prompt before the model reads your first word.
+1. **Tool Context:** Advertised MCP tools can consume context. Disabling unused servers changes tool availability; editing registration-file whitespace does not establish a reduction in advertised schemas.
 2. **Noisy Tool Outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
 
-Other tools solve this by running an in-path HTTP proxy daemon (like Headroom or ExtraHeadroom) on `localhost:8787`. While that works, it forces you to keep a 200–500 MB daemon running in the background, adds 20–50ms network latency to every streaming token, intercepts your API keys, and crashes your entire session if the proxy drops.
-
-Kedvio takes the opposite approach: **zero daemons, native transient hooks, and deterministic control plane optimization.**
+Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session. See the [dated competitive review](docs/evaluations/mac-companion/competitive-review.md) for competitors' documented deployment choices and the [CLI completion plan](docs/plans/cli-gap-closure.md) for evidence still required.
 
 ---
 
@@ -76,7 +74,7 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 +-------------------------------------------------------------------------+
 |                      KEDVIO CONTROL PLANE (NO INSTALLED DAEMON)                     |
 |  • Deterministic prompt cache alignment (alphabetical configs & rules)  |
-|  • MCP tool schema minification (kedvio mcp compact: -5k base tokens)   |
+|  • Embedded metadata edits (model-context savings unverified)   |
 |  • Lexical symbol outline mode (kedvio outline: slice file reads)     |
 |  • Adaptive failure learning from git history (kedvio learn)            |
 +------------------------------------+------------------------------------+
@@ -95,15 +93,9 @@ Kedvio takes the opposite approach: **zero daemons, native transient hooks, and 
 
 ---
 
-## Benchmark: Without vs With Kedvio
+## Measurement evidence
 
-| Action                                           | Without Kedvio                      | With Kedvio                   | Token Reduction                   |
-| :----------------------------------------------- | :---------------------------------- | :---------------------------- | :-------------------------------- |
-| **Inspect 500-line file**                        | 500 lines dumped into context       | `kedvio outline` (22 lines)   | **~95%**                          |
-| **Verbose test runner** (`cargo test`, `vitest`) | 80 KB raw stdout stream             | `rtk` filtered summary (2 KB) | **~97%**                          |
-| **MCP server loading** (4–5 tools)               | 15,000–25,000 schema tokens         | `kedvio mcp compact`          | **-5,000 to -10,000 base tokens** |
-| **Repetitive log loops**                         | Hundreds of duplicate failure lines | TOON tabular folding          | **~80%**                          |
-| **Background overhead**                          | 200–500 MB RAM (HTTP proxy daemon)  | **No installed daemon**       | **Attached MCP uses memory**      |
+The [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned Kedvio/Repomix versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
 
 ---
 
@@ -197,19 +189,19 @@ kedvio outline --json src/worker.py
 
 ### 3. MCP Schema Compacting (`kedvio mcp`)
 
-Inspect, toggle, and minify MCP server schemas across clients to reclaim thousands of base prompt tokens:
+Inspect and toggle MCP registrations. Experimental compaction edits only tool metadata explicitly embedded in JSON/JSONC configuration. Normal dynamically advertised server schemas are unchanged; model-context savings remain unverified:
 
 ```bash
 # View active tools across all clients
 kedvio mcp list
 
-# Minify tool schemas by stripping redundant descriptions and whitespace
+# Remove redundant metadata from explicitly embedded tool definitions
 kedvio mcp compact
 
-# Aggressively strip parameter documentation for maximum token savings
+# Also remove embedded tool descriptions
 kedvio mcp compact --aggressive
 
-# Restore original uncompacted schemas from backup
+# Restore only an unchanged, verified compacted configuration
 kedvio mcp uncompact
 
 # Disable heavy LSP servers during general coding sessions

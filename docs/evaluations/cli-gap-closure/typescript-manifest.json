@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "source_base": ".",
+  "scope": "Pinned public typescript source/ files only; no whole-repository or answer-quality claim",
+  "provenance": {
+    "repository": "sindresorhus/p-queue",
+    "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8",
+    "archive_sha256": "a01d53fcabbb21aacdb455d8bea096b9340430c1f7a406919c42d93f09ca81b1"
+  },
+  "fixtures": [
+    {
+      "source": "files/source/index.ts",
+      "path": "source/index.ts",
+      "sha256": "38c619a96e713bb0929cf9c97635bb55ef6fc8cf558431ed47cbb7673299ea8e",
+      "required": []
+    },
+    {
+      "source": "files/source/lower-bound.ts",
+      "path": "source/lower-bound.ts",
+      "sha256": "f5da31a5384648467beab7deba908b0c729c875823f7e6e578543837306a1f0b",
+      "required": []
+    },
+    {
+      "source": "files/source/options.ts",
+      "path": "source/options.ts",
+      "sha256": "c3db400807b8680fe8db0934685f7e3b6bd82ecaa60742d6fbca183fc43420d1",
+      "required": []
+    },
+    {
+      "source": "files/source/priority-queue.ts",
+      "path": "source/priority-queue.ts",
+      "sha256": "1bb3354b697cd97e4b0923add52f2f862bdba1988c064ffc1940ea47950fed49",
+      "required": []
+    },
+    {
+      "source": "files/source/queue.ts",
+      "path": "source/queue.ts",
+      "sha256": "af5137d512d886f95627b43e3423fb1bd9164efcb34fee22c4b962fd8a96610f",
+      "required": []
+    }
+  ]
+}

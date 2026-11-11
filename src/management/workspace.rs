@@ -32,7 +32,7 @@ pub(super) struct WorkspaceResult {
     warnings: Vec<String>,
 }
 fn result(kind: &'static str, content: String, warning: &str) -> Result<WorkspaceResult, Error> {
-    let content = pack::redact_credentials(&content).map_err(|_| Error::Storage)?;
+    let content = pack::redact_source_credentials(&content).map_err(|_| Error::Storage)?;
     if content.len() > CONTENT_LIMIT {
         return Err(Error::ResultTooLarge);
     }
@@ -97,7 +97,7 @@ pub(super) fn outline(path: &Path) -> Result<WorkspaceResult, Error> {
         .ok_or(Error::UnsafePath)?;
     let bytes = read(&directory, name, CONTENT_LIMIT)?.ok_or(Error::InvalidPlan)?;
     let source = std::str::from_utf8(&bytes).map_err(|_| Error::InvalidPlan)?;
-    let source = pack::redact_credentials(source).map_err(|_| Error::Storage)?;
+    let source = pack::redact_source_credentials(source).map_err(|_| Error::Storage)?;
     result(
         "outline",
         outline::extract_outline(name, &source).render_text(),
@@ -117,7 +117,8 @@ pub(super) fn map(path: &Path, max_tokens: usize) -> Result<WorkspaceResult, Err
     )
     .map_err(|_| Error::ResultTooLarge)?;
     for file in &mut files {
-        file.content = pack::redact_credentials(&file.content).map_err(|_| Error::Storage)?;
+        file.content =
+            pack::redact_source_credentials(&file.content).map_err(|_| Error::Storage)?;
         file.rel_path = pack::redact_credentials(&file.rel_path).map_err(|_| Error::Storage)?;
     }
     let content = crate::commands::map::digest_from_files(files, max_tokens, false)

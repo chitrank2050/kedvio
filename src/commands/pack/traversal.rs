@@ -4,16 +4,17 @@ use crate::core::error::KedvioError;
 use ignore::{WalkBuilder, gitignore::GitignoreBuilder};
 use std::{fs, io::Read, path::Path};
 
-pub(crate) fn collect(
+pub(super) fn collect_selected(
     root: &Path,
     output: Option<&Path>,
     max_size: u64,
+    selection: &super::selection::Selection,
 ) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, output, max_size, false, None)
+    collect_filtered(root, output, max_size, false, None, Some(selection))
 }
 
 pub(crate) fn collect_sources(root: &Path, max_size: u64) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, None, max_size, true, None)
+    collect_filtered(root, None, max_size, true, None, None)
 }
 
 pub(crate) fn collect_sources_bounded(
@@ -22,7 +23,7 @@ pub(crate) fn collect_sources_bounded(
     aggregate: usize,
     entries: usize,
 ) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, None, max_size, true, Some((aggregate, entries)))
+    collect_filtered(root, None, max_size, true, Some((aggregate, entries)), None)
 }
 
 fn collect_filtered(
@@ -31,6 +32,7 @@ fn collect_filtered(
     max_size: u64,
     sources_only: bool,
     limits: Option<(usize, usize)>,
+    selection: Option<&super::selection::Selection>,
 ) -> Result<Vec<PackedFile>, KedvioError> {
     let mut defaults = GitignoreBuilder::new(root);
     for rule in [
@@ -101,6 +103,9 @@ fn collect_filtered(
             }
             if kind.is_dir() {
                 pending.push(path);
+                continue;
+            }
+            if selection.is_some_and(|selection| !selection.allows(rel)) {
                 continue;
             }
             if sources_only

@@ -120,7 +120,7 @@ Ranks workspace source files by uniquely resolved static import dependencies and
 kedvio map . --max-tokens 500
 ```
 
-Ambiguous and unsupported imports remain unlinked. PageRank ranks files, not symbol calls. See [Module Maps](../guides/module-maps.md) for language scope, ranking and budgets.
+Repeat `--focus <FILE>` to prioritize eligible workspace files and their immediate verified import neighbors before the remaining graph. PageRank scores remain unchanged. Ambiguous and unsupported imports remain unlinked. PageRank ranks files, not symbol calls. See [Module Maps](../guides/module-maps.md) for language scope, ranking and budgets.
 
 ### `kedvio pack [DIR]`
 
@@ -130,6 +130,9 @@ Bundles workspace text in deterministic path order with targeted credential mask
 - `--format <xml|markdown|json>`: Serialization; default XML.
 - `--max-tokens <N>`: Positive estimated budget for the entire document, using ceil(UTF-8 bytes / 4).
 - `--max-file-size <BYTES>`: Positive per-file cap; default 1,048,576. Larger files get skip markers.
+- `--include <PATTERN>`, `--exclude <PATTERN>`: Repeatable positive gitignore-style selection; existing ignores and hard safety exclusions still apply.
+- `--changed-since <COMMIT>`: Select tracked current-worktree changes against a local commit; Git workspace root required, untracked/deleted files omitted.
+- `--explain`: Print a schema-1 final selection/mode/estimate manifest without source bodies or writing the destination.
 - `--no-redact`: Disable credential masking and verification.
 
 ```bash
@@ -220,11 +223,11 @@ Inspects, toggles, and compacts managed MCP servers across clients.
 - `kedvio mcp list [--json]`: Lists registered MCP tools and their active/disabled status per client.
 - `kedvio mcp enable <TOOL> [--client <CLIENT>]`: Turns on a managed MCP tool for one or all clients.
 - `kedvio mcp disable <TOOL> [--client <CLIENT>]`: Turns off an MCP tool to save system prompt tokens.
-- `kedvio mcp compact [--client <CLIENT>]`: Minifies registered MCP tool schemas by stripping redundant descriptions and whitespace, cutting 5k-10k base tokens.
-- `kedvio mcp uncompact [--client <CLIENT>]`: Restores full schema definitions from backups.
+- `kedvio mcp compact [--client <CLIENT>]`: Experimentally removes metadata from tool definitions explicitly embedded in JSON/JSONC configuration while preserving surrounding syntax. Normal server registrations and Codex TOML remain unchanged. Reports configuration bytes only; dynamically advertised schemas and model-context savings are unverified.
+- `kedvio mcp uncompact [--client <CLIENT>]`: Restores an unchanged compacted configuration using a private backup and path/hash-bound receipt. Subsequent edits, incomplete snapshots and old backups without a receipt cause an error and retain recovery data for manual inspection. Repeated compaction does not replace the original backup; changing aggressiveness requires restoration first. Backup/write failures return an error. A multi-client command can finish earlier clients before another client fails; inspect each client before retrying. Displaced `.kedvio-compact-recovery-*` files remain beside the configuration to preserve edits made through existing client file descriptors; they contain full configuration and require deliberate manual cleanup after writers stop. Historical `schema_compact` ledger entries remain on disk but are excluded from output-savings reports.
 
 ```bash
-# Minify schemas across all clients
+# Inspect explicitly embedded metadata across supported clients
 kedvio mcp compact
 
 # Disable heavy LSP servers during general coding

@@ -229,7 +229,7 @@ pub(super) fn text(grant: &Grant, path: &str, reserved: &Reserved) -> Result<Str
         FILE_BYTES,
         &mut 0,
     )?;
-    pack::redact_credentials(&content).map_err(|_| Error::Invalid)
+    pack::redact_file_content(path, &content).map_err(|_| Error::Invalid)
 }
 pub(super) fn artifact(grant: &Grant, id: &str) -> Result<String, Error> {
     use sha2::Digest;
@@ -415,9 +415,12 @@ impl Scan<'_> {
                 if self.files.len() >= 256 {
                     return Err(Error::Limit);
                 }
+                let rel_path = relative.to_str().ok_or(Error::Invalid)?.replace('\\', "/");
+                let content =
+                    pack::redact_file_content(&rel_path, &content).map_err(|_| Error::Invalid)?;
                 self.files.push(PackedFile {
-                    rel_path: relative.to_str().ok_or(Error::Invalid)?.replace('\\', "/"),
-                    content: pack::redact_credentials(&content).map_err(|_| Error::Invalid)?,
+                    rel_path,
+                    content,
                     mode: FileMode::Full,
                 });
             }

@@ -14,6 +14,17 @@ spec.loader.exec_module(comparison)
 
 
 class PreservationTests(unittest.TestCase):
+    def test_nested_destinations_are_scoped_and_traversal_is_rejected(self):
+        workspace = Path("/tmp/workspace")
+        self.assertEqual(comparison.destination(workspace, "src/lib.rs"), workspace / "src/lib.rs")
+        for value in ("../escape", "/absolute", "src/../../escape", "bad\\path"):
+            with self.assertRaises(ValueError):
+                comparison.destination(workspace, value)
+
+    def test_manifest_relative_sources_are_reproducible(self):
+        manifest = {"source_base": "."}
+        self.assertEqual(comparison.source_for(manifest, Path("/tmp/corpus/manifest.json"), {"source": "files/src/lib.rs"}), Path("/tmp/corpus/files/src/lib.rs"))
+
     def test_scalar_types_and_duplicates_remain_distinct(self):
         self.assertNotEqual(comparison.strict_json('[{"a":true}]'), comparison.strict_json('[{"a":"true"}]'))
         self.assertNotEqual(comparison.strict_json('{"a":1,"a":2}'), comparison.strict_json('{"a":2}'))

@@ -275,7 +275,10 @@ impl DashboardState {
                     self.status_message = "No metrics ledger found (recording opt-in)".to_string();
                 }
             }
-            Ok(ledger) => {
+            Ok(mut ledger) => {
+                ledger
+                    .events
+                    .retain(|event| event.source != "schema_compact");
                 let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
                 self.report = SavingsReport::from_events(&event_refs)
                     .with_rtk_summary(rtk_summary)

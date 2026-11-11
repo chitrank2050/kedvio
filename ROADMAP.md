@@ -22,8 +22,8 @@ Before making the repository public, Kedvio is shipping **V3** (`v0.2.0`) to est
    - Stabilizes managed configuration ordering for identical inputs. Provider cache reuse also depends on client/model behavior; no cache-hit percentage is guaranteed.
 
 3. **MCP Tool Schema Minification & TOON Compacting**:
-   - Prunes redundant docstrings and compacts JSON schemas for registered MCP tools at install/config time.
-   - Trims 5,000–10,000 base tokens off every prompt without altering tool execution.
+   - Experimental compaction removes metadata only from tool definitions explicitly embedded in JSON/JSONC configuration; ordinary registrations and Codex TOML stay unchanged.
+   - Configuration-byte changes do not establish model-context reduction and are excluded from output-savings reporting. See [CLI gap closure](docs/plans/cli-gap-closure.md).
    - Converts uniform JSON query outputs to TOON (Token-Oriented Object Notation) single-header tables in transient hooks, slashing output tokens by 40–60%.
 
 4. **Adaptive Failure Learning (`kedvio learn`)**:

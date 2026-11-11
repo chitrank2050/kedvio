@@ -25,6 +25,14 @@ Files above the default 1 MiB limit receive a skip marker; `--max-file-size` set
 
 JSON, YAML, TOML and CSV remain in their original format. Automatic TOON conversion is deferred. XML entities and JSON escaping preserve logical text; Markdown uses fences longer than any backtick run in the content. XML rejects characters unsupported by XML 1.0; use JSON for such text.
 
+## Explicit selection and preview
+
+`kedvio pack . --include 'src/**/*.rs' --exclude '*test*' --max-tokens 32000` narrows eligible files before reading their contents. Repeat either pattern option; exclusions win. Patterns use positive gitignore syntax, with at most 128 patterns per option and 4,096 bytes per pattern. Empty, comment and negated patterns are rejected. Selection never overrides `.git`, symlink/output exclusions or workspace ignore rules; use the existing workspace ignore mechanism to opt eligible default directories back in.
+
+`--changed-since HEAD` selects tracked files whose current worktree content differs from the named local commit, including staged changes. Deleted files and untracked files are omitted. Run from the Git workspace root; invalid/missing references, Git failure, five-second process timeout or more than 1 MiB of Git output fail before writing the bundle. The command does not fetch, run hooks or external diff/textconv helpers, or use global Git configuration. Selection and collection are not an atomic Git/worktree snapshot.
+
+`--explain` prints a schema-1 JSON manifest with final selected file paths, full/outline/skipped modes, content byte/estimated-token counts and the complete bundle estimate. It exports no source bodies and does not modify `--output`; that destination is still excluded from selection. Budget validation uses the requested source bundle format, not the manifest size. The manifest enumerates selected records, not every ignored/binary/symlinked or otherwise omitted path. Reported paths and contents are screened under the ordinary redaction contract.
+
 ## Estimated budget and compaction
 
 Tokens are estimated as `ceil(UTF-8 bytes / 4)` over the complete serialized document, including paths, metadata and delimiters. This is an enforceable limit on the estimate, not a guarantee about a provider's tokenizer or remaining model window.
@@ -40,5 +48,7 @@ JSON output is an array with `path`, `mode`, `tokens` and `content`. `tokens` es
 Masking is enabled by default. It covers supported Anthropic/OpenAI `sk-` prefixes, GitHub `ghp_`/`github_pat_` prefixes, AWS `AKIA`/`ASIA` access-key identifiers, Bearer values, PEM private-key blocks and assignments to keys such as `password`, `token`, `api_key` and `aws_secret_access_key`. Complete PEM blocks are masked; an unclosed private-key header masks through EOF.
 
 JSON string escapes are decoded for detection, and only changed literals are rewritten. Sensitive assignments include quoted/Unicode-escaped JSON keys, escaped quotes, unquoted environment values, YAML block scalars (including sequence mappings), doubled YAML single quotes and TOML triple-quoted values. Sensitive JSON scalar values become a masked string; arrays/objects keep their structure and are inspected for nested supported patterns. Source values are masked before outlining; generated outlines are masked again, and logical output values are verified before serialization.
+
+For supported Rust, TypeScript, JavaScript and Python source files, assignment screening is restricted to quoted literals at supported sensitive-key boundaries. Bare expressions and unquoted type annotations remain code. Quoted connection/configuration fragments retain generic scalar screening; provider-token/PEM patterns are also screened outside literals. Configuration/data files retain their existing bare-scalar rules. Source handling is lexical: quoted type annotations, raw-string dialects, interpolation and non-string scalar values are not compiler-qualified, and semantic equivalence is not guaranteed. The fixed public Python source corpus now has an exact-preservation regression check; that evidence is not a universal source-language proof.
 
 This is a targeted pattern filter. It does not detect all credentials, encoded/encrypted secrets or general PII. Review a bundle before sharing it. `--no-redact` retains original contents and disables verification.

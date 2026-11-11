@@ -108,6 +108,14 @@ impl ClaudeCodeAdapter {
 }
 
 impl ClientAdapter for ClaudeCodeAdapter {
+    fn compact_configuration(
+        &self,
+        receipts: &std::path::Path,
+        compact: Option<bool>,
+    ) -> Result<usize, KedvioError> {
+        crate::config::compaction::run(&self.config_path(), receipts, self.id(), compact)
+    }
+
     fn managed_files(&self) -> Vec<PathBuf> {
         vec![
             self.config_path(),

@@ -325,7 +325,7 @@ fn date_filters_accept_recorder_produced_utc_timestamps() {
 }
 
 #[test]
-fn schema_compaction_and_toon_events_produce_valid_savings_and_filters() {
+fn legacy_configuration_events_remain_filterable_but_do_not_count_as_savings() {
     let temp = tempfile::TempDir::new().unwrap();
     let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("kedvio"));
     kedvio::metrics::MetricsLedger::set_recording_enabled(
@@ -366,11 +366,11 @@ fn schema_compaction_and_toon_events_produce_valid_savings_and_filters() {
 
     let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
     let report = SavingsReport::from_events(&event_refs);
-    assert_eq!(report.event_count, 2);
-    assert_eq!(report.input_bytes, 13000);
-    assert_eq!(report.output_bytes, 5200);
+    assert_eq!(report.event_count, 1);
+    assert_eq!(report.input_bytes, 8000);
+    assert_eq!(report.output_bytes, 3200);
     assert_eq!(report.bytes_saved, None);
-    assert_eq!(report.estimated_tokens_saved, Some(7800 / 4));
+    assert_eq!(report.estimated_tokens_saved, Some(4800 / 4));
     assert_eq!(report.savings_ratio_percent, Some(60.0));
 
     // Verify filter matching

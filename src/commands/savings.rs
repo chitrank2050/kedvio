@@ -693,6 +693,13 @@ impl SavingsLedgerStatus {
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
+        // Older configuration compaction records measured disk bytes, not model input.
+        // Keep their source ledger intact while excluding them from savings estimates.
+        let events: Vec<_> = events
+            .iter()
+            .copied()
+            .filter(|event| event.source != "schema_compact")
+            .collect();
         let input_bytes: u64 = events
             .iter()
             .filter(|event| event.source != "rtk")

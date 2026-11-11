@@ -45,6 +45,18 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_for(manifest, manifest_path, record):
+    base = manifest_path.parent / manifest["source_base"] if "source_base" in manifest else ROOT
+    return base / record["source"]
+
+
+def destination(workspace, relative):
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts or "\\" in relative or not path.parts:
+        raise ValueError("fixture destination must be a workspace-relative path")
+    return workspace / path
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("manifest.json"))
@@ -65,7 +77,7 @@ def main():
         pass
     result = {"schema": 1, "platform": platform.platform(), "manifest_sha256": sha(args.manifest),
               "cache_policy": "one warm-up; five warm process runs; no cold-cache claim",
-              "tokenizer_version": tokenizer_version, "cases": [],
+              "tokenizer_version": tokenizer_version, "corpus": manifest.get("scope"), "provenance": manifest.get("provenance"), "cases": [],
               "unsupported": {"aider": "Agent-integrated identifier selection is not full-source packaging",
                               "headroom": "Request-pipeline optimization is not full-source workspace packaging",
                               "extraheadroom": "Desktop/runtime UX reference; no bundler benchmark"}}
@@ -74,10 +86,12 @@ def main():
         workspace = base / "workspace"
         workspace.mkdir()
         for record in manifest["fixtures"]:
-            source = ROOT / record["source"]
+            source = source_for(manifest, args.manifest, record)
             if sha(source) != record["sha256"]:
                 raise ValueError("fixture hash mismatch")
-            (workspace / record["path"]).write_bytes(source.read_bytes())
+            target = destination(workspace, record["path"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
         for name, binary in (("kedvio", args.kedvio), ("repomix", args.repomix)):
             if binary is None or not binary.is_file():
                 result["cases"].append({"tool": name, "status": "unavailable", "reason": "No explicit executable supplied"})
@@ -88,6 +102,10 @@ def main():
                    "KEDVIO_ROOT": str(base / "state"), "NO_COLOR": "1", "CI": "1"}
             version = subprocess.run([str(binary), "--version"], env=env, capture_output=True,
                                      text=True, timeout=20, check=True).stdout.strip()
+            runtime = None
+            if name == "repomix" and args.node_bin:
+                node = (args.node_bin / "node").resolve(strict=True)
+                runtime = {"version": subprocess.run([str(node), "--version"], env=env, capture_output=True, text=True, timeout=10, check=True).stdout.strip(), "sha256": sha(node)}
             output = base / (name + ".xml")
             command = ([str(binary), "pack", str(workspace), "--format", "xml", "--output", str(output)]
                        if name == "kedvio" else [str(binary), str(workspace), "--style", "xml", "--parsable-style", "--output", str(output)])
@@ -110,11 +128,13 @@ def main():
                 source = source_bytes.decode("utf-8")
                 facts.append({"path": record["path"], "included": content is not None,
                               "byte_preserved": content.encode("utf-8") == source_bytes if content is not None else False,
+                              "source_text_retained": source in content if content is not None else False,
+                              "equal_except_boundary_newlines": content.strip("\n") == source.strip("\n") if content is not None else False,
                               "data_preserved": (strict_json(content) == strict_json(source))
                               if content is not None and record["path"].endswith(".json") else None,
                               **check_facts(content or "", record.get("required", []))})
             result["cases"].append({"tool": name, "status": "measured", "version": version,
-                "executable_sha256": sha(binary), "mode": "full-source/default-screening/xml",
+                "executable_sha256": sha(binary), "runtime": runtime, "mode": "full-source/default-screening/xml",
                 "wall_seconds": {"median": statistics.median(timings), "min": min(timings), "max": max(timings)},
                 "peak_rss_bytes": max(rss) if rss else None, "serialized_bytes": len(document.encode()),
                 "tokens": {n: len(t.encode(document, disallowed_special=())) for n, t in tokenizers.items()} or None,

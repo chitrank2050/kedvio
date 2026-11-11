@@ -143,6 +143,10 @@ def main():
     if args.expected_version:
         assert report['version'] == 'kedvio ' + args.expected_version, 'packaged executable version mismatch'
     report['companion_snapshot_contract'] = check_snapshot_contract(binary, capture / 'snapshot-contract')
+    # Compare unchanged behavior on ordinary source; credential syntax has an
+    # intentional preservation correction covered by the scoped MCP checks.
+    credential_source = (root / 'lib.rs').read_text()
+    (root / 'lib.rs').write_text('pub fn core() {}\n')
     for name, command in [
         ('outline', ['outline', str(root / 'main.rs')]),
         ('pack', ['pack', str(root), '--format', 'json']),
@@ -152,6 +156,7 @@ def main():
         comparison_env = {**env, 'KEDVIO_ROOT': str(capture / 'baseline-state')}
         assert run(binary, command, comparison_env) == run(stable, command, comparison_env), name + ' stable regression'
         report['checks']['stable_' + name] = 'pass'
+    (root / 'lib.rs').write_text(credential_source)
     samples = []
     parent_rss = []
     for _ in range(5):

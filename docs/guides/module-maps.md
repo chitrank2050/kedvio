@@ -16,6 +16,10 @@ Each eligible Rust, TypeScript, JavaScript or Python file is one node. A directe
 
 Ranking uses damping 0.85, uniform redistribution of dangling-node rank, at most 100 iterations and an L1 convergence threshold of 1e-10. The complete graph is ranked before digest selection. Scores are displayed to six decimal places; ordering uses full scores, then normalized relative paths for ties.
 
+## Explicit focus files
+
+`kedvio map . --focus src/main.rs --focus src/core.rs --max-tokens 1000` prioritizes selected supported files, then their immediate verified import dependencies and importers, then the remaining graph. Existing PageRank order is retained within each group and scores are unchanged. This changes digest selection under the existing complete-document budget; it does not add semantic search or compiler-resolved calls. Up to 128 focus files are accepted. Relative paths are resolved from the selected workspace; missing, unsupported/ignored or outside-workspace files fail before output. The graph still reads the ordinary eligible source workspace; focus is not a filesystem access grant or a persistent index.
+
 ## Supported resolution and deliberate limits
 
 - **Rust:** Conventional `lib.rs`/`main.rs` roots and explicit out-of-line `mod name;` declarations, including `name.rs` and `name/mod.rs`. Recognizes `crate`, `self`, `super`, grouped imports, aliases and globs. Imported module paths must exist in the declared module tree; terminal symbol imports must match a recognized declaration in their owner file. Custom `#[path]` modules, inline module imports, re-export chains, external crate names and ambiguous module files stay unlinked. Conditional compilation and Cargo target configuration are not evaluated.

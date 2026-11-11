@@ -115,3 +115,9 @@ kedvio dashboard --cost-per-million 15.00
 | `kedvio savings --include-rtk`           | Integrates external RTK command compression metrics       | Reporting   |
 | `kedvio outline <path>`                  | Emits lexical symbol outlines with approximate line spans | Core Tool   |
 | `kedvio expand <id>`                     | Reverses an artifact handle to inspect raw tool output    | Inspection  |
+
+## Qualified client mechanisms and shared encoding
+
+The November 11 CLI acceptance records distinguish actual model-facing serialization from configuration status. Claude Code and OpenCode folding/retrieval are checked against a synthetic non-forwarding provider; Codex qualification checks delivery of managed guidance and makes no enforced-interception claim. See [CLI gap closure](../evaluations/cli-gap-closure/acceptance.md) for exact versions, hashes and scope.
+
+The managed OpenCode plugin now calls the pinned core's bounded scalar-table encoder for JSON candidates rather than maintaining a second JavaScript encoder. Unsupported, malformed, oversized, failed or timed-out encoding leaves the JSON original. The helper accepts at most 256 KiB of UTF-8 input; the plugin caps captured output at 512 KiB and waits at most 250 ms. This bound is not a sub-5ms latency claim. Unpinned legacy plugin templates decline TOON encoding. Repetition folding remains separate; general lossless TOON for workspace packing is still deferred.

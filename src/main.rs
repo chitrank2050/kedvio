@@ -49,6 +49,7 @@ fn main() -> ExitCode {
         && !matches!(
             &cli.command,
             cli::Command::OptimizeHook
+                | cli::Command::EncodeToon
                 | cli::Command::MetricsRecord { .. }
                 | cli::Command::Inspect { .. }
                 | cli::Command::Optimize {

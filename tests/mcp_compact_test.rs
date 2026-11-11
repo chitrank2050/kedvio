@@ -76,8 +76,15 @@ fn test_mcp_compact_and_uncompact_lifecycle() {
     let compacted_claude = fs::read_to_string(&claude_cfg).unwrap();
     assert!(compacted_claude.len() < original_claude_json.len());
     assert!(!compacted_claude.contains("Name of the target city for forecast query"));
-    assert!(compacted_claude.contains("\"name\":\"get_forecast\""));
-    assert!(compacted_claude.contains("\"type\":\"string\""));
+    let value: serde_json::Value = serde_json::from_str(&compacted_claude).unwrap();
+    assert_eq!(
+        value["mcpServers"]["weather"]["tools"][0]["name"],
+        "get_forecast"
+    );
+    assert_eq!(
+        value["mcpServers"]["weather"]["tools"][0]["inputSchema"]["type"],
+        "object"
+    );
 
     // Verify backup was saved
     let backup_path = paths.receipts.join("claude_compact_backup.bak");
@@ -330,4 +337,168 @@ fn test_toon_hook_transient_compaction_and_artifact_retrieval() {
         restored, original_json,
         "Artifact store must preserve original JSON byte-for-byte"
     );
+}
+
+fn compaction_fixture() -> (TempDir, KedvioPaths, McpClientAdapters, std::path::PathBuf) {
+    let temp = TempDir::new().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    paths.ensure_dirs().unwrap();
+    let home = temp.path().join("home");
+    fs::create_dir(&home).unwrap();
+    let config = home.join(".claude.json");
+    fs::write(
+        &config,
+        r#"{
+  "unrelated": { "description": "Keep this setting", "number": 1e2 },
+  "mcpServers": { "demo": { "command": "demo", "tools": [
+    { "name": "read", "inputSchema": { "type": "object", "description": "Verbose schema" } }
+  ] } }
+}
+"#,
+    )
+    .unwrap();
+    let adapters = McpClientAdapters::with_home(home, &paths);
+    (temp, paths, adapters, config)
+}
+
+fn compact(
+    paths: &KedvioPaths,
+    adapters: &McpClientAdapters,
+) -> Result<(), kedvio::core::error::KedvioError> {
+    run_with_adapters(
+        paths,
+        McpAction::Compact {
+            client: Some("claude".into()),
+            aggressive: false,
+        },
+        adapters,
+    )
+}
+
+fn uncompact(
+    paths: &KedvioPaths,
+    adapters: &McpClientAdapters,
+) -> Result<(), kedvio::core::error::KedvioError> {
+    run_with_adapters(
+        paths,
+        McpAction::Uncompact {
+            client: Some("claude".into()),
+        },
+        adapters,
+    )
+}
+
+#[test]
+fn restore_refuses_later_edits_and_keeps_recovery_backup() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    compact(&paths, &adapters).unwrap();
+    let edited = format!("{}\n ", fs::read_to_string(&config).unwrap());
+    fs::write(&config, &edited).unwrap();
+    assert!(uncompact(&paths, &adapters).is_err());
+    assert_eq!(fs::read_to_string(&config).unwrap(), edited);
+    assert!(paths.receipts.join("claude_compact_backup.bak").is_file());
+    assert!(compact(&paths, &adapters).is_err());
+}
+
+#[test]
+fn failed_backup_prevents_configuration_mutation() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    let original = fs::read(&config).unwrap();
+    fs::create_dir(paths.receipts.join("claude_compact_backup.bak")).unwrap();
+    assert!(compact(&paths, &adapters).is_err());
+    assert_eq!(fs::read(&config).unwrap(), original);
+}
+
+#[test]
+fn legacy_backup_is_retained_without_unsafe_automatic_restore() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    let original = fs::read(&config).unwrap();
+    fs::write(
+        paths.receipts.join("claude_compact_backup.bak"),
+        b"old settings",
+    )
+    .unwrap();
+    assert!(uncompact(&paths, &adapters).is_err());
+    assert_eq!(fs::read(&config).unwrap(), original);
+}
+
+#[test]
+fn compact_preserves_unrelated_syntax_and_is_idempotent() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    compact(&paths, &adapters).unwrap();
+    let first = fs::read_to_string(&config).unwrap();
+    assert!(
+        first.contains(r#""unrelated": { "description": "Keep this setting", "number": 1e2 }"#)
+    );
+    compact(&paths, &adapters).unwrap();
+    assert_eq!(fs::read_to_string(&config).unwrap(), first);
+    assert!(
+        !paths.metrics.exists(),
+        "configuration bytes are not model savings"
+    );
+    uncompact(&paths, &adapters).unwrap();
+}
+
+#[test]
+fn ordinary_server_registration_is_unchanged() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    let text = "{\n  \"mcpServers\": {\"demo\": {\"command\": \"demo\"}}\n}\n";
+    fs::write(&config, text).unwrap();
+    compact(&paths, &adapters).unwrap();
+    assert_eq!(fs::read_to_string(&config).unwrap(), text);
+    assert!(!paths.receipts.join("claude_compact_backup.bak").exists());
+}
+
+#[test]
+fn receipt_creation_failure_and_oversized_input_preserve_configuration() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    let original = fs::read(&config).unwrap();
+    fs::create_dir(paths.receipts.join("claude_compact_receipt.json")).unwrap();
+    assert!(compact(&paths, &adapters).is_err());
+    assert_eq!(fs::read(&config).unwrap(), original);
+    fs::remove_dir(paths.receipts.join("claude_compact_receipt.json")).unwrap();
+    fs::write(&config, vec![b' '; 1024 * 1024 + 1]).unwrap();
+    assert!(compact(&paths, &adapters).is_err());
+    assert_eq!(fs::metadata(&config).unwrap().len(), 1024 * 1024 + 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn private_backups_and_symlink_rejection() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let (temp, paths, adapters, config) = compaction_fixture();
+    compact(&paths, &adapters).unwrap();
+    for name in ["claude_compact_backup.bak", "claude_compact_receipt.json"] {
+        assert_eq!(
+            fs::metadata(paths.receipts.join(name))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+    }
+    let outside = temp.path().join("outside");
+    fs::write(&outside, "PRESERVE").unwrap();
+    fs::remove_file(&config).unwrap();
+    symlink(&outside, &config).unwrap();
+    assert!(uncompact(&paths, &adapters).is_err());
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "PRESERVE");
+}
+
+#[test]
+fn comments_and_non_tool_configuration_are_preserved() {
+    let (_temp, paths, adapters, config) = compaction_fixture();
+    let original = fs::read_to_string(&config)
+        .unwrap()
+        .replace("{\n", "{\n// retained comment\n");
+    fs::write(&config, &original).unwrap();
+    compact(&paths, &adapters).unwrap();
+    assert!(
+        fs::read_to_string(&config)
+            .unwrap()
+            .contains("// retained comment")
+    );
+    uncompact(&paths, &adapters).unwrap();
+    assert_eq!(fs::read_to_string(&config).unwrap(), original);
 }

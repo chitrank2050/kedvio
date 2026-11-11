@@ -1,11 +1,13 @@
 //! Deterministic workspace bundles with targeted redaction and estimated budgets.
 
 mod redaction;
+mod selection;
+pub use selection::PackSelection;
 pub(crate) mod traversal;
 
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-pub use redaction::redact_credentials;
+pub use redaction::{redact_credentials, redact_source_credentials};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -70,7 +72,16 @@ pub fn estimate_tokens(text: &str) -> usize {
 /// Builds and validates a bundle before writing stdout or replacing a destination.
 /// No source contents or paths are persisted to the metrics ledger.
 pub fn run(_paths: &KedvioPaths, options: PackOptions) -> Result<(), KedvioError> {
-    let bundle = build_bundle(&options)?;
+    run_selected(_paths, options, &PackSelection::default())
+}
+
+/// Packs explicitly selected files through the existing redaction and budget contract.
+pub fn run_selected(
+    _paths: &KedvioPaths,
+    options: PackOptions,
+    selection: &PackSelection,
+) -> Result<(), KedvioError> {
+    let bundle = build_bundle_selected(&options, selection)?;
     if let Some(dest) = &options.output {
         write_atomic(dest, &bundle)?;
     } else {
@@ -83,6 +94,46 @@ pub fn run(_paths: &KedvioPaths, options: PackOptions) -> Result<(), KedvioError
 
 /// Collects, redacts, compacts and serializes without writing output.
 pub fn build_bundle(options: &PackOptions) -> Result<String, KedvioError> {
+    build_bundle_selected(options, &PackSelection::default())
+}
+
+/// Builds a deterministic bundle narrowed by explicit patterns and a local Git commit.
+pub fn build_bundle_selected(
+    options: &PackOptions,
+    selection: &PackSelection,
+) -> Result<String, KedvioError> {
+    prepare_selected(options, selection).map(|(bundle, _)| bundle)
+}
+
+/// Explains final selected file representations without exporting source contents.
+/// Budget validation uses the complete source bundle, not this metadata document.
+pub fn explain_selected(
+    options: &PackOptions,
+    selection: &PackSelection,
+) -> Result<String, KedvioError> {
+    let (bundle, files) = prepare_selected(options, selection)?;
+    let records: Vec<_> = files
+        .iter()
+        .map(|file| {
+            serde_json::json!({
+                "path": file.rel_path, "mode": file.mode, "content_bytes": file.content.len(),
+                "estimated_content_tokens": estimate_tokens(&file.content)
+            })
+        })
+        .collect();
+    Ok(serde_json::to_string_pretty(&serde_json::json!({
+        "schema": 1, "kind": "pack_selection", "estimated_bundle_tokens": estimate_tokens(&bundle),
+        "serialized_bundle_bytes": bundle.len(), "max_tokens": options.max_tokens,
+        "estimator": "ceil_utf8_bytes_div_4", "files": records,
+        "selection": {"include": selection.include, "exclude": selection.exclude, "changed_since": selection.changed_since},
+        "coverage": "Selected records only; workspace ignores, hard exclusions, binary files and selection filters can omit other paths"
+    }))? + "\n")
+}
+
+fn prepare_selected(
+    options: &PackOptions,
+    selection: &PackSelection,
+) -> Result<(String, Vec<PackedFile>), KedvioError> {
     let root = options.dir.canonicalize()?;
     if !root.is_dir() {
         return Err(KedvioError::Other("Pack root must be a directory".into()));
@@ -93,8 +144,10 @@ pub fn build_bundle(options: &PackOptions) -> Result<String, KedvioError> {
         ));
     }
     let output = options.output.as_deref().map(resolve_output).transpose()?;
-    let files = traversal::collect(&root, output.as_deref(), options.max_file_size)?;
-    build_from_files(
+    let selection = selection::Selection::build(&root, selection)?;
+    let files =
+        traversal::collect_selected(&root, output.as_deref(), options.max_file_size, &selection)?;
+    finish_bundle(
         files,
         options.max_tokens,
         options.format,
@@ -104,14 +157,34 @@ pub fn build_bundle(options: &PackOptions) -> Result<String, KedvioError> {
 
 /// Builds a bundle from already scoped records without filesystem access.
 pub(crate) fn build_from_files(
-    mut files: Vec<PackedFile>,
+    files: Vec<PackedFile>,
     max_tokens: Option<usize>,
     format: PackFormat,
     redact: bool,
 ) -> Result<String, KedvioError> {
+    finish_bundle(files, max_tokens, format, redact).map(|(bundle, _)| bundle)
+}
+
+/// Applies source-aware or configuration-oriented screening for a workspace file.
+pub fn redact_file_content(path: &str, content: &str) -> Result<String, KedvioError> {
+    if super::outline::SourceLanguage::from_path(Path::new(path))
+        == super::outline::SourceLanguage::Generic
+    {
+        redact_credentials(content)
+    } else {
+        redact_source_credentials(content)
+    }
+}
+
+fn finish_bundle(
+    mut files: Vec<PackedFile>,
+    max_tokens: Option<usize>,
+    format: PackFormat,
+    redact: bool,
+) -> Result<(String, Vec<PackedFile>), KedvioError> {
     if redact {
         for file in &mut files {
-            file.content = redact_credentials(&file.content)?;
+            file.content = redact_file_content(&file.rel_path, &file.content)?;
             file.rel_path = redact_credentials(&file.rel_path)?;
         }
     }
@@ -120,7 +193,7 @@ pub(crate) fn build_from_files(
         // Verify logical output values after compaction. Serializers escape these values;
         // matching raw XML entities or JSON backslashes would misread credential boundaries.
         for file in &files {
-            if redact_credentials(&file.content)? != file.content
+            if redact_file_content(&file.rel_path, &file.content)? != file.content
                 || redact_credentials(&file.rel_path)? != file.rel_path
             {
                 return Err(KedvioError::Other(
@@ -129,7 +202,7 @@ pub(crate) fn build_from_files(
             }
         }
     }
-    Ok(bundle)
+    Ok((bundle, files))
 }
 
 fn fit_budget(
@@ -167,7 +240,7 @@ fn fit_budget(
         }
         let skeleton = outline.render_text();
         let skeleton = if redact {
-            redact_credentials(&skeleton)?
+            redact_source_credentials(&skeleton)?
         } else {
             skeleton
         };
