@@ -1,4 +1,8 @@
-# Storage & Directory Layout Reference
+---
+title: "Storage & Directory Layout Reference"
+description: "Storage & Directory Layout Reference usage, behavior and limits for the Kedvio CLI."
+slug: "reference/directory-structure"
+---
 
 This document details the exact filesystem paths managed by Kedvio on macOS Apple Silicon.
 

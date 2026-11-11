@@ -1,4 +1,8 @@
-# Workspace Module Maps
+---
+title: "Workspace Module Maps"
+description: "Workspace Module Maps usage, behavior and limits for the Kedvio CLI."
+slug: "guides/module-maps"
+---
 
 `kedvio map` gives an agent a compact overview of important source files without reading the entire workspace. It builds an approximate module dependency graph in memory, ranks files by incoming imports and exits. It does not run a server, execute source code, change agent instructions or persist source content to metrics.
 

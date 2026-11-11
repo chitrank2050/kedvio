@@ -1,4 +1,8 @@
-# MarkItDown Integration Guide
+---
+title: "MarkItDown Integration Guide"
+description: "MarkItDown Integration Guide usage, behavior and limits for the Kedvio CLI."
+slug: "addons/markitdown"
+---
 
 MarkItDown is Microsoft's open-source document conversion utility (`markitdown`) that extracts clean, structured markdown from complex binary and structured file formats.
 

@@ -1,4 +1,8 @@
-# Quickstart Walkthrough
+---
+title: "Quickstart Walkthrough"
+description: "Quickstart Walkthrough usage, behavior and limits for the Kedvio CLI."
+slug: "getting-started/quickstart"
+---
 
 This walkthrough takes you from zero to running Kedvio with your AI coding agents on macOS Apple Silicon.
 
@@ -6,9 +10,9 @@ This walkthrough takes you from zero to running Kedvio with your AI coding agent
 
 ## 1. Installation
 
-### Standalone Script (Recommended)
+### Release installer
 
-Install the precompiled Apple Silicon binary directly:
+Public distribution remains on hold. For an authorized checkout or an accessible GitHub release, use the maintained installer; private assets require authentication. This command is not a promise that anonymous installation is available:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
@@ -44,7 +48,7 @@ The setup wizard detects installed agents (Claude Code, OpenAI Codex CLI, OpenCo
 
 1. Downloads catalog-pinned tools into isolated sandbox directories.
 2. Formats client configuration files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`) while retaining custom user settings and comments.
-3. Injects token-economy guidelines and deterministic ordering into your workspace `AGENTS.md`.
+3. Maintains supported managed instruction blocks while preserving user-authored content outside them.
 
 ### Non-Interactive / CI Setup
 
@@ -68,7 +72,7 @@ Run doctor to verify that tool binaries, symlinks, and format-preserving configs
 kedvio doctor
 ```
 
-If any symlink or configuration key drifts, run repair to restore canonical alignment:
+Review any findings before repairing supported owned state:
 
 ```bash
 kedvio repair --yes
@@ -90,7 +94,7 @@ Agents use these emitted line ranges (e.g. `L025-L048`) to make surgical reads i
 
 ### Minify MCP Tool Schemas
 
-Strip redundant JSON schema descriptions to reclaim 5,000–10,000 base prompt tokens:
+Compact explicitly embedded tool metadata in supported configuration files. Dynamic registrations may have no embedded metadata and remain unchanged; configuration-byte reduction is not prompt-token savings:
 
 ```bash
 kedvio mcp compact
@@ -104,13 +108,13 @@ Launch the interactive terminal dashboard to monitor context reductions and cost
 kedvio dashboard
 ```
 
-Press `q` or `Esc` to return to your shell. Kedvio exits with 0 lingering background daemons and 0 resident memory.
+Press `q` or `Esc` to return to your shell. The dashboard process exits; separately launched MCP sessions and managed tools have independent lifetimes.
 
 ---
 
 ## Next Steps
 
-- [CLI Reference Manual](../reference/cli.md): Full reference for all 19 subcommands.
+- [CLI Reference Manual](../reference/cli.md): Commands, flags and limitations.
 - [Claude Code Integration](../clients/claude-code.md): Configure transient hooks, TOON compacting, and reversible breadcrumbs.
 - [OpenCode & Local Models](../clients/opencode.md): Optimize Qwen 27B on Apple Silicon using outline reads.
 - [Managing Addons](../addons/overview.md): Toggle heavy tools dynamically.

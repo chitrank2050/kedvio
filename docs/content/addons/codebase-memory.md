@@ -1,4 +1,8 @@
-# Codebase Memory MCP Integration Guide
+---
+title: "Codebase Memory MCP Integration Guide"
+description: "Codebase Memory MCP Integration Guide usage, behavior and limits for the Kedvio CLI."
+slug: "addons/codebase-memory"
+---
 
 Codebase Memory is a native high-performance code intelligence MCP server (`codebase-memory-mcp`) that maintains a persistent semantic graph of your repository's symbols, imports, and call sites.
 

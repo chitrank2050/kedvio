@@ -1,4 +1,8 @@
-# Core inspection and optional native management
+---
+title: "Core inspection and optional native management"
+description: "Core inspection and optional native management usage, behavior and limits for the Kedvio CLI."
+slug: "reference/management"
+---
 
 `kedvio inspect --json` is a passive, versioned interface shared by terminal users and the optional Mac app. It does not launch clients, contact providers, refresh transcripts, enable collection or create Kedvio state directories.
 
@@ -64,7 +68,3 @@ Explicit artifact preview uses `manage query --kind artifact --artifact-id ID --
 Apply only selected generated IDs using `manage plan --action apply-learned-rules --snapshot-id ID --rule-id RULE --json`, then the usual opaque Apply. The core revalidates workspace and target identity/content, selection and expiry. It retains a private backup and updates the existing managed block through shared instruction helpers, preserving surrounding instructions and ordinary permission bits. New targets use no-replace publication; existing targets use atomic exchange and verification. Detected races restore the concurrent version when safely identifiable; uncertain recovery retains both versions for inspection. Arbitrary replacement text is not an accepted request.
 
 `--kind benchmark --json` returns named local sample counts and timings using the ordinary command, hook, optimizer and ledger benchmark fixtures. Unsupported local dependencies produce unavailable rows, never invented timings. Inputs and state are synthetic and temporary; no provider request is made. Native query deadlines are 30 seconds for source/guideline tasks and 120 seconds for benchmark, using the shared bounded process/cancellation runner. These are explicit work tasks, not periodic measurement collection.
-
-## Native app boundary
-
-The app remains opt-in. CLI-only onboarding remains supported, and the native control-center implementation is delivered in PR #31 for v0.4.0, with acceptance limits recorded separately. The app must consume machine contracts rather than scrape human text or edit client configurations. See [the design](../../plans/v0.4/mac-companion-design.md) and [implementation plan](../../plans/v0.4/mac-companion-implementation.md) and [acceptance evidence](../../evaluations/mac-companion/native-acceptance.md) for implemented scope and remaining qualification gates.

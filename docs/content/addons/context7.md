@@ -1,4 +1,8 @@
-# Context7 MCP Integration Guide
+---
+title: "Context7 MCP Integration Guide"
+description: "Context7 MCP Integration Guide usage, behavior and limits for the Kedvio CLI."
+slug: "addons/context7"
+---
 
 Context7 is an open-source MCP server developed by Upstash (`@upstash/context7-mcp`) that provides real-time, version-specific library and API documentation directly to AI coding agents.
 

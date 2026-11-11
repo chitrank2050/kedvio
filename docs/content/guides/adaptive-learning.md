@@ -1,4 +1,8 @@
-# Adaptive Failure Learning (`kedvio learn`)
+---
+title: "Adaptive Failure Learning (`kedvio learn`)"
+description: "Adaptive Failure Learning (`kedvio learn`) usage, behavior and limits for the Kedvio CLI."
+slug: "guides/adaptive-learning"
+---
 
 `kedvio learn` analyzes your project's recent git commit history and terminal diagnostic failures to synthesize concise, actionable workspace guidelines, preventing agents from falling into repetitive token-wasting error loops.
 

@@ -1,4 +1,8 @@
-# Scoped stdio MCP server
+---
+title: "Scoped stdio MCP server"
+description: "Scoped stdio MCP server usage, behavior and limits for the Kedvio CLI."
+slug: "reference/mcp-server"
+---
 
 `kedvio serve --mcp --root /absolute/workspace` exposes read-only context tools on Unix. The client must launch it with stdin/stdout FIFO pipes or Unix stream socket pairs; terminals and regular-file streams are rejected. It installs no daemon or network listener. The attached session and its short-lived tool worker consume memory while active.
 

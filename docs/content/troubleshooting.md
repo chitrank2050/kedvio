@@ -1,4 +1,8 @@
-# Troubleshooting Guide
+---
+title: "Troubleshooting Guide"
+description: "Troubleshooting Guide usage, behavior and limits for the Kedvio CLI."
+slug: "troubleshooting"
+---
 
 This guide covers common issues, diagnostic procedures, and self-healing tools in Kedvio.
 

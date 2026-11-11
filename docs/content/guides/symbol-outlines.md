@@ -1,4 +1,8 @@
-# Lexical Symbol Outlines (`kedvio outline`)
+---
+title: "Lexical Symbol Outlines (`kedvio outline`)"
+description: "Lexical Symbol Outlines (`kedvio outline`) usage, behavior and limits for the Kedvio CLI."
+slug: "guides/symbol-outlines"
+---
 
 `kedvio outline` generates concise symbol maps of source files using declaration prefixes and brace/indentation tracking. It enables AI coding agents to inspect function signatures, classes, structs, and approximate line spans without consuming hundreds of lines of context.
 
@@ -6,11 +10,11 @@
 
 ## Why File Outlines Matter
 
-When an agent needs to locate an error or understand a method signature in a 600-line file, standard tooling reads the whole file into context. This dumps 4,000+ tokens into the conversation history.
+When an agent needs to locate an error or understand a method signature in a 600-line file, reading the entire file may include much more context than the task needs.
 
 With `kedvio outline`:
 
-- The agent reads a **20-line structural outline** (saving ~95% of tokens).
+- The agent reads a shorter structural outline; the reduction depends on the file and required follow-up reads.
 - The agent uses the emitted line ranges (`L042-L068`) to request surgical line slices (e.g. `read_lines(start=42, end=68)`).
 
 ---

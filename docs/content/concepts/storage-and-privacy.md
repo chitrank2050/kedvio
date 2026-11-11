@@ -1,6 +1,10 @@
-# Storage Layout & Privacy Guarantees
+---
+title: "Storage Layout & Privacy Guarantees"
+description: "Storage Layout & Privacy Guarantees usage, behavior and limits for the Kedvio CLI."
+slug: "concepts/storage-and-privacy"
+---
 
-Kedvio is designed from the ground up for strict offline operation and zero data leakage.
+Kedvio separates local aggregate metrics, content artifacts and opt-in transcript ingestion. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
 
 ---
 
@@ -25,11 +29,11 @@ _(On Linux or custom environments, the root defaults to `~/.local/state/kedvio` 
 
 ---
 
-## Privacy & Security Guarantees
+## Privacy boundaries
 
 ### 1. Zero External Telemetry
 
-Kedvio contains zero network telemetry code. It never connects to analytics services, phone-home servers, or third-party tracking endpoints.
+Kedvio does not upload its local aggregate metrics as product analytics. Downloads, external documentation tools and coding clients have their own network behavior and privacy boundaries.
 
 ### 2. Zero-Trust Metrics Ledger
 
@@ -49,4 +53,4 @@ When metrics recording is enabled (`kedvio metrics enable`), Kedvio logs only ag
 
 ### 3. Reversible Local Artifacts
 
-When Kedvio folds a massive log output (e.g. 10,000 lines of build errors), the raw output is stored strictly on your local disk in `artifacts/`. You can view or restore it at any time with `kedvio expand <id>`. Artifacts are never shared or uploaded.
+When Kedvio folds a massive log output (e.g. 10,000 lines of build errors), the raw output is stored strictly on your local disk in `artifacts/`. You can view or restore it at any time with `kedvio expand <id>`. Artifacts contain original output and may include command metadata or sensitive content. Pruning or deletion can make a handle unavailable. Explicit export, reading an artifact into a client, or an authorized MCP artifact grant can disclose content to that caller; artifacts are not an aggregate-only ledger.

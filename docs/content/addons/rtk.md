@@ -1,4 +1,8 @@
-# RTK (Command Output Compression)
+---
+title: "RTK (Command Output Compression)"
+description: "RTK (Command Output Compression) usage, behavior and limits for the Kedvio CLI."
+slug: "addons/rtk"
+---
 
 [RTK](https://github.com/rtk-ai/rtk) is a standalone CLI utility that intelligently compacts verbose terminal command outputs (such as `cargo test`, `git status`, `pytest`, `npm test`) before your agent reads them into context.
 

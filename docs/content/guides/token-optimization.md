@@ -1,6 +1,10 @@
-# Context & Token Optimization Guide
+---
+title: "Context & Token Optimization Guide"
+description: "Context & Token Optimization Guide usage, behavior and limits for the Kedvio CLI."
+slug: "guides/token-optimization"
+---
 
-Kedvio provides a dual-engine optimization architecture that reduces AI coding agent prompt and tool output tokens by 40% to 95%. This guide details how the optimization engines work, how to enable them for each client, and how Kedvio measures verified and estimated savings.
+Kedvio provides client-specific guidance and opt-in output transformations. Reduction depends on the input and is not a provider-billing or answer-quality guarantee. This guide details how the optimization engines work, how to enable them for each client, and how Kedvio measures verified and estimated savings.
 
 ---
 
@@ -52,11 +56,11 @@ Verbose test runners (e.g. `npm test`), build failures, and database queries oft
 
 ### The Mechanism
 
-Kedvio deploys a native, sub-5ms transient hook that:
+Kedvio deploys bounded transient output processing that:
 
 1. **Folds Repetitive Lines**: Collapses repeating failure logs (e.g., identical retry errors or progress loops) into compact counts (`... [42 repeated lines folded] ...`).
 2. **Tabular TOON Encoding**: Converts only homogeneous flat scalar tables with safe headers when the result is smaller. Strings retain JSON quoting and escapes; nulls and scalar types remain distinct. Nested values, heterogeneous rows, duplicate keys, numbers whose serialized representation changes during parsing, and wrapper objects with sibling metadata retain their original output. This hook optimization is not a general reversible codec; `pack` does not use it.
-3. **Reversible Breadcrumb Store**: Persists raw uncompressed outputs in `~/.kedvio/artifacts/` (or `~/Library/Application Support/Kedvio/artifacts/`). The agent receives a compact handle:
+3. **Reversible Breadcrumb Store**: Successful artifact storage persists raw outputs under `<Kedvio root>/artifacts/` (by default `~/Library/Application Support/Kedvio/artifacts/` on macOS). The agent receives a compact handle:
 
    ```text
    [output folded: 4,820 bytes -> 180 bytes. Run `kedvio expand 7a9f1c2d` to view full text]
@@ -84,17 +88,17 @@ When enabled, Kedvio appends lightweight event entries to the local offline metr
 - `source`: Tool or hook (`outline`, `optimizer`, `rtk`).
 - `input_bytes`: Uncompressed payload size.
 - `output_bytes`: Filtered/compacted payload size.
-- `measured_tokens`: Exact token counts when provided by client telemetry.
+- `measured_input_tokens` and `measured_output_tokens`: optional provider-reported counts, when available; ordinary byte observations do not imply these fields are populated.
 
 > [!NOTE]
 > Prompts, file paths, command arguments, and secret keys never touch `metrics.jsonl`. Only byte counts and source identifiers are recorded.
 
-### Dollar Savings Formula
+### Estimated Cost Formula
 
 Kedvio calculates estimated dollar savings based on the formula:
 $$\text{USD Saved} = \frac{\text{Tokens Saved}}{1{,}000{,}000} \times \text{Cost per 1M Tokens}$$
 
-The default cost basis is **$3.00 per million tokens** (standard input pricing for Claude 3.5 Sonnet). You can customize this rate:
+The default estimate uses **$3.00 per million tokens**, a configurable assumption rather than verified current provider pricing. You can customize this rate:
 
 ```bash
 kedvio savings --cost-per-million 15.00
@@ -118,6 +122,6 @@ kedvio dashboard --cost-per-million 15.00
 
 ## Qualified client mechanisms and shared encoding
 
-The November 11 CLI acceptance records distinguish actual model-facing serialization from configuration status. Claude Code and OpenCode folding/retrieval are checked against a synthetic non-forwarding provider; Codex qualification checks delivery of managed guidance and makes no enforced-interception claim. See [CLI gap closure](../../evaluations/cli-gap-closure/acceptance.md) for exact versions, hashes and scope.
+The November 11 CLI acceptance records distinguish actual model-facing serialization from configuration status. Claude Code and OpenCode folding/retrieval are checked against a synthetic non-forwarding provider; Codex qualification checks delivery of managed guidance and makes no enforced-interception claim. The qualified fixture versions are Claude Code 2.1.285, OpenCode 1.18.34 and Codex CLI 0.160.0. Broader versions, real-provider billing and model answer quality remain unqualified.
 
 The managed OpenCode plugin now calls the pinned core's bounded scalar-table encoder for JSON candidates rather than maintaining a second JavaScript encoder. Unsupported, malformed, oversized, failed or timed-out encoding leaves the JSON original. The helper accepts at most 256 KiB of UTF-8 input; the plugin caps captured output at 512 KiB and waits at most 250 ms. This bound is not a sub-5ms latency claim. Unpinned legacy plugin templates decline TOON encoding. Repetition folding remains separate; general lossless TOON for workspace packing is still deferred.

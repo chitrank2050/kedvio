@@ -1,4 +1,8 @@
-# Workspace Packing
+---
+title: "Workspace Packing"
+description: "Workspace Packing usage, behavior and limits for the Kedvio CLI."
+slug: "guides/workspace-packing"
+---
 
 `kedvio pack` collects workspace text into one context document, runs in the foreground, and exits. It does not modify agent configuration or persist source contents to metrics.
 

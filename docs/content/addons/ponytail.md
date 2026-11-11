@@ -1,4 +1,8 @@
-# Ponytail Plugin Integration Guide
+---
+title: "Ponytail Plugin Integration Guide"
+description: "Ponytail Plugin Integration Guide usage, behavior and limits for the Kedvio CLI."
+slug: "addons/ponytail"
+---
 
 Ponytail is an automated structural syntax and code-formatting assistant plugin built for agentic coding workflows.
 

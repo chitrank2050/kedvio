@@ -1,6 +1,10 @@
-# Provider transcript counts
+---
+title: "Provider transcript counts"
+description: "Provider transcript counts usage, behavior and limits for the Kedvio CLI."
+slug: "reference/transcripts"
+---
 
-Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation recognizes native Codex `0.160.0` response records and final Claude Code `2.1.285` assistant records, qualified in the [provider evidence](../../plans/v0.4/telemetry-evidence.md). Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
+Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation recognizes native Codex `0.160.0` response records and final Claude Code `2.1.285` assistant records, qualified using isolated synthetic fixtures. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
 
 ## Explicit consent and use
 

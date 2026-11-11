@@ -1,4 +1,8 @@
-# CLI Reference Manual
+---
+title: "CLI Reference Manual"
+description: "CLI Reference Manual usage, behavior and limits for the Kedvio CLI."
+slug: "reference/cli"
+---
 
 Technical reference for Kedvio subcommands, flags, options, and environment variables.
 

@@ -1,4 +1,8 @@
-# Claude Code Integration Guide
+---
+title: "Claude Code Integration Guide"
+description: "Claude Code Integration Guide usage, behavior and limits for the Kedvio CLI."
+slug: "clients/claude-code"
+---
 
 Kedvio integrates with the Claude Code CLI to provide zero-daemon context optimization, transient `PostToolUse` hooks, TOON tabular output compacting, and reversible breadcrumbs.
 
@@ -8,7 +12,8 @@ Kedvio integrates with the Claude Code CLI to provide zero-daemon context optimi
 
 When you configure Claude Code (`kedvio setup --client claude`), Kedvio updates:
 
-- `~/.claude/settings.json`: Formats MCP server entries, registers RTK and MarkItDown hook scripts, and manages tool enablement states. Existing custom configurations and comments are preserved.
+- `~/.claude.json`: supported user MCP registrations.
+- `~/.claude/settings.json`: supported hooks and settings. Client adapters preserve unrelated configuration content.
 - Workspace `AGENTS.md` & `CLAUDE.md`: Injects token-economy rules (e.g. outline-first inspection, surgical reads) with deterministic block sequencing.
 
 ---
@@ -28,14 +33,14 @@ kedvio optimize disable
 ### What the Optimizer Hook Does
 
 1. **Repetition Folding:** Collapses identical consecutive lines (e.g. build logs, progress bars, test runs) into concise indicators (`[repeated N times]`).
-2. **TOON Tabular Compacting:** Transforms uniform JSON arrays emitted by CLI or MCP queries into compact single-header TOON (Token-Oriented Object Notation) tables, slashing output tokens by 40–60%.
-3. **Reversible Breadcrumbs:** Whenever an output is folded or compacted, the full raw output is preserved in the local artifact store (`~/.local/state/kedvio/artifacts/<sha256>.log`). The agent receives a factual breadcrumb:
+2. **TOON Tabular Compacting:** Transforms supported homogeneous flat scalar JSON tables from Bash output when the result is smaller. Nested, heterogeneous or otherwise unsupported data remains unchanged; this is not general MCP interception.
+3. **Reversible Breadcrumbs:** Whenever an output is folded or compacted, the full raw output is preserved in the local artifact store (`<Kedvio root>/artifacts/<sha256>.log`). The agent receives a factual breadcrumb:
 
    ```text
    [Kedvio: Folded 142 lines (saved 18 KB). Retrieve full output with 'kedvio expand 7a9f1c2d']
    ```
 
-4. **Sub-5ms Fail-Open Guarantee:** If the hook encounters any error, timeout, or payload exceeding 256 KiB, it immediately exits 0 and passes the original output through unmodified. Claude Code never hangs.
+4. **Bounded Input:** Malformed, unsupported or oversized payloads produce no replacement. The payload cap is 256 KiB. This does not establish a sub-5ms execution guarantee; artifact persistence and startup add latency.
 
 ---
 
@@ -59,7 +64,7 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ## 4. MCP Schema Minification
 
-Every registered MCP server inflates Claude's system prompt. Kedvio can minify tool schemas by stripping redundant descriptions and whitespace:
+Kedvio can compact explicitly embedded JSON/JSONC tool metadata. Normal dynamic registrations remain unchanged; this does not rewrite schemas discovered from a running MCP server or prove prompt-token savings:
 
 ```bash
 # Minify schemas for Claude Code

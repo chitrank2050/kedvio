@@ -1,76 +1,49 @@
-# Codex CLI Integration Guide
-
-Kedvio configures the OpenAI Codex CLI using format-preserving TOML edits, deterministic prompt cache alignment, and managed workspace instruction blocks.
-
+---
+title: "Codex CLI integration"
+description: "Codex CLI integration usage, behavior and limits for the Kedvio CLI."
+slug: "clients/codex"
 ---
 
-## 1. Managed Configurations
+Kedvio's implemented Codex optimizer uses managed instructions. It is guidance, not enforced tool-output interception: the agent can still run a direct command.
 
-When you configure Codex (`kedvio setup --client codex`), Kedvio manages:
+## Managed configuration
 
-- `~/.codex/config.toml`: Registers stdio MCP servers (Serena, Context7, Codebase Memory) using absolute binary and runtime paths. All TOML comments, inline tables, and custom keys are preserved using `toml_edit`.
-- `~/.codex/AGENTS.md`: Injects deterministic token-saving guidelines within a fenced block.
-- `~/.codex/RTK.md`: Provides the exact tool mapping and command prefixes for RTK compression.
+`kedvio setup --client codex` manages supported MCP entries in `~/.codex/config.toml` and instruction blocks in the client home. Format-preserving edits retain unrelated TOML content. `RTK.md` supplies command guidance; the managed block points to its actual installed path.
 
----
-
-## 2. Proactive Context Optimization (`kedvio optimize`)
-
-Codex CLI executes shell commands directly in its subprocess environment and feeds stdout straight to the model. Because Codex lacks a post-tool output-rewriting hook, Kedvio optimizes Codex **proactively at the source**:
+Preview before setup:
 
 ```bash
-# Enable proactive optimization for Codex
-kedvio optimize enable --client codex
+kedvio plan --client codex
+kedvio setup --client codex
+```
 
-# Check active status across clients
+## Enable guidance
+
+```bash
+kedvio optimize enable --client codex
 kedvio optimize status
 ```
 
-### How Proactive Steering Works
+Guidance asks the agent to prefix supported verbose commands with RTK, inspect lexical outlines before long source reads, and use available symbol tools for focused discovery. These instructions can reduce context on suitable workloads, but configuration status alone does not prove that the agent followed them.
 
-When enabled, Kedvio injects managed steering instructions into `~/.codex/AGENTS.md` and links `@~/.codex/RTK.md`:
+## Configuration and cache limits
 
-```markdown
-<!-- BEGIN KEDVIO MANAGED -->
-Prefix verbose CLI checks with `rtk` when supported. Use raw commands when exact source text or whitespace diagnostics are needed.
+Kedvio does not guarantee a cache-hit rate or globally alphabetize user configuration. `doctor` diagnoses supported integration state; repair is not a provider-cache operation. See [prompt caching](../concepts/prompt-caching.md).
 
-Before source reads use codebase-memory or Serena symbol/call-site discovery when available. If no index exists, use narrow `rg` searches rather than indexing the whole repository solely for a small task.
-
-For files over 150 lines, run `kedvio outline <path>` before inspecting explicit line slices. If Kedvio is unavailable, use an available symbol outline or scoped search. Avoid broad repository scans and unbounded output.
-<!-- END KEDVIO MANAGED -->
-
-@/Users/<user>/.codex/RTK.md
-```
-
-This instructs Codex to:
-
-1. Route test runners (`vitest`, `cargo test`, `npm test`) through `rtk` filters, saving up to 95% of output tokens.
-2. Inspect symbol outlines with `kedvio outline` instead of dumping hundreds of lines of source code into context.
-
----
-
-## 3. Deterministic Prompt Cache Alignment
-
-OpenAI models rely on KV prompt caching for identical prefix blocks. To guarantee 90%+ cache hit rates, Kedvio enforces canonical, byte-identical ordering in `config.toml` and workspace instruction files:
-
-- MCP tool declarations are sorted alphabetically.
-- Managed rule blocks maintain stable header positions.
-- Running `kedvio doctor` flags configuration key drift, and `kedvio repair` restores canonical order automatically.
-
----
-
-## 4. Addon Management & Schema Minification
+Codex TOML compaction currently leaves normal registrations unchanged. Tool schemas discovered from a running MCP server are outside this configuration-only operation.
 
 ```bash
-# Minify MCP schemas for Codex
-kedvio mcp compact --client codex
-
-# Disable unused tools to conserve prompt tokens
-kedvio mcp disable codebase-memory --client codex
-
-# Check active status
 kedvio mcp list
-
-# Re-enable when needed
+kedvio mcp disable codebase-memory --client codex
 kedvio mcp enable codebase-memory --client codex
 ```
+
+## Reporting and removal
+
+Local aggregate metrics and separately consented transcript ingestion have different scopes. See [transcript reporting](../reference/transcripts.md) for qualified layouts and limits.
+
+```bash
+kedvio optimize disable
+```
+
+Disable removes owned optimizer integration. Edited user content is preserved; inspect reported conflicts before retrying removal.
