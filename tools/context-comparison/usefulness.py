@@ -89,7 +89,8 @@ def main():
                         retrieval_options.extend(["--include", path])
                     retrieved, followup = run("pack", str(workspace), "--format", "json", "--max-tokens",
                                               str(questions["pack_estimated_budget"]), *retrieval_options)
-                    followup["remaining_missing_facts"] = assess_bundle(retrieved, question)["missing_facts"]
+                    followup["remaining_missing_facts"] = [fact for fact in assess_bundle(retrieved, question)["missing_facts"]
+                                                           if fact in missing]
                     row["followup"] = followup
                 row["total_bytes_with_followup"] = row["serialized_bytes"] + row.get("followup", {}).get("serialized_bytes", 0)
                 case["rows"].append(row)

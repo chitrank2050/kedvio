@@ -68,7 +68,7 @@ def main():
     report = {"schema": 1, "fixture": {"kind": args.kind, "description": "120 synthetic service results with one outlier",
                "sha256": hashlib.sha256(source.encode()).hexdigest(), "bytes": len(source.encode())},
               "kedvio": {"binary": str(binary), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-                         "mechanism": "installed optimize-hook TOON transformation with durable original",
+                         "mechanism": "installed optimize-hook",
                          "content_bytes": len(text.encode()), "serialized_result_bytes": len(result.stdout),
                          "replacement_emitted": bool(result.stdout),
                          "single_local_invocation_seconds": round(duration, 6),

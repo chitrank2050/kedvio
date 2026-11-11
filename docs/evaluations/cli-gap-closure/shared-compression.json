@@ -12,7 +12,7 @@
       "kedvio": {
         "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
         "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
-        "mechanism": "installed optimize-hook TOON transformation with durable original",
+        "mechanism": "installed optimize-hook",
         "content_bytes": 6878,
         "serialized_result_bytes": 7841,
         "replacement_emitted": true,
@@ -73,7 +73,7 @@
       "kedvio": {
         "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
         "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
-        "mechanism": "installed optimize-hook TOON transformation with durable original",
+        "mechanism": "installed optimize-hook",
         "content_bytes": 543,
         "serialized_result_bytes": 668,
         "replacement_emitted": true,
@@ -134,7 +134,7 @@
       "kedvio": {
         "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
         "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
-        "mechanism": "installed optimize-hook TOON transformation with durable original",
+        "mechanism": "installed optimize-hook",
         "content_bytes": 8198,
         "serialized_result_bytes": 0,
         "replacement_emitted": false,
