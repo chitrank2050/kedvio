@@ -1,5 +1,7 @@
 # Kedvio Strategic Roadmap
 
+> **Current direction — November 11, 2026:** CLI stabilization and documentation consolidation precede further app work. The app will move to a separate private repository before public CLI distribution; its unfinished native acceptance is separate from CLI closeout. See the proposed [CLI v4 closeout plan](docs/plans/cli-v4-closeout.md). Earlier combined-release and deferred-split statements below are historical and superseded by this direction.
+
 This document outlines the evolutionary roadmap for Kedvio, balancing zero-daemon minimalism with cutting-edge local context optimization. Implementation specifications and verification checklists are tracked in [PLAN.md](PLAN.md).
 
 ---

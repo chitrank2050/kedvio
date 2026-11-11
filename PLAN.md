@@ -1,5 +1,7 @@
 # Kedvio — Master Plan & Strategic Roadmap
 
+**Current direction — November 11, 2026:** finish the standalone CLI before resuming app development, consolidate documentation for later Monoline Docs adoption, and move the app to a separate private repository before public CLI distribution. This supersedes the historical combined CLI/app milestone scope below. The proposed [CLI v4 closeout plan](docs/plans/cli-v4-closeout.md) defines the remaining work and history/privacy decision; it does not authorize a version bump or publication.
+
 > **Latest Published Release:** `v0.3.2`
 >
 > **Public Distribution:** ON HOLD until the committed plan is complete and the user explicitly authorizes public launch. GitHub Releases continue.

@@ -1,5 +1,7 @@
 # v0.4.0 phased delivery
 
+> **Scope update — November 11, 2026:** the user has separated CLI completion from future app development. Finish CLI stabilization/documentation first, then extract the app into a private repository before public CLI distribution. The proposed [CLI v4 closeout plan](../cli-v4-closeout.md) takes precedence over this document's earlier combined app/CLI sequencing. Existing technical evidence retains its original scope; unfinished app acceptance is not a CLI completion claim.
+
 v0.3.2 is published. The TOON/AST evaluation has decision closure and does not block this milestone. The [contract review](contracts.md) records the design approved in PR #14; it implements no runtime feature. [Decisions and challenged assumptions](decisions.md) distinguish accepted direction from evidence still required.
 
 The optional Kedvio Bar Dashboard and integration manager is also part of v0.4.0, as clarified by the user on 2026-11-02. Its [design](mac-companion-design.md) is approved; [the reconciled implementation plan](mac-companion-implementation.md) is approved for inline implementation. Keep that delivery in PR #31 until implementation and native acceptance are satisfactory. This does not authorize a milestone release, version bump or public distribution.
