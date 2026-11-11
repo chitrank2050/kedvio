@@ -10,6 +10,7 @@ import tempfile
 
 from plugin_acceptance import check_plugin
 from lifecycle_acceptance import check_lifecycle
+from management_acceptance import check_management
 
 
 def main():
@@ -75,11 +76,13 @@ def main():
         checks["shared_scalar_table_encoder"] = "pass"
         plugin = check_plugin(binary, home)
         lifecycle = check_lifecycle(binary, home)
+        management = check_management(binary, home)
         version = run("--version").stdout.decode().strip()
     result = {"schema": 1, "version": version, "binary": str(binary), "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "install_receipt_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(), "checks": checks,
               "plugin_acceptance": plugin,
               "lifecycle_acceptance": lifecycle,
+              "management_recovery": management,
               "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"}
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2) + "\n")
