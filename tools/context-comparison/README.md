@@ -31,3 +31,13 @@ python3 tools/context-comparison/usefulness.py --kedvio /path/to/installed/kedvi
 ```
 
 The runner verifies all source hashes and fact baselines, then compares global/focused maps at an estimated 500-token budget and whole-subset/explicit-file packs at an estimated 12,000-token budget. Explicit-file packs use the reviewed required-file list; they do not infer it from the question or prove that map focus discovered it. Maps are scored for file discovery only, not function-body facts. Pack facts must occur in their reviewed source file, so skeleton presence and unrelated text cannot count as successful retention. Missing facts trigger a separate pack request; its complete serialized size is added to the initial size. Follow-up context can exceed the original budget and remaining misses stay visible. Counts are UTF-8 bytes/4 estimates; this is a reproducible availability control, not a model-answer or competitor ranking benchmark.
+
+## Shared Headroom inputs
+
+`shared_compression.py` provides `fixture(kind)` for `json`, `repeated-log` and `unique-log`: 120 synthetic service results with one reviewed failure/outlier. Send that exact string to the connected `headroom_compress` tool, retrieve its hash using `headroom_retrieve`, and save the parsed response JSON objects to private scratch files. The checker verifies the retrieved original against the independently generated fixture before comparing installed Kedvio:
+
+```sh
+python3 tools/context-comparison/shared_compression.py --kedvio /path/to/installed/kedvio --kind json --headroom-compressed /private/tmp/compressed.json --headroom-original /private/tmp/retrieved.json --output /private/tmp/shared-json.json
+```
+
+Repeat with each kind and its matching captures. The default offline tests do not call Headroom. The report retains the compressed response, fixture/capture hashes, required outlier relationship, exact original retrieval and separate content/payload sizes. A hook that declines replacement counts as unchanged input, not empty output. Headroom's response does not identify its installed implementation version or engine runtime/startup cost; normalized response JSON sizes are not measured MCP wire bytes. Tool-reported token/cost estimates are opaque metadata, not provider-billed savings or comparable named-tokenizer counts. Do not rank local runtime or deployment footprint from these captures. LLMLingua requires a separate isolated model/runtime evaluation and remains unavailable.
