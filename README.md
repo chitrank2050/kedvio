@@ -28,7 +28,7 @@
     <a href="#architecture"><b>Architecture</b></a> •
     <a href="#opt-in-vs-automatic-safeguards"><b>Opt-In Matrix</b></a> •
     <a href="#command-directory"><b>Commands</b></a> •
-    <a href="./docs/reference/cli.md"><b>CLI Reference</b></a> •
+    <a href="./docs/content/reference/cli.md"><b>CLI Reference</b></a> •
     <a href="./docs/README.md"><b>Documentation</b></a>
   </p>
 </div>
@@ -37,7 +37,7 @@
 
 ---
 
-**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/reference/mcp-server.md) consumes memory while its client session is attached.
+**Kedvio** is a zero-daemon context optimization control plane for AI coding agents. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/content/reference/mcp-server.md) consumes memory while its client session is attached.
 
 > [!IMPORTANT]
 > **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no background process after ordinary commands. The optional stdio MCP session remains attached to its client and uses memory while active.
@@ -236,35 +236,35 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ## Command Directory
 
-Rather than bloating the root guide with every syntax variation, Kedvio maintains an exhaustive, searchable dictionary for all 20 subcommands in the [CLI Reference Manual](docs/reference/cli.md).
+Rather than bloating the root guide with every syntax variation, Kedvio maintains an exhaustive, searchable dictionary for all 20 subcommands in the [CLI Reference Manual](docs/content/reference/cli.md).
 
-| Category                    | Available Subcommands                                                    | Documentation                                                                            |
-| :-------------------------- | :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
-| **Agent Setup & Discovery** | `kedvio setup` • `kedvio clients` • `kedvio tools` • `kedvio plan`       | [Setup Reference](docs/reference/cli.md#core-management-commands)                        |
-| **Diagnostics & Health**    | `kedvio doctor` • `kedvio status` • `kedvio repair` • `kedvio benchmark` | [Diagnostics Reference](docs/reference/cli.md#core-management-commands)                  |
-| **Module Maps**             | `kedvio map [DIR] --max-tokens 500`                                      | [Module Maps](docs/guides/module-maps.md)                                                |
-| **Workspace Bundles**       | `kedvio pack [DIR] --max-tokens 32000 --format xml`                      | [Workspace Packing](docs/guides/workspace-packing.md)                                    |
-| **Optimization & Outlines** | `kedvio optimize` • `kedvio outline` • `kedvio learn`                    | [Optimization Reference](docs/reference/cli.md#context-optimization--telemetry-commands) |
-| **MCP Server Management**   | `kedvio mcp list` • `compact` • `uncompact` • `enable` • `disable`       | [MCP Addons Reference](docs/reference/cli.md#addon--mcp-management-commands)             |
-| **Telemetry & Metrics**     | `kedvio dashboard` • `kedvio savings` • `kedvio metrics`                 | [Metrics Reference](docs/reference/cli.md#metrics--savings-commands)                     |
-| **Output & Artifacts**      | `kedvio expand` • `kedvio artifacts list` • `artifacts prune`            | [Artifacts Reference](docs/reference/cli.md#context-optimization--telemetry-commands)    |
-| **Lifecycle & Maintenance** | `kedvio update` • `kedvio rollback` • `kedvio uninstall`                 | [Lifecycle Reference](docs/reference/cli.md#maintenance--lifecycle-commands)             |
+| Category                    | Available Subcommands                                                    | Documentation                                                                                    |
+| :-------------------------- | :----------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
+| **Agent Setup & Discovery** | `kedvio setup` • `kedvio clients` • `kedvio tools` • `kedvio plan`       | [Setup Reference](docs/content/reference/cli.md#core-management-commands)                        |
+| **Diagnostics & Health**    | `kedvio doctor` • `kedvio status` • `kedvio repair` • `kedvio benchmark` | [Diagnostics Reference](docs/content/reference/cli.md#core-management-commands)                  |
+| **Module Maps**             | `kedvio map [DIR] --max-tokens 500`                                      | [Module Maps](docs/content/guides/module-maps.md)                                                |
+| **Workspace Bundles**       | `kedvio pack [DIR] --max-tokens 32000 --format xml`                      | [Workspace Packing](docs/content/guides/workspace-packing.md)                                    |
+| **Optimization & Outlines** | `kedvio optimize` • `kedvio outline` • `kedvio learn`                    | [Optimization Reference](docs/content/reference/cli.md#context-optimization--telemetry-commands) |
+| **MCP Server Management**   | `kedvio mcp list` • `compact` • `uncompact` • `enable` • `disable`       | [MCP Addons Reference](docs/content/reference/cli.md#addon--mcp-management-commands)             |
+| **Telemetry & Metrics**     | `kedvio dashboard` • `kedvio savings` • `kedvio metrics`                 | [Metrics Reference](docs/content/reference/cli.md#metrics--savings-commands)                     |
+| **Output & Artifacts**      | `kedvio expand` • `kedvio artifacts list` • `artifacts prune`            | [Artifacts Reference](docs/content/reference/cli.md#context-optimization--telemetry-commands)    |
+| **Lifecycle & Maintenance** | `kedvio update` • `kedvio rollback` • `kedvio uninstall`                 | [Lifecycle Reference](docs/content/reference/cli.md#maintenance--lifecycle-commands)             |
 
-Explicitly opted-in Codex and Claude transcript accounting is available through `kedvio metrics transcripts`; see [counts, consent and limitations](docs/reference/transcripts.md). Pinned installed clients passed local fixture-backed acceptance; real-provider billing remains unverified.
+Explicitly opted-in Codex and Claude transcript accounting is available through `kedvio metrics transcripts`; see [counts, consent and limitations](docs/content/reference/transcripts.md). Pinned installed clients passed local fixture-backed acceptance; real-provider billing remains unverified.
 
 ---
 
 ## Architectural Comparison
 
-| Metric                | Kedvio                                                                                                                               | In-Path HTTP Proxies                    | Manual Config             |
-| :-------------------- | :----------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------ |
-| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                              | 150–500 MB background daemon            | 0 MB                      |
-| **Added Latency**     | **0 ms** (direct HTTPS to LLM)                                                                                                       | 20–50 ms network hop per token          | 0 ms                      |
-| **Crash Risk**        | **Zero** (transient hooks fail open)                                                                                                 | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
-| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/addons/context7.md#client-onboarding-authentication-and-verification) | Intercepts all keys in local HTTP proxy | Direct                    |
-| **Prompt Caching**    | **Deterministic Alignment** (byte-identical)                                                                                         | Heuristic reordering                    | Uncontrolled drift        |
-| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                 | Proxy retrieval endpoint                | None                      |
-| **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)                                                                                              | Dedicated desktop app                   | Manual scripts            |
+| Metric                | Kedvio                                                                                                                                       | In-Path HTTP Proxies                    | Manual Config             |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------ |
+| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                                      | 150–500 MB background daemon            | 0 MB                      |
+| **Added Latency**     | **0 ms** (direct HTTPS to LLM)                                                                                                               | 20–50 ms network hop per token          | 0 ms                      |
+| **Crash Risk**        | **Zero** (transient hooks fail open)                                                                                                         | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
+| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/content/addons/context7.md#client-onboarding-authentication-and-verification) | Intercepts all keys in local HTTP proxy | Direct                    |
+| **Prompt Caching**    | **Deterministic Alignment** (byte-identical)                                                                                                 | Heuristic reordering                    | Uncontrolled drift        |
+| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                         | Proxy retrieval endpoint                | None                      |
+| **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)                                                                                                      | Dedicated desktop app                   | Manual scripts            |
 
 ---
 
@@ -292,24 +292,24 @@ Explicitly opted-in Codex and Claude transcript accounting is available through 
 Explore the complete Diátaxis documentation site in [`docs/`](docs/README.md):
 
 - [Master Documentation Hub](docs/README.md)
-- [Quickstart Guide](docs/getting-started/quickstart.md)
-- [CLI Reference Manual](docs/reference/cli.md)
-- [Directory Layout Reference](docs/reference/directory-structure.md)
+- [Quickstart Guide](docs/content/getting-started/quickstart.md)
+- [CLI Reference Manual](docs/content/reference/cli.md)
+- [Directory Layout Reference](docs/content/reference/directory-structure.md)
 - Core Concepts:
-  - [Zero-Daemon Architecture](docs/concepts/zero-daemon-architecture.md)
-  - [Prompt Cache Alignment](docs/concepts/prompt-caching.md)
-  - [Storage & Privacy](docs/concepts/storage-and-privacy.md)
+  - [Zero-Daemon Architecture](docs/content/concepts/zero-daemon-architecture.md)
+  - [Prompt Cache Alignment](docs/content/concepts/prompt-caching.md)
+  - [Storage & Privacy](docs/content/concepts/storage-and-privacy.md)
 - Feature Guides:
-  - [Context & Token Optimization](docs/guides/token-optimization.md)
-  - [Interactive TUI Dashboard](docs/guides/dashboard.md)
-  - [Lexical Symbol Outlines](docs/guides/symbol-outlines.md)
-  - [Adaptive Failure Learning](docs/guides/adaptive-learning.md)
+  - [Context & Token Optimization](docs/content/guides/token-optimization.md)
+  - [Interactive TUI Dashboard](docs/content/guides/dashboard.md)
+  - [Lexical Symbol Outlines](docs/content/guides/symbol-outlines.md)
+  - [Adaptive Failure Learning](docs/content/guides/adaptive-learning.md)
 - Client Guides:
-  - [OpenAI Codex Setup](docs/clients/codex.md)
-  - [Claude Code Integration](docs/clients/claude-code.md)
-  - [OpenCode & Local Models](docs/clients/opencode.md)
+  - [OpenAI Codex Setup](docs/content/clients/codex.md)
+  - [Claude Code Integration](docs/content/clients/claude-code.md)
+  - [OpenCode & Local Models](docs/content/clients/opencode.md)
 - Managed Addons:
-  - [Overview](docs/addons/overview.md) • [RTK](docs/addons/rtk.md) • [Serena](docs/addons/serena.md) • [Context7](docs/addons/context7.md) • [Codebase Memory](docs/addons/codebase-memory.md) • [MarkItDown](docs/addons/markitdown.md) • [Ponytail](docs/addons/ponytail.md)
+  - [Overview](docs/content/addons/overview.md) • [RTK](docs/content/addons/rtk.md) • [Serena](docs/content/addons/serena.md) • [Context7](docs/content/addons/context7.md) • [Codebase Memory](docs/content/addons/codebase-memory.md) • [MarkItDown](docs/content/addons/markitdown.md) • [Ponytail](docs/content/addons/ponytail.md)
 
 ---
 

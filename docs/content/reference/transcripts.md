@@ -1,0 +1,112 @@
+# Provider transcript counts
+
+Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation recognizes native Codex `0.160.0` response records and final Claude Code `2.1.285` assistant records, qualified in the [provider evidence](../../plans/v0.4/telemetry-evidence.md). Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
+
+## Explicit consent and use
+
+Ordinary `kedvio metrics enable` does not enable transcript reads. No source directory is selected automatically. Supply the root yourself; enabling displays it. The root's keyed digest is retained instead of its path, so refresh requires the same explicit root again.
+
+```sh
+kedvio metrics transcripts enable --root /approved/codex/sessions --history existing
+kedvio metrics transcripts refresh --root /approved/codex/sessions --json
+kedvio metrics transcripts status --json
+kedvio metrics transcripts disable
+kedvio metrics transcripts reset --yes
+
+# Independent Claude consent and state; Codex remains the default.
+kedvio metrics transcripts --client claude enable --root /approved/claude/projects --history existing
+kedvio metrics transcripts --client claude refresh --root /approved/claude/projects --json
+```
+
+Choose `--history existing` to include existing supported records, or `--history new` to baseline the selected tree. New-history consent reads bounded existing files to exclude their response identities and committed bytes. Copies/rotation of that baseline do not re-import it. Subsequently discovered records need valid outer RFC 3339 timestamps at or after consent; missing/invalid timestamps are rejected in this mode. These are recorded timestamps, not proof of trustworthy wall clocks.
+
+Re-enabling the same root and history choice preserves checkpoints and counts, including unread backlog from the disabled interval. Changing either requires explicit reset. Disable and status read only private aggregate state. Reset requires confirmation and deletes only transcript-derived state; it never touches ordinary metrics, RTK statistics or source logs. A corrupt snapshot can be explicitly reset without parsing it.
+
+## Counts and coverage
+
+For Codex, only `token_usage_record.payload.usage` contributes. Response IDs deduplicate copies and retries across files; contradictory repeats permanently exclude that identity. Original input counters are retained privately for comparison, so unknown normalized totals cannot hide contradictory source values. Turn/thread summaries overlap and are never summed. Codex input already includes cached input. Claude uses the disjoint sum of `input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`; missing parts make total input unknown. Final assistant message IDs deduplicate content blocks. Provisional records without a recognized stop reason are rejected instead of being counted as final usage. Reasoning is a subtotal of output. Missing cache counters remain JSON `null`, distinct from zero. With no accepted records, counts are unavailable rather than zero.
+
+JSON exposes aggregate counts, accepted/conflicting response counts, a separate covered-input/cache-read denominator, consent/refresh timestamps and last-refresh coverage. It never exports the identity key, path/checkpoint hashes, raw IDs or source content. Consent and refresh timestamps describe collection activity, not the timestamps of all historical requests. Model attribution and historical interval filters are not available in this slice.
+
+Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Codex sources must begin with pinned session metadata; Claude assistant records must carry the pinned version. Unsupported versions remain unsupported. Codex metadata cannot establish which executable later resumed a file. Local acceptance covers installed client versions and generated transcript envelopes, not universal client/provider compatibility.
+
+The coverage counters describe the latest refresh: rejected records, unsupported sources, oversized work, partial tails, uncertain rewrites, skipped non-regular entries and sources not visited in that invocation. Backlog is unvisited-source count for that invocation, including previously scanned files; it is not a count of unread events. Earlier gaps are not silently turned into a completeness claim because completeness is never asserted.
+
+## Bounds and recovery
+
+| Resource                     | Limit / behavior                                                                                                                  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Discovered entries           | 4,096 per invocation, depth 16; capacity exhaustion preserves prior snapshot                                                      |
+| Known sources                | 2,048; checkpoints are never silently evicted                                                                                     |
+| Sources processed            | Four per refresh, rotating over sorted relative paths; eventual visitation assumes a stable tree                                  |
+| Source size / physical reads | 16 MiB per file, at most 64 MiB per refresh or new-history baseline; larger files are skipped by refresh, and cannot be baselined |
+| Complete records             | At most 20,000 per selected file; overflow fails without committing partial totals                                                |
+| JSON record                  | 1 MiB including LF/CRLF; oversized complete lines are skipped through LF                                                          |
+| JSON nesting                 | 64 containers, including ignored fields; duplicate keys are rejected                                                              |
+| Identities                   | 10,000 total accepted/conflicting/excluded identities; never evicted to make room                                                 |
+| Snapshot                     | Version 1, at most 4 MiB; private owned directory/files, no shared temporary fallback                                             |
+
+The reader revalidates the entire committed prefix before interpreting appended complete records. This costs a bounded full-file read on each visit and avoids assuming that an inode or unchanged length proves immutable history. Truncation or prefix changes quarantine the source while preserving earlier observed counts. Partial tails remain uncommitted; a pre-consent partial tail is discarded through its next LF. Arbitrary concurrent rewrites cannot provide exactly-once accounting; observable changes during a read abort the transaction.
+
+Source access and state writes use directory descriptors and reject symlink components; root-owned platform aliases such as macOS `/var` are resolved explicitly. State files also reject hard links, foreign ownership and non-private permissions. Each client has independent consent, state and a writer lock (`transcripts/` for Codex, `transcripts-claude/` for Claude). One writer lock covers its consent, checkpoints, keyed identity exclusions and counts. Busy writers return a retryable error. Source/capacity/validation failures preserve the prior snapshot.
+
+Successful replacement writes a private temporary snapshot, syncs it, renames it within the anchored directory and syncs the directory. Pre-replacement failures leave the destination untouched and remove the temporary file. A post-replacement durability error reports uncertainty; every subsequent command reloads actual state under the lock before making changes. This is not a power-loss guarantee for the filesystem or the upstream producer. Unknown/corrupt schema or missing/invalid identity key preserves state and requires explicit recovery/reset.
+
+Implementation tests use invented temporary logs only. They cover replay/copies/conflicts, new-history copy exclusion, partial tails, invalid/deep/duplicate JSON, unsupported versions, source rewrites, bounds, concurrent writers, private-state failures and injected replacement boundaries. No private session or real client configuration is needed to run them.
+
+## Repeat local acceptance
+
+Create a clean candidate installation and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
+
+```sh
+install_prefix=$(mktemp -d /private/tmp/kedvio-acceptance-install.XXXXXX)
+cargo install --path . --locked --root "$install_prefix"
+python3 tools/transcript-acceptance/run.py --kedvio "$install_prefix/bin/kedvio" --clean-install-prefix "$install_prefix" --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
+```
+
+The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. It also checks client-separated cache shares, explicitly reported write counts, explicit pricing assumptions, and disabled cache reporting without source access. Ordinary savings and outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
+
+## Cache reports
+
+```bash
+kedvio savings --cache --json
+kedvio savings --cache --client claude
+kedvio savings --cache --client codex --cache-root /approved/codex/sessions --json
+```
+
+Cache reporting stays separate from the ordinary compression savings report. Without `--cache-root` it reads private aggregate snapshots only. An explicit root and client request one bounded refresh, only while that client's consent remains enabled. Failed refreshes expose their error and retain the last available aggregate. Disabled consent permits snapshot inspection but never source reads.
+
+Each client has its own counts, adapter, consent state, conflicts, last-scan coverage, backlog and refresh status. Cache-read share divides known reads by their corresponding known input. Partial denominators are labeled; zero reads with positive known input is 0%, while zero or missing input leaves the share unavailable. This is observed token share, not a request hit rate, invoice total or savings caused by Kedvio. Client totals are never combined.
+
+Source event timestamps and model identities are not retained by the current ingestion schema. Reports mark the event interval unavailable; consent and refresh timestamps describe collection only. Cache reports reject time/source/tool/category filters, RTK inclusion and compression pricing instead of silently ignoring them. Ordinary `savings` output and options keep their existing behavior.
+
+### Explicit offline pricing
+
+```bash
+kedvio savings --cache --client claude --cache-pricing /approved/pricing.json --json
+```
+
+A profile applies to **all observations for that selected client**. Kedvio has no stored per-model or TTL evidence and cannot validate those assumptions against the source. Never use a single-model profile for mixed-model observations unless that approximation is intentional. Profiles are not downloaded. Example assumptions, **not current provider prices**:
+
+```json
+{
+  "provider": "example-provider",
+  "model": "explicitly-assumed-model",
+  "currency": "USD",
+  "effective_date": "2026-10-22",
+  "scope": "all_selected_observations",
+  "ordinary_input_usd_per_million": "3",
+  "cache_read_usd_per_million": "0.3",
+  "cache_write_usd_per_million": "3.75",
+  "cache_write_assumption": "All writes use the assumed 5-minute TTL and standard tier",
+  "assume_missing_cache_writes_zero": false
+}
+```
+
+Rates are nonnegative decimal strings with at most 12 integer and 6 fractional digits; scientific notation and floating-point JSON numbers are rejected. Files must be regular, at most 16 KiB, and the final path must not be a symlink. Unknown/duplicate fields, invalid dates, missing assumptions or unsupported currencies are rejected before any requested refresh.
+
+Estimates compare all input at the ordinary rate with ordinary/read/write input at their respective rates. Checked fixed-point arithmetic emits exact decimal USD strings with 12 fractional digits, including negative net estimates. Output costs are outside this comparison. Missing input/read/write counts leave money unavailable. When Codex does not report write counts, setting `assume_missing_cache_writes_zero` to `true` is an explicit user assumption, preserved in text and JSON, and never changes the observed counts. No profile means no dollar estimate. Estimates remain separate from compression savings and do not claim invoice savings or savings caused by Kedvio.
+
+### Dashboard snapshots
+
+`kedvio dashboard` (or `kedvio savings --watch`) shows separate Codex and Claude prompt-cache gauges alongside compression metrics. The gauges read private aggregate snapshots only, never source logs on repaint. Refresh explicitly through transcript controls or `savings --cache --client ... --cache-root ...`. Disabled consent retains prior observations and displays its state. Unavailable/partial denominators, last-scan coverage flags, conflicts and backlog remain visible; the detailed cache report provides each coverage category and collection timestamp. Cache dollar estimates are unavailable in the dashboard; explicit pricing belongs to `savings --cache --cache-pricing`. Dashboard reset affects compression metrics and leaves independently controlled transcript snapshots intact.
