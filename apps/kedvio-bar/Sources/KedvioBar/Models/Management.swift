@@ -71,6 +71,7 @@ struct CoreInspection: Decodable {
 }
 
 enum ManagementAction: String, CaseIterable, Decodable {
+  case applyLearnedRules = "apply-learned-rules"
   case setOutputRecording = "set-output-recording"
   case enableTranscriptAccounting = "enable-transcript-accounting"
   case disableTranscriptAccounting = "disable-transcript-accounting"
@@ -97,6 +98,7 @@ enum ManagementAction: String, CaseIterable, Decodable {
   }
   var title: String {
     switch self {
+    case .applyLearnedRules: return "Apply selected guidelines"
     case .setOutputRecording: return "Output recording"
     case .enableTranscriptAccounting: return "Enable prompt-cache observations"
     case .disableTranscriptAccounting: return "Disable prompt-cache observations"
@@ -131,6 +133,8 @@ struct ReviewedRequest: Decodable {
   let destination: String?
   let workspaceRoots: [String]?
   let artifactIds: [String]?
+  var snapshotId: String? = nil
+  var ruleIds: [String]? = nil
   var enabled: Bool? = nil
   var sourceRoot: String? = nil
   var history: String? = nil
@@ -257,6 +261,19 @@ enum CoreDecoder {
     return value
   }
   private static func validRequest(_ request: ReviewedRequest) -> Bool {
+    if request.action == .applyLearnedRules {
+      return validID(request.snapshotId ?? "")
+        && request.ruleIds.map({
+          !$0.isEmpty && $0.count <= 32 && Set($0).count == $0.count && $0.allSatisfy(validTool)
+        }) == true
+        && request.client == nil && request.clientExecutable == nil && request.seed == nil
+        && request.expectedSha256 == nil && request.selectionId == nil && request.destination == nil
+        && request.workspaceRoots == nil && request.artifactIds == nil && request.toolId == nil
+        && request.clients == nil && request.enabled == nil && request.sourceRoot == nil
+        && request.history == nil && request.target == nil && request.includeRtk == nil
+        && request.before == nil && request.days == nil && request.maxMb == nil
+    }
+    guard request.snapshotId == nil, request.ruleIds == nil else { return false }
     let measurement = MeasurementRequest.from(request)
     if request.action.isMeasurementAction { return measurement != nil }
     guard request.enabled == nil, request.sourceRoot == nil, request.history == nil,

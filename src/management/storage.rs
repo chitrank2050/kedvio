@@ -33,6 +33,7 @@ impl Store {
             "cancellations",
             "backups",
             "installations",
+            "learning",
         ] {
             private::child(&dir, name, true)?;
         }

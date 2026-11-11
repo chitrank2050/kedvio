@@ -1,8 +1,10 @@
 import Foundation
 
-/// Read-only reports use bounded subprocesses and never parse terminal prose.
+/// Explicit reports and task results use bounded subprocesses and typed responses.
 struct CoreQueryService {
   let connection: CoreConnection
+  /// Optional tighter application deadline; per-task maximums still apply.
+  var timeout: TimeInterval? = nil
   func tools() async throws -> ToolsSnapshot {
     let result: ToolsSnapshot = try await query("tools")
     guard result.tools.count <= 64, Set(result.tools.map(\.id)).count == result.tools.count,
@@ -46,13 +48,73 @@ struct CoreQueryService {
     else { throw ManagementError.incompatible }
     return result
   }
-  private func query<T: Decodable>(_ kind: String, arguments: [String] = []) async throws -> T {
+  func outline(path: URL) async throws -> WorkspaceResult {
+    try explicit(path)
+    let result: WorkspaceResult = try await query("outline", arguments: ["--path", path.path])
+    try validate(result, kind: "outline")
+    return result
+  }
+  func map(workspace: URL, maxTokens: Int) async throws -> WorkspaceResult {
+    try explicit(workspace)
+    guard (1...262144).contains(maxTokens) else { throw ManagementError.incompatible }
+    let result: WorkspaceResult = try await query(
+      "map", arguments: ["--workspace", workspace.path, "--max-tokens", String(maxTokens)])
+    try validate(result, kind: "map")
+    return result
+  }
+  func learnedPreview(workspace: URL, target: URL, commitCount: Int) async throws
+    -> LearnedPreviewSnapshot
+  {
+    try explicit(workspace)
+    try explicit(target)
+    guard (1...200).contains(commitCount) else { throw ManagementError.incompatible }
+    let result: LearnedPreviewSnapshot = try await query(
+      "learn-preview",
+      arguments: [
+        "--workspace", workspace.path, "--target", target.path, "--commit-count",
+        String(commitCount),
+      ])
+    guard result.schema == 1, CoreDecoder.validID(result.snapshotId), result.rules.count <= 32,
+      Set(result.rules.map(\.id)).count == result.rules.count,
+      result.rules.allSatisfy({ CoreDecoder.validTool($0.id) && $0.ruleText.utf8.count <= 8192 }),
+      result.warnings.count <= 32
+    else { throw ManagementError.incompatible }
+    return result
+  }
+  func benchmark() async throws -> BenchmarkSnapshot {
+    let result: BenchmarkSnapshot = try await query("benchmark", deadline: 120)
+    guard result.schema == 1, result.synthetic, !result.providerRequests, result.rows.count <= 64,
+      Set(result.rows.map(\.name)).count == result.rows.count,
+      result.rows.allSatisfy({ row in
+        row.samples >= 0 && row.samples <= 1000 && !row.name.isEmpty
+          && (row.unavailable != nil
+            ? row.samples == 0 && row.p50Ms == nil && row.p95Ms == nil
+            : row.samples > 0 && row.p50Ms.map({ $0.isFinite && $0 >= 0 }) == true
+              && row.p95Ms.map({ $0.isFinite && $0 >= (row.p50Ms ?? 0) }) == true)
+      })
+    else { throw ManagementError.incompatible }
+    return result
+  }
+  private func explicit(_ url: URL) throws {
+    guard url.isFileURL, url.path.hasPrefix("/"), !url.path.utf8.contains(0) else {
+      throw ManagementError.incompatible
+    }
+  }
+  private func validate(_ result: WorkspaceResult, kind: String) throws {
+    guard result.schema == 1, result.kind == kind, result.content.utf8.count <= 1024 * 1024,
+      result.warnings.count <= 32
+    else { throw ManagementError.incompatible }
+  }
+  private func query<T: Decodable>(
+    _ kind: String, arguments: [String] = [], deadline: TimeInterval = 30
+  ) async throws -> T {
     try connection.validateLocation()
     var request = CLIRequest(
       executable: connection.executable,
       arguments: ["manage", "query", "--kind", kind, "--json"] + arguments, root: connection.root)
     request.home = connection.home
-    request.deadline = 30
+    if let timeout, !timeout.isFinite || timeout <= 0 { throw ManagementError.incompatible }
+    request.deadline = min(deadline, timeout ?? deadline)
     request.stdoutLimit = 2 * 1024 * 1024
     request.acceptNonzeroExit = true
     let result = try await CLIProcessRunner().run(request)

@@ -6,6 +6,24 @@ struct ManagementService {
   var home: URL? = nil
   var operationDeadline: TimeInterval = 600
 
+  func planLearnedRules(snapshotID: String, ruleIDs: [String]) async throws -> ManagementPreview {
+    guard CoreDecoder.validID(snapshotID), !ruleIDs.isEmpty, ruleIDs.count <= 32,
+      Set(ruleIDs).count == ruleIDs.count, ruleIDs.allSatisfy(CoreDecoder.validTool)
+    else { throw ManagementError.incompatible }
+    try connection.validateLocation()
+    var arguments = [
+      "plan", "--action", ManagementAction.applyLearnedRules.rawValue, "--snapshot-id", snapshotID,
+    ]
+    for id in ruleIDs { arguments += ["--rule-id", id] }
+    let result = try await run(arguments)
+    let preview = try CoreDecoder.preview(result.stdout)
+    guard preview.request.action == .applyLearnedRules, preview.request.snapshotId == snapshotID,
+      preview.request.ruleIds == ruleIDs,
+      samePath(preview.root, connection.root), samePath(preview.executable, connection.executable)
+    else { throw ManagementError.mismatchedContext }
+    return preview
+  }
+
   func planMeasurement(_ request: MeasurementRequest) async throws -> ManagementPreview {
     try connection.validateLocation()
     let result = try await run(request.arguments())

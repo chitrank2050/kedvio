@@ -64,6 +64,9 @@ struct CheckMain {
     await run("query envelope binds schema kind and selected connection") {
       try CoreQueryTests.run()
       try CoreQueryTests.toolPreview()
+      try ContextQueryTests.contracts()
+      try await ContextQueryTests.timeoutAndCancellation()
+      try await ContextQueryTests.installed()
       try MeasurementTests.contracts()
       try await MeasurementTests.installed()
       try await CoreQueryTests.installedTools()

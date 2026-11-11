@@ -4,10 +4,33 @@ use crate::core::{error::KedvioError, paths::KedvioPaths};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Read-only requests never install tools, execute clients or enable collection.
+/// Explicit report/task requests never install tools or enable collection.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum QueryRequest {
+    /// Lexical outline of an explicit file.
+    Outline {
+        /// Explicit absolute source file.
+        path: PathBuf,
+    },
+    /// Conservative module import map of an explicit workspace.
+    Map {
+        /// Explicit absolute source workspace.
+        workspace: PathBuf,
+        /// Positive estimated digest-token budget.
+        max_tokens: usize,
+    },
+    /// Generated rules and an authenticated snapshot; no instruction write.
+    LearnPreview {
+        /// Explicit absolute source workspace.
+        workspace: PathBuf,
+        /// Markdown instruction file within the selected workspace.
+        target: PathBuf,
+        /// Number of recent subjects, at most 200.
+        commit_count: usize,
+    },
+    /// Offline synthetic performance report.
+    Benchmark,
     /// Explicit bounded artifact content.
     Artifact {
         /// Exact content ID or unambiguous supported prefix.
@@ -36,7 +59,9 @@ pub struct QueryEnvelope {
     pub data: serde_json::Value,
 }
 
-/// Produces a bounded report without creating state or probing client commands.
+/// Produces bounded task results and passive reports for an explicit request.
+/// Passive reports never create state; learned-rule preview retains an authenticated
+/// generated snapshot, and benchmark uses isolated synthetic temporary state.
 ///
 /// # Errors
 /// Rejects invalid state, catalog errors and responses larger than two MiB.
@@ -47,6 +72,26 @@ pub fn run(
 ) -> Result<QueryEnvelope, KedvioError> {
     super::bootstrap::validate_root(&paths.root)?;
     let (kind, data) = match request {
+        QueryRequest::Outline { path } => (
+            "outline",
+            serde_json::to_value(super::workspace::outline(&path)?)?,
+        ),
+        QueryRequest::Map {
+            workspace,
+            max_tokens,
+        } => (
+            "map",
+            serde_json::to_value(super::workspace::map(&workspace, max_tokens)?)?,
+        ),
+        QueryRequest::LearnPreview {
+            workspace,
+            target,
+            commit_count,
+        } => (
+            "learn-preview",
+            super::workspace::learn_preview(paths, home, &workspace, &target, commit_count)?,
+        ),
+        QueryRequest::Benchmark => ("benchmark", crate::commands::benchmark::structured()?),
         QueryRequest::Artifact { id } => {
             ("artifact", super::artifact_actions::artifact(paths, &id)?)
         }

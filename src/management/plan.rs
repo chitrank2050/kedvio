@@ -56,6 +56,13 @@ pub enum MeasurementTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ManagementRequest {
+    /// Apply selected generated rules; arbitrary replacement text is not accepted.
+    ApplyLearnedRules {
+        /// Authenticated core-generated preview.
+        snapshot_id: String,
+        /// Explicit selected generated IDs.
+        rule_ids: Vec<String>,
+    },
     /// Remove only reviewed artifact candidates from the active store, retaining a backup.
     PruneArtifacts {
         /// Explicit maximum age in days; zero selects all current artifacts.
@@ -215,7 +222,8 @@ impl ManagementRequest {
             | Self::DisableOptimizer { client }
             | Self::ConnectMcp { client, .. }
             | Self::DisconnectMcp { client } => Some(*client),
-            Self::PruneArtifacts { .. }
+            Self::ApplyLearnedRules { .. }
+            | Self::PruneArtifacts { .. }
             | Self::EnableTranscriptAccounting { .. }
             | Self::DisableTranscriptAccounting { .. }
             | Self::RefreshTranscriptAccounting { .. }
@@ -351,7 +359,13 @@ fn plan_inner(
     };
     let mut record = record;
     record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
-    let effects = if let ManagementRequest::PruneArtifacts { days, max_mb } = &record.request {
+    let effects = if let ManagementRequest::ApplyLearnedRules {
+        snapshot_id,
+        rule_ids,
+    } = &record.request
+    {
+        super::workspace::effects(paths, &record.home, snapshot_id, rule_ids, &record.id)?
+    } else if let ManagementRequest::PruneArtifacts { days, max_mb } = &record.request {
         super::artifact_actions::effects(paths, *days, *max_mb)?
     } else if super::measurement_settings::handles(&record.request) {
         super::measurement_settings::effects(paths, &record.request)?
@@ -415,6 +429,13 @@ pub(super) fn fingerprints_for(
     home: &Path,
     request: &ManagementRequest,
 ) -> Result<Vec<Fingerprint>, Error> {
+    if let ManagementRequest::ApplyLearnedRules {
+        snapshot_id,
+        rule_ids,
+    } = request
+    {
+        return super::workspace::preflight(paths, home, snapshot_id, rule_ids);
+    }
     if let ManagementRequest::PruneArtifacts { days, max_mb } = request {
         return super::artifact_actions::preflight(paths, *days, *max_mb);
     }

@@ -62,26 +62,45 @@ fn execute(
         ManagementCommand::Query {
             kind,
             artifact_id,
+            path,
+            workspace,
+            target,
+            max_tokens,
+            commit_count,
             json,
         } => {
-            if artifact_id.is_some() != matches!(kind, crate::cli::ManagementQueryKind::Artifact) {
+            use crate::cli::ManagementQueryKind as Kind;
+            use crate::management::query::QueryRequest as Request;
+            if artifact_id.is_some() != matches!(kind, Kind::Artifact)
+                || path.is_some() != matches!(kind, Kind::Outline)
+                || workspace.is_some() != matches!(kind, Kind::Map | Kind::LearnPreview)
+                || target.is_some() != matches!(kind, Kind::LearnPreview)
+                || (max_tokens.is_some() && !matches!(kind, Kind::Map))
+                || (commit_count.is_some() && !matches!(kind, Kind::LearnPreview))
+            {
                 return Err(crate::management::error::Error::InvalidPlan.into());
             }
+            let invalid = crate::management::error::Error::InvalidPlan;
             let request = match kind {
-                crate::cli::ManagementQueryKind::Artifact => {
-                    crate::management::query::QueryRequest::Artifact {
-                        id: artifact_id.ok_or(crate::management::error::Error::InvalidPlan)?,
-                    }
-                }
-                crate::cli::ManagementQueryKind::MeasurementSettings => {
-                    crate::management::query::QueryRequest::MeasurementSettings
-                }
-                crate::cli::ManagementQueryKind::Storage => {
-                    crate::management::query::QueryRequest::Storage
-                }
-                crate::cli::ManagementQueryKind::Tools => {
-                    crate::management::query::QueryRequest::Tools
-                }
+                Kind::Tools => Request::Tools,
+                Kind::MeasurementSettings => Request::MeasurementSettings,
+                Kind::Storage => Request::Storage,
+                Kind::Artifact => Request::Artifact {
+                    id: artifact_id.ok_or(invalid)?,
+                },
+                Kind::Outline => Request::Outline {
+                    path: path.ok_or(invalid)?,
+                },
+                Kind::Map => Request::Map {
+                    workspace: workspace.ok_or(invalid)?,
+                    max_tokens: max_tokens.unwrap_or(500),
+                },
+                Kind::LearnPreview => Request::LearnPreview {
+                    workspace: workspace.ok_or(invalid)?,
+                    target: target.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    commit_count: commit_count.unwrap_or(50),
+                },
+                Kind::Benchmark => Request::Benchmark,
             };
             (
                 serde_json::to_value(crate::management::query::run(
@@ -104,6 +123,8 @@ fn execute(
         ManagementCommand::Plan(arguments) => {
             let crate::cli::ManagementPlanArgs {
                 action,
+                snapshot_id,
+                rule_ids,
                 enabled,
                 source_root,
                 history,
@@ -124,6 +145,14 @@ fn execute(
                 artifact_ids,
                 json,
             } = *arguments;
+            let learned = matches!(action, ManagementAction::ApplyLearnedRules);
+            if snapshot_id.is_some() != learned
+                || (!rule_ids.is_empty() && !learned)
+                || (learned && rule_ids.is_empty())
+                || (learned && client.is_some())
+            {
+                return Err(crate::management::error::Error::InvalidPlan.into());
+            }
             let prune_artifacts = matches!(action, ManagementAction::PruneArtifacts);
             if days.is_some() != prune_artifacts
                 || max_mb.is_some() != prune_artifacts
@@ -247,6 +276,10 @@ fn execute(
                 _ => Err(crate::management::error::Error::InvalidPlan),
             };
             let request = match action {
+                ManagementAction::ApplyLearnedRules => ManagementRequest::ApplyLearnedRules {
+                    snapshot_id: snapshot_id.ok_or(crate::management::error::Error::InvalidPlan)?,
+                    rule_ids,
+                },
                 ManagementAction::PruneArtifacts => ManagementRequest::PruneArtifacts {
                     days: days.ok_or(crate::management::error::Error::InvalidPlan)?,
                     max_mb: max_mb.ok_or(crate::management::error::Error::InvalidPlan)?,

@@ -3,6 +3,9 @@
 /// Reviewed-operation failure categories.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Explicit task input or result exceeded its bounded native contract.
+    #[error("result_too_large: selected task exceeds the bounded native input or result limit")]
+    ResultTooLarge,
     /// Artifact selection is absent, ambiguous or invalid.
     #[error("invalid_artifact: select one existing artifact by exact ID or unambiguous prefix")]
     InvalidArtifact,
@@ -80,6 +83,7 @@ impl Error {
     /// Stable code for machine-readable operation failures.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::ResultTooLarge => "result_too_large",
             Self::InvalidArtifact => "invalid_artifact",
             Self::ArtifactTooLarge => "artifact_too_large",
             Self::ReleaseUnavailable => "release_unavailable",

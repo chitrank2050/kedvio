@@ -62,7 +62,8 @@ enum MeasurementRequest: Equatable {
     return result
   }
   static func from(_ request: ReviewedRequest) -> Self? {
-    guard request.clientExecutable == nil, request.seed == nil, request.expectedSha256 == nil,
+    guard request.snapshotId == nil, request.ruleIds == nil, request.clientExecutable == nil,
+      request.seed == nil, request.expectedSha256 == nil,
       request.selectionId == nil, request.destination == nil, request.workspaceRoots == nil,
       request.artifactIds == nil, request.toolId == nil, request.clients == nil
     else { return nil }

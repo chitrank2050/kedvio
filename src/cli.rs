@@ -418,6 +418,8 @@ pub enum OptimizeCommand {
 #[cfg(unix)]
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ManagementAction {
+    /// Apply only selected rules from an authenticated generated preview.
+    ApplyLearnedRules,
     /// Clean reviewed active artifact candidates with recovery copies.
     PruneArtifacts,
     /// Enable separately consented provider accounting.
@@ -466,6 +468,14 @@ pub enum ManagementAction {
 #[cfg(unix)]
 #[derive(clap::ValueEnum, Debug, Clone, Copy)]
 pub enum ManagementQueryKind {
+    /// Bounded lexical outline of an explicitly selected file.
+    Outline,
+    /// Approximate import-based map of an explicit workspace.
+    Map,
+    /// Generated guideline suggestions without instruction writes.
+    LearnPreview,
+    /// Explicit offline synthetic performance measurements.
+    Benchmark,
     /// Explicitly requested bounded artifact text.
     Artifact,
     /// Independent measurement consent and aggregate coverage.
@@ -483,6 +493,12 @@ pub struct ManagementPlanArgs {
     /// Requested operation.
     #[arg(long, value_enum)]
     pub action: ManagementAction,
+    /// Authenticated generated guideline preview identifier.
+    #[arg(long)]
+    pub snapshot_id: Option<String>,
+    /// Generated rule IDs selected for apply; no arbitrary rule text is accepted.
+    #[arg(long = "rule-id")]
+    pub rule_ids: Vec<String>,
     /// Explicit consent value for set-output-recording.
     #[arg(long, action = clap::ArgAction::Set)]
     pub enabled: Option<bool>,
@@ -554,6 +570,21 @@ pub enum ManagementCommand {
         /// Exact artifact ID or an unambiguous hexadecimal prefix of at least eight characters.
         #[arg(long)]
         artifact_id: Option<String>,
+        /// Explicit source file for outline.
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// Explicit workspace for map or learned-rule preview.
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Explicit instruction target within the selected workspace.
+        #[arg(long)]
+        target: Option<PathBuf>,
+        /// Positive map budget, estimated using the existing heuristic.
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Maximum recent commit subjects for learned-rule preview (at most 200).
+        #[arg(long)]
+        commit_count: Option<usize>,
         /// Emit versioned JSON.
         #[arg(long)]
         json: bool,

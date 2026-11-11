@@ -360,3 +360,21 @@ pub(super) fn apply(
     backup.sync_all().map_err(|_| Error::Storage)?;
     Ok(())
 }
+
+pub(super) fn recent_ids(paths: &KedvioPaths, limit: usize) -> Result<Vec<String>, Error> {
+    let Some(directory) = directory(paths)? else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    for id in ids(&directory)? {
+        if let Some(evidence) = evidence(&directory, &format!("{id}.log"))? {
+            found.push((evidence.modified, id));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Ok(found
+        .into_iter()
+        .take(limit.min(20))
+        .map(|(_, id)| id)
+        .collect())
+}

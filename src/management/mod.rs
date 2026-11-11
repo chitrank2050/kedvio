@@ -59,3 +59,6 @@ mod measurement_settings;
 
 #[cfg(unix)]
 mod artifact_actions;
+
+#[cfg(unix)]
+mod workspace;

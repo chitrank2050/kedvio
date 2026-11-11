@@ -9,11 +9,20 @@ pub(crate) fn collect(
     output: Option<&Path>,
     max_size: u64,
 ) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, output, max_size, false)
+    collect_filtered(root, output, max_size, false, None)
 }
 
 pub(crate) fn collect_sources(root: &Path, max_size: u64) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, None, max_size, true)
+    collect_filtered(root, None, max_size, true, None)
+}
+
+pub(crate) fn collect_sources_bounded(
+    root: &Path,
+    max_size: u64,
+    aggregate: usize,
+    entries: usize,
+) -> Result<Vec<PackedFile>, KedvioError> {
+    collect_filtered(root, None, max_size, true, Some((aggregate, entries)))
 }
 
 fn collect_filtered(
@@ -21,6 +30,7 @@ fn collect_filtered(
     output: Option<&Path>,
     max_size: u64,
     sources_only: bool,
+    limits: Option<(usize, usize)>,
 ) -> Result<Vec<PackedFile>, KedvioError> {
     let mut defaults = GitignoreBuilder::new(root);
     for rule in [
@@ -55,9 +65,15 @@ fn collect_filtered(
         .ok_or_else(|| KedvioError::Other("Workspace matcher missing".into()))?;
     let mut pending = vec![root.to_path_buf()];
     let mut files = Vec::new();
+    let mut visited = 0usize;
+    let mut aggregate = 0usize;
     while let Some(directory) = pending.pop() {
         for entry in fs::read_dir(&directory)? {
             let entry = entry?;
+            visited = visited.saturating_add(1);
+            if limits.is_some_and(|(_, entries)| visited > entries) {
+                return Err(KedvioError::Other("Workspace entry limit exceeded".into()));
+            }
             let path = entry.path();
             let kind = entry.file_type()?;
             if entry.file_name() == ".git" || kind.is_symlink() || Some(path.as_path()) == output {
@@ -115,10 +131,23 @@ fn collect_filtered(
                 });
                 continue;
             }
+            if limits
+                .is_some_and(|(maximum, _)| meta.len() > maximum.saturating_sub(aggregate) as u64)
+            {
+                return Err(KedvioError::Other(
+                    "Workspace aggregate limit exceeded".into(),
+                ));
+            }
             let mut bytes = Vec::new();
             fs::File::open(&path)?
                 .take(max_size.saturating_add(1))
                 .read_to_end(&mut bytes)?;
+            aggregate = aggregate.saturating_add(bytes.len());
+            if limits.is_some_and(|(maximum, _)| aggregate > maximum) {
+                return Err(KedvioError::Other(
+                    "Workspace aggregate limit exceeded".into(),
+                ));
+            }
             if bytes.len() as u64 > max_size {
                 files.push(PackedFile {
                     rel_path,
