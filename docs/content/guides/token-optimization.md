@@ -66,6 +66,8 @@ Kedvio deploys bounded transient output processing that:
    [output folded: 4,820 bytes -> 180 bytes. Run `kedvio expand 7a9f1c2d` to view full text]
    ```
 
+If saving the original or its artifact metadata fails, the optimizer leaves client output unchanged rather than returning an unrecoverable replacement.
+
 ### Enabling Reactive Optimization
 
 ```bash

@@ -155,7 +155,7 @@ function optimizeOutput(text, toolName) {
 
     return candidate;
   } catch (_) {
-    return candidate;
+    return text;
   }
 }
 

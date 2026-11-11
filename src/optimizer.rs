@@ -144,6 +144,9 @@ pub fn run_claude_hook<R: Read, W: Write>(
         if final_stdout.len() + breadcrumb.len() < stdout.len() {
             final_stdout.push_str(&breadcrumb);
         }
+    } else {
+        // A replacement is useful only when its original remains recoverable.
+        return;
     }
 
     let output_bytes = final_stdout.len() as u64;

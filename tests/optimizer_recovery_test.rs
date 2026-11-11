@@ -1,0 +1,66 @@
+//! Output replacements must retain a usable route to their original content.
+#![allow(clippy::unwrap_used)]
+use kedvio::{core::paths::KedvioPaths, optimizer::run_claude_hook};
+use std::{fs, io::Cursor, process::Command};
+
+#[test]
+fn claude_retains_original_when_artifact_storage_fails() {
+    for block_metadata in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        paths.ensure_dirs().unwrap();
+        fs::write(&paths.optimizer_enabled, "enabled").unwrap();
+        let original = "src/main.rs:42 error: fixture diagnostic\n".repeat(120);
+        if block_metadata {
+            let id = kedvio::download::checksum::sha256_bytes(original.as_bytes());
+            fs::create_dir_all(paths.artifacts.join(format!("{id}.meta.json"))).unwrap();
+        } else {
+            fs::remove_dir_all(&paths.artifacts).unwrap();
+            fs::write(&paths.artifacts, "unavailable artifact directory").unwrap();
+        }
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "tool_name": "Bash", "tool_input": {"command": "synthetic"},
+            "tool_response": {"stdout": original, "stderr": "KEEP STDERR", "exitCode": 7}
+        }))
+        .unwrap();
+        let mut replacement = Vec::new();
+        run_claude_hook(&paths, Cursor::new(payload), &mut replacement);
+        assert!(
+            replacement.is_empty(),
+            "storage failure must leave client output unchanged"
+        );
+    }
+}
+
+#[test]
+fn opencode_retains_original_when_artifact_storage_fails() {
+    match Command::new("node").arg("--version").output() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("Skipping optional plugin recovery check: Node is not installed");
+            return;
+        }
+        result => assert!(result.unwrap().status.success()),
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("state");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("artifacts"), "unavailable artifact directory").unwrap();
+    let original = "src/main.rs:42 error: fixture diagnostic\n".repeat(120);
+    let source = kedvio::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS
+        .replace("export const ", "const ")
+        .replace("export default KedvioOutputOptimizer;", "");
+    let script = temp.path().join("plugin.cjs");
+    fs::write(&script, format!("{source}\nKedvioOutputOptimizer().then(async plugin => {{ const output = {{output: process.env.FIXTURE_INPUT}}; await plugin['tool.execute.after']({{tool:'bash'}}, output); process.stdout.write(output.output); }});")).unwrap();
+    let result = Command::new("node")
+        .arg(script)
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", root)
+        .env("FIXTURE_INPUT", &original)
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(
+        result.stdout == original.as_bytes(),
+        "storage failure must retain all original output"
+    );
+}
