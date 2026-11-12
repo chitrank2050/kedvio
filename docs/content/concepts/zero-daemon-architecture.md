@@ -19,7 +19,7 @@ Avoiding an in-path proxy removes a Kedvio network interception layer. It does n
 
 ## Latency and failure behavior
 
-The sub-5ms transient-hook target is not achieved by all measured paths. Artifact persistence, encoding, process startup and optional metrics contribute to execution time. Measure the installed binary and distinguish first invocation, warm invocation and no-op work from transforming work.
+The approved warm Mac core-hook acceptance limits are p95 ≤10ms for passthrough and ≤50ms for durable transformations on fixed fixtures. The historical sub-5ms target was not achieved by all measured paths. These results do not guarantee cold-start, native-client scheduling or other-machine latency. Artifact persistence, encoding, process startup and optional metrics contribute to execution time. Measure the installed binary and distinguish first invocation, warm invocation and no-op work from transforming work.
 
 Malformed or unsupported optimizer payloads produce no replacement. Original output retrieval depends on the local artifact store; bounded credential screening does not turn stored artifacts into aggregate metrics. See [output optimization](../guides/token-optimization.md) and [storage](storage-and-privacy.md).
 

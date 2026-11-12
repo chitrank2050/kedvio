@@ -72,13 +72,13 @@ When tool output is folded or compacted into TOON format, Kedvio saves the raw o
 If `kedvio expand <id>` reports that the artifact does not exist:
 
 1. Verify the artifact ID from the breadcrumb string.
-2. Check if the artifact was automatically pruned due to age (older than 7 days) or directory size limits:
+2. Check whether the artifact is still present; explicit pruning or deletion may have removed it:
 
    ```bash
    kedvio artifacts list
    ```
 
-3. Artifact retention limits can be inspected or adjusted via `kedvio artifacts prune --days <N> --max-mb <MB>`.
+3. Run `kedvio artifacts prune --days <N> --max-mb <MB>` for a one-time cleanup by age and active-store size. This command does not install automatic pruning or save a retention preference.
 
 ---
 

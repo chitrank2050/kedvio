@@ -22,7 +22,7 @@ MarkItDown allows your AI coding agent to inspect non-code project assets withou
 
 ## Installation & Runtime Isolation
 
-MarkItDown requires Python. Kedvio installs MarkItDown into an **isolated virtual environment** (`~/.kedvio/tools/markitdown`) using its managed Python runtime to prevent dependency collisions with system packages or other tools (such as Serena).
+MarkItDown requires Python. Kedvio installs MarkItDown into an **isolated virtual environment** (`<KEDVIO_ROOT>/tools/markitdown`) using its managed Python runtime to prevent dependency collisions with system packages or other tools (such as Serena).
 
 ```bash
 # Check tool status

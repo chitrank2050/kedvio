@@ -4,7 +4,7 @@ description: "Storage Layout & Privacy Guarantees usage, behavior and limits for
 slug: "concepts/storage-and-privacy"
 ---
 
-Kedvio separates local aggregate metrics, content artifacts and opt-in transcript ingestion. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
+Kedvio separates ordinary installation state and configuration backups from opt-in aggregate metrics, output optimization and per-client transcript ingestion. Setup does not enable content collection. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
 
 ---
 
@@ -53,4 +53,4 @@ When metrics recording is enabled (`kedvio metrics enable`), Kedvio logs only ag
 
 ### 3. Reversible Local Artifacts
 
-When Kedvio folds a massive log output (e.g. 10,000 lines of build errors), the raw output is stored strictly on your local disk in `artifacts/`. You can view or restore it at any time with `kedvio expand <id>`. Artifacts contain original output and may include command metadata or sensitive content. Pruning or deletion can make a handle unavailable. Explicit export, reading an artifact into a client, or an authorized MCP artifact grant can disclose content to that caller; artifacts are not an aggregate-only ledger.
+When the explicitly enabled optimizer folds a massive log output (e.g. 10,000 lines of build errors), the raw output is stored strictly on your local disk in `artifacts/`. You can view or restore it at any time with `kedvio expand <id>`. Artifacts contain original output and may include command metadata or sensitive content. Disabling optimization stops future processing but retains existing artifacts. Pruning or deletion can make a handle unavailable. Explicit export, reading an artifact into a client, or an authorized MCP artifact grant can disclose content to that caller; artifacts are not an aggregate-only ledger.

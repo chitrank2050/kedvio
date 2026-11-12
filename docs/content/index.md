@@ -36,7 +36,7 @@ Kedvio manages coding-agent integrations and provides focused workspace context,
 - [Storage and privacy](concepts/storage-and-privacy.md)
 - [Process architecture](concepts/zero-daemon-architecture.md)
 
-Byte reductions, estimated tokens, provider-reported cache usage and estimated costs are different measurements. None alone proves a reduction in a provider invoice or an improvement in model answers. Reduction and execution time depend on the workload; the sub-5ms hook target remains unmet on measured transforming paths.
+Byte reductions, estimated tokens, provider-reported cache usage and estimated costs are different measurements. None alone proves a reduction in a provider invoice or an improvement in model answers. Reduction and execution time depend on the workload. Fixed warm Mac fixtures pass the approved core-hook p95 limits of 10ms passthrough and 50ms durable transformation; this is not a universal latency guarantee.
 
 ## Technical reference
 

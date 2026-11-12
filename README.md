@@ -46,14 +46,14 @@
 
 ## Technical Specification
 
-| Spec                     | Detail                                                                              |
-| :----------------------- | :---------------------------------------------------------------------------------- |
-| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                   |
-| **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                     |
-| **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                             |
-| **Hook Latency**         | **Sub-5ms** native transient execution (fails open if unavailable)                  |
-| **Configuration Engine** | Format-preserving JSON and TOML (comments and custom keys retained)                 |
-| **Telemetry & Privacy**  | **Zero external telemetry.** Metrics stay on disk as local aggregate byte counters. |
+| Spec                     | Detail                                                                                        |
+| :----------------------- | :-------------------------------------------------------------------------------------------- |
+| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                             |
+| **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                               |
+| **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                                       |
+| **Hook Latency**         | Warm Mac core acceptance: p95 ≤10ms passthrough, ≤50ms durable transformation; fixed fixtures |
+| **Configuration Engine** | Format-preserving JSON and TOML (comments and custom keys retained)                           |
+| **Telemetry & Privacy**  | **Zero external telemetry.** Metrics stay on disk as local aggregate byte counters.           |
 
 ---
 
@@ -84,7 +84,7 @@ Kedvio keeps ordinary commands transient and provider connections direct. Its op
                  v                                       v
     +-------------------------+             +-------------------------+
     |     Managed Addons      |             |  Native Transient Hooks |
-    |  Enable / Disable:      |             |  Sub-5ms, Fail-Open:    |
+    |  Enable / Disable:      |             |  Bounded, Fail-Open:    |
     |  • Serena (LSP code nav)|             |  • RTK CLI output fold  |
     |  • Context7 (docs)      |             |  • TOON tabular compact |
     |  • Codebase Memory      |             |  • Reversible artifacts |
@@ -95,7 +95,7 @@ Kedvio keeps ordinary commands transient and provider connections direct. Its op
 
 ## Measurement evidence
 
-The [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned Kedvio/Repomix versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
+The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) records installed recovery, client mechanisms, public-source comparisons and the approved warm Mac latency scope. The earlier [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
 
 ---
 
@@ -103,13 +103,13 @@ The [six-file synthetic packing comparison](docs/evaluations/context-comparison/
 
 ### 1. Install
 
-Install the standalone binary via Cargo or the standalone installer:
+Public registry distribution is on hold. From an authorized source checkout:
 
 ```bash
-cargo install kedvio
+cargo install --path . --locked
 ```
 
-_Or via standalone script:_
+_Existing GitHub release installation:_
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
@@ -147,7 +147,7 @@ Top developer tools are transparent about what runs automatically versus what re
 | :------------------------------- | :------------ | :--------------------------------------------------------------------- | :------------------------ |
 | **Tool & Client Management**     | **Automatic** | Local-first, zero background processes, format-preserving backups      | `kedvio setup`, `status`  |
 | **Health & Integrity Audits**    | **Automatic** | Read-only checksum validation; never mutates without confirmation      | `kedvio doctor`, `repair` |
-| **Prompt Cache Alignment**       | **Automatic** | Deterministic alphabetical sorting for 90%+ KV cache hit rate          | Handled during `setup`    |
+| **Prompt Cache Alignment**       | **Automatic** | Deterministic configuration ordering; provider cache effect unverified | Handled during `setup`    |
 | **Lexical Symbol Outlines**      | **On Demand** | Foreground surgical file reading; runs and exits immediately           | `kedvio outline <path>`   |
 | **Interactive TUI Dashboard**    | **On Demand** | Foreground Ratatui UI; 0 background RAM after pressing `q`             | `kedvio dashboard`        |
 | **MCP Schema Compacting**        | **Opt-In**    | Strips redundant schema descriptions; 100% reversible via `uncompact`  | `kedvio mcp compact`      |
@@ -236,7 +236,7 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ## Command Directory
 
-Rather than bloating the root guide with every syntax variation, Kedvio maintains an exhaustive, searchable dictionary for all 20 subcommands in the [CLI Reference Manual](docs/content/reference/cli.md).
+The [CLI Reference Manual](docs/content/reference/cli.md) describes command syntax, behavior and limits.
 
 | Category                    | Available Subcommands                                                    | Documentation                                                                                    |
 | :-------------------------- | :----------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
@@ -256,15 +256,15 @@ Explicitly opted-in Codex and Claude transcript accounting is available through 
 
 ## Architectural Comparison
 
-| Metric                | Kedvio                                                                                                                                       | In-Path HTTP Proxies                    | Manual Config             |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------ |
-| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                                      | 150–500 MB background daemon            | 0 MB                      |
-| **Added Latency**     | **0 ms** (direct HTTPS to LLM)                                                                                                               | 20–50 ms network hop per token          | 0 ms                      |
-| **Crash Risk**        | **Zero** (transient hooks fail open)                                                                                                         | Agent hangs if proxy drops or OOMs      | Syntax typos break config |
-| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/content/addons/context7.md#client-onboarding-authentication-and-verification) | Intercepts all keys in local HTTP proxy | Direct                    |
-| **Prompt Caching**    | **Deterministic Alignment** (byte-identical)                                                                                                 | Heuristic reordering                    | Uncontrolled drift        |
-| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                         | Proxy retrieval endpoint                | None                      |
-| **Live Monitoring**   | `kedvio dashboard` (Ratatui TUI, 0 RAM)                                                                                                      | Dedicated desktop app                   | Manual scripts            |
+| Metric                | Kedvio                                                                                                                                       | In-Path HTTP Proxies                          | Manual Config             |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------- | :------------------------ |
+| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                                      | Implementation-dependent memory               | 0 MB                      |
+| **Added Latency**     | No network hop; local processing takes time                                                                                                  | Implementation-dependent processing           | 0 ms                      |
+| **Crash Risk**        | Bounded hooks fail open; explicit validation can reject unsafe operations                                                                    | Implementation-dependent recovery             | Syntax typos break config |
+| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/content/addons/context7.md#client-onboarding-authentication-and-verification) | Implementation-dependent credentials boundary | Direct                    |
+| **Prompt Caching**    | Deterministic configuration ordering; no guaranteed provider hit rate                                                                        | Implementation-dependent ordering             | Uncontrolled drift        |
+| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                         | Proxy retrieval endpoint                      | None                      |
+| **Live Monitoring**   | On-demand terminal process using memory while active                                                                                         | Dedicated desktop app                         | Manual scripts            |
 
 ---
 
@@ -280,10 +280,10 @@ Explicitly opted-in Codex and Claude transcript accounting is available through 
 
 ## Safeguards & Privacy
 
-- **Zero External Telemetry:** Kedvio never connects to external servers or tracks usage.
+- **Zero External Telemetry:** Kedvio does not upload local metrics as product analytics. Setup, updates and selected managed tools can use the network.
 - **Zero-Trust Metrics:** When metrics are enabled, Kedvio records only aggregate byte numbers in a local ledger (`metrics.jsonl`). Prompts, documents, command arguments, and API keys never touch the ledger.
 - **Format-Preserving Edits:** Configuration edits preserve existing comments, indentation, and custom keys using `toml_edit` and format-preserving JSON engines.
-- **Atomic Transactions:** Every disk modification creates a timestamped backup before committing. If an update fails, Kedvio rolls back immediately.
+- **Atomic Transactions:** Managed configuration mutations use backups and ownership receipts. Installs use staged verification and recovery; concurrent user edits can require manual resolution.
 
 ---
 

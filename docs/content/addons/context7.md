@@ -22,7 +22,7 @@ Context7 solves this by querying structured, token-optimized documentation schem
 
 ## Managed Installation
 
-Kedvio installs Context7 into an isolated Node runtime sandbox (`~/.kedvio/tools/context7` or macOS Application Support):
+Kedvio installs Context7 into an isolated Node runtime sandbox (`<KEDVIO_ROOT>/tools/context7`; macOS defaults to Application Support/Kedvio):
 
 ```bash
 # Check status across clients

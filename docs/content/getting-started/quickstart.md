@@ -100,9 +100,9 @@ Compact explicitly embedded tool metadata in supported configuration files. Dyna
 kedvio mcp compact
 ```
 
-### Monitor Live Token Savings
+### Inspect Local Measurements
 
-Launch the interactive terminal dashboard to monitor context reductions and cost savings in real time:
+Launch the interactive terminal dashboard to inspect recorded byte reductions and separately consented cache observations. These measurements do not establish provider-billed savings:
 
 ```bash
 kedvio dashboard
