@@ -2,19 +2,144 @@
 use super::{FileMode, PackedFile};
 use crate::core::error::KedvioError;
 use ignore::{WalkBuilder, gitignore::GitignoreBuilder};
-use std::{fs, io::Read, path::Path};
+use std::{collections::BTreeMap, fs, io::Read, path::Path};
+
+const EXAMPLE_LIMIT: usize = 100;
+const PATH_LIMIT_BYTES: usize = 512;
+
+#[derive(Default, serde::Serialize)]
+pub(super) struct OmissionReport {
+    counts: BTreeMap<&'static str, usize>,
+    examples: Vec<OmittedEntry>,
+    total: usize,
+    examples_truncated: bool,
+    // A skipped directory is one boundary, never a count of its descendants.
+    descendants_enumerated: bool,
+}
+
+#[derive(serde::Serialize)]
+struct OmittedEntry {
+    path: String,
+    reason: &'static str,
+    entry_type: &'static str,
+    path_truncated: bool,
+}
+
+impl OmissionReport {
+    fn record(
+        &mut self,
+        root: &Path,
+        path: &Path,
+        reason: &'static str,
+        kind: fs::FileType,
+        redact: bool,
+    ) -> Result<(), KedvioError> {
+        self.total = self.total.saturating_add(1);
+        let count = self.counts.entry(reason).or_default();
+        *count = count.saturating_add(1);
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|error| KedvioError::Other(error.to_string()))?;
+        let mut path = relative.to_string_lossy().into_owned();
+        if redact {
+            path = super::redact_credentials(&path)?;
+        }
+        let path_truncated = path.len() > PATH_LIMIT_BYTES;
+        if path_truncated {
+            let mut end = PATH_LIMIT_BYTES;
+            while !path.is_char_boundary(end) {
+                end -= 1;
+            }
+            path.truncate(end);
+        }
+        let record = OmittedEntry {
+            path,
+            reason,
+            path_truncated,
+            entry_type: if kind.is_symlink() {
+                "symlink"
+            } else if kind.is_dir() {
+                "directory"
+            } else if kind.is_file() {
+                "file"
+            } else {
+                "other"
+            },
+        };
+        // Keep the first bounded examples lexically, independent of read_dir order.
+        let index = self.examples.partition_point(|item| {
+            (
+                item.path.as_str(),
+                item.reason,
+                item.entry_type,
+                item.path_truncated,
+            ) <= (
+                record.path.as_str(),
+                record.reason,
+                record.entry_type,
+                record.path_truncated,
+            )
+        });
+        if index < EXAMPLE_LIMIT {
+            self.examples.insert(index, record);
+            self.examples.truncate(EXAMPLE_LIMIT);
+        }
+        self.examples_truncated = self.total > self.examples.len();
+        Ok(())
+    }
+}
+
+struct Observer<'a> {
+    report: Option<&'a mut OmissionReport>,
+    redact: bool,
+}
+impl Observer<'_> {
+    fn record(
+        &mut self,
+        root: &Path,
+        path: &Path,
+        reason: &'static str,
+        kind: fs::FileType,
+    ) -> Result<(), KedvioError> {
+        if let Some(report) = &mut self.report {
+            report.record(root, path, reason, kind, self.redact)?;
+        }
+        Ok(())
+    }
+}
 
 pub(super) fn collect_selected(
     root: &Path,
     output: Option<&Path>,
     max_size: u64,
     selection: &super::selection::Selection,
+    report: Option<&mut OmissionReport>,
+    redact: bool,
 ) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, output, max_size, false, None, Some(selection))
+    collect_filtered(
+        root,
+        output,
+        max_size,
+        false,
+        None,
+        Some(selection),
+        Observer { report, redact },
+    )
 }
 
 pub(crate) fn collect_sources(root: &Path, max_size: u64) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, None, max_size, true, None, None)
+    collect_filtered(
+        root,
+        None,
+        max_size,
+        true,
+        None,
+        None,
+        Observer {
+            report: None,
+            redact: true,
+        },
+    )
 }
 
 pub(crate) fn collect_sources_bounded(
@@ -23,7 +148,18 @@ pub(crate) fn collect_sources_bounded(
     aggregate: usize,
     entries: usize,
 ) -> Result<Vec<PackedFile>, KedvioError> {
-    collect_filtered(root, None, max_size, true, Some((aggregate, entries)), None)
+    collect_filtered(
+        root,
+        None,
+        max_size,
+        true,
+        Some((aggregate, entries)),
+        None,
+        Observer {
+            report: None,
+            redact: true,
+        },
+    )
 }
 
 fn collect_filtered(
@@ -33,6 +169,7 @@ fn collect_filtered(
     sources_only: bool,
     limits: Option<(usize, usize)>,
     selection: Option<&super::selection::Selection>,
+    mut observer: Observer<'_>,
 ) -> Result<Vec<PackedFile>, KedvioError> {
     let mut defaults = GitignoreBuilder::new(root);
     for rule in [
@@ -78,10 +215,19 @@ fn collect_filtered(
             }
             let path = entry.path();
             let kind = entry.file_type()?;
-            if entry.file_name() == ".git" || kind.is_symlink() || Some(path.as_path()) == output {
-                continue;
-            }
-            if !kind.is_file() && !kind.is_dir() {
+            let hard_reason = if entry.file_name() == ".git" {
+                Some("git_metadata")
+            } else if kind.is_symlink() {
+                Some("symlink")
+            } else if Some(path.as_path()) == output {
+                Some("output_destination")
+            } else if !kind.is_file() && !kind.is_dir() {
+                Some("unsupported_entry")
+            } else {
+                None
+            };
+            if let Some(reason) = hard_reason {
+                observer.record(root, &path, reason, kind)?;
                 continue;
             }
             let rel = path
@@ -93,19 +239,27 @@ fn collect_filtered(
                     "Invalid workspace ignore rules: {error}"
                 )));
             }
-            if matched.is_ignore()
-                || (!matched.is_whitelist()
-                    && defaults
-                        .matched_path_or_any_parents(rel, kind.is_dir())
-                        .is_ignore())
+            let ignore_reason = if matched.is_ignore() {
+                Some("workspace_ignore")
+            } else if !matched.is_whitelist()
+                && defaults
+                    .matched_path_or_any_parents(rel, kind.is_dir())
+                    .is_ignore()
             {
+                Some("default_ignore")
+            } else {
+                None
+            };
+            if let Some(reason) = ignore_reason {
+                observer.record(root, &path, reason, kind)?;
                 continue;
             }
             if kind.is_dir() {
                 pending.push(path);
                 continue;
             }
-            if selection.is_some_and(|selection| !selection.allows(rel)) {
+            if let Some(reason) = selection.and_then(|selection| selection.omission_reason(rel)) {
+                observer.record(root, &path, reason, kind)?;
                 continue;
             }
             if sources_only
@@ -125,10 +279,12 @@ fn collect_filtered(
                 .collect::<Result<Vec<_>, _>>()?
                 .join("/");
             if is_binary_extension(&path) {
+                observer.record(root, &path, "binary_extension", kind)?;
                 continue;
             }
             let meta = fs::metadata(&path)?;
             if meta.len() > max_size {
+                observer.record(root, &path, "max_file_size", kind)?;
                 files.push(PackedFile {
                     rel_path,
                     content: format!("[Kedvio: Skipped oversized file (size > {max_size} bytes)]"),
@@ -154,6 +310,7 @@ fn collect_filtered(
                 ));
             }
             if bytes.len() as u64 > max_size {
+                observer.record(root, &path, "max_file_size", kind)?;
                 files.push(PackedFile {
                     rel_path,
                     content: format!("[Kedvio: Skipped oversized file (size > {max_size} bytes)]"),
@@ -162,9 +319,11 @@ fn collect_filtered(
                 continue;
             }
             if bytes.contains(&0) {
+                observer.record(root, &path, "binary_content", kind)?;
                 continue;
             }
             let Ok(content) = String::from_utf8(bytes) else {
+                observer.record(root, &path, "invalid_utf8", kind)?;
                 continue;
             };
             files.push(PackedFile {

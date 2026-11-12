@@ -105,13 +105,15 @@ pub fn build_bundle_selected(
     prepare_selected(options, selection).map(|(bundle, _)| bundle)
 }
 
-/// Explains final selected file representations without exporting source contents.
+/// Explains selected representations and bounded omission examples without source bodies.
+/// Ignored directories remain opaque; counts do not enumerate their descendants.
 /// Budget validation uses the complete source bundle, not this metadata document.
 pub fn explain_selected(
     options: &PackOptions,
     selection: &PackSelection,
 ) -> Result<String, KedvioError> {
-    let (bundle, files) = prepare_selected(options, selection)?;
+    let mut omissions = traversal::OmissionReport::default();
+    let (bundle, files) = prepare_with_report(options, selection, Some(&mut omissions))?;
     let records: Vec<_> = files
         .iter()
         .map(|file| {
@@ -126,13 +128,22 @@ pub fn explain_selected(
         "serialized_bundle_bytes": bundle.len(), "max_tokens": options.max_tokens,
         "estimator": "ceil_utf8_bytes_div_4", "files": records,
         "selection": {"include": selection.include, "exclude": selection.exclude, "changed_since": selection.changed_since},
-        "coverage": "Selected records only; workspace ignores, hard exclusions, binary files and selection filters can omit other paths"
+        "omissions": omissions,
+        "coverage": "Counts cover encountered omitted entries and skipped file contents; ignored directories and symlinks are opaque boundaries, not enumerated descendants. Examples are limited to 100 paths of at most 512 UTF-8 bytes; selected outline records may omit bodies."
     }))? + "\n")
 }
 
 fn prepare_selected(
     options: &PackOptions,
     selection: &PackSelection,
+) -> Result<(String, Vec<PackedFile>), KedvioError> {
+    prepare_with_report(options, selection, None)
+}
+
+fn prepare_with_report(
+    options: &PackOptions,
+    selection: &PackSelection,
+    report: Option<&mut traversal::OmissionReport>,
 ) -> Result<(String, Vec<PackedFile>), KedvioError> {
     let root = options.dir.canonicalize()?;
     if !root.is_dir() {
@@ -145,8 +156,14 @@ fn prepare_selected(
     }
     let output = options.output.as_deref().map(resolve_output).transpose()?;
     let selection = selection::Selection::build(&root, selection)?;
-    let files =
-        traversal::collect_selected(&root, output.as_deref(), options.max_file_size, &selection)?;
+    let files = traversal::collect_selected(
+        &root,
+        output.as_deref(),
+        options.max_file_size,
+        &selection,
+        report,
+        !options.no_redact,
+    )?;
     finish_bundle(
         files,
         options.max_tokens,

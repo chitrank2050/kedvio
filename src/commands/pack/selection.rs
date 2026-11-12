@@ -61,20 +61,29 @@ impl Selection {
             changed,
         })
     }
-    pub(super) fn allows(&self, relative: &Path) -> bool {
-        (self.include.is_empty()
-            || self
+    pub(super) fn omission_reason(&self, relative: &Path) -> Option<&'static str> {
+        if self
+            .exclude
+            .matched_path_or_any_parents(relative, false)
+            .is_ignore()
+        {
+            Some("excluded")
+        } else if !self.include.is_empty()
+            && !self
                 .include
                 .matched_path_or_any_parents(relative, false)
-                .is_ignore())
-            && !self
-                .exclude
-                .matched_path_or_any_parents(relative, false)
                 .is_ignore()
-            && self
-                .changed
-                .as_ref()
-                .is_none_or(|files| relative.to_str().is_some_and(|path| files.contains(path)))
+        {
+            Some("not_included")
+        } else if self
+            .changed
+            .as_ref()
+            .is_some_and(|files| !relative.to_str().is_some_and(|path| files.contains(path)))
+        {
+            Some("not_changed")
+        } else {
+            None
+        }
     }
 }
 fn invalid(message: &str) -> KedvioError {

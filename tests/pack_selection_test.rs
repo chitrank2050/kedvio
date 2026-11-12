@@ -107,6 +107,11 @@ fn changed_selection_includes_tracked_worktree_edits_and_excludes_untracked() {
     let files: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(files.as_array().unwrap().len(), 1);
     assert_eq!(files[0]["path"], "edit.rs");
+    let explained = run(&root, &["--explain", "--changed-since", "HEAD"]);
+    assert!(explained.status.success());
+    let manifest: serde_json::Value = serde_json::from_slice(&explained.stdout).unwrap();
+    assert_eq!(manifest["omissions"]["counts"]["not_changed"], 2);
+    assert_eq!(manifest["omissions"]["counts"]["git_metadata"], 1);
     assert!(
         !run(&root, &["--changed-since", "--bad-ref"])
             .status
@@ -132,9 +137,177 @@ fn explain_has_final_modes_but_no_source_and_preserves_destination() {
     let manifest: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
     assert_eq!(manifest["schema"], 1);
     assert_eq!(manifest["files"][0]["mode"], "full");
+    assert_eq!(manifest["omissions"]["counts"]["output_destination"], 1);
     assert!(!String::from_utf8_lossy(&result.stdout).contains("CONTENT_MUST_NOT_APPEAR"));
     assert_eq!(fs::read_to_string(destination).unwrap(), "PRESERVE");
     let too_small = run(&root, &["--explain", "--max-tokens", "1"]);
     assert!(!too_small.status.success());
     assert!(too_small.stdout.is_empty());
+}
+
+#[test]
+fn explain_reports_opaque_boundaries_and_content_omissions() {
+    let root = TempDir::new().unwrap();
+    fs::create_dir(root.path().join("target")).unwrap();
+    fs::write(root.path().join("target/UNREAD_SECRET.rs"), "PRIVATE_BODY").unwrap();
+    fs::write(root.path().join(".gitignore"), "ignored/\n").unwrap();
+    fs::create_dir(root.path().join("ignored")).unwrap();
+    fs::write(root.path().join("ignored/UNREAD_SECRET.rs"), "PRIVATE_BODY").unwrap();
+    fs::write(root.path().join("keep.rs"), "pub fn keep() {}\n").unwrap();
+    fs::write(root.path().join("exclude.rs"), "PRIVATE_BODY").unwrap();
+    fs::write(root.path().join("note.txt"), "PRIVATE_BODY").unwrap();
+    fs::write(root.path().join("image.png"), "PRIVATE_BODY").unwrap();
+    fs::write(root.path().join("nul.rs"), b"private\0body").unwrap();
+    fs::write(root.path().join("invalid.rs"), [255, 254]).unwrap();
+    fs::write(root.path().join("large.rs"), "x".repeat(101)).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("missing/UNREAD_SECRET", root.path().join("link.rs")).unwrap();
+    let result = run(
+        &root,
+        &[
+            "--explain",
+            "--include",
+            "*.rs",
+            "--include",
+            "*.png",
+            "--exclude",
+            "exclude.rs",
+            "--max-file-size",
+            "100",
+        ],
+    );
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let counts = &manifest["omissions"]["counts"];
+    for reason in [
+        "default_ignore",
+        "workspace_ignore",
+        "excluded",
+        "binary_extension",
+        "binary_content",
+        "invalid_utf8",
+        "max_file_size",
+    ] {
+        assert_eq!(counts[reason], 1, "{reason}: {manifest}");
+    }
+    assert_eq!(counts["not_included"], 2);
+    #[cfg(unix)]
+    assert_eq!(counts["symlink"], 1);
+    let examples = manifest["omissions"]["examples"].as_array().unwrap();
+    let ignored = examples
+        .iter()
+        .find(|record| record["path"] == "ignored")
+        .unwrap();
+    assert_eq!(ignored["entry_type"], "directory");
+    assert_eq!(manifest["omissions"]["descendants_enumerated"], false);
+    let text = String::from_utf8_lossy(&result.stdout);
+    assert!(!text.contains("UNREAD_SECRET"));
+    assert!(!text.contains("PRIVATE_BODY"));
+    assert!(
+        manifest["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|record| record["path"] == "large.rs" && record["mode"] == "skipped")
+    );
+}
+
+#[test]
+fn explain_bounds_examples_and_redacts_omitted_paths() {
+    let root = TempDir::new().unwrap();
+    for index in 0..110 {
+        fs::write(root.path().join(format!("{index:03}.png")), "PRIVATE_BODY").unwrap();
+    }
+    let secret = format!("sk-{}", "a".repeat(48));
+    fs::write(
+        root.path().join(format!("000.{secret}.png")),
+        "PRIVATE_BODY",
+    )
+    .unwrap();
+    let result = run(&root, &["--explain"]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(manifest["omissions"]["counts"]["binary_extension"], 111);
+    assert_eq!(
+        manifest["omissions"]["examples"].as_array().unwrap().len(),
+        100
+    );
+    assert_eq!(manifest["omissions"]["examples_truncated"], true);
+    let text = String::from_utf8_lossy(&result.stdout);
+    assert!(!text.contains(&secret));
+    assert!(text.contains("REDACTED"));
+    let repeated = run(&root, &["--explain"]);
+    assert_eq!(result.stdout, repeated.stdout);
+}
+
+#[test]
+fn explain_caps_utf8_paths_and_keeps_explicit_redaction_opt_out() {
+    let root = TempDir::new().unwrap();
+    let mut directory = root.path().to_path_buf();
+    for _ in 0..8 {
+        directory.push("é".repeat(40));
+        fs::create_dir(&directory).unwrap();
+    }
+    fs::write(directory.join("last.png"), "PRIVATE_BODY").unwrap();
+    let result = run(&root, &["--explain"]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let manifest: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let entry = &manifest["omissions"]["examples"][0];
+    assert!(entry["path"].as_str().unwrap().len() <= 512);
+    assert_eq!(entry["path_truncated"], true);
+    let secret = format!("sk-{}", "a".repeat(48));
+    fs::write(root.path().join(format!("{secret}.png")), "PRIVATE_BODY").unwrap();
+    let result = run(&root, &["--explain", "--no-redact"]);
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains(&secret));
+}
+
+#[test]
+fn explain_selects_same_capped_examples_after_reverse_insertion_order() {
+    let forward = TempDir::new().unwrap();
+    let reverse = TempDir::new().unwrap();
+    for index in 0..121 {
+        fs::write(forward.path().join(format!("{index:03}.png")), "opaque").unwrap();
+        fs::write(
+            reverse.path().join(format!("{:03}.png", 120 - index)),
+            "opaque",
+        )
+        .unwrap();
+    }
+    let first = run(&forward, &["--explain"]);
+    let second = run(&reverse, &["--explain"]);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    assert!(
+        second.status.success(),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+    assert_eq!(first.stdout, second.stdout);
+    let manifest: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(manifest["omissions"]["counts"]["binary_extension"], 121);
+    assert_eq!(manifest["omissions"]["examples_truncated"], true);
+    let actual: Vec<_> = manifest["omissions"]["examples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["path"].as_str().unwrap().to_owned())
+        .collect();
+    let expected: Vec<_> = (0..100).map(|index| format!("{index:03}.png")).collect();
+    assert_eq!(actual, expected);
 }
