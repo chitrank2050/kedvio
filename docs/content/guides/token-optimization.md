@@ -115,7 +115,7 @@ kedvio dashboard --cost-per-million 15.00
 | :--------------------------------------- | :-------------------------------------------------------- | :---------- |
 | `kedvio optimize enable --client <name>` | Enables optimization for `claude`, `opencode`, or `codex` | Global      |
 | `kedvio optimize disable`                | Removes hooks, plugins, and managed steering blocks       | Global      |
-| `kedvio optimize status`                 | Reports live status across all 3 supported clients        | Diagnostic  |
+| `kedvio optimize status`                 | Reports configured mechanisms for supported clients       | Diagnostic  |
 | `kedvio dashboard`                       | Launches interactive Ratatui TUI with live gauges         | Terminal UI |
 | `kedvio savings`                         | Prints human-readable summary of local and RTK savings    | Reporting   |
 | `kedvio savings --include-rtk`           | Integrates external RTK command compression metrics       | Reporting   |
@@ -127,3 +127,7 @@ kedvio dashboard --cost-per-million 15.00
 The November 11 CLI acceptance records distinguish actual model-facing serialization from configuration status. Claude Code and OpenCode folding/retrieval are checked against a synthetic non-forwarding provider; Codex qualification checks delivery of managed guidance and makes no enforced-interception claim. The qualified fixture versions are Claude Code 2.1.285, OpenCode 1.18.34 and Codex CLI 0.160.0. Broader versions, real-provider billing and model answer quality remain unqualified.
 
 The managed OpenCode plugin now calls the pinned core's bounded scalar-table encoder for JSON candidates rather than maintaining a second JavaScript encoder. Unsupported, malformed, oversized, failed or timed-out encoding leaves the JSON original. The helper accepts at most 256 KiB of UTF-8 input; the plugin caps captured output at 512 KiB and waits at most 250 ms. This bound is not a sub-5ms latency claim. Unpinned legacy plugin templates decline TOON encoding. Repetition folding remains separate; general lossless TOON for workspace packing is still deferred.
+
+## Scoped latency acceptance
+
+The approved warm Mac core-hook acceptance limits are p95 ≤10ms for passthrough and ≤50ms for durable transformations. Measurements use fixed synthetic inputs with metrics enabled/disabled, reused/distinct artifact IDs, three warm-ups and 50 samples per case. Exact original retrieval remains required before accepting transformed results; persistence is unchanged. This is a local acceptance contract, not a cold-cache, every-input, other-machine or native-client scheduling guarantee. The separate OpenCode 250ms helper deadline remains a fallback bound, not typical execution time.
