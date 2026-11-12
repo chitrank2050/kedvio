@@ -339,10 +339,14 @@ async fn run_with_adapters_selected(
     }
 
     if plan.is_empty() {
+        let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
         for adapter in &target_adapters {
             if adapter.read_mcp_entry("context7")?.is_some() {
                 adapter.sync_mcp_guidance("context7")?;
             }
+        }
+        if compact {
+            compact_selected_configurations(paths, &target_adapters, json)?;
         }
         if json {
             let result = SetupResult {
@@ -421,8 +425,6 @@ async fn run_with_adapters_selected(
         }
     }
 
-    let elapsed = start_time.elapsed().as_secs_f64();
-
     for adapter in &target_adapters {
         if adapter.read_mcp_entry("context7")?.is_some() {
             adapter.sync_mcp_guidance("context7")?;
@@ -453,6 +455,11 @@ async fn run_with_adapters_selected(
         }
     }
 
+    if compact {
+        compact_selected_configurations(paths, &target_adapters, json)?;
+    }
+    let elapsed = start_time.elapsed().as_secs_f64();
+
     if json {
         let result = SetupResult {
             plan,
@@ -472,13 +479,32 @@ async fn run_with_adapters_selected(
         println!("Total time: {:.1}s", elapsed);
     }
 
-    if compact {
-        println!();
-        println!("Compacting MCP tool schemas to minimize base prompt token consumption...");
-        let mcp_adapters = crate::commands::mcp::McpClientAdapters::new(paths);
-        crate::commands::mcp::compact_mcp_servers(paths, &mcp_adapters, target_client, false)?;
-    }
+    Ok(())
+}
 
+// The caller holds the setup lock; reacquiring it through the MCP command would fail.
+fn compact_selected_configurations(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    json: bool,
+) -> Result<(), KedvioError> {
+    if !json {
+        println!("Compacting selected embedded MCP configuration metadata...");
+    }
+    for adapter in adapters {
+        let saved = adapter
+            .compact_configuration(&paths.receipts, Some(false))
+            .map_err(|error| KedvioError::Other(format!(
+                "Setup completed, but requested configuration compaction failed for {}: {error}. Completed installations were kept; no rollback was performed.",
+                adapter.name()
+            )))?;
+        if !json {
+            println!(
+                "  {}: {saved} configuration bytes removed; model-context savings unverified",
+                adapter.name()
+            );
+        }
+    }
     Ok(())
 }
 

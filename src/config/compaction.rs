@@ -210,7 +210,7 @@ fn replace(
     }
     // An external client can still write the displaced inode through an already-open
     // descriptor. Keep its name so a successful exchange never deletes those edits.
-    println!(
+    eprintln!(
         "  Retained displaced configuration for recovery: {}",
         staging_path.display()
     );

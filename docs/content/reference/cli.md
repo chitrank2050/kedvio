@@ -25,6 +25,8 @@ Detects AI coding clients, downloads catalog-pinned tools into an isolated sandb
 - `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
 - `--yes`, `-y`: Non-interactive mode (skips confirmation prompts).
 - `--dry-run`: Preview planned setup actions without applying installation or client-configuration changes.
+- `--json`: Emit one setup result document after requested work succeeds; diagnostics go to stderr.
+- `--compact`: Compact supported embedded metadata for the selected clients under the setup lock, including an already-installed setup. If compaction fails after installation, setup returns an error and retains completed installations; it does not claim rollback.
 
 ```bash
 kedvio setup --client claude --yes
@@ -40,7 +42,7 @@ kedvio doctor
 
 ### `kedvio repair`
 
-Restores missing symlinks, fixes drifted client configurations, re-aligns prompt cache order, and repairs damaged tool installations back to catalog state.
+Restores missing symlinks, repairs supported configuration drift, and repairs damaged tool installations back to catalog state. Repair does not guarantee prompt-cache ordering or provider cache hits.
 
 - `--yes`, `-y`: Automatically apply all repairs without interactive prompts.
 - `--dry-run`: Preview repair steps without applying repairs.
@@ -276,7 +278,7 @@ Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl
 - `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.
 - `kedvio metrics status`: Displays current recording state and event count.
-- `kedvio metrics reset [--yes] [--all]`: Deletes all stored aggregate events and resets external RTK token statistics.
+- `kedvio metrics reset [--yes] [--all]`: Deletes stored aggregate events; external RTK statistics are reset only with the explicit `--all` option. An unavailable, failed or timed-out RTK reset returns an error explaining that the local reset already completed; legacy shared `/tmp` databases are untouched.
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
 
 ```bash
@@ -293,7 +295,7 @@ kedvio metrics status
 Controls native shell output repetition folding, TOON tabular compacting, and Codex instruction steering.
 
 - `kedvio optimize enable --client <claude|opencode|codex>`: Enables output optimization for the specified client (`claude` Bash hook, `opencode` plugin, or `codex` AGENTS.md steering + RTK).
-- `kedvio optimize disable`: Disables optimization and removes managed hooks, plugins, and steering blocks.
+- `kedvio optimize disable [--client <claude|opencode|codex>]`: Disables all optimization, or only the selected client, and removes unchanged managed configuration. Existing output artifacts are retained.
 - `kedvio optimize status`: Shows whether output optimization is active across all supported clients.
 
 ```bash
@@ -343,7 +345,7 @@ kedvio rollback
 Reverts all Kedvio-managed client configurations and removes tool packages from disk.
 
 - `--purge`: Also deletes the `kedvio` executable binary itself from `~/.local/bin`.
-- `--keep-cache`: Preserves the download cache directory under `~/.kedvio/cache`.
+- `--keep-cache`: Preserves the download cache directory under the selected Kedvio root.
 - `--dry-run`: Previews uninstallation steps without removing installed tools or client configuration.
 - `--yes`, `-y`: Skips confirmation prompts.
 
@@ -359,9 +361,9 @@ kedvio uninstall --purge --yes
 
 ## Environment Variables
 
-| Variable             | Description                                                          | Default                           |
-| :------------------- | :------------------------------------------------------------------- | :-------------------------------- |
-| `KEDVIO_HOME`        | Base directory for Kedvio state, tools, and runtimes                 | `~/.kedvio`                       |
-| `KEDVIO_INSTALL_DIR` | Target directory for CLI binaries exposed on `$PATH`                 | `~/.local/bin`                    |
-| `KEDVIO_METRICS_BIN` | Path to the `kedvio` executable used by asynchronous hook accounting | Auto-detected                     |
-| `KEDVIO_RTK_BIN`     | Path to the active `rtk` binary                                      | `~/.kedvio/tools/rtk/current/rtk` |
+| Variable             | Description                                                          | Default                               |
+| :------------------- | :------------------------------------------------------------------- | :------------------------------------ |
+| `KEDVIO_ROOT`        | Base directory for Kedvio state, tools, and runtimes                 | macOS Application Support/Kedvio      |
+| `KEDVIO_INSTALL_DIR` | Target directory for CLI binaries exposed on `$PATH`                 | `~/.local/bin`                        |
+| `KEDVIO_METRICS_BIN` | Path to the `kedvio` executable used by asynchronous hook accounting | Auto-detected                         |
+| `KEDVIO_RTK_BIN`     | Path to the active `rtk` binary                                      | `<KEDVIO_ROOT>/tools/rtk/current/rtk` |
