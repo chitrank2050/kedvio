@@ -1,4 +1,6 @@
 //! Conventional module resolution without compiler, package-manager or runtime state.
+mod rust;
+
 use super::{
     SourceModule,
     imports::Import,
@@ -14,6 +16,7 @@ pub(super) struct Resolver<'a> {
     modules: &'a [SourceModule],
     files: BTreeMap<String, usize>,
     rust: Vec<RustTree>,
+    rust_bindings: Vec<rust::Bindings>,
 }
 impl<'a> Resolver<'a> {
     pub fn new(modules: &'a [SourceModule]) -> Self {
@@ -26,6 +29,16 @@ impl<'a> Resolver<'a> {
             modules,
             files,
             rust: Vec::new(),
+            rust_bindings: modules
+                .iter()
+                .map(|module| {
+                    if module.language == SourceLanguage::Rust {
+                        rust::Bindings::parse(&module.tokens)
+                    } else {
+                        rust::Bindings::default()
+                    }
+                })
+                .collect(),
         };
         for (i, m) in modules.iter().enumerate() {
             if m.language == SourceLanguage::Rust
@@ -96,53 +109,6 @@ impl<'a> Resolver<'a> {
         self.unique(candidates)
     }
 
-    fn rust(&self, from: usize, path: &[String]) -> Option<usize> {
-        let mut targets = BTreeSet::new();
-        let mut contexts = 0;
-        for tree in &self.rust {
-            let Some((current, _)) = tree.iter().find(|(_, file)| **file == from) else {
-                continue;
-            };
-            contexts += 1;
-            let mut rest = path;
-            let mut logical = match rest.first()?.as_str() {
-                "crate" => {
-                    rest = &rest[1..];
-                    Vec::new()
-                }
-                "self" => {
-                    rest = &rest[1..];
-                    current.clone()
-                }
-                "super" => {
-                    let mut base = current.clone();
-                    while rest.first().is_some_and(|s| s == "super") {
-                        base.pop()?;
-                        rest = &rest[1..];
-                    }
-                    base
-                }
-                _ => return None,
-            };
-            logical.extend_from_slice(rest);
-            if logical.last().is_some_and(|s| s == "*") {
-                logical.pop();
-            }
-            let target = if let Some(&file) = tree.get(&logical) {
-                Some(file)
-            } else {
-                let symbol = logical.pop()?;
-                tree.get(&logical)
-                    .copied()
-                    .filter(|&file| self.modules[file].names.contains(&symbol))
-            }?;
-            targets.insert(target);
-        }
-        (contexts > 0 && targets.len() == 1)
-            .then(|| targets.into_iter().next())
-            .flatten()
-    }
-
     fn python(&self, from: usize, module: &str, names: &[String]) -> Vec<usize> {
         let dots = module.bytes().take_while(|&b| b == b'.').count();
         let suffix = &module[dots..];
@@ -156,13 +122,22 @@ impl<'a> Resolver<'a> {
                 .filter(|p| !p.is_empty())
                 .map(str::to_string)
                 .collect();
-            // Relative imports require a known package; namespace packages are deliberately unsupported.
-            if self.python_module(&owned.join("/")).is_none()
-                || !self.files.contains_key(&format!("{parent}/__init__.py"))
-            {
-                return Vec::new();
+            // Source containers are not packages. Follow only the contiguous
+            // regular-package chain containing this file, rejecting collisions.
+            let mut package_start = owned.len();
+            while package_start > 0 {
+                let package = owned[..package_start].join("/");
+                let initializer = format!("{package}/__init__.py");
+                let Some(&expected) = self.files.get(&initializer) else {
+                    break;
+                };
+                if self.unique(vec![format!("{package}.py"), initializer]) != Some(expected) {
+                    return Vec::new();
+                }
+                package_start -= 1;
             }
-            if owned.len() < dots {
+            let root_package = package_start == 0 && self.files.contains_key("__init__.py");
+            if dots > owned.len() - package_start + usize::from(root_package) {
                 return Vec::new();
             }
             let mut path = owned;
@@ -178,26 +153,37 @@ impl<'a> Resolver<'a> {
                 }
                 combined.push_str(&suffix.replace('.', "/"));
             }
-            return self.python_targets(&combined, names);
+            return self.python_targets(&combined, names, package_start);
         } else {
             Vec::new()
         };
         base.extend(suffix.split('.'));
-        self.python_targets(&base.join("/"), names)
+        self.python_targets(&base.join("/"), names, 0)
     }
 
-    fn python_targets(&self, path: &str, names: &[String]) -> Vec<usize> {
-        let Some(base) = self.python_module(path) else {
+    fn python_targets(&self, path: &str, names: &[String], package_start: usize) -> Vec<usize> {
+        let base = if path.is_empty() {
+            self.files.get("__init__.py").copied()
+        } else {
+            self.python_module(path, package_start)
+        };
+        let Some(base) = base else {
             return Vec::new();
         };
         if names.is_empty() {
             return vec![base];
         }
-        let package = self.modules[base].path.ends_with("/__init__.py");
+        let package = self.modules[base].path == "__init__.py"
+            || self.modules[base].path.ends_with("/__init__.py");
         let mut targets = BTreeSet::new();
         for name in names {
+            let child_path = if path.is_empty() {
+                name.clone()
+            } else {
+                format!("{path}/{name}")
+            };
             let child = if package {
-                self.python_module(&format!("{path}/{name}"))
+                self.python_module(&child_path, package_start)
             } else {
                 None
             };
@@ -205,23 +191,31 @@ impl<'a> Resolver<'a> {
                 if !self.modules[base].names.contains(name) {
                     targets.insert(child);
                 }
-            } else {
+            } else if !package
+                || (!self.files.contains_key(&format!("{child_path}.py"))
+                    && !self
+                        .files
+                        .contains_key(&format!("{child_path}/__init__.py")))
+            {
                 targets.insert(base);
             }
         }
         targets.into_iter().collect()
     }
 
-    fn python_module(&self, path: &str) -> Option<usize> {
+    fn python_module(&self, path: &str, package_start: usize) -> Option<usize> {
         if path.is_empty() {
             return None;
         }
         let segments: Vec<_> = path.split('/').collect();
-        for n in 1..segments.len() {
-            if !self
-                .files
-                .contains_key(&format!("{}/__init__.py", segments[..n].join("/")))
-            {
+        if segments.len() <= package_start || segments.iter().any(|s| s.is_empty()) {
+            return None;
+        }
+        for n in package_start + 1..segments.len() {
+            let package = segments[..n].join("/");
+            let initializer = format!("{package}/__init__.py");
+            let expected = self.files.get(&initializer).copied()?;
+            if self.unique(vec![format!("{package}.py"), initializer]) != Some(expected) {
                 return None;
             }
         }
