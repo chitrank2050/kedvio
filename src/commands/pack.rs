@@ -250,6 +250,7 @@ fn fit_budget(
             .then_with(|| files[b].content.len().cmp(&files[a].content.len()))
             .then_with(|| files[a].rel_path.cmp(&files[b].rel_path))
     });
+    let mut reductions = Vec::new();
     for i in candidates {
         let outline = super::outline::extract_outline(&files[i].rel_path, &files[i].content);
         if outline.symbols.is_empty() {
@@ -264,17 +265,48 @@ fn fit_budget(
         if skeleton.len() >= files[i].content.len() {
             continue;
         }
+        let full_size = serialize_bundle(&files[i..=i], format)?.len();
+        let original = std::mem::replace(&mut files[i].content, skeleton);
+        files[i].mode = FileMode::Outline;
+        let outline_size = serialize_bundle(&files[i..=i], format)?.len();
+        let skeleton = std::mem::replace(&mut files[i].content, original);
+        files[i].mode = FileMode::Full;
+        // Escaping overhead can reverse a byte saving; retain only actual document reductions.
+        if let Some(saving) = full_size.checked_sub(outline_size).filter(|&n| n > 0) {
+            reductions.push((i, skeleton, saving));
+        }
+    }
+    let mut compacted = Vec::new();
+    while !reductions.is_empty() {
+        let needed = bundle.len().saturating_sub(limit.saturating_mul(4));
+        // Avoid discarding a large body when a smaller reduction already suffices.
+        // Equal savings retain the existing deterministic entrypoint/path ordering.
+        let next = reductions
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, saving))| *saving >= needed)
+            .min_by_key(|(position, (_, _, saving))| (*saving, *position))
+            .map_or(0, |(position, _)| position);
+        let (i, skeleton, _) = reductions.remove(next);
         let original = std::mem::replace(&mut files[i].content, skeleton);
         files[i].mode = FileMode::Outline;
         let candidate = serialize_bundle(files, format)?;
-        // Escaping overhead can reverse a byte saving; retain only actual document reductions.
-        if candidate.len() >= bundle.len() {
-            files[i].content = original;
-            files[i].mode = FileMode::Full;
-            continue;
-        }
+        compacted.push((i, original));
         bundle = candidate;
         if estimate_tokens(&bundle) <= limit {
+            // A late reduction can free space for earlier bodies. Restore in reverse
+            // compaction order to preserve the existing entrypoint preference.
+            for (index, original) in compacted.into_iter().rev() {
+                let skeleton = std::mem::replace(&mut files[index].content, original);
+                files[index].mode = FileMode::Full;
+                let restored = serialize_bundle(files, format)?;
+                if estimate_tokens(&restored) <= limit {
+                    bundle = restored;
+                } else {
+                    files[index].content = skeleton;
+                    files[index].mode = FileMode::Outline;
+                }
+            }
             return Ok(bundle);
         }
     }
