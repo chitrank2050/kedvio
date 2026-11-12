@@ -30,3 +30,17 @@ python3 tools/cli-gap-acceptance/latency.py --prefix /private/tmp/kedvio-cli-app
 ```
 
 Run after other build/test jobs finish. Each of 12 rows uses three warm-ups and 50 timed core processes: disabled/passthrough, folding and scalar-table encoding, metrics off/on, with reused/distinct artifact IDs for transforms. The 95th percentile is nearest rank (48th of 50 samples), with inclusive limits. Every transformed invocation preserves the fixture's stderr/exit status and passes exact original retrieval outside the timed interval. The report retains all samples and records whether the old 5ms target was actually met; it exits nonzero when an approved bound fails. These fixed warm fixtures on the measured Mac do not establish cold-cache performance, every bounded input, other machines or native-client scheduling. Run the ordinary installed harness separately for fail-open behavior and the OpenCode production deadline.
+
+## Published-stable installation and package lifecycle
+
+The network-opt-in matrix uses the checksum-verified published v0.3.2 executable to perform genuine setup in a fresh temporary home, then uses the installed candidate to repair and remove Context7 4.0.6, MarkItDown 0.1.2 and RTK 0.49.0. No initial ownership receipts are seeded.
+
+```sh
+python3 tools/cli-gap-acceptance/lifecycle_matrix.py --prefix /private/tmp/kedvio-cli-candidate --stable /private/tmp/kedvio-cli-gap-bench/stable/kedvio --report /private/tmp/stable-lifecycle.json --allow-network
+```
+
+The stable executable must have SHA-256 `e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0`; the candidate prefix must contain a Cargo installation receipt. This macOS arm64-only harness records binary/runtime/package provenance, checks offline Context7 MCP discovery, MarkItDown responsiveness and RTK versions before and after repair, rejects stale plans, and preserves unrelated settings during removal. Candidate setup with `--json --compact` must complete within 120 seconds and emit exactly one JSON object before removal begins. It retains its disposable state for inspection. Stable setup has no single-tool selector, so it installs the complete catalog; Claude is a clearly labeled fixture executable, making plugin/native-client behavior unqualified. Registry package integrity differs from archive checksum receipts. These same-version repairs do not qualify arbitrary package upgrades, rollback, real-provider access or billing. Published stable setup stdout contains smoke-test/log text before JSON; the captured historical output is not treated as a pure JSON contract.
+
+Every harness child receives an explicit `RTK_DB_PATH` pointing to an invented private SQLite fixture inside the temporary home. No native RTK history, reset, dashboard or gain command is run. The fixture's bytes must remain unchanged. The RTK check observes the stable wrapper's shared-history fallback, then verifies that explicit candidate repair deploys a wrapper without that injection while preserving the native binary version and explicit storage.
+
+Upgrading the CLI alone does not rewrite a previously installed RTK wrapper. Existing installations require a separately reviewed RTK repair to deploy the corrected wrapper; no personal installation is automatically modified by this harness. For example, review `kedvio manage plan --action repair-tool --tool-id rtk --managed-client claude --json`, then apply its returned plan ID through `kedvio manage apply --id <id> --json`. This repair does not authorize importing, deleting or resetting existing RTK history.
