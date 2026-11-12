@@ -98,6 +98,7 @@ per-command history. RTK failures leave the local Kedvio report available.
 
 - Ordinary commands exit after completion. No detached daemon or HTTP/socket listener is installed. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
 - No proxy or gateway in the runtime path; tools run directly under the client.
+- Managed directories and language environments isolate installations, not operating-system permissions. Third-party tools run with the permissions of their launching client/process.
 - Setup and updates can download tools. Managed tools and coding clients retain their own network behavior; Kedvio does not upload local metrics as product analytics.
 
 ## Vulnerability reporting

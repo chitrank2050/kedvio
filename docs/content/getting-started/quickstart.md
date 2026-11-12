@@ -46,7 +46,7 @@ kedvio setup
 
 The setup wizard detects installed agents (Claude Code, OpenAI Codex CLI, OpenCode) and prompts you to configure them:
 
-1. Downloads catalog-pinned tools into isolated sandbox directories.
+1. Downloads catalog-pinned tools into isolated installation directories.
 2. Formats client configuration files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`) while retaining custom user settings and comments.
 3. Maintains supported managed instruction blocks while preserving user-authored content outside them.
 

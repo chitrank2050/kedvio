@@ -20,7 +20,7 @@ Technical reference for Kedvio subcommands, flags, options, and environment vari
 
 ### `kedvio setup`
 
-Detects AI coding clients, downloads catalog-pinned tools into an isolated sandbox, and aligns configurations.
+Detects AI coding clients, downloads catalog-pinned tools into isolated installation directories, and aligns configurations.
 
 - `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
 - `--yes`, `-y`: Non-interactive mode (skips confirmation prompts).

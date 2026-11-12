@@ -10,7 +10,7 @@ slug: "addons/rtk"
 
 ## How Kedvio Integrates RTK
 
-1. **Native Sandboxed Binary:** Kedvio downloads and pins a native Apple Silicon RTK binary into `~/Library/Application Support/Kedvio/tools/rtk/current/rtk` on macOS (or the explicit `KEDVIO_ROOT`).
+1. **Isolated Native Installation:** Kedvio downloads and pins a native Apple Silicon RTK binary into `~/Library/Application Support/Kedvio/tools/rtk/current/rtk` on macOS (or the explicit `KEDVIO_ROOT`).
 2. **Transparent Command Rewriting:**
    - **Claude Code:** A native `PreToolUse` hook intercepts matching verbose shell commands and prefixes them with `rtk` (e.g. `cargo test` is executed as `rtk cargo test`).
    - **Codex & OpenCode:** Managed rules in workspace `AGENTS.md` instruct the agent to prefix verbose CLI tools directly.
