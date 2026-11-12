@@ -79,31 +79,17 @@ impl DashboardState {
         None
     }
 
-    /// Wipes all local Kedvio and RTK metrics to zero and reloads state.
+    /// Deletes the local Kedvio metrics ledger and reloads state.
+    ///
+    /// External RTK statistics require the separate `metrics reset --all` action.
     ///
     /// # Errors
     ///
     /// Returns [`KedvioError`] if the ledger cannot be reset.
     pub fn reset_all(&mut self) -> Result<(), KedvioError> {
-        // 1. Reset Kedvio metrics ledger
         MetricsLedger::reset(&self.ledger_path)
             .map_err(|e| KedvioError::Other(format!("failed to reset ledger: {e}")))?;
 
-        // 2. Reset RTK metrics if available
-        let _ = std::fs::remove_file("/tmp/rtk-history.db");
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
-        if let Some(ref rtk_bin) = self.rtk_path {
-            if rtk_bin.exists() {
-                let _ = std::process::Command::new(rtk_bin)
-                    .args(["gain", "--reset", "--yes"])
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-            }
-        }
-
-        // 3. Reload state from disk
         self.reload();
 
         let now = OffsetDateTime::now_utc();
@@ -229,15 +215,6 @@ impl DashboardState {
             crate::commands::savings::RtkSummary::default()
         };
 
-        let rtk_events: Vec<MetricEvent> = if self.rtk_path.is_some() {
-            crate::commands::savings::load_recent_rtk_commands(50)
-                .into_iter()
-                .map(MetricEvent::from)
-                .collect()
-        } else {
-            Vec::new()
-        };
-
         match MetricsLedger::load_snapshot(&self.ledger_path) {
             Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
                 self.report = SavingsReport::from_events(&[])
@@ -245,13 +222,7 @@ impl DashboardState {
                     .with_cost_per_million(self.cost_per_million);
                 self.tools.clear();
 
-                let mut recent = rtk_events;
-                recent.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-                recent.retain(|e| e.input_bytes > e.output_bytes || e.failed_open);
-                if recent.len() > 50 {
-                    recent.truncate(50);
-                }
-                self.recent_events = recent;
+                self.recent_events.clear();
 
                 if self.report.rtk_summary.status == RtkSummaryStatus::Available {
                     let cmds = self.report.rtk_summary.total_commands.unwrap_or(0);
@@ -306,9 +277,8 @@ impl DashboardState {
                         .sort_by_key(|a| std::cmp::Reverse(a.tokens_saved));
                 }
 
-                // Merge Kedvio ledger events and RTK command events, sorted reverse chronologically
+                // Only Kedvio aggregate events belong in the activity feed.
                 let mut all_events = ledger.events.clone();
-                all_events.extend(rtk_events);
                 all_events.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
                 all_events.retain(|e| e.input_bytes > e.output_bytes || e.failed_open);
                 if all_events.len() > 50 {

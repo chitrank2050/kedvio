@@ -243,12 +243,7 @@ printf '%s' "$INPUT" | jq -c --arg cmd "$REWRITTEN" '{{hookSpecificOutput: {{hoo
     /// Returns the contents of the smart wrapper script for the RTK binary.
     pub fn generate_wrapper_script() -> &'static str {
         r#"#!/bin/sh
-if [ -z "$RTK_DB_PATH" ]; then
-    RTK_DIR="${XDG_DATA_HOME:-$HOME/Library/Application Support}/rtk"
-    if [ ! -w "$RTK_DIR" ] 2>/dev/null || [ ! -w "$(dirname "$RTK_DIR")" ] 2>/dev/null; then
-        export RTK_DB_PATH="/tmp/rtk-history.db"
-    fi
-fi
+# Keep RTK's own storage configuration; never redirect history to a shared file.
 
 # Direct bypass for tools that RTK has no CLI parser for (prevents fatal unrecognized subcommand errors)
 # and tools that manage their own compression (such as kedvio outline)

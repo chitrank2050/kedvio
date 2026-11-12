@@ -1014,7 +1014,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 return ExitCode::SUCCESS;
             }
             if watch {
-                if let Err(e) = crate::dashboard::run(paths, 1000, cost_per_million) {
+                if let Err(e) =
+                    crate::dashboard::run_with_rtk(paths, 1000, cost_per_million, include_rtk)
+                {
                     eprintln!("Error running dashboard: {e}");
                     return ExitCode::FAILURE;
                 }

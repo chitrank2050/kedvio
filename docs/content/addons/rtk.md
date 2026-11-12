@@ -10,13 +10,17 @@ slug: "addons/rtk"
 
 ## How Kedvio Integrates RTK
 
-1. **Native Sandboxed Binary:** Kedvio downloads and pins a native Apple Silicon RTK binary into `~/.kedvio/tools/rtk/current/rtk`.
+1. **Native Sandboxed Binary:** Kedvio downloads and pins a native Apple Silicon RTK binary into `~/Library/Application Support/Kedvio/tools/rtk/current/rtk` on macOS (or the explicit `KEDVIO_ROOT`).
 2. **Transparent Command Rewriting:**
    - **Claude Code:** A native `PreToolUse` hook intercepts matching verbose shell commands and prefixes them with `rtk` (e.g. `cargo test` is executed as `rtk cargo test`).
    - **Codex & OpenCode:** Managed rules in workspace `AGENTS.md` instruct the agent to prefix verbose CLI tools directly.
-3. **Sub-Millisecond Fail-Open Execution:** If the RTK binary is missing, disabled, or encounters an internal execution error, the original command executes unmodified. The agent session is never interrupted.
-4. **Local Metrics Accounting:** When metrics recording is enabled (`kedvio metrics enable`), Kedvio tracks input and output byte sizes. View savings anytime via `kedvio savings --include-rtk` or interactively in `kedvio dashboard`.
+3. **Bounded Hook Fallback:** The Claude rewrite hook leaves unsupported commands unchanged and declines rewriting when its RTK probe fails. This does not guarantee that every later filtered command execution succeeds or has sub-millisecond latency.
+4. **Separate Aggregate Reporting:** `kedvio savings --include-rtk` explicitly requests RTK aggregate estimates; `kedvio savings --watch --include-rtk` does so in the terminal dashboard. Ordinary dashboard use reads local Kedvio metrics. Command rewrite length is not output savings, and Kedvio does not import raw RTK history.
 
 ## Diagnostic limits
 
 Filtering can omit details such as exact file/line locations. Run the underlying command directly when complete diagnostics, source text or whitespace matter. Kedvio cannot recover information removed by RTK before its own optimizer receives the result. On already compact filtered output, another optimizer may add no reduction while still adding execution time.
+
+## Storage and upgrades
+
+RTK manages its own local storage independently of Kedvio aggregate metrics. Newly deployed Kedvio wrappers preserve RTK defaults and an explicit `RTK_DB_PATH`; they do not redirect history to a shared `/tmp` database. Existing wrappers require an explicitly reviewed RTK repair to deploy this correction. Repair does not migrate or delete legacy shared history; inspect any legacy files deliberately.

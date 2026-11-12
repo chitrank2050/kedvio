@@ -525,3 +525,34 @@ fn rtk_hook_records_metrics_when_enabled() {
     assert!(arguments.contains("--input-bytes 10"));
     assert!(arguments.contains("--output-bytes 26"));
 }
+
+#[test]
+fn wrapper_does_not_inject_a_shared_history_database() {
+    let temp = TempDir::new().unwrap();
+    let wrapper = temp.path().join("rtk");
+    let native = temp.path().join("rtk-bin");
+    fs::write(&wrapper, RtkIntegration::generate_wrapper_script()).unwrap();
+    fs::write(&native, "#!/bin/sh\nprintf '%s' \"${RTK_DB_PATH-unset}\"\n").unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&native, fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(&wrapper)
+        .arg("gain")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", temp.path().join("missing-home"))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"unset");
+    let private = temp.path().join("explicit-private.db");
+    let output = Command::new(&wrapper)
+        .arg("gain")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", temp.path())
+        .env("RTK_DB_PATH", &private)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, private.to_string_lossy().as_bytes());
+}

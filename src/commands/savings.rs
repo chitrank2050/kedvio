@@ -143,150 +143,18 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
     }
 }
 
-/// Individual command telemetry event recorded by RTK.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RtkCommandEvent {
-    /// Internal row ID.
-    pub id: i64,
-    /// ISO-8601 / RFC-3339 timestamp.
-    pub timestamp: String,
-    /// Raw un-prefixed command.
-    pub original_cmd: String,
-    /// Rewritten RTK command.
-    pub rtk_cmd: String,
-    /// Pre-filtering input tokens.
-    pub input_tokens: u64,
-    /// Post-filtering output tokens.
-    pub output_tokens: u64,
-    /// Tokens saved by RTK compression.
-    pub saved_tokens: u64,
-    /// Percentage savings achieved.
-    pub savings_pct: f64,
-}
-
-impl From<RtkCommandEvent> for MetricEvent {
-    fn from(cmd: RtkCommandEvent) -> Self {
-        MetricEvent {
-            timestamp: cmd.timestamp,
-            client: "rtk".to_string(),
-            source: "rtk".to_string(),
-            tool: Some(cmd.original_cmd),
-            command_category: Some("cli_filter".to_string()),
-            input_bytes: cmd.input_tokens.saturating_mul(4),
-            output_bytes: cmd.output_tokens.saturating_mul(4),
-            measured_input_tokens: Some(cmd.input_tokens),
-            measured_output_tokens: Some(cmd.output_tokens),
-            failed_open: false,
-        }
-    }
-}
-
-fn resolve_rtk_db_path() -> Option<std::path::PathBuf> {
-    if let Ok(env_path) = std::env::var("RTK_DB_PATH") {
-        let p = std::path::PathBuf::from(env_path);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    let fallback = Path::new("/tmp/rtk-history.db");
-    let base_dirs = directories::BaseDirs::new();
-    let main_db = base_dirs
-        .as_ref()
-        .map(|b| b.data_dir().join("rtk/history.db"));
-
-    if let Some(ref main) = main_db {
-        if main.exists() {
-            return Some(main.clone());
-        }
-    }
-    if fallback.exists() {
-        return Some(fallback.to_path_buf());
-    }
-    main_db
-}
-
-fn merge_rtk_fallback_if_present() {
-    let fallback = std::path::Path::new("/tmp/rtk-history.db");
-    if !fallback.is_file() {
-        return;
-    }
-    let Some(base_dirs) = directories::BaseDirs::new() else {
-        return;
-    };
-    let main_db = base_dirs.data_dir().join("rtk/history.db");
-    if !main_db.exists() {
-        if let Some(parent) = main_db.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let _ = std::fs::rename(fallback, &main_db);
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
-        return;
-    }
-    let sql = format!(
-        "PRAGMA wal_checkpoint(TRUNCATE);         ATTACH DATABASE '{}' AS fallback;         INSERT OR IGNORE INTO commands (timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens, saved_tokens, savings_pct, exec_time_ms, project_path)         SELECT timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens, saved_tokens, savings_pct, exec_time_ms, project_path         FROM fallback.commands;         DETACH DATABASE fallback;",
-        fallback.display()
-    );
-    let sqlite_bin = if std::path::Path::new("/usr/bin/sqlite3").exists() {
-        "/usr/bin/sqlite3"
-    } else {
-        "sqlite3"
-    };
-    let status = Command::new(sqlite_bin)
-        .arg(&main_db)
-        .arg(&sql)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    if matches!(status, Ok(s) if s.success()) {
-        let _ = std::fs::remove_file(fallback);
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
-        let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
-    }
-}
-
-/// Queries the most recent individual command telemetry events from RTK's SQLite store.
-pub(crate) fn load_recent_rtk_commands(limit: usize) -> Vec<RtkCommandEvent> {
-    merge_rtk_fallback_if_present();
-
-    let Some(db_path) = resolve_rtk_db_path() else {
-        return Vec::new();
-    };
-    if !db_path.exists() {
-        return Vec::new();
-    }
-
-    let sqlite_bin = if std::path::Path::new("/usr/bin/sqlite3").exists() {
-        "/usr/bin/sqlite3"
-    } else {
-        "sqlite3"
-    };
-
-    let query = format!(
-        "SELECT id, timestamp, original_cmd, rtk_cmd, input_tokens, output_tokens, saved_tokens, savings_pct FROM commands ORDER BY id DESC LIMIT {limit};"
-    );
-
-    let output = Command::new(sqlite_bin)
-        .arg(&db_path)
-        .arg("-json")
-        .arg(&query)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output();
-
-    match output {
-        Ok(out) if out.status.success() => {
-            serde_json::from_slice::<Vec<RtkCommandEvent>>(&out.stdout).unwrap_or_default()
-        }
-        _ => Vec::new(),
-    }
+pub(crate) fn reset_rtk_statistics(binary: &Path) -> bool {
+    run_rtk_command(binary, &["gain", "--reset", "--yes"]).is_some()
 }
 
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
-    merge_rtk_fallback_if_present();
+    run_rtk_command(binary, &["gain", "--format", "json"])
+}
+
+fn run_rtk_command(binary: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
     command
-        .args(["gain", "--format", "json"])
+        .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(unix)]

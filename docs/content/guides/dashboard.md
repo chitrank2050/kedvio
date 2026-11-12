@@ -4,7 +4,7 @@ description: "Interactive Context Savings Dashboard usage, behavior and limits f
 slug: "guides/dashboard"
 ---
 
-Kedvio features an interactive terminal dashboard (TUI) built with Rust and Ratatui that provides live monitoring of token reductions, dollar savings, and tool compression rates while its terminal process is running. Displayed costs are estimates; the dashboard does not cause provider savings.
+Kedvio features an interactive terminal dashboard (TUI) built with Rust and Ratatui that shows recorded byte reductions, estimated token/cost reductions, and tool compression rates while its terminal process is running. Displayed costs are estimates; the dashboard does not cause provider savings.
 
 ---
 
@@ -22,9 +22,9 @@ kedvio savings --watch
 
 ## Key Features
 
-1. **Live Stat Cards**: Displays total tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
-2. **Dual-Engine Telemetry**: Combines local Kedvio metrics (lexical file outlines, TOON compacting) with external RTK command compression statistics.
-3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including command counts, input tokens, output tokens, and compression ratios.
+1. **Live Stat Cards**: Displays estimated tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
+2. **Separate RTK Opt-In**: The default dashboard reads local Kedvio aggregates. `kedvio savings --watch --include-rtk` additionally requests a bounded aggregate RTK summary; no raw command history or shared `/tmp` database is imported.
+3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
 4. **Recent Activity Feed**: Real-time log of recent optimization events with timestamps and byte deltas.
 
 ---
@@ -36,7 +36,7 @@ kedvio savings --watch
 | `q` or `Esc`     | Exit dashboard immediately (returns to the shell)                                |
 | `Tab` or `1`-`3` | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
 | `r` or `R`       | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
-| `x` or `Shift+R` | Reset all metrics and RTK stats? [y/N] (prompts with confirmation modal)         |
+| `x` or `Shift+R` | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
 | `↑` / `↓`        | Scroll through table rows and event logs                                         |
 
 ---
