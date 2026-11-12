@@ -72,28 +72,36 @@ def main():
                            missing_files=sorted(set(question["required_files"]) - set(paths)),
                            fact_availability="not scored: maps are declaration summaries")
                 case["rows"].append(row)
-                options = []
+                packs = [("reviewed_files_pack", question["required_files"], "reviewer_required_files")] if focused else [
+                    ("whole_subset_pack", [], "workspace")]
                 if focused:
-                    for path in question["required_files"]:
+                    if paths:
+                        packs.append(("focused_map_files_pack", paths, "focused_map_records"))
+                    else:
+                        case["map_guided_pack_unavailable"] = "Focused map returned no files; no whole-workspace fallback"
+                for mode, selected, selection_source in packs:
+                    options = []
+                    for path in selected:
                         options.extend(["--include", path])
-                records, row = run("pack", str(workspace), "--format", "json", "--max-tokens",
-                                   str(questions["pack_estimated_budget"]), *options)
-                score = assess_bundle(records, question)
-                row.update(mode="reviewed_files_pack" if focused else "whole_subset_pack",
-                           selected_files=[record["path"] for record in records], **score)
-                missing = set(score["missing_facts"])
-                retrieval_files = sorted({fact["file"] for fact in question["facts"] if fact["id"] in missing})
-                if retrieval_files:
-                    retrieval_options = []
-                    for path in retrieval_files:
-                        retrieval_options.extend(["--include", path])
-                    retrieved, followup = run("pack", str(workspace), "--format", "json", "--max-tokens",
-                                              str(questions["pack_estimated_budget"]), *retrieval_options)
-                    followup["remaining_missing_facts"] = [fact for fact in assess_bundle(retrieved, question)["missing_facts"]
-                                                           if fact in missing]
-                    row["followup"] = followup
-                row["total_bytes_with_followup"] = row["serialized_bytes"] + row.get("followup", {}).get("serialized_bytes", 0)
-                case["rows"].append(row)
+                    records, row = run("pack", str(workspace), "--format", "json", "--max-tokens",
+                                       str(questions["pack_estimated_budget"]), *options)
+                    score = assess_bundle(records, question)
+                    row.update(mode=mode, selection_source=selection_source,
+                               selected_files=[record["path"] for record in records], **score)
+                    missing = set(score["missing_facts"])
+                    retrieval_files = sorted({fact["file"] for fact in question["facts"] if fact["id"] in missing})
+                    if retrieval_files:
+                        retrieval_options = []
+                        for path in retrieval_files:
+                            retrieval_options.extend(["--include", path])
+                        retrieved, followup = run("pack", str(workspace), "--format", "json", "--max-tokens",
+                                                  str(questions["pack_estimated_budget"]), *retrieval_options)
+                        followup["remaining_missing_facts"] = [fact for fact in assess_bundle(retrieved, question)["missing_facts"]
+                                                               if fact in missing]
+                        followup["selection_source"] = "reviewer_missing_fact_files"
+                        row["followup"] = followup
+                    row["total_bytes_with_followup"] = row["serialized_bytes"] + row.get("followup", {}).get("serialized_bytes", 0)
+                    case["rows"].append(row)
             report["cases"].append(case)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n")

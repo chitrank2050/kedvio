@@ -49,7 +49,7 @@ class FactAvailabilityTests(unittest.TestCase):
             binary = root / "fixture-cli"
             code = (
                 "import json,sys\n" +
-                "if sys.argv[1] == 'map': result = {'modules': [{'path': 'api.py'}, {'path': 'session.py'}]}\n" +
+                "if sys.argv[1] == 'map': result = {'modules': [{'path': 'api.py'}]}\n" +
                 "elif '--include' not in sys.argv: result = [{'path':'api.py','content':'FACT_A'},{'path':'session.py','content':'outline'}]\n" +
                 "else: result = [{'path':p,'content':c} for p,c in [('api.py','FACT_A'),('session.py','FACT_B')] if p in sys.argv]\n" +
                 "print(json.dumps(result))\n")
@@ -62,6 +62,11 @@ class FactAvailabilityTests(unittest.TestCase):
             row = next(row for row in json.loads(output.read_text())["cases"][0]["rows"] if row["mode"] == "whole_subset_pack")
             self.assertEqual(row["missing_facts"], ["B"])
             self.assertEqual(row["followup"]["remaining_missing_facts"], [])
+            guided = next(row for row in json.loads(output.read_text())["cases"][0]["rows"]
+                          if row["mode"] == "focused_map_files_pack")
+            self.assertEqual(guided["selected_files"], ["api.py"])
+            self.assertEqual(guided["missing_files"], ["session.py"])
+            self.assertEqual(guided["missing_facts"], ["B"])
 
 
 if __name__ == "__main__":
