@@ -13,7 +13,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-fn git(root: &Path, args: &[&str], input: Option<&[u8]>) -> String {
+/// Runs fixture Git without inherited repository or configuration overrides.
+pub fn git(root: &Path, args: &[&str], input: Option<&[u8]>) -> String {
     let mut child = Command::new("/usr/bin/git")
         .arg("-C")
         .arg(root)

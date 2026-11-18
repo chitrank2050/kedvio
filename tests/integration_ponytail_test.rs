@@ -350,14 +350,7 @@ fn wrong_cached_marketplace_revision_stops_before_plugin_install() {
             home.join(".codex/.tmp/marketplaces/ponytail")
         };
         fs::create_dir_all(&checkout).unwrap();
-        assert!(
-            std::process::Command::new("git")
-                .args(["init", "-q"])
-                .arg(&checkout)
-                .status()
-                .unwrap()
-                .success()
-        );
+        native_marketplace::git(&checkout, &["init", "-q"], None);
         fs::write(
             checkout.join(".git/HEAD"),
             "1111111111111111111111111111111111111111\n",
