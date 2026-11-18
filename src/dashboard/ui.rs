@@ -168,10 +168,22 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
         ])
         .split(area);
 
-    let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0)
-        + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
-    let usd_saved = state.report.estimated_usd_saved.unwrap_or(0.0)
-        + state.report.rtk_summary.estimated_usd_saved.unwrap_or(0.0);
+    let tokens_saved = [
+        state.report.estimated_tokens_saved,
+        state.report.rtk_summary.estimated_tokens_saved,
+    ]
+    .into_iter()
+    .flatten()
+    .reduce(u64::saturating_add);
+    let usd_saved = [
+        state.report.estimated_usd_saved,
+        state.report.rtk_summary.estimated_usd_saved,
+    ]
+    .into_iter()
+    .flatten()
+    .reduce(|local, rtk| local + rtk);
+    let rtk_only = state.report.estimated_tokens_saved.is_none()
+        && state.report.rtk_summary.estimated_tokens_saved.is_some();
     let in_bytes =
         state.report.input_bytes + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0) * 4;
     let out_bytes = state.report.output_bytes
@@ -192,18 +204,26 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
     render_single_card(
         frame,
         cols[0],
-        "TOKENS SAVED",
-        &format_number(tokens_saved),
-        "estimated tokens",
+        "EST. TOKENS SAVED",
+        &tokens_saved.map_or_else(|| "unavailable".into(), format_number),
+        if rtk_only {
+            "RTK estimate only"
+        } else {
+            "estimated tokens"
+        },
         COLOR_CYAN,
     );
 
     render_single_card(
         frame,
         cols[1],
-        "COST SAVED",
-        &format!("${usd_saved:.2}"),
-        &format!("@ ${:.2}/1M tokens", state.cost_per_million),
+        "EST. COST SAVED",
+        &usd_saved.map_or_else(|| "unavailable".into(), |value| format!("${value:.2}")),
+        &format!(
+            "{} @ ${:.2}/1M",
+            if rtk_only { "RTK" } else { "estimate" },
+            state.cost_per_million
+        ),
         COLOR_EMERALD,
     );
     render_single_card(
@@ -672,7 +692,7 @@ fn render_reset_modal(frame: &mut Frame, area: Rect) {
     let content = vec![
         Line::from(""),
         Line::from(vec![Span::styled(
-            "Reset all metrics and RTK stats? [y/N]",
+            "Reset Kedvio metrics only? [y/N]",
             Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
         )]),
         Line::from(vec![Span::styled(
@@ -709,7 +729,7 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
     if state.confirming_reset {
         let confirm_line = Line::from(vec![
             Span::styled(
-                " ⚠️  Reset all metrics and RTK stats? [y/N] ",
+                " ⚠️  Reset Kedvio metrics only? [y/N] ",
                 Style::default()
                     .fg(Color::Rgb(239, 68, 68))
                     .add_modifier(Modifier::BOLD),

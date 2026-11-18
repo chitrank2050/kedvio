@@ -363,7 +363,12 @@ impl SerenaIntegration {
         let start = Instant::now();
         let timeout = Duration::from_secs(DEFAULT_SMOKE_TIMEOUT_SECS);
 
-        let mut child = Command::new(&bin).arg("--version").spawn()?;
+        let mut child = Command::new(&bin)
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
 
         loop {
             match child.try_wait()? {
@@ -379,6 +384,7 @@ impl SerenaIntegration {
                 None => {
                     if start.elapsed() > timeout {
                         let _ = child.kill();
+                        let _ = child.wait();
                         return Err(KedvioError::Other(format!(
                             "Serena health check timed out after {DEFAULT_SMOKE_TIMEOUT_SECS} seconds"
                         )));

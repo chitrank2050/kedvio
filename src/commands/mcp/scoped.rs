@@ -1,5 +1,5 @@
 //! Explicit scoped-server onboarding; generic connectivity never implies editor approval.
-mod probe;
+pub(crate) mod probe;
 use super::McpClientAdapters;
 use crate::{
     catalog::schema::McpEntry,

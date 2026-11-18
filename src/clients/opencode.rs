@@ -16,50 +16,20 @@ pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Opti
 // Automatically compacts uniform JSON arrays into TOON tabular format and folds repeated lines.
 
 function tryToonEncode(text) {
-  if (!text || typeof text !== "string" || text.length < 30) return null;
+  if (typeof text !== "string" || text.length < 30 || text.length > 256 * 1024) return null;
+  const trimmed = text.trimStart();
+  if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) return null;
+  if (typeof KEDVIO_MANAGED_BIN !== "string") return null;
   try {
-    const trimmed = text.trim();
-    if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) return null;
-    const parsed = JSON.parse(trimmed);
-    let label = "items";
-    let array = null;
-    if (Array.isArray(parsed)) {
-      array = parsed;
-    } else if (parsed && typeof parsed === "object") {
-      for (const cand of ["items", "data", "records", "results", "tools", "users", "rows"]) {
-        if (Array.isArray(parsed[cand])) {
-          label = cand;
-          array = parsed[cand];
-          break;
-        }
-      }
-    }
-    if (!array || array.length < 2) return null;
-    const first = array[0];
-    if (!first || typeof first !== "object" || Array.isArray(first)) return null;
-    const cols = Object.keys(first);
-    if (cols.length === 0) return null;
-
-    let out = `${label}[${array.length}]{${cols.join(",")}}:\n`;
-    for (const item of array) {
-      if (!item || typeof item !== "object") continue;
-      const row = cols.map(c => {
-        const v = item[c];
-        if (v === null || v === undefined) return "";
-        if (typeof v === "string") {
-          return (v.includes(",") || v.includes("\n") || v.includes('"'))
-            ? `"${v.replace(/"/g, '\\"').replace(/\n/g, ' ')}"`
-            : v;
-        }
-        if (typeof v === "object") return Array.isArray(v) ? `[${v.length} items]` : "{object}";
-        return String(v);
-      });
-      out += row.join(",") + "\n";
-    }
-    if (out.length < trimmed.length) {
-      return { formatted: out, count: array.length };
-    }
-    return null;
+    const { spawnSync } = require("child_process");
+    const result = spawnSync(KEDVIO_MANAGED_BIN, ["encode-toon"], {
+      input: text, encoding: "utf8", timeout: 250, maxBuffer: 512 * 1024,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    if (result.error || result.status !== 0 || !result.stdout) return null;
+    const encoded = JSON.parse(result.stdout);
+    if (typeof encoded.formatted !== "string" || !Number.isSafeInteger(encoded.record_count)) return null;
+    return { formatted: encoded.formatted, count: encoded.record_count };
   } catch (_) {
     return null;
   }
@@ -185,7 +155,7 @@ function optimizeOutput(text, toolName) {
 
     return candidate;
   } catch (_) {
-    return candidate;
+    return text;
   }
 }
 
@@ -378,7 +348,10 @@ impl OpenCodeAdapter {
         Value::Object(obj)
     }
 
-    fn parse_opencode_entry(raw: &Value, server_id: &str) -> Result<McpEntry, KedvioError> {
+    pub(crate) fn parse_opencode_entry(
+        raw: &Value,
+        server_id: &str,
+    ) -> Result<McpEntry, KedvioError> {
         let obj = raw.as_object().ok_or_else(|| {
             KedvioError::InvalidConfig(format!("mcp.{server_id} is not an object"))
         })?;
@@ -511,6 +484,14 @@ impl OpenCodeAdapter {
 }
 
 impl ClientAdapter for OpenCodeAdapter {
+    fn compact_configuration(
+        &self,
+        receipts: &std::path::Path,
+        compact: Option<bool>,
+    ) -> Result<usize, KedvioError> {
+        crate::config::compaction::run(&self.config_path(), receipts, self.id(), compact)
+    }
+
     fn managed_files(&self) -> Vec<PathBuf> {
         vec![
             self.config_path(),
@@ -684,6 +665,18 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
         Ok(())
+    }
+
+    fn instructions_file_path(&self) -> Option<PathBuf> {
+        Some(self.instructions_path())
+    }
+
+    fn write_tool_instructions(&self, tool: &str, body: &str) -> Result<(), KedvioError> {
+        super::instructions::edit_tool_file(&self.instructions_path(), tool, body, false)
+    }
+
+    fn remove_tool_instructions(&self, tool: &str, expected: &str) -> Result<(), KedvioError> {
+        super::instructions::edit_tool_file(&self.instructions_path(), tool, expected, true)
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {

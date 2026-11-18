@@ -41,7 +41,7 @@ fn test_reversible_breadcrumb_hook_roundtrip() {
     let event = serde_json::json!({
         "session_id": "test-session-1",
         "tool_name": "Bash",
-        "tool_input": { "command": "cargo check" },
+        "tool_input": { "command": "cargo check --token private-command-secret" },
         "tool_response": { "stdout": raw_output }
     });
 
@@ -110,7 +110,29 @@ fn test_reversible_breadcrumb_hook_roundtrip() {
     let meta_str = String::from_utf8(meta_buf).expect("utf-8 meta");
     assert!(meta_str.contains("Artifact Metadata"));
     assert!(meta_str.contains(artifact_short_id));
-    assert!(meta_str.contains("cargo check"));
+    assert!(!meta_str.contains("cargo check"));
+    assert!(!meta_str.contains("private-command-secret"));
+    let store = ArtifactStore::new(&paths.artifacts);
+    let metadata = store
+        .load_metadata(artifact_short_id)
+        .expect("load metadata");
+    assert_eq!(metadata.command, None);
+    let metadata_json = fs::read_to_string(store.meta_path(&metadata.id)).expect("metadata json");
+    let metadata_value: serde_json::Value =
+        serde_json::from_str(&metadata_json).expect("valid metadata json");
+    assert!(metadata_value.get("command").is_none());
+    assert!(!metadata_json.contains("private-command-secret"));
+    let mut full_id_content = Vec::new();
+    run_with_writer(
+        &paths,
+        &metadata.id,
+        None,
+        None,
+        false,
+        &mut full_id_content,
+    )
+    .expect("expand artifact with full id");
+    assert_eq!(full_id_content, raw_output.as_bytes());
     assert!(meta_str.contains("claude"));
 }
 

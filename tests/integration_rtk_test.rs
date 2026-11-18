@@ -525,3 +525,325 @@ fn rtk_hook_records_metrics_when_enabled() {
     assert!(arguments.contains("--input-bytes 10"));
     assert!(arguments.contains("--output-bytes 26"));
 }
+
+#[test]
+fn wrapper_does_not_inject_a_shared_history_database() {
+    let temp = TempDir::new().unwrap();
+    let wrapper = temp.path().join("rtk");
+    let native = temp.path().join("rtk-bin");
+    fs::write(&wrapper, RtkIntegration::generate_wrapper_script()).unwrap();
+    fs::write(&native, "#!/bin/sh\nprintf '%s' \"${RTK_DB_PATH-unset}\"\n").unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(&native, fs::Permissions::from_mode(0o700)).unwrap();
+    let output = Command::new(&wrapper)
+        .arg("gain")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", temp.path().join("missing-home"))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"unset");
+    let private = temp.path().join("explicit-private.db");
+    let output = Command::new(&wrapper)
+        .arg("gain")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", temp.path())
+        .env("RTK_DB_PATH", &private)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, private.to_string_lossy().as_bytes());
+}
+
+#[test]
+fn codex_auxiliary_guidance_preserves_custom_file_and_removes_only_owned_unchanged_file() {
+    for custom in [false, true] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let home = temp.path().join("codex_home");
+        let adapter = CodexAdapter::new(home.clone(), paths.receipts.clone());
+        fs::create_dir_all(home.join(".codex")).unwrap();
+        let rtk_md = home.join(".codex/RTK.md");
+        if custom {
+            fs::write(&rtk_md, "USER_KEEP").unwrap();
+        }
+        let mock = "#!/bin/sh\nif [ \"$1\" = init ]; then mkdir -p \"$HOME/.codex\"; echo upstream > \"$HOME/.codex/RTK.md\"; printf '\\n@%s/.codex/RTK.md\\n' \"$HOME\" >> \"$HOME/.codex/AGENTS.md\"; fi\nexit 0\n";
+        let archive = temp.path().join("rtk.tar");
+        create_test_tar(&archive, &[("rtk", mock.as_bytes(), true)]);
+        let integration = RtkIntegration::new(paths.clone(), shell);
+        let receipt = integration
+            .install_from_archive(&archive, &[&adapter])
+            .unwrap();
+        if custom {
+            assert_eq!(fs::read_to_string(&rtk_md).unwrap(), "USER_KEEP");
+            assert!(
+                receipt.clients["codex"]
+                    .entry_content
+                    .get("codex_guidance")
+                    .is_none()
+            );
+        } else {
+            assert_eq!(
+                fs::read_to_string(&rtk_md).unwrap(),
+                RtkIntegration::codex_rtk_md_content()
+            );
+            assert!(
+                receipt.clients["codex"]
+                    .entry_content
+                    .get("codex_guidance")
+                    .is_some()
+            );
+        }
+        integration.uninstall(&[&adapter]).unwrap();
+        if custom {
+            assert_eq!(fs::read_to_string(rtk_md).unwrap(), "USER_KEEP");
+        } else {
+            assert!(!rtk_md.exists());
+        }
+    }
+}
+
+#[test]
+fn codex_auxiliary_removal_preserves_modified_owned_file_and_include() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("home");
+    let adapter = CodexAdapter::new(home.clone(), temp.path().join("receipts"));
+    fs::create_dir_all(home.join(".codex")).unwrap();
+    let rtk_md = home.join(".codex/RTK.md");
+    let include = format!("@{}", rtk_md.display());
+    fs::write(&rtk_md, "USER_MODIFIED").unwrap();
+    fs::write(home.join(".codex/AGENTS.md"), &include).unwrap();
+    let change = kedvio::state::receipt::ClientChange {
+        entry_type: "instructions".into(),
+        entry_name: "rtk".into(),
+        entry_content: serde_json::json!({"codex_guidance":{"content":RtkIntegration::codex_rtk_md_content(),"include":include,"include_owned":true}}),
+    };
+    RtkIntegration::remove_owned_codex_guidance(&adapter, &change).unwrap();
+    assert_eq!(fs::read_to_string(rtk_md).unwrap(), "USER_MODIFIED");
+    assert_eq!(
+        fs::read_to_string(home.join(".codex/AGENTS.md")).unwrap(),
+        include
+    );
+}
+
+#[test]
+fn codex_auxiliary_removal_preserves_modified_owned_include() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("home");
+    let adapter = CodexAdapter::new(home.clone(), temp.path().join("receipts"));
+    fs::create_dir_all(home.join(".codex")).unwrap();
+    let rtk_md = home.join(".codex/RTK.md");
+    let include = format!("@{}", rtk_md.display());
+    let modified = format!("{include} # USER_KEEP");
+    fs::write(&rtk_md, RtkIntegration::codex_rtk_md_content()).unwrap();
+    fs::write(home.join(".codex/AGENTS.md"), &modified).unwrap();
+    let change = kedvio::state::receipt::ClientChange {
+        entry_type: "instructions".into(),
+        entry_name: "rtk".into(),
+        entry_content: serde_json::json!({"codex_guidance":{"content":RtkIntegration::codex_rtk_md_content(),"include":include,"include_owned":true}}),
+    };
+    RtkIntegration::remove_owned_codex_guidance(&adapter, &change).unwrap();
+    assert_eq!(
+        fs::read_to_string(rtk_md).unwrap(),
+        RtkIntegration::codex_rtk_md_content()
+    );
+    assert_eq!(
+        fs::read_to_string(home.join(".codex/AGENTS.md")).unwrap(),
+        modified
+    );
+}
+
+#[test]
+fn rtk_install_preserves_preexisting_configuration_in_isolated_home() {
+    let home = TempDir::new().unwrap();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .env_clear()
+        .env("HOME", home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("KEDVIO_TEST_RTK_CONFIG_PRESERVATION", "1")
+        .args([
+            "--exact",
+            "rtk_configuration_preservation_child",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+fn rtk_configuration_preservation_child() {
+    if std::env::var_os("KEDVIO_TEST_RTK_CONFIG_PRESERVATION").is_none() {
+        return;
+    }
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap();
+    let dirs = directories::BaseDirs::new().unwrap();
+    let candidates: std::collections::BTreeSet<_> = [
+        dirs.data_dir().join("rtk/config.toml"),
+        dirs.config_dir().join("rtk/config.toml"),
+        home.join("Library/Application Support/rtk/config.toml"),
+        home.join(".config/rtk/config.toml"),
+    ]
+    .into();
+    let original = "# USER_KEEP\npassthrough_max_chars = 2000\n";
+    for path in &candidates {
+        assert!(path.starts_with(&home));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, original).unwrap();
+    }
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let archive = temp.path().join("rtk.tar");
+    create_test_tar(&archive, &[("rtk", b"#!/bin/sh\nexit 0\n", true)]);
+    RtkIntegration::new(paths, shell)
+        .install_from_archive(&archive, &[])
+        .unwrap();
+    for path in candidates {
+        assert_eq!(fs::read_to_string(path).unwrap(), original);
+    }
+}
+
+#[test]
+fn native_init_isolates_history_and_inherited_client_roots() {
+    let home = TempDir::new().unwrap();
+    let external = home.path().join("explicit-history.db");
+    fs::write(&external, "EXTERNAL_HISTORY_KEEP").unwrap();
+    let foreign = home.path().join("foreign");
+    let result = Command::new(std::env::current_exe().unwrap())
+        .env_clear()
+        .env("HOME", home.path())
+        .env("PATH", "/usr/bin:/bin")
+        .env("RTK_DB_PATH", &external)
+        .env("CODEX_HOME", foreign.join("codex"))
+        .env("XDG_CONFIG_HOME", foreign.join("config"))
+        .env("XDG_DATA_HOME", foreign.join("data"))
+        .env("XDG_CACHE_HOME", foreign.join("cache"))
+        .env("KEDVIO_TEST_RTK_NATIVE_ISOLATION", "1")
+        .args(["--exact", "native_init_isolation_child", "--nocapture"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(external).unwrap(),
+        "EXTERNAL_HISTORY_KEEP"
+    );
+    assert!(!foreign.exists());
+}
+
+#[test]
+fn native_init_isolation_child() {
+    if std::env::var_os("KEDVIO_TEST_RTK_NATIVE_ISOLATION").is_none() {
+        return;
+    }
+    let operator = std::path::PathBuf::from(std::env::var_os("HOME").unwrap());
+    let selected = operator.join("selected");
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let codex = CodexAdapter::new(selected.clone(), paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(selected.clone(), paths.receipts.clone());
+    let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 0.49.0'; exit 0; fi\nif [ \"$1\" = init ]; then\nprintf MUTATION >> \"$RTK_DB_PATH\"\nprintf '%s\\n' \"$RTK_DB_PATH\" >> \"$HOME/init-databases\"\ncase \"$3\" in\n--codex) mkdir -p \"$CODEX_HOME\"; echo native > \"$CODEX_HOME/RTK.md\"; printf '@%s/RTK.md\\n' \"$CODEX_HOME\" >> \"$CODEX_HOME/AGENTS.md\";;\n--opencode) mkdir -p \"$XDG_CONFIG_HOME/opencode/plugins\"; echo native_plugin > \"$XDG_CONFIG_HOME/opencode/plugins/rtk.ts\";;\nesac\nfi\nexit 0\n";
+    let archive = temp.path().join("rtk.tar");
+    create_test_tar(&archive, &[("rtk", script.as_bytes(), true)]);
+    let integration = RtkIntegration::new(paths, shell);
+    let receipt = integration
+        .install_from_archive(&archive, &[&codex, &opencode])
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(operator.join("explicit-history.db")).unwrap(),
+        "EXTERNAL_HISTORY_KEEP"
+    );
+    assert!(!operator.join("foreign").exists());
+    assert_eq!(
+        fs::read_to_string(selected.join(".codex/RTK.md")).unwrap(),
+        RtkIntegration::codex_rtk_md_content()
+    );
+    assert_eq!(
+        fs::read_to_string(selected.join(".config/opencode/plugins/rtk.ts")).unwrap(),
+        "native_plugin\n"
+    );
+    assert!(
+        receipt.clients["opencode"]
+            .entry_content
+            .get("opencode_plugin")
+            .is_some()
+    );
+    for database in fs::read_to_string(selected.join("init-databases"))
+        .unwrap()
+        .lines()
+    {
+        assert!(!std::path::Path::new(database).exists());
+        assert!(
+            !fs::read_to_string(selected.join(".config/opencode/plugins/rtk.ts"))
+                .unwrap()
+                .contains(database)
+        );
+        assert!(
+            !fs::read_to_string(selected.join(".codex/RTK.md"))
+                .unwrap()
+                .contains(database)
+        );
+    }
+    integration.uninstall(&[&codex, &opencode]).unwrap();
+    assert!(!selected.join(".config/opencode/plugins/rtk.ts").exists());
+}
+
+#[test]
+fn opencode_native_plugin_preserves_unowned_and_modified_but_removes_unchanged_owned() {
+    for kind in ["fresh", "custom", "modified"] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let home = temp.path().join("selected");
+        let adapter = OpenCodeAdapter::new(home.clone(), paths.receipts.clone());
+        let plugin = home.join(".config/opencode/plugins/rtk.ts");
+        if kind == "custom" {
+            fs::create_dir_all(plugin.parent().unwrap()).unwrap();
+            fs::write(&plugin, "USER_KEEP").unwrap();
+        }
+        let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 0.49.0'; fi\nif [ \"$1\" = init ]; then mkdir -p \"$HOME/.config/opencode/plugins\"; echo generated > \"$HOME/.config/opencode/plugins/rtk.ts\"; fi\nexit 0\n";
+        let archive = temp.path().join("rtk.tar");
+        create_test_tar(&archive, &[("rtk", script.as_bytes(), true)]);
+        let integration = RtkIntegration::new(paths, shell);
+        let receipt = integration
+            .install_from_archive(&archive, &[&adapter])
+            .unwrap();
+        if kind == "custom" {
+            assert_eq!(fs::read_to_string(&plugin).unwrap(), "USER_KEEP");
+            assert!(
+                receipt.clients["opencode"]
+                    .entry_content
+                    .get("opencode_plugin")
+                    .is_none()
+            );
+        } else {
+            assert!(
+                receipt.clients["opencode"]
+                    .entry_content
+                    .get("opencode_plugin")
+                    .is_some()
+            );
+        }
+        if kind == "modified" {
+            fs::write(&plugin, "USER_MODIFIED").unwrap();
+        }
+        integration.uninstall(&[&adapter]).unwrap();
+        match kind {
+            "fresh" => assert!(!plugin.exists()),
+            "custom" => assert_eq!(fs::read_to_string(plugin).unwrap(), "USER_KEEP"),
+            _ => assert_eq!(fs::read_to_string(plugin).unwrap(), "USER_MODIFIED"),
+        }
+    }
+}

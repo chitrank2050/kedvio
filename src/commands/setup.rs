@@ -1,20 +1,21 @@
 //! Setup orchestrator: coordinates client detection, plan generation, confirmation,
 //! runtime and tool installation with real-time progress bars, and final verification.
 
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
 use dialoguer::{MultiSelect, theme::ColorfulTheme};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::{Deserialize, Serialize};
-use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{
     ClaudeCodeAdapter, ClientAdapter, CodexAdapter, DetectedClient, OpenCodeAdapter,
 };
-use crate::commands::plan::{SetupPlan, build_plan, print_plan};
+use crate::commands::plan::{
+    SUPPORTED_TOOLS, SetupPlan, build_plan_for_tools, print_plan, resolve_tools,
+};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
@@ -23,6 +24,35 @@ use crate::integrations::{
 };
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
+
+fn select_tools() -> Result<Option<Vec<String>>, KedvioError> {
+    let labels: Vec<_> = SUPPORTED_TOOLS
+        .iter()
+        .map(|id| {
+            if *id == "codebase-memory" {
+                "codebase-memory (separate opt-in; detached per-user local daemon)"
+            } else {
+                id
+            }
+        })
+        .collect();
+    let selected = MultiSelect::with_theme(&ColorfulTheme::default())
+        .with_prompt("Select tools to install (Space toggles, Enter confirms)")
+        .items(&labels)
+        .defaults(&[false; SUPPORTED_TOOLS.len()])
+        .interact_opt()
+        .map_err(|error| KedvioError::Other(format!("Tool selection failed: {error}")))?;
+    Ok(selected.map(|indices| {
+        indices
+            .into_iter()
+            .map(|index| SUPPORTED_TOOLS[index].to_string())
+            .collect()
+    }))
+}
+
+fn confirmed(input: &str) -> bool {
+    matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
 
 fn select_clients(detected: &[DetectedClient]) -> Result<Option<Vec<String>>, KedvioError> {
     if detected.is_empty() {
@@ -35,7 +65,7 @@ fn select_clients(detected: &[DetectedClient]) -> Result<Option<Vec<String>>, Ke
     let selected = MultiSelect::with_theme(&ColorfulTheme::default())
         .with_prompt("Select clients to configure (Space toggles, Enter confirms)")
         .items(&labels)
-        .defaults(&vec![true; labels.len()])
+        .defaults(&vec![false; labels.len()])
         .interact_opt()
         .map_err(|error| KedvioError::Other(format!("Client selection failed: {error}")))?;
 
@@ -63,9 +93,11 @@ fn build_setup_plan(
     paths: &KedvioPaths,
     selected_clients: Option<&[String]>,
     target_client: Option<&str>,
+    tools: &[String],
+    recommended: bool,
 ) -> Result<SetupPlan, KedvioError> {
     let Some(selected_clients) = selected_clients else {
-        return build_plan(paths, None, target_client);
+        return build_plan_for_tools(paths, None, target_client, tools);
     };
 
     let mut combined = SetupPlan {
@@ -74,7 +106,12 @@ fn build_setup_plan(
         tool_steps: Vec::new(),
     };
     for client in selected_clients {
-        let plan = build_plan(paths, None, Some(client))?;
+        let client_tools = if recommended {
+            resolve_tools(&[], Some("recommended"), Some(client))?
+        } else {
+            tools.to_vec()
+        };
+        let plan = build_plan_for_tools(paths, None, Some(client), &client_tools)?;
         for info in plan.clients {
             if !combined
                 .clients
@@ -116,6 +153,15 @@ mod tests {
     }
 
     #[test]
+    fn only_explicit_affirmative_input_confirms_setup() {
+        for input in ["", "\n", "n", "no", "anything"] {
+            assert!(!confirmed(input));
+        }
+        assert!(confirmed("y"));
+        assert!(confirmed(" YES\n"));
+    }
+
+    #[test]
     fn client_picker_is_limited_to_interactive_default_setup() {
         assert!(should_prompt_for_clients(None, false, false, false, true));
         assert!(!should_prompt_for_clients(
@@ -147,7 +193,8 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
         let selected = vec!["claude".to_string(), "codex".to_string()];
-        let plan = build_setup_plan(&paths, Some(&selected), None).unwrap();
+        let tools = resolve_tools(&[], Some("recommended"), None).unwrap();
+        let plan = build_setup_plan(&paths, Some(&selected), None, &tools, true).unwrap();
 
         let mut tool_names: Vec<_> = plan
             .tool_steps
@@ -200,9 +247,12 @@ pub struct SetupResult {
 /// # Errors
 ///
 /// Returns [`KedvioError`] if client detection, plan building, or installation fails.
+#[allow(clippy::too_many_arguments)]
 pub async fn run(
     paths: &KedvioPaths,
     client: Option<&str>,
+    tools: &[String],
+    preset: Option<&str>,
     dry_run: bool,
     yes: bool,
     json: bool,
@@ -211,6 +261,20 @@ pub async fn run(
     if let Some(target) = client {
         crate::clients::validate_client_id(target)?;
     }
+
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let tools = if tools.is_empty() && preset.is_none() && interactive && !yes && !json && !dry_run
+    {
+        match select_tools()? {
+            Some(tools) if !tools.is_empty() => resolve_tools(&tools, None, client)?,
+            _ => {
+                println!("Setup cancelled; no tools selected.");
+                return Ok(());
+            }
+        }
+    } else {
+        resolve_tools(tools, preset, client)?
+    };
 
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -230,12 +294,9 @@ pub async fn run(
         yes,
         json,
         io::stdin().is_terminal() && io::stdout().is_terminal(),
-    ) && !build_plan(paths, None, None)?.is_empty()
+    ) && !build_plan_for_tools(paths, None, client, &tools)?.is_empty()
     {
-        let detected: Vec<DetectedClient> = adapters
-            .iter()
-            .filter_map(|adapter| adapter.detect())
-            .collect();
+        let detected = crate::clients::detection::unprobed_cli_clients();
         match select_clients(&detected)? {
             Some(clients) if !clients.is_empty() => Some(clients),
             _ => {
@@ -252,6 +313,9 @@ pub async fn run(
         shell_manager,
         client,
         selected_clients.as_deref(),
+        &tools,
+        preset.is_some(),
+        true,
         dry_run,
         yes,
         json,
@@ -263,6 +327,7 @@ pub async fn run(
 /// Executes the setup orchestrator with explicit client adapters and shell manager.
 ///
 /// Enables isolated unit and integration testing without depending on global user directories.
+/// Client versions remain unprobed because injected adapters do not authorize launching PATH clients.
 ///
 /// # Errors
 ///
@@ -273,6 +338,7 @@ pub async fn run_with_adapters(
     adapters: &[&dyn ClientAdapter],
     shell_manager: ShellManager,
     target_client: Option<&str>,
+    tools: &[String],
     dry_run: bool,
     yes: bool,
     json: bool,
@@ -284,6 +350,9 @@ pub async fn run_with_adapters(
         shell_manager,
         target_client,
         None,
+        tools,
+        false,
+        false,
         dry_run,
         yes,
         json,
@@ -299,6 +368,9 @@ async fn run_with_adapters_selected(
     shell_manager: ShellManager,
     target_client: Option<&str>,
     selected_clients: Option<&[String]>,
+    tools: &[String],
+    recommended: bool,
+    probe_versions: bool,
     dry_run: bool,
     yes: bool,
     json: bool,
@@ -308,7 +380,10 @@ async fn run_with_adapters_selected(
         crate::clients::validate_client_id(target)?;
     }
 
-    let plan = build_setup_plan(paths, selected_clients, target_client)?;
+    let mut plan = build_setup_plan(paths, selected_clients, target_client, tools, recommended)?;
+    if tools.iter().any(|tool| tool == "codebase-memory") {
+        eprintln!("{}", crate::commands::plan::CODEBASE_MEMORY_NOTICE);
+    }
 
     let target_adapters: Vec<&dyn ClientAdapter> = match (target_client, selected_clients) {
         (_, Some(selected)) => adapters
@@ -339,11 +414,50 @@ async fn run_with_adapters_selected(
         return Ok(());
     }
 
+    if !yes {
+        if json || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+            return Err(KedvioError::Other("Applying setup requires --yes in unattended or --json mode; use --dry-run to preview".into()));
+        }
+        print_plan(&plan);
+        print!("Apply? [y/N] ");
+        io::stdout()
+            .flush()
+            .map_err(|error| KedvioError::Other(format!("I/O error: {error}")))?;
+        let mut input = String::new();
+        io::stdin()
+            .read_line(&mut input)
+            .map_err(|error| KedvioError::Other(format!("I/O error: {error}")))?;
+        if !confirmed(&input) {
+            println!("Setup cancelled by user.");
+            return Ok(());
+        }
+    }
+
+    if probe_versions {
+        for client in &mut plan.clients {
+            if let Some(detected) = target_adapters
+                .iter()
+                .find(|adapter| crate::clients::matches_client(adapter.id(), &client.id))
+                .and_then(|adapter| adapter.detect())
+            {
+                client.version = detected.version;
+            }
+        }
+    }
+
+    paths.ensure_dirs()?;
+
     if plan.is_empty() {
+        let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
         for adapter in &target_adapters {
-            if adapter.read_mcp_entry("context7")?.is_some() {
+            if tools.iter().any(|tool| tool == "context7")
+                && adapter.read_mcp_entry("context7")?.is_some()
+            {
                 adapter.sync_mcp_guidance("context7")?;
             }
+        }
+        if compact {
+            compact_selected_configurations(paths, &target_adapters, json)?;
         }
         if json {
             let result = SetupResult {
@@ -360,27 +474,6 @@ async fn run_with_adapters_selected(
             println!("All runtimes and tools are already installed and up to date!");
         }
         return Ok(());
-    }
-
-    if !yes && !json {
-        print_plan(&plan);
-        println!();
-        print!("Apply? [Y/n] ");
-        io::stdout()
-            .flush()
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let mut input = String::new();
-        io::stdin()
-            .read_line(&mut input)
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let trimmed = input.trim();
-        if trimmed.eq_ignore_ascii_case("n") || trimmed.eq_ignore_ascii_case("no") {
-            println!("Setup cancelled by user.");
-            return Ok(());
-        }
-        println!();
     }
 
     let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
@@ -407,49 +500,25 @@ async fn run_with_adapters_selected(
     // 2. Install each planned tool
     for step in &plan.tool_steps {
         let pb = create_spinner(&format!("Installing {}", step.name));
-        match step.name.as_str() {
-            "MarkItDown" => {
-                let integration = MarkItDownIntegration::new(
-                    paths.clone(),
-                    python_runtime.clone(),
-                    shell_manager.clone(),
-                );
-                integration.install(&target_adapters).await?;
-            }
-            "Context7" => {
-                let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Serena" => {
-                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Codebase Memory" => {
-                let integration = CodebaseMemoryIntegration::new(paths.clone());
-                integration.install(&target_adapters).await?;
-            }
-            "Ponytail" => {
-                let integration = PonytailIntegration::new(paths.clone());
-                integration.install(&target_adapters)?;
-            }
-            "RTK" => {
-                let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
-                integration.install(&target_adapters).await?;
-            }
-            _ => {
-                info!(tool = %step.name, "Skipping unknown tool in setup plan");
-            }
-        }
+        install_tool_step(
+            paths,
+            &step.name,
+            &target_adapters,
+            &shell_manager,
+            None,
+            None,
+        )
+        .await?;
         pb.finish_and_clear();
         if !json {
             println!("  ✓ Installed {}", step.name);
         }
     }
 
-    let elapsed = start_time.elapsed().as_secs_f64();
-
     for adapter in &target_adapters {
-        if adapter.read_mcp_entry("context7")?.is_some() {
+        if tools.iter().any(|tool| tool == "context7")
+            && adapter.read_mcp_entry("context7")?.is_some()
+        {
             adapter.sync_mcp_guidance("context7")?;
         }
     }
@@ -466,6 +535,9 @@ async fn run_with_adapters_selected(
     ];
 
     for (tool_id, tool_name) in tools_order {
+        if !tools.iter().any(|selected| selected == tool_id) {
+            continue;
+        }
         if let Ok(Some(receipt)) = find_latest_receipt(&paths.receipts, tool_id) {
             let summary = summarize_client_changes(&receipt);
             verifications.push(VerificationItem {
@@ -477,6 +549,11 @@ async fn run_with_adapters_selected(
             });
         }
     }
+
+    if compact {
+        compact_selected_configurations(paths, &target_adapters, json)?;
+    }
+    let elapsed = start_time.elapsed().as_secs_f64();
 
     if json {
         let result = SetupResult {
@@ -497,13 +574,32 @@ async fn run_with_adapters_selected(
         println!("Total time: {:.1}s", elapsed);
     }
 
-    if compact {
-        println!();
-        println!("Compacting MCP tool schemas to minimize base prompt token consumption...");
-        let mcp_adapters = crate::commands::mcp::McpClientAdapters::new(paths);
-        crate::commands::mcp::compact_mcp_servers(paths, &mcp_adapters, target_client, false)?;
-    }
+    Ok(())
+}
 
+// The caller holds the setup lock; reacquiring it through the MCP command would fail.
+fn compact_selected_configurations(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    json: bool,
+) -> Result<(), KedvioError> {
+    if !json {
+        println!("Compacting selected embedded MCP configuration metadata...");
+    }
+    for adapter in adapters {
+        let saved = adapter
+            .compact_configuration(&paths.receipts, Some(false))
+            .map_err(|error| KedvioError::Other(format!(
+                "Setup completed, but requested configuration compaction failed for {}: {error}. Completed installations were kept; no rollback was performed.",
+                adapter.name()
+            )))?;
+        if !json {
+            println!(
+                "  {}: {saved} configuration bytes removed; model-context savings unverified",
+                adapter.name()
+            );
+        }
+    }
     Ok(())
 }
 
@@ -582,3 +678,214 @@ fn summarize_client_changes(receipt: &Receipt) -> String {
         parts.join(" + ")
     }
 }
+
+struct InstallReceiptSnapshot {
+    receipt: Receipt,
+    bytes: Vec<u8>,
+}
+
+fn install_receipt_snapshot(
+    path: &std::path::Path,
+    tool: &str,
+    version: &str,
+) -> Result<Option<InstallReceiptSnapshot>, KedvioError> {
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if !metadata.is_file() || metadata.len() > 1_048_576 {
+        return Err(KedvioError::Other("Existing install receipt is unsupported; preserve its ownership evidence before retrying".into()));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(1_048_577)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > 1_048_576 {
+        return Err(KedvioError::Other(
+            "Install receipt exceeded the supported limit".into(),
+        ));
+    }
+    let receipt: Receipt = serde_json::from_slice(&bytes).map_err(|_| {
+        KedvioError::Other(
+            "Install receipt is corrupt; preserve its ownership evidence before retrying".into(),
+        )
+    })?;
+    if receipt.schema_version != crate::state::receipt::RECEIPT_SCHEMA_VERSION
+        || receipt.tool != tool
+        || receipt.version != version
+        || receipt.checksum.is_empty()
+    {
+        return Err(KedvioError::Other("Install receipt identity is incompatible; preserve its ownership evidence before retrying".into()));
+    }
+    Ok(Some(InstallReceiptSnapshot { receipt, bytes }))
+}
+
+fn restore_install_receipt(
+    paths: &KedvioPaths,
+    path: &std::path::Path,
+    previous: Option<&InstallReceiptSnapshot>,
+) -> Result<(), KedvioError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() && metadata.len() <= 1_048_576 => {
+            // Keep a failed installer's evidence separately; restoring the ledger is not
+            // a claim that its client configuration or filesystem effects were rolled back.
+            crate::state::backup::BackupManager::new(paths.backups.join("setup-receipts")).backup(path)?;
+        }
+        Ok(_) => return Err(KedvioError::Other("Installer replaced its receipt with an unsupported file; inspect receipt backups before recovery".into())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+        Err(error) => return Err(error.into()),
+    }
+    if let Some(previous) = previous {
+        crate::config::atomic_write(path, &previous.bytes)?;
+    } else {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+async fn install_preserving_receipt(
+    paths: &KedvioPaths,
+    tool: &str,
+    version: &str,
+    installation: impl std::future::Future<Output = Result<(), KedvioError>>,
+) -> Result<(), KedvioError> {
+    let path = paths
+        .receipts
+        .join(crate::state::receipt::receipt_file_name(tool, version));
+    let previous = install_receipt_snapshot(&path, tool, version)?;
+    let backups = paths.backups.join("setup-receipts");
+    if previous.is_some() {
+        crate::state::backup::BackupManager::new(backups.clone()).backup(&path)?;
+        if install_receipt_snapshot(&path, tool, version)?.map(|current| current.bytes)
+            != previous.as_ref().map(|snapshot| snapshot.bytes.clone())
+        {
+            return Err(KedvioError::Other("Install receipt changed while preparing its backup; retry before modifying client configuration".into()));
+        }
+    }
+    let outcome = async {
+        installation.await?;
+        let mut installed = install_receipt_snapshot(&path, tool, version)?
+            .ok_or_else(|| KedvioError::Other("Installer completed without a verified install receipt".into()))?.receipt;
+        if let Some(previous) = &previous {
+            if installed.checksum != previous.receipt.checksum {
+                return Err(KedvioError::Other("Installer receipt source identity changed; prior client ownership was not adopted".into()));
+            }
+            for (id, change) in &previous.receipt.clients {
+                if !installed.clients.keys().any(|selected| crate::clients::matches_client(selected, id)) {
+                    installed.clients.insert(id.clone(), change.clone());
+                }
+            }
+            for (key, value) in &previous.receipt.extra {
+                installed.extra.entry(key.clone()).or_insert_with(|| value.clone());
+            }
+            for owned in &previous.receipt.paths {
+                if !installed.paths.contains(owned) { installed.paths.push(owned.clone()); }
+            }
+            installed.save(&paths.receipts)?;
+        }
+        Ok(())
+    }.await;
+    if let Err(error) = outcome {
+        if let Err(recovery) = restore_install_receipt(paths, &path, previous.as_ref()) {
+            return Err(KedvioError::Other(format!(
+                "{error}; receipt recovery incomplete: {recovery}; client or filesystem changes may remain; inspect {}",
+                backups.display()
+            )));
+        }
+        return Err(KedvioError::Other(format!(
+            "{error}; client or filesystem changes may remain; inspect {} for receipt recovery evidence",
+            backups.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Executes one fixed catalog tool step for both interactive and reviewed setup.
+pub(crate) async fn install_tool_step(
+    paths: &KedvioPaths,
+    name: &str,
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: &ShellManager,
+    client_executable: Option<&std::path::Path>,
+    stop: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
+) -> Result<(), KedvioError> {
+    let tool = match name {
+        "MarkItDown" => "markitdown",
+        "Context7" => "context7",
+        "Serena" => "serena",
+        "Codebase Memory" => "codebase-memory",
+        "Ponytail" => "ponytail",
+        "RTK" => "rtk",
+        _ => return Err(KedvioError::Other("Unsupported setup tool".into())),
+    };
+    let entry = crate::catalog::load_catalog()
+        .map_err(|error| KedvioError::Other(error.to_string()))?
+        .tools
+        .remove(tool)
+        .ok_or_else(|| KedvioError::Other("Setup tool is missing from the catalogue".into()))?;
+    let installation = async {
+        let python_runtime = PythonRuntime::new(paths.clone());
+        let node_runtime = NodeRuntime::new(paths.clone());
+        match name {
+            "MarkItDown" => {
+                let integration = MarkItDownIntegration::new(
+                    paths.clone(),
+                    python_runtime.clone(),
+                    shell_manager.clone(),
+                );
+                integration.install(adapters).await?;
+            }
+            "Context7" => {
+                let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
+                integration.install(adapters).await?;
+            }
+            "Serena" => {
+                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
+                integration.install(adapters).await?;
+            }
+            "Codebase Memory" => {
+                let integration = CodebaseMemoryIntegration::new(paths.clone());
+                integration.install(adapters).await?;
+            }
+            "Ponytail" => {
+                let integration = if let Some(executable) = client_executable {
+                    let executable = executable.to_str().ok_or_else(|| {
+                        KedvioError::Other("Client executable must be UTF-8".into())
+                    })?;
+                    PonytailIntegration::with_binaries(paths.clone(), executable, executable)
+                } else {
+                    PonytailIntegration::new(paths.clone())
+                };
+                let integration = if let Some(stop) = stop {
+                    integration
+                        .with_execution_limits(std::time::Duration::from_secs(120), move || stop())
+                } else {
+                    integration
+                };
+                integration.install(adapters)?;
+            }
+            "RTK" => {
+                let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                integration.install(adapters).await?;
+            }
+            _ => {
+                return Err(KedvioError::Other("Unsupported setup tool".into()));
+            }
+        }
+        Ok(())
+    };
+    if tool == "ponytail" {
+        installation.await
+    } else {
+        install_preserving_receipt(paths, tool, &entry.version, installation).await
+    }
+}
+
+#[cfg(test)]
+#[path = "setup_receipt_tests.rs"]
+mod receipt_preservation_tests;

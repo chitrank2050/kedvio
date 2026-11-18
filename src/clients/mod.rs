@@ -3,11 +3,12 @@
 pub mod claude_code;
 pub mod claude_desktop;
 pub mod codex;
-mod context7_guidance;
+pub(crate) mod context7_guidance;
 pub mod detection;
 /// Scoped JSON editor MCP adapters.
 pub mod editors;
 pub mod instructions;
+mod native_plugin;
 pub mod opencode;
 pub mod shell;
 pub mod trait_def;
@@ -162,6 +163,19 @@ pub trait ClientAdapter {
         Vec::new()
     }
 
+    /// Compacts embedded configuration metadata or restores an unchanged owned snapshot.
+    /// `Some` selects compaction aggressiveness; `None` requests restoration.
+    fn compact_configuration(
+        &self,
+        _receipts: &std::path::Path,
+        _compact: Option<bool>,
+    ) -> Result<usize, KedvioError> {
+        Err(KedvioError::UnsupportedOperation {
+            client: self.id().into(),
+            operation: "embedded configuration compaction".into(),
+        })
+    }
+
     /// Stable client identifier (e.g. `"claude"`, `"codex"`).
     fn id(&self) -> &str;
 
@@ -209,6 +223,19 @@ pub trait ClientAdapter {
     /// Remove a previously installed plugin.
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
 
+    /// Remove a native plugin through an explicitly selected command with bounded cancellation.
+    /// Adapters without a qualified native lifecycle return an explicit unsupported error.
+    fn remove_plugin_with_executable(
+        &self,
+        _addon: &PluginAddon,
+        _executable: &std::path::Path,
+        _should_stop: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<(), KedvioError> {
+        Err(KedvioError::Other(
+            "Native plugin removal is unavailable for this client".into(),
+        ))
+    }
+
     /// Install a hook entry.
     fn install_hook(&self, hook: &HookSpec) -> Result<(), KedvioError>;
 
@@ -223,4 +250,28 @@ pub trait ClientAdapter {
 
     /// Remove the managed block from the client's instructions file.
     fn remove_managed_instructions(&self) -> Result<(), KedvioError>;
+    /// Returns the instructions file for integrations requiring adjacent owned guidance.
+    fn instructions_file_path(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Writes only this tool's owned guidance, preserving other tools and legacy custom text.
+    fn write_tool_instructions(&self, tool: &str, body: &str) -> Result<(), KedvioError> {
+        let existing = self.read_managed_instructions().unwrap_or_default();
+        let updated = instructions::update_tool_instructions(&existing, tool, body, false)?;
+        self.write_managed_instructions(&updated)
+    }
+
+    /// Removes only an unchanged named section or exact legacy tool body.
+    fn remove_tool_instructions(&self, tool: &str, expected: &str) -> Result<(), KedvioError> {
+        let existing = self.read_managed_instructions().unwrap_or_default();
+        let updated = instructions::update_tool_instructions(&existing, tool, expected, true)?;
+        if updated.trim().is_empty() {
+            self.remove_managed_instructions()
+        } else if updated != existing {
+            self.write_managed_instructions(&updated)
+        } else {
+            Ok(())
+        }
+    }
 }

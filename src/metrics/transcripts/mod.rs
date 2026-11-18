@@ -157,6 +157,8 @@ struct Snapshot {
     #[serde(default)]
     source_inputs: BTreeMap<String, u64>,
     excluded: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    discarded: BTreeSet<String>,
     sources: BTreeMap<String, Checkpoint>,
     cursor: usize,
     coverage: Coverage,
@@ -227,7 +229,7 @@ impl Snapshot {
         source_input: u64,
     ) -> Result<(), Error> {
         let id = store::digest(&self.key, b"response", identity.as_bytes())?;
-        if self.excluded.contains(&id) {
+        if self.excluded.contains(&id) || self.discarded.contains(&id) {
             return Ok(());
         }
         if let Some(prior) = self.events.get_mut(&id) {
@@ -235,7 +237,7 @@ impl Snapshot {
                 *prior = None;
             }
         } else {
-            if self.events.len() + self.excluded.len() >= MAX_EVENTS {
+            if self.events.len() + self.excluded.len() + self.discarded.len() >= MAX_EVENTS {
                 return Err(Error::Capacity);
             }
             self.source_inputs.insert(id.clone(), source_input);
@@ -272,6 +274,17 @@ pub fn status_for(paths: &KedvioPaths, client: Client) -> Result<Report, Error> 
         None => Ok(empty_report(client)),
     }
 }
+/// Reads validated aggregate state without creating directories, locks or source reads.
+///
+/// # Errors
+/// Rejects linked, malformed or oversized private snapshots.
+pub fn status_read_only_for(paths: &KedvioPaths, client: Client) -> Result<Report, Error> {
+    match store::read_snapshot(paths, client)? {
+        Some(snapshot) => snapshot.report(),
+        None => Ok(empty_report(client)),
+    }
+}
+
 /// Grants separate consent for one explicit root and an explicit history choice.
 /// Re-enabling preserves checkpoints; changing root/history requires explicit reset.
 pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Report, Error> {
@@ -285,6 +298,14 @@ pub fn enable_for(
     client: Client,
 ) -> Result<Report, Error> {
     let store = store::Store::open_for(paths, client)?;
+    enable_in_store(&store, root, history, client)
+}
+fn enable_in_store(
+    store: &store::Store,
+    root: &Path,
+    history: History,
+    client: Client,
+) -> Result<Report, Error> {
     let root = scan::Root::open(root)?;
     let mut s = match store.load()? {
         Some(s) => s,
@@ -303,6 +324,7 @@ pub fn enable_for(
                 events: BTreeMap::new(),
                 source_inputs: BTreeMap::new(),
                 excluded: BTreeSet::new(),
+                discarded: BTreeSet::new(),
                 sources: BTreeMap::new(),
                 cursor: 0,
                 coverage: Coverage::default(),
@@ -356,6 +378,9 @@ pub fn refresh(paths: &KedvioPaths, root: &Path) -> Result<Report, Error> {
 /// Refreshes only the selected client under its independent consent and writer lock.
 pub fn refresh_for(paths: &KedvioPaths, root: &Path, client: Client) -> Result<Report, Error> {
     let store = store::Store::open_for(paths, client)?;
+    refresh_in_store(&store, root)
+}
+fn refresh_in_store(store: &store::Store, root: &Path) -> Result<Report, Error> {
     let mut s = store.load()?.ok_or(Error::Disabled)?;
     if !s.enabled {
         return Err(Error::Disabled);
@@ -369,4 +394,109 @@ pub fn refresh_for(paths: &KedvioPaths, root: &Path, client: Client) -> Result<R
     let report = s.report()?;
     store.save(&s)?;
     Ok(report)
+}
+
+/// Selected transcript mutation executed under its existing writer lock.
+pub(crate) enum ReviewedChange<'a> {
+    Enable { root: &'a Path, history: History },
+    Disable,
+    Refresh { root: &'a Path },
+    ResetCounts,
+}
+
+/// Revalidates the reviewed snapshot under the transcript writer lock before mutation.
+pub(crate) fn apply_reviewed(
+    paths: &KedvioPaths,
+    client: Client,
+    expected: Option<&str>,
+    change: ReviewedChange<'_>,
+) -> Result<Report, Error> {
+    let store = store::Store::open_for(paths, client)?;
+    if !store.matches_hash(expected)? {
+        return Err(Error::State);
+    }
+    match change {
+        ReviewedChange::Enable { root, history } => enable_in_store(&store, root, history, client),
+        ReviewedChange::Refresh { root } => refresh_in_store(&store, root),
+        ReviewedChange::Disable | ReviewedChange::ResetCounts => {
+            let Some(mut snapshot) = store.load()? else {
+                return Ok(empty_report(client));
+            };
+            if matches!(change, ReviewedChange::Disable) {
+                snapshot.enabled = false;
+            } else {
+                snapshot.discarded.extend(snapshot.events.keys().cloned());
+                snapshot.events.clear();
+                snapshot.source_inputs.clear();
+                snapshot.coverage = Coverage::default();
+                snapshot.refreshed_at = None;
+            }
+            let report = snapshot.report()?;
+            store.save(&snapshot)?;
+            Ok(report)
+        }
+    }
+}
+
+/// Reads the user's history selection without touching source logs or creating state.
+pub(crate) fn history_read_only_for(
+    paths: &KedvioPaths,
+    client: Client,
+) -> Result<Option<History>, Error> {
+    Ok(store::read_snapshot(paths, client)?.map(|snapshot| snapshot.history))
+}
+
+/// Validates a source location and existing consent without scanning transcript contents.
+pub(crate) fn review_source(
+    paths: &KedvioPaths,
+    client: Client,
+    root: &Path,
+    history: Option<History>,
+    require_enabled: bool,
+) -> Result<(), Error> {
+    if !root.is_absolute() {
+        return Err(Error::Root);
+    }
+    let snapshot = store::read_snapshot(paths, client)?;
+    if require_enabled && !snapshot.as_ref().is_some_and(|snapshot| snapshot.enabled) {
+        return Err(Error::Disabled);
+    }
+    let selected = scan::Root::open(root)?;
+    match snapshot {
+        Some(snapshot) => {
+            if selected.identity(&snapshot.key)? != snapshot.root
+                || history.is_some_and(|value| value != snapshot.history)
+            {
+                return Err(Error::Root);
+            }
+            if require_enabled && !snapshot.enabled {
+                return Err(Error::Disabled);
+            }
+        }
+        None if require_enabled => return Err(Error::Disabled),
+        None => (),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod reviewed_control_tests {
+    #[test]
+    fn disabled_review_does_not_probe_the_selected_source() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temporary = tempfile::tempdir()?;
+        let paths = crate::core::paths::KedvioPaths::from_root(temporary.path().join("state"));
+        assert!(matches!(
+            super::review_source(
+                &paths,
+                super::Client::Codex,
+                &temporary.path().join("missing-source"),
+                None,
+                true
+            ),
+            Err(super::Error::Disabled)
+        ));
+        assert!(!paths.root.exists());
+        Ok(())
+    }
 }

@@ -1,5 +1,9 @@
 # v0.4.0 phased delivery
 
+**Historical record.** The approved November 12 CLI-only [release contract](../../../PLAN.md) supersedes this document as a release authority. Preserve its original decisions/evidence below; its older requirements and checkboxes are not a second active plan.
+
+> **Scope update — November 11, 2026:** the user has separated CLI completion from future app development. Finish CLI stabilization/documentation first, then extract the app into a private repository before public CLI distribution. The proposed [CLI v4 closeout plan](../cli-v4-closeout.md) takes precedence over this document's earlier combined app/CLI sequencing. Existing technical evidence retains its original scope; unfinished app acceptance is not a CLI completion claim.
+
 v0.3.2 is published. The TOON/AST evaluation has decision closure and does not block this milestone. The [contract review](contracts.md) records the design approved in PR #14; it implements no runtime feature. [Decisions and challenged assumptions](decisions.md) distinguish accepted direction from evidence still required.
 
 ## Sequence
@@ -25,6 +29,6 @@ No TOON/AST default change, daemon, HTTP proxy, Homebrew/crates.io publication, 
 
 ## Closeout and release sequencing
 
-The implementation evidence is complete within its pinned scopes. This closeout preserves the preparation failure fix independently of any version upgrade and adds the previously successful VS Code macOS new-instance route as an explicit harness option. Fresh workbench startup attempts remain inconclusive; the option is not claimed to resolve every stall. The premature v0.4.0 preparation PR #27 is closed. Its version commit and source-built 0.4.0 candidate are not adopted here. No version or CHANGELOG change, tag, release or public-distribution action belongs to this closeout.
+The earlier telemetry/MCP implementation evidence is complete within its pinned scopes; the optional Mac control-center revision remains pending. This closeout preserves the preparation failure fix independently of any version upgrade and adds the previously successful VS Code macOS new-instance route as an explicit harness option. Fresh workbench startup attempts remain inconclusive; the option is not claimed to resolve every stall. The premature v0.4.0 preparation PR #27 is closed. Its version commit and source-built 0.4.0 candidate are not adopted here. No version or CHANGELOG change, tag, release or public-distribution action belongs to this closeout.
 
 Interim GitHub releases may use 0.3.x when explicitly requested. v0.4.0 waits for full milestone completion, review and approval; published artifact/version/checksum acceptance remains a release-stage requirement, not an already passed checkbox. Native IDE evidence retains its exact source/binary provenance.

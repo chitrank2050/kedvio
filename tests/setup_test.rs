@@ -64,12 +64,12 @@ fn test_plan_generation_detects_all_uninstalled_tools() {
 
     let plan = plan::build_plan(&paths, None, None).expect("should build plan");
 
-    // All tools should be planned for install in fresh environment
+    // The recommended bundle is planned in a fresh environment.
     let tool_names: Vec<&str> = plan.tool_steps.iter().map(|s| s.name.as_str()).collect();
     assert!(tool_names.contains(&"MarkItDown"));
     assert!(tool_names.contains(&"Context7"));
     assert!(tool_names.contains(&"Serena"));
-    assert!(tool_names.contains(&"Codebase Memory"));
+    assert!(!tool_names.contains(&"Codebase Memory"));
     assert!(tool_names.contains(&"Ponytail"));
     assert!(tool_names.contains(&"RTK"));
 
@@ -97,7 +97,7 @@ fn test_plan_targeting_specific_client() {
     assert!(codex_tools.contains(&"MarkItDown"));
     assert!(codex_tools.contains(&"Context7"));
     assert!(codex_tools.contains(&"Serena"));
-    assert!(codex_tools.contains(&"Codebase Memory"));
+    assert!(!codex_tools.contains(&"Codebase Memory"));
     assert!(codex_tools.contains(&"Ponytail"));
     assert!(codex_tools.contains(&"RTK"));
 
@@ -111,7 +111,7 @@ fn test_plan_targeting_specific_client() {
     assert!(opencode_tools.contains(&"MarkItDown"));
     assert!(opencode_tools.contains(&"Context7"));
     assert!(opencode_tools.contains(&"Serena"));
-    assert!(opencode_tools.contains(&"Codebase Memory"));
+    assert!(!opencode_tools.contains(&"Codebase Memory"));
     assert!(opencode_tools.contains(&"RTK"));
 
     // Desktop and invalid clients return error in CLI-only mode
@@ -131,6 +131,7 @@ async fn test_setup_dry_run_leaves_disk_untouched() {
         &adapters,
         shell,
         Some("codex"),
+        &plan::resolve_tools(&[], Some("recommended"), Some("codex")).unwrap(),
         true,  // dry_run
         true,  // yes
         false, // json
@@ -228,7 +229,10 @@ async fn test_setup_empty_when_all_installed() {
             installed_at: "2026-09-22T00:00:00Z".to_string(),
             paths: vec![paths.tools.join(tool)],
             clients: BTreeMap::new(),
-            extra: BTreeMap::new(),
+            extra: BTreeMap::from([(
+                "source_commit".into(),
+                serde_json::json!(kedvio::integrations::ponytail::PONYTAIL_SOURCE_COMMIT),
+            )]),
         };
         receipt.save(&paths.receipts).unwrap();
     }
@@ -236,8 +240,56 @@ async fn test_setup_empty_when_all_installed() {
     let plan = plan::build_plan(&paths, None, None).unwrap();
     assert!(plan.tool_steps.is_empty());
 
+    let cbm_before =
+        serde_json::to_value(Receipt::load(&paths.receipts, "codebase-memory", "0.10.8").unwrap())
+            .unwrap();
     // Run setup on already complete setup
-    setup::run_with_adapters(&paths, &adapters, shell, None, false, true, false, false)
-        .await
-        .expect("setup should succeed when already installed");
+    setup::run_with_adapters(
+        &paths,
+        &adapters,
+        shell,
+        None,
+        &plan::resolve_tools(&[], Some("recommended"), None).unwrap(),
+        false,
+        true,
+        false,
+        false,
+    )
+    .await
+    .expect("setup should succeed when already installed");
+    assert_eq!(
+        serde_json::to_value(Receipt::load(&paths.receipts, "codebase-memory", "0.10.8").unwrap())
+            .unwrap(),
+        cbm_before
+    );
+}
+
+#[test]
+fn codebase_memory_requires_explicit_selection_and_discloses_daemon_in_preview() {
+    let temp = TempDir::new().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    let recommended = plan::resolve_tools(&[], Some("recommended"), Some("codex")).unwrap();
+    assert!(!recommended.iter().any(|id| id == "codebase-memory"));
+    let selected = plan::resolve_tools(&["codebase-memory".into()], None, Some("codex")).unwrap();
+    assert_eq!(selected, ["codebase-memory"]);
+    let preview = plan::build_plan_for_tools(&paths, Some(&[]), Some("codex"), &selected).unwrap();
+    let step = preview
+        .tool_steps
+        .iter()
+        .find(|step| step.name == "Codebase Memory")
+        .unwrap();
+    assert!(
+        step.detail
+            .contains("detached per-user local coordination daemon")
+    );
+    assert_eq!(step.estimated_size.as_deref(), Some("~15 MB"));
+    assert!(
+        serde_json::to_string(&preview)
+            .unwrap()
+            .contains("detached per-user local coordination daemon")
+    );
+    assert!(
+        !paths.root.exists(),
+        "preview must not install or create state"
+    );
 }

@@ -122,6 +122,14 @@ impl CodexAdapter {
 }
 
 impl ClientAdapter for CodexAdapter {
+    fn compact_configuration(
+        &self,
+        receipts: &std::path::Path,
+        compact: Option<bool>,
+    ) -> Result<usize, KedvioError> {
+        crate::config::compaction::run(&self.config_path(), receipts, self.id(), compact)
+    }
+
     fn managed_files(&self) -> Vec<PathBuf> {
         vec![self.config_path(), self.instructions_path()]
     }
@@ -295,6 +303,22 @@ impl ClientAdapter for CodexAdapter {
         }
     }
 
+    fn remove_plugin_with_executable(
+        &self,
+        addon: &PluginAddon,
+        executable: &std::path::Path,
+        should_stop: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<(), KedvioError> {
+        super::native_plugin::remove(
+            &self.home,
+            &self.receipts_dir,
+            self.id(),
+            addon,
+            executable,
+            should_stop,
+        )
+    }
+
     fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
         Err(KedvioError::UnsupportedOperation {
             client: "Codex".into(),
@@ -304,6 +328,18 @@ impl ClientAdapter for CodexAdapter {
 
     fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
         Ok(())
+    }
+
+    fn instructions_file_path(&self) -> Option<PathBuf> {
+        Some(self.instructions_path())
+    }
+
+    fn write_tool_instructions(&self, tool: &str, body: &str) -> Result<(), KedvioError> {
+        super::instructions::edit_tool_file(&self.instructions_path(), tool, body, false)
+    }
+
+    fn remove_tool_instructions(&self, tool: &str, expected: &str) -> Result<(), KedvioError> {
+        super::instructions::edit_tool_file(&self.instructions_path(), tool, expected, true)
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {

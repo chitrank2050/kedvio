@@ -335,8 +335,18 @@ impl MetricsLedger {
         lock_path: &Path,
         enabled: bool,
     ) -> Result<(), io::Error> {
+        Self::set_recording_enabled_checked(path, lock_path, enabled, || Ok(()))
+    }
+
+    pub(crate) fn set_recording_enabled_checked(
+        path: &Path,
+        lock_path: &Path,
+        enabled: bool,
+        check: impl FnOnce() -> Result<(), io::Error>,
+    ) -> Result<(), io::Error> {
         validate_lock_path(path, lock_path)?;
         let _lock = acquire_metrics_lock(path)?;
+        check()?;
         let setting = recording_setting_path(path);
         if enabled {
             crate::config::atomic_write(&setting, b"enabled\n")
@@ -432,6 +442,29 @@ impl MetricsLedger {
         current.save(path)?;
         *self = current;
         Ok(before - self.events.len())
+    }
+
+    /// Resets or prunes the active ledger after a caller's under-lock precondition check.
+    pub(crate) fn edit_reviewed(
+        path: &Path,
+        cutoff: Option<&str>,
+        check: impl FnOnce() -> Result<(), io::Error>,
+    ) -> Result<usize, io::Error> {
+        let _lock = acquire_metrics_lock(path)?;
+        check()?;
+        let mut current = Self::read_single_file(path, false)?;
+        let before = current.events.len();
+        if let Some(cutoff) = cutoff {
+            let cutoff = normalize_timestamp(cutoff)?;
+            current
+                .events
+                .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
+        } else {
+            current.events.clear();
+        }
+        // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
+        current.save(path)?;
+        Ok(before - current.events.len())
     }
 
     /// Deletes the ledger if present.

@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "date": "2026-11-11T07:18:35.740535+00:00",
+  "scope": "Installed client output/guidance serialization against synthetic loopback provider; no real-provider billing/cache claim",
+  "kedvio_sha256": "aca32d9d1f7cb8658752aa7610e47d7923d9016b6d5d48ce90fea0b68e3b0869",
+  "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+  "claude_sha256": "51f09bd1e021d9fa8a1864c179799bd37cb39962a937935c5cf6823398e86db4",
+  "cases": [
+    {
+      "artifact_retrieval_preserved_stdout": null,
+      "client": "claude",
+      "enabled": false,
+      "passed": true,
+      "provider_requests": 2,
+      "required_facts_preserved": true,
+      "repeated_fact_occurrences": 120,
+      "serialized_tool_result_bytes": 10321,
+      "tool_result_sha256": "ae1a3bcb5088a7daad9baae70c358aa2cffa0e3546023940edc6e769a0ea19a0"
+    },
+    {
+      "artifact_retrieval_preserved_stdout": true,
+      "client": "claude",
+      "enabled": true,
+      "passed": true,
+      "provider_requests": 2,
+      "required_facts_preserved": true,
+      "repeated_fact_occurrences": 1,
+      "serialized_tool_result_bytes": 633,
+      "tool_result_sha256": "f3b67cb50347881522e0a8ea85542527f2cc611d222c84884757c27257684ea1"
+    },
+    {
+      "artifact_retrieval_preserved_stdout": null,
+      "client": "opencode",
+      "enabled": false,
+      "passed": true,
+      "provider_requests": 3,
+      "required_facts_preserved": true,
+      "repeated_fact_occurrences": 120,
+      "serialized_tool_result_bytes": 10212,
+      "tool_result_sha256": "c2b91494af0f0a2f3538834a736b61663cc499787ce3ba52496fe57ad94a5a1e"
+    },
+    {
+      "artifact_retrieval_preserved_stdout": true,
+      "client": "opencode",
+      "enabled": true,
+      "passed": true,
+      "provider_requests": 3,
+      "required_facts_preserved": true,
+      "repeated_fact_occurrences": 1,
+      "serialized_tool_result_bytes": 526,
+      "tool_result_sha256": "4f7539f36cb2ec9e6142a0ef72ff58042a49d3afef4cfc3898e51b938eb63c48"
+    },
+    {
+      "client": "codex",
+      "enabled": false,
+      "passed": true,
+      "mechanism": "guidance_only",
+      "guidance_in_request": false,
+      "execution_enforcement": "not_claimed",
+      "provider_requests": 1
+    },
+    {
+      "client": "codex",
+      "enabled": true,
+      "passed": true,
+      "mechanism": "guidance_only",
+      "guidance_in_request": true,
+      "execution_enforcement": "not_claimed",
+      "provider_requests": 1
+    }
+  ],
+  "opencode_sha256": "7b63b34fafabded7d9231f6a9032755d0cdeaf8b9d2b70df8e25535471469eea",
+  "codex_sha256": "112fae7a5a1223e673c8a1791d32338f37df8b527ff1159bb8adac6c4dbf1b4b",
+  "kedvio_version": "kedvio 0.3.2",
+  "claude_version": "2.1.285 (Claude Code)",
+  "opencode_version": "1.18.34",
+  "codex_version": "codex-cli 0.160.0",
+  "status": "passed"
+}

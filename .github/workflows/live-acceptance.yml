@@ -13,9 +13,11 @@ concurrency:
 
 jobs:
   acceptance:
-    name: macOS Acceptance
-    runs-on: macos-14
-    timeout-minutes: 30
+    name: Clean Apple Silicon CLI Acceptance
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 3
     permissions:
       contents: read
     steps:
@@ -32,29 +34,109 @@ jobs:
         with:
           components: rustfmt, clippy
           target: aarch64-apple-darwin
+      - name: Set disposable acceptance paths
+        run: |
+          {
+            echo "ACCEPTANCE_PREFIX=$RUNNER_TEMP/kedvio-candidate"
+            echo "ACCEPTANCE_EVIDENCE=$RUNNER_TEMP/kedvio-acceptance"
+            echo "ACCEPTANCE_HOME=$RUNNER_TEMP/kedvio-home"
+            echo "ACCEPTANCE_STATE=$RUNNER_TEMP/kedvio-state"
+          } >> "$GITHUB_ENV"
+      - name: Assert clean Apple Silicon runner
+        run: |
+          set -euo pipefail
+          [ "$RUNNER_OS" = macOS ]
+          [ "$RUNNER_ARCH" = ARM64 ]
+          [ "$(uname -m)" = arm64 ]
+          test ! -e "$ACCEPTANCE_PREFIX"
+          test ! -e "$ACCEPTANCE_HOME"
+          test ! -e "$ACCEPTANCE_STATE"
+          mkdir -p "$ACCEPTANCE_EVIDENCE" "$ACCEPTANCE_HOME" "$ACCEPTANCE_STATE"
+          { uname -a; sw_vers; rustc -Vv; cargo -V; node --version; } | tee "$ACCEPTANCE_EVIDENCE/runner.log"
       - name: Run macOS host validation
         id: host_validation
         run: |
-          cargo fmt --all -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --all-features
-          version="$(cargo run --quiet -- --version)"
+          set -euo pipefail
+          {
+            cargo fmt --all -- --check
+            cargo clippy --all-targets -- -D warnings
+            cargo test --all-features
+            cargo doc --no-deps
+            python3 -m unittest discover -s tools/cli-gap-acceptance -p 'test_*.py'
+          } 2>&1 | tee "$ACCEPTANCE_EVIDENCE/host-validation.log"
+      - name: Install candidate from checked-out source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code
+          rustc -Vv > "$ACCEPTANCE_EVIDENCE/rustc.txt"
+          cargo install --path . --locked --root "$ACCEPTANCE_PREFIX" --target aarch64-apple-darwin 2>&1 | tee "$ACCEPTANCE_EVIDENCE/install.log"
+      - name: Verify installed identity and provenance
+        id: installed
+        env:
+          HOME: ${{ env.ACCEPTANCE_HOME }}
+          KEDVIO_ROOT: ${{ env.ACCEPTANCE_STATE }}
+        run: |
+          set -euo pipefail
+          export PATH="$ACCEPTANCE_PREFIX/bin:$PATH"
+          resolved="$(command -v kedvio)"
+          test "$resolved" = "$ACCEPTANCE_PREFIX/bin/kedvio"
+          file "$resolved" | tee "$ACCEPTANCE_EVIDENCE/binary.log"
+          file "$resolved" | grep -q 'Mach-O 64-bit executable arm64'
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          python3 scripts/release/verify-version.py "v$version" --binary "$resolved" | tee "$ACCEPTANCE_EVIDENCE/version.log"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "$version"
+          python3 - <<'PYCODE'
+          import hashlib, json, os, pathlib, tomllib
+          prefix = pathlib.Path(os.environ["ACCEPTANCE_PREFIX"])
+          workspace = pathlib.Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          binary = prefix / "bin/kedvio"
+          receipt = prefix / ".crates2.json"
+          installs = json.loads(receipt.read_text())["installs"]
+          version = tomllib.loads((workspace / "Cargo.toml").read_text())["package"]["version"]
+          assert len(installs) == 1, installs
+          package, metadata = next(iter(installs.items()))
+          assert package == f"kedvio {version} (path+{workspace.as_uri()})", package
+          assert metadata["bins"] == ["kedvio"], metadata
+          assert metadata["target"] == "aarch64-apple-darwin", metadata
+          assert metadata["profile"] == "release", metadata
+          result = {"schema": 1, "commit": os.environ["GITHUB_SHA"], "source": str(workspace),
+                    "version": version, "binary": str(binary), "cargo_install": installs,
+                    "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+                    "install_receipt_sha256": hashlib.sha256(receipt.read_bytes()).hexdigest(),
+                    "rustc": (pathlib.Path(os.environ["ACCEPTANCE_EVIDENCE"]) / "rustc.txt").read_text()}
+          (pathlib.Path(os.environ["ACCEPTANCE_EVIDENCE"]) / "provenance.json").write_text(json.dumps(result, indent=2) + "\n")
+          PYCODE
+      - name: Exercise installed core and opt-in features with local fixtures
+        env:
+          HOME: ${{ env.ACCEPTANCE_HOME }}
+          KEDVIO_ROOT: ${{ env.ACCEPTANCE_STATE }}
+        run: |
+          set -euo pipefail
+          python3 tools/cli-gap-acceptance/run.py --prefix "$ACCEPTANCE_PREFIX" --report "$ACCEPTANCE_EVIDENCE/cli-result.json" 2>&1 | tee "$ACCEPTANCE_EVIDENCE/cli.log"
+          python3 tools/cli-gap-acceptance/latency.py --prefix "$ACCEPTANCE_PREFIX" --report "$ACCEPTANCE_EVIDENCE/latency.json" 2>&1 | tee "$ACCEPTANCE_EVIDENCE/latency.log"
+      - name: Upload acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: clean-apple-silicon-cli-acceptance
+          path: ${{ env.ACCEPTANCE_EVIDENCE }}
+          if-no-files-found: warn
+          retention-days: 14
       - name: Write acceptance summary
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
           HOST_VALIDATION_STATUS: ${{ steps.host_validation.outcome }}
-          KEDVIO_VERSION: ${{ steps.host_validation.outputs.version }}
+          KEDVIO_VERSION: ${{ steps.installed.outputs.version }}
         run: |
           {
-            echo "# macOS host validation"
+            echo "# Clean Apple Silicon installed CLI acceptance"
             echo
             echo "- Workflow result: $JOB_STATUS"
             echo "- Host validation: $HOST_VALIDATION_STATUS"
             echo "- Runner: $RUNNER_OS/$RUNNER_ARCH ($ImageOS)"
             echo "- Commit: $GITHUB_SHA"
             echo "- Kedvio version: ${KEDVIO_VERSION:-unavailable}"
-            echo "- Real-client/download/MCP acceptance: not run by this workflow; follow docs/release/live-acceptance.md on a clean device"
+            echo "- Real-client/provider/download acceptance remains unqualified; follow docs/release/live-acceptance.md on a clean device"
           } >> "$GITHUB_STEP_SUMMARY"

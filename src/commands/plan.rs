@@ -4,11 +4,95 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::load_catalog;
 use crate::clients::DetectedClient;
-use crate::clients::detection::detect_all_clients;
+use crate::clients::detection::unprobed_cli_clients;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
+
+/// Supported explicit tool IDs in deterministic installation order.
+pub const SUPPORTED_TOOLS: [&str; 6] = [
+    "markitdown",
+    "context7",
+    "serena",
+    "codebase-memory",
+    "ponytail",
+    "rtk",
+];
+
+/// Recommended bundle; Codebase Memory requires separate explicit selection.
+pub const RECOMMENDED_TOOLS: [&str; 5] = ["markitdown", "context7", "serena", "ponytail", "rtk"];
+
+/// Review disclosure for the separately selected Codebase Memory integration.
+pub const CODEBASE_MEMORY_NOTICE: &str = "Codebase Memory starts a detached per-user local coordination daemon for MCP sessions, uses local IPC, and may run watchers, indexing jobs and an optional HTTP UI; it is separate from the zero-daemon Kedvio core and recommended bundle";
+
+/// Resolves an explicit tool selection or recommended bundle against the catalogue.
+///
+/// # Errors
+/// Rejects absent, conflicting, unknown or client-incompatible selections.
+pub fn resolve_tools(
+    tools: &[String],
+    preset: Option<&str>,
+    target_client: Option<&str>,
+) -> Result<Vec<String>, KedvioError> {
+    if let Some(client) = target_client {
+        crate::clients::validate_client_id(client)?;
+    }
+    if tools.is_empty() && preset.is_none() {
+        return Err(KedvioError::Other(
+            "Select tools with --tools <id,...> or --preset recommended".into(),
+        ));
+    }
+    if !tools.is_empty() && preset.is_some() {
+        return Err(KedvioError::Other(
+            "--tools and --preset are mutually exclusive".into(),
+        ));
+    }
+    if preset.is_some_and(|value| value != "recommended") {
+        return Err(KedvioError::Other(
+            "Unknown preset; use --preset recommended".into(),
+        ));
+    }
+    let catalog = load_catalog().map_err(|error| KedvioError::Other(error.to_string()))?;
+    for id in tools {
+        let entry = catalog
+            .tools
+            .get(id)
+            .ok_or_else(|| KedvioError::Other(format!("Unknown tool ID: {id}")))?;
+        if !SUPPORTED_TOOLS.contains(&id.as_str()) {
+            return Err(KedvioError::Other(format!("Unsupported tool ID: {id}")));
+        }
+        if let Some(client) = target_client
+            && !entry
+                .supported_clients
+                .iter()
+                .any(|supported| crate::clients::matches_client(supported, client))
+        {
+            return Err(KedvioError::Other(format!(
+                "Tool {id} does not support client {client}"
+            )));
+        }
+    }
+    Ok(SUPPORTED_TOOLS
+        .iter()
+        .filter(|id| {
+            if preset.is_some() {
+                RECOMMENDED_TOOLS.contains(id)
+                    && target_client.is_none_or(|client| {
+                        catalog.tools.get(**id).is_some_and(|entry| {
+                            entry
+                                .supported_clients
+                                .iter()
+                                .any(|supported| crate::clients::matches_client(supported, client))
+                        })
+                    })
+            } else {
+                tools.iter().any(|selected| selected == **id)
+            }
+        })
+        .map(|id| (*id).to_string())
+        .collect())
+}
 
 /// Information about a detected AI coding client in the setup plan.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,7 +136,8 @@ impl SetupPlan {
     }
 }
 
-/// Builds the setup plan based on existing disk state and detected clients.
+/// Previews the recommended bundle based on existing state and detected clients.
+/// This read-only preview does not select tools for a later setup invocation.
 ///
 /// # Errors
 ///
@@ -62,13 +147,28 @@ pub fn build_plan(
     explicit_clients: Option<&[DetectedClient]>,
     target_client: Option<&str>,
 ) -> Result<SetupPlan, KedvioError> {
+    let tools = resolve_tools(&[], Some("recommended"), target_client)?;
+    build_plan_for_tools(paths, explicit_clients, target_client, &tools)
+}
+
+/// Builds a non-mutating setup preview for explicitly selected catalogue tools.
+///
+/// # Errors
+/// Rejects unknown tools, incompatible clients or unreadable catalogue state.
+pub fn build_plan_for_tools(
+    paths: &KedvioPaths,
+    explicit_clients: Option<&[DetectedClient]>,
+    target_client: Option<&str>,
+    tools: &[String],
+) -> Result<SetupPlan, KedvioError> {
+    let tools = resolve_tools(tools, None, target_client)?;
     if let Some(target) = target_client {
         crate::clients::validate_client_id(target)?;
     }
 
     let all_clients = match explicit_clients {
         Some(c) => c.to_vec(),
-        None => detect_all_clients()?,
+        None => unprobed_cli_clients(),
     };
 
     let client_infos: Vec<PlanClientInfo> = all_clients
@@ -96,17 +196,7 @@ pub fn build_plan(
     let mut needs_python = false;
     let mut needs_node = false;
 
-    // Ordered sequence matching standard installation
-    let ordered_tool_ids = [
-        "markitdown",
-        "context7",
-        "serena",
-        "codebase-memory",
-        "ponytail",
-        "rtk",
-    ];
-
-    for tool_id in ordered_tool_ids {
+    for tool_id in tools.iter().map(String::as_str) {
         if let Some(entry) = catalog.tools.get(tool_id) {
             if let Some(target) = target_client {
                 if !entry
@@ -120,7 +210,14 @@ pub fn build_plan(
 
             let is_installed =
                 if let Ok(receipt) = Receipt::load(&paths.receipts, tool_id, &entry.version) {
-                    if let Some(target) = target_client {
+                    if tool_id == "ponytail"
+                        && !crate::integrations::ponytail::receipt_source_is_pinned(
+                            &receipt,
+                            target_client,
+                        )
+                    {
+                        false
+                    } else if let Some(target) = target_client {
                         receipt
                             .clients
                             .keys()
@@ -165,7 +262,7 @@ pub fn build_plan(
                         tool_steps.push(PlanStep {
                             name: "Codebase Memory".to_string(),
                             action: "Download".to_string(),
-                            detail: "prebuilt binary".to_string(),
+                            detail: format!("prebuilt binary; {CODEBASE_MEMORY_NOTICE}"),
                             estimated_size: Some("~15 MB".to_string()),
                         });
                     }
@@ -246,8 +343,11 @@ pub fn print_plan(plan: &SetupPlan) {
                 .estimated_size
                 .as_deref()
                 .map(|s| format!(" ({s})"))
-                .unwrap_or_else(|| format!(" ({})", step.detail));
-            println!("  ⬡ {} {}{}", step.action, step.name, size);
+                .unwrap_or_default();
+            println!(
+                "  ⬡ {} {}{} — {}",
+                step.action, step.name, size, step.detail
+            );
         }
     }
 }
@@ -268,5 +368,8 @@ pub fn run(paths: &KedvioPaths, client: Option<&str>, json: bool) -> Result<(), 
     }
 
     print_plan(&plan);
+    println!(
+        "\nPreview only. Install explicitly with setup --tools <id,...> or --preset recommended."
+    );
     Ok(())
 }

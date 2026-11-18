@@ -172,6 +172,13 @@ pub fn diagnose(
         let mut tool_has_issues = false;
 
         if let Some(receipt) = receipt_opt {
+            if tool_id == "ponytail"
+                && !crate::integrations::ponytail::receipt_source_is_pinned(&receipt, None)
+            {
+                issues.push(DriftIssue::new(tool_id, "source_pin", DriftKind::VersionMismatch,
+                    "Existing plugin receipt lacks approved source provenance; review a native Ponytail repair before claiming the catalogue version", false));
+                tool_has_issues = true;
+            }
             let tool_dir = paths.tools.join(tool_id);
             let version_dir = tool_dir.join("versions").join(&receipt.version);
             let current_symlink = tool_dir.join("current");

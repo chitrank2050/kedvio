@@ -168,6 +168,120 @@ fn find_canonical_header_insertion_point(content: &str) -> Option<usize> {
     }
 }
 
+/// Reads a tool's named section, accepting an unchanged legacy body when supplied.
+pub fn tool_instructions(body: &str, tool: &str, legacy: Option<&str>) -> Option<String> {
+    let begin = format!("<!-- BEGIN KEDVIO TOOL {tool} -->");
+    let end = format!("<!-- END KEDVIO TOOL {tool} -->");
+    if let Some(start) = body.find(&begin) {
+        let tail = &body[start + begin.len()..];
+        return tail.find(&end).map(|stop| tail[..stop].trim().to_string());
+    }
+    let remainder = legacy_remainder(body);
+    legacy
+        .filter(|expected| remainder.trim() == expected.trim())
+        .map(|_| remainder.trim().to_string())
+}
+
+fn legacy_remainder(body: &str) -> String {
+    let mut remaining = body.to_string();
+    while let Some(start) = remaining.find("<!-- BEGIN KEDVIO TOOL ") {
+        let Some(marker_end) = remaining[start..].find(" -->") else {
+            break;
+        };
+        let tool = &remaining[start + "<!-- BEGIN KEDVIO TOOL ".len()..start + marker_end];
+        let end = format!("<!-- END KEDVIO TOOL {tool} -->");
+        let Some(stop) = remaining[start + marker_end + 4..].find(&end) else {
+            break;
+        };
+        let stop = start + marker_end + 4 + stop + end.len();
+        remaining.replace_range(start..stop, &" ".repeat(stop - start));
+    }
+    remaining
+}
+
+/// Updates one tool section without replacing unrelated or customized legacy guidance.
+pub fn update_tool_instructions(
+    body: &str,
+    tool: &str,
+    expected: &str,
+    remove: bool,
+) -> Result<String, crate::core::error::KedvioError> {
+    let begin = format!("<!-- BEGIN KEDVIO TOOL {tool} -->");
+    let end = format!("<!-- END KEDVIO TOOL {tool} -->");
+    let mut result = body.to_string();
+    if body.matches(&begin).count() > 1
+        || body.matches(&end).count() > 1
+        || body.contains(&begin) != body.contains(&end)
+    {
+        return Err(crate::core::error::KedvioError::Other(
+            "Ambiguous tool guidance; preserved existing instructions".into(),
+        ));
+    }
+    if let Some(start) = body.find(&begin) {
+        let tail_start = start + begin.len();
+        let stop = body[tail_start..]
+            .find(&end)
+            .map(|stop| tail_start + stop)
+            .ok_or_else(|| {
+                crate::core::error::KedvioError::Other(
+                    "Malformed tool guidance; preserved existing instructions".into(),
+                )
+            })?;
+        if body[tail_start..stop].trim() != expected.trim() {
+            return Err(crate::core::error::KedvioError::Other(
+                "Customized tool guidance; preserved existing instructions".into(),
+            ));
+        }
+        if !remove {
+            return Ok(body.to_string());
+        }
+        result.replace_range(start..stop + end.len(), "");
+    } else if legacy_remainder(body).trim() == expected.trim() {
+        // Remove only the exact legacy tool text, keeping other named sections.
+        if let Some(start) = legacy_remainder(body).find(expected.trim()) {
+            result.replace_range(start..start + expected.trim().len(), "");
+        }
+    } else if remove {
+        return Ok(result);
+    }
+    if !remove {
+        if !result.trim().is_empty() {
+            result.push_str("\n\n");
+        }
+        result.push_str(&format!("{begin}\n{}\n{end}", expected.trim()));
+    }
+    Ok(result.trim().to_string())
+}
+
+pub(super) fn edit_tool_file(
+    path: &std::path::Path,
+    tool: &str,
+    expected: &str,
+    remove: bool,
+) -> Result<(), crate::core::error::KedvioError> {
+    let previous = super::context7_guidance::read(path)?;
+    let existing = previous.as_deref().unwrap_or_default();
+    let body = read_managed_instructions(existing).unwrap_or_default();
+    let updated = update_tool_instructions(&body, tool, expected, remove)?;
+    if body == updated {
+        return Ok(());
+    }
+    let content = if updated.trim().is_empty() {
+        strip_managed_block(existing)
+    } else {
+        insert_or_update_managed_instructions(existing, &updated)
+    };
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    super::context7_guidance::write_verified(
+        path,
+        &content,
+        previous.as_deref(),
+        &path.with_extension("md.kedvio-backup"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

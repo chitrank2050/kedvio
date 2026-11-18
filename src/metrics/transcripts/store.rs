@@ -141,6 +141,23 @@ impl Store {
         })?;
         Ok(Self { dir, lock, client })
     }
+    pub(super) fn matches_hash(&self, expected: Option<&str>) -> Result<bool, Error> {
+        use sha2::Digest;
+        match fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
+            Err(rustix::io::Errno::NOENT) => return Ok(expected.is_none()),
+            Err(_) => return Err(Error::State),
+            Ok(_) => (),
+        }
+        let file = open_file(&self.dir, "snapshot.json", OFlags::RDONLY)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_STATE as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| Error::State)?;
+        if bytes.len() > MAX_STATE {
+            return Err(Error::State);
+        }
+        Ok(expected == Some(hex::encode(Sha256::digest(&bytes)).as_str()))
+    }
     pub(super) fn load(&self) -> Result<Option<Snapshot>, Error> {
         match fs::statat(&self.dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
             Err(rustix::io::Errno::NOENT) => return Ok(None),
@@ -158,79 +175,7 @@ impl Store {
         if bytes.len() > MAX_STATE {
             return Err(Error::State);
         }
-        super::validation::validate_sized(&bytes, MAX_STATE).map_err(|_| Error::State)?;
-        let mut s: Snapshot = serde_json::from_slice(&bytes).map_err(|_| Error::State)?;
-        if s.schema != 1
-            || s.client != self.client
-            || s.events.len() + s.excluded.len() > super::MAX_EVENTS
-            || s.sources.len() > super::MAX_SOURCES
-            || s.root.len() != 64
-        {
-            return Err(Error::State);
-        }
-        if s.source_inputs.len() > super::MAX_EVENTS
-            || s.source_inputs
-                .iter()
-                .any(|(id, n)| !s.events.contains_key(id) || *n > i64::MAX as u64)
-        {
-            return Err(Error::State);
-        }
-        for (id, c) in &s.events {
-            if let Some(c) = c {
-                if !s.source_inputs.contains_key(id) {
-                    // Original Codex snapshots already retain the exact source input.
-                    if s.client != super::Client::Codex {
-                        return Err(Error::State);
-                    }
-                    s.source_inputs
-                        .insert(id.clone(), c.input.ok_or(Error::State)?);
-                }
-                let raw = s.source_inputs.get(id).copied().ok_or(Error::State)?;
-                if s.client == super::Client::Codex && c.input != Some(raw) {
-                    return Err(Error::State);
-                }
-                if s.client == super::Client::Claude {
-                    if let (Some(total), Some(read), Some(write)) = (c.input, c.read, c.write) {
-                        if raw.checked_add(read).and_then(|n| n.checked_add(write)) != Some(total) {
-                            return Err(Error::State);
-                        }
-                    }
-                }
-            }
-        }
-        digest(&s.key, b"validate", b"")?;
-        if hex::decode(&s.root).is_err()
-            || time::OffsetDateTime::parse(
-                &s.consent_at,
-                &time::format_description::well_known::Rfc3339,
-            )
-            .is_err()
-            || s.refreshed_at.as_ref().is_some_and(|t| {
-                time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339)
-                    .is_err()
-            })
-        {
-            return Err(Error::State);
-        }
-
-        if s.events
-            .keys()
-            .chain(s.excluded.iter())
-            .chain(s.sources.keys())
-            .any(|id| id.len() != 64 || hex::decode(id).is_err())
-            || s.sources.values().any(|c| {
-                c.offset > super::MAX_FILE
-                    || c.prefix.len() != 64
-                    || hex::decode(&c.prefix).is_err()
-            })
-        {
-            return Err(Error::State);
-        }
-        for c in s.events.values().flatten() {
-            native_validate(*c)?;
-        }
-        s.report()?;
-        Ok(Some(s))
+        decode_snapshot(&bytes, self.client)
     }
     pub(super) fn save(&self, s: &Snapshot) -> Result<(), Error> {
         self.save_checked(s, || Ok(()), || Ok(()))
@@ -279,6 +224,124 @@ impl Store {
         }
     }
 }
+pub(super) fn read_snapshot(
+    paths: &KedvioPaths,
+    client: super::Client,
+) -> Result<Option<Snapshot>, Error> {
+    match std::fs::symlink_metadata(&paths.root) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(Error::State),
+        Ok(_) => (),
+    }
+    let root = directory(&paths.root, false)?;
+    let metadata = root.metadata().map_err(|_| Error::State)?;
+    if metadata.uid() != rustix::process::getuid().as_raw() || metadata.mode() & 0o022 != 0 {
+        return Err(Error::State);
+    }
+    let dir = match fs::openat(
+        &root,
+        client.directory(),
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(fd) => File::from(fd),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(_) => return Err(Error::State),
+    };
+    private(&dir, true)?;
+    match fs::statat(&dir, "snapshot.json", AtFlags::SYMLINK_NOFOLLOW) {
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(_) => return Err(Error::State),
+        Ok(_) => (),
+    }
+    let file = open_file(&dir, "snapshot.json", OFlags::RDONLY)?;
+    if file.metadata().map_err(|_| Error::State)?.len() > MAX_STATE as u64 {
+        return Err(Error::State);
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_STATE as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::State)?;
+    decode_snapshot(&bytes, client)
+}
+
+fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapshot>, Error> {
+    if bytes.len() > MAX_STATE {
+        return Err(Error::State);
+    }
+    super::validation::validate_sized(bytes, MAX_STATE).map_err(|_| Error::State)?;
+    let mut s: Snapshot = serde_json::from_slice(bytes).map_err(|_| Error::State)?;
+    if s.schema != 1
+        || s.client != client
+        || s.events.len() + s.excluded.len() + s.discarded.len() > super::MAX_EVENTS
+        || s.sources.len() > super::MAX_SOURCES
+        || s.root.len() != 64
+    {
+        return Err(Error::State);
+    }
+    if s.source_inputs.len() > super::MAX_EVENTS
+        || s.source_inputs
+            .iter()
+            .any(|(id, n)| !s.events.contains_key(id) || *n > i64::MAX as u64)
+    {
+        return Err(Error::State);
+    }
+    for (id, c) in &s.events {
+        if let Some(c) = c {
+            if !s.source_inputs.contains_key(id) {
+                // Original Codex snapshots already retain the exact source input.
+                if s.client != super::Client::Codex {
+                    return Err(Error::State);
+                }
+                s.source_inputs
+                    .insert(id.clone(), c.input.ok_or(Error::State)?);
+            }
+            let raw = s.source_inputs.get(id).copied().ok_or(Error::State)?;
+            if s.client == super::Client::Codex && c.input != Some(raw) {
+                return Err(Error::State);
+            }
+            if s.client == super::Client::Claude {
+                if let (Some(total), Some(read), Some(write)) = (c.input, c.read, c.write) {
+                    if raw.checked_add(read).and_then(|n| n.checked_add(write)) != Some(total) {
+                        return Err(Error::State);
+                    }
+                }
+            }
+        }
+    }
+    digest(&s.key, b"validate", b"")?;
+    if hex::decode(&s.root).is_err()
+        || time::OffsetDateTime::parse(
+            &s.consent_at,
+            &time::format_description::well_known::Rfc3339,
+        )
+        .is_err()
+        || s.refreshed_at.as_ref().is_some_and(|t| {
+            time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).is_err()
+        })
+    {
+        return Err(Error::State);
+    }
+
+    if s.events
+        .keys()
+        .chain(s.excluded.iter())
+        .chain(s.discarded.iter())
+        .chain(s.sources.keys())
+        .any(|id| id.len() != 64 || hex::decode(id).is_err())
+        || s.sources.values().any(|c| {
+            c.offset > super::MAX_FILE || c.prefix.len() != 64 || hex::decode(&c.prefix).is_err()
+        })
+    {
+        return Err(Error::State);
+    }
+    for c in s.events.values().flatten() {
+        native_validate(*c)?;
+    }
+    s.report()?;
+    Ok(Some(s))
+}
+
 impl Drop for Store {
     fn drop(&mut self) {
         // A child may inherit a duplicate until exec; it must not extend this writer lease.

@@ -2,7 +2,9 @@
 
 ## Public Distribution Hold
 
-GitHub Releases, tags and release/recovery workflows continue during development under the normal release process. The hold applies to making the project public and public package distribution (Homebrew, crates.io and other registries): finish the committed PLAN.md and obtain explicit user public-launch authorization first. Optional TOON/AST evaluations are not committed launch requirements. Keep `.release-policy.toml` public distribution disabled until then; passing tests alone does not lift that hold. CHANGELOG.md remains pipeline-owned.
+GitHub Releases, tags and release/recovery workflows continue under the normal release process. [PLAN.md](PLAN.md) is the sole active v0.4.0 CLI release contract; ROADMAP.md records future work and historical plans/receipts do not add release gates. Keep the approved scope fixed during implementation and record execution in commits and the existing release record. Do not create another plan/report per fix. The app is excluded from this work.
+
+Making the repository public and publishing Homebrew/crates.io packages require the separate history/app-privacy decision and explicit public-launch authorization. Keep `.release-policy.toml` public distribution disabled until then; CLI completion and passing tests alone do not lift that hold. CHANGELOG.md remains pipeline-owned.
 
 Guidelines and rules for AI agents and developers working on the Kedvio codebase.
 
@@ -30,26 +32,26 @@ and line number ranges before full file read.
 
 ## 2. Quality Gates
 
-Before finishing any task or committing changes, all of the following commands must pass with zero errors and zero warnings:
+Runtime, configuration, installer, catalogue, dependency and release-control changes require all of the following commands with zero errors and zero warnings before completion. Documentation-only changes require formatting and local link/fragment checks. Run focused regressions while implementing and all required gates on the final versioned candidate. Evidence may be reused only when its applicable executable/source/build inputs are unchanged; changed behavior requires fresh affected checks.
 
 ```bash
 cargo fmt --check
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
 cargo test
 cargo doc --no-deps
 ```
 
 ### Local phase acceptance
 
-For each implemented phase, begin local acceptance on this Mac with a clean Kedvio installation in a fresh installation prefix and fresh Kedvio state, then test that installed binary in addition to automated tests. Verify its executable path, version and build provenance; do not substitute a target/debug run. Preserve existing client configurations and conversations. Record exact client/binary versions, commands, outcomes and limitations in the PR. Check relevant behavior against the published stable Kedvio artifact, verified by checksum. Use fresh isolated client homes and sessions by default; existing private conversations require explicit permission. A local fixture API qualifies installed-client serialization and integration, not real-provider cache behavior or billing.
+For changed runtime behavior, use a fresh installation prefix and state and test that installed binary in addition to automated tests. Verify its executable path, version and build provenance; do not substitute a target/debug run. Preserve existing client configurations and conversations. Record exact client/binary versions, commands, outcomes and limitations in the existing release record or PR. Check relevant behavior against checksum-verified published stable. Use fresh isolated client homes/sessions by default; existing private conversations require explicit permission. A fixture API qualifies serialization/integration, not provider billing. Record isolated-state Mac acceptance separately from clean Apple Silicon runner installation and pinned native-client qualification. Do not repeat unchanged qualification or create a new receipt for every documentation fix.
 
 ## 3. Architecture Principles
 
-- **Process boundaries**: Ordinary CLI work and hooks exit after completion. The planned opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a detached daemon, HTTP/socket listener or in-path proxy.
+- **Process boundaries**: Ordinary CLI work and hooks exit after completion. Opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a Kedvio detached daemon, HTTP/socket listener or in-path proxy. The owner-approved third-party exception is Codebase Memory 0.10.8: keep it outside the recommended bundle, require explicit tool selection, and disclose its detached local daemon before apply. This does not authorize a daemon in Kedvio core or an assumed free/sign-in runtime split.
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
 - **V2 metrics**: Savings reporting is opt-in, local, aggregate-only, versioned, and fail-open. Never store prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
-- **Release scope**: V1 publishes GitHub Releases only. Attestation is guarded for private repositories and becomes a required check only when the repository is public.
+- **Release scope**: GitHub Releases are the current delivery channel. Attestation is guarded for private repositories and becomes a required check only when the repository is public. Follow PLAN.md for milestone completion and keep public distribution disabled.
 
 ## 4. Local Model & Token Efficiency Guidelines
 

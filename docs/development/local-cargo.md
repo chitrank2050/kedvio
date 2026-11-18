@@ -2,8 +2,21 @@
 
 This guide is for development from a Git checkout. It separates running the
 checkout, installing that build as a local command, and installing a published
-release. For the published Apple Silicon binary, follow the [README quick
-start](../../README.md#quick-start).
+release. For the published Apple Silicon binary, follow the [README quickstart](../../README.md#quickstart).
+
+## Check the product
+
+Run `./scripts/dev-local.sh check` for fmt, warnings-denied Clippy, Rust tests,
+rustdoc and the offline release/acceptance regressions. It invokes the existing
+tests from the repository root and stops on failure. Installed/native-client
+qualification and artifact publication remain the release procedure's separate
+steps; this command does not install tools or inspect normal client profiles.
+
+Closed research crates are preserved in Git at `6e165d0:tools/pack-evaluation`,
+`6e165d0:tools/mcp-evaluation` and `6e165d0:tools/transcript-evaluation`. Recover
+the tooling from that revision and use each receipt's recorded source/toolchain
+for historical reproduction. The fixture corpus and dated results remain available; the current product/release pipeline does not depend on the
+research crates or their lockfiles.
 
 ## Run the checkout without installing it
 
@@ -18,9 +31,19 @@ cargo run -- doctor
 cargo run -- status
 ```
 
-Use `--client` to target one detected client (`claude`, `claude-desktop`,
-`codex`, or `opencode`). Omit it to plan or set up all detected supported
-clients. Add `--yes` to `setup` only when you want to skip its confirmation.
+Use `--client` to target one supported client (`claude`, `claude-desktop`,
+`codex`, or `opencode`). Omit it to plan or set up all supported CLI
+clients. Interactive setup asks you to select tools and clients, initially
+unchecked. For unattended setup, select exact tools or the named recommended
+bundle and confirm explicitly, for example:
+
+```bash
+kedvio setup --tools context7,rtk --client codex --yes --json
+kedvio setup --preset recommended --client claude --dry-run --json
+```
+
+`--json` controls output only; it does not provide confirmation. `plan` remains
+a read-only recommended-bundle preview. Unselected installed tools are retained.
 
 ## Install this checkout as the local `kedvio` command
 
@@ -90,7 +113,7 @@ kedvio optimize disable
 The transformation works even when metrics recording is off. If metrics are
 separately enabled, aggregate byte-reduction events may be recorded. Use
 `kedvio optimize disable` to stop changing output; `kedvio metrics disable` only
-stops recording. See [README: experimental output optimization](../../README.md#experimental-output-optimization)
+stops recording. See [README: experimental output optimization](../../README.md#opt-in-vs-automatic-safeguards)
 for limits and behavior.
 
 ### Manual benchmark
@@ -151,3 +174,12 @@ rtk cargo clippy --all-targets
 rtk cargo test
 rtk cargo doc --no-deps
 ```
+
+## Check CLI source-package contents
+
+```sh
+python3 tests/release/package-contents.py
+cargo package --allow-dirty --offline
+```
+
+The manifest scopes source archives to CLI source, assets, Rust tests/fixtures, release history and licenses. The guard checks the actual Cargo file list; `cargo package` also builds the extracted archive. These commands create a local candidate only. `--allow-dirty` records the dirty source state; do not describe it as a published or clean release artifact. Public distribution remains governed by the release policy and explicit launch authorization.

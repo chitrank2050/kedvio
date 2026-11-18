@@ -1,0 +1,49 @@
+---
+title: "Codex CLI integration"
+description: "Codex CLI integration usage, behavior and limits for the Kedvio CLI."
+slug: "clients/codex"
+---
+
+Kedvio's implemented Codex optimizer uses managed instructions. It is guidance, not enforced tool-output interception: the agent can still run a direct command.
+
+## Managed configuration
+
+`kedvio setup --client codex` manages supported MCP entries in `~/.codex/config.toml` and instruction blocks in the client home. Format-preserving edits retain unrelated TOML content. `RTK.md` supplies command guidance; the managed block points to its actual installed path.
+
+Preview before setup:
+
+```bash
+kedvio plan --client codex
+kedvio setup --client codex
+```
+
+## Enable guidance
+
+```bash
+kedvio optimize enable --client codex
+kedvio optimize status
+```
+
+Guidance asks the agent to prefix supported verbose commands with RTK, inspect lexical outlines before long source reads, and use available symbol tools for focused discovery. These instructions can reduce context on suitable workloads, but configuration status alone does not prove that the agent followed them.
+
+## Configuration and cache limits
+
+Kedvio does not guarantee a cache-hit rate or globally alphabetize user configuration. `doctor` diagnoses supported integration state; repair is not a provider-cache operation. See [prompt caching](../concepts/prompt-caching.md).
+
+Codex TOML compaction currently leaves normal registrations unchanged. Tool schemas discovered from a running MCP server are outside this configuration-only operation.
+
+```bash
+kedvio mcp list
+kedvio mcp disable codebase-memory --client codex
+kedvio mcp enable codebase-memory --client codex
+```
+
+## Reporting and removal
+
+Local aggregate metrics and separately consented transcript ingestion have different scopes. See [transcript reporting](../reference/transcripts.md) for qualified layouts and limits.
+
+```bash
+kedvio optimize disable
+```
+
+Disable removes owned optimizer integration. Edited user content is preserved; inspect reported conflicts before retrying removal.
