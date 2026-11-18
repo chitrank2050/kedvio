@@ -258,6 +258,10 @@ fn execute(order: Order) -> Result<String, Error> {
     // Pack verifies logical file values before serialization. Reinterpreting its
     // escaped container as source can mistake escaped quotes for assignments.
     let pack_values_verified = matches!(&order.operation, Operation::Pack { .. });
+    let source_operation = matches!(
+        &order.operation,
+        Operation::Outline { .. } | Operation::Map { .. }
+    );
     let text = match order.operation {
         Operation::Outline { path, .. } => {
             let content = access::text(source()?, &path, &order.reserved)?;
@@ -305,8 +309,15 @@ fn execute(order: Order) -> Result<String, Error> {
     if text.len() > 512 * 1024 {
         return Err(Error::Limit);
     }
-    if !pack_values_verified && pack::redact_credentials(&text).map_err(|_| Error::Invalid)? != text
-    {
+    let screened = if source_operation {
+        pack::redact_source_credentials(&text)
+    } else if pack_values_verified {
+        Ok(text.clone())
+    } else {
+        pack::redact_credentials(&text)
+    }
+    .map_err(|_| Error::Invalid)?;
+    if screened != text {
         return Err(Error::Redaction);
     }
     Ok(text)

@@ -3,13 +3,25 @@ name = "kedvio"
 version = "0.4.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Local-first tool manager for AI coding agents"
+description = "Context optimization control plane with a zero-daemon core for AI coding agents"
 repository = "https://github.com/chitrank2050/kedvio"
 homepage = "https://github.com/chitrank2050/kedvio"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["mcp", "claude", "codex", "developer-tools", "agent-tools"]
 categories = ["command-line-utilities", "development-tools"]
+# Source archives contain the CLI, embedded assets and reproducible Rust tests.
+include = [
+    "/src/**",
+    "/assets/**",
+    "/tests/*.rs",
+    "/tests/fixtures/**",
+    "/tests/support/**",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+    "!**/.DS_Store",
+]
 
 [dependencies]
 rmcp = { version = "=3.8.0", default-features = false, features = ["server", "transport-async-rw"] }

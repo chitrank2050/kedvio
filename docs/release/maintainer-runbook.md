@@ -4,11 +4,13 @@
 
 This internal document records the procedures for creating, validating, recovering, and rolling back official Kedvio releases.
 
+[PLAN.md](../../PLAN.md) defines the current CLI-only v0.4.0 product and completion requirements. Historical implementation plans and app acceptance are not additional CLI release gates. This runbook describes mechanics; it does not enlarge that scope.
+
 ## 1. Release Process (GitHub Actions)
 
 Release preparation and publication are separate so version changes can be reviewed before any tag or asset is created. Use **Prepare Release** (`.github/workflows/prepare-release.yml`) from the default branch with a stable version such as `0.3.2` or `v0.3.2`.
 
-Preparation validates the release policy and current version records, then updates only the Kedvio package version in `Cargo.toml`, `Cargo.lock`, and `tools/pack-evaluation/Cargo.lock`. Dependencies and other package versions remain unchanged. It pushes `chore/release-v<version>` and opens a PR with a generated release-notes preview and any checked-in optional highlights. CHANGELOG.md remains pipeline-owned; preparation does not edit it manually or publish anything.
+Preparation validates the release policy and current version records, then updates only the Kedvio package version in `Cargo.toml` and `Cargo.lock`. Dependencies remain unchanged; closed research lockfiles are not release inputs. It pushes `chore/release-v<version>` and opens a PR with a generated release-notes preview and any checked-in optional highlights. CHANGELOG.md remains pipeline-owned; preparation does not edit it manually or publish anything.
 
 Preparation accepts stable versions only and rejects downgrades, published tags and inconsistent version records. If the target preparation branch or any PR for that branch already exists, it stops without modifying either. Review and finish the existing PR, or choose a new version if it was closed. A branch without a PR can be reviewed and explicitly removed before rerunning. There is no automated retry, branch refresh or recovery. If a run pushes the branch but fails to open its PR, open that PR manually and regenerate the notes preview. Automation never force-pushes. If the default branch is already aligned, preparation reports that no version PR is needed.
 
@@ -22,7 +24,7 @@ After reviewing and merging the preparation PR:
 2. Trigger **Release** (`.github/workflows/release.yml`) from the merged default branch, with the same version and `mode=create`. This step publishes immediately after validation; it is not preparation.
 3. The publication workflow builds and checks the Apple Silicon binary, creates and verifies its SHA-256 receipt, generates final Conventional Commit notes, archives the candidate for 90 days and publishes the GitHub release.
 
-Publication rejects mismatches between tag, manifest, both available lockfiles and executable before creating a tag or publishing assets. Release helper scripts require Python 3.11+ (standard library only). Optional highlights in `docs/release/notes/<tag>.md` are prepended to the generated commit list before candidate archival. The preparation PR contains a preview; final notes are regenerated from merged history, including subsequent commits. Recovery reuses archived final notes unchanged.
+Publication rejects mismatches between tag, root manifest, root lockfile and executable before creating a tag or publishing assets. Release helper scripts require Python 3.11+ (standard library only). Optional highlights in `docs/release/notes/<tag>.md` are prepended to the generated commit list before candidate archival. The preparation PR contains a preview; final notes are regenerated from merged history, including subsequent commits. Recovery reuses archived final notes unchanged.
 
 New checksum receipts use the archive basename, so `shasum -a 256 --check <archive>.sha256` works beside the downloaded archive. Recovery also accepts historical receipts naming `dist/<archive>` without modifying their bytes.
 

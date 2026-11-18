@@ -1,0 +1,557 @@
+{
+  "schema": 1,
+  "date": "2026-11-11",
+  "source_commit": "0c484bcd4028b7cc8dd7a079c044d4f611e2cd61",
+  "installation_note": "Fresh Cargo installation built before source commit; listed source bytes match that commit",
+  "source_files": [
+    {
+      "path": "src/optimizer.rs",
+      "sha256": "12468bfe3f4e696617f7b7c3d9ec6db890118f09f132fdb337e2281675abfaf6"
+    },
+    {
+      "path": "src/clients/opencode.rs",
+      "sha256": "bb057304099e84af6c3c0a909d98d82c8fdc08e3c928314d62702519c22e3c31"
+    },
+    {
+      "path": "tests/optimizer_recovery_test.rs",
+      "sha256": "b6f8ea2aca16c0e9949e94c3a969e2173f9512d15b5ea2199c0b166f07faabc8"
+    }
+  ],
+  "validation": {
+    "fmt": "passed",
+    "clippy_all_targets_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "tests_passed": 650,
+    "tests_ignored": 3,
+    "test_suites": 76
+  },
+  "installed_cli": {
+    "schema": 1,
+    "version": "kedvio 0.3.2",
+    "binary": "/private/tmp/kedvio-cli-recovery-20261111/bin/kedvio",
+    "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+    "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "checks": {
+      "compact_restore_drift_format_and_no_false_savings": "pass",
+      "selection_manifest_and_fail_closed_output": "pass",
+      "focused_map": "pass",
+      "shared_scalar_table_encoder": "pass"
+    },
+    "plugin_acceptance": {
+      "status": "passed",
+      "node": "/Users/chitrank/.nvm/versions/node/v24.14.0/bin/node",
+      "node_version": "v24.14.0",
+      "supported_table": "pass",
+      "unsupported_original": "pass",
+      "timeout_original_and_child_exit": "pass",
+      "deadline_ms": 250,
+      "timeout_observed_ms": 284.561,
+      "scope": "installed generated plugin under Node; client-native lifecycle is separate"
+    },
+    "lifecycle_acceptance": {
+      "status": "passed",
+      "commands": [
+        {
+          "arguments": [
+            "setup",
+            "--client",
+            "claude",
+            "--dry-run",
+            "--yes",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "enable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "enable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "enable",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-2teztes9/lifecycle-home/synthetic-transcripts",
+            "--history",
+            "existing"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-2teztes9/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-2teztes9/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "repair",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--yes"
+          ],
+          "exit_code": 0
+        }
+      ],
+      "checks": [
+        "setup_preview",
+        "optimizer_drift_retry",
+        "independent_consent",
+        "local_retained_version_rollback",
+        "repair_preview",
+        "uninstall_preserves_user_data"
+      ],
+      "limitations": [
+        "No real tool download, update or repair installation was exercised",
+        "Rollback directories are synthetic; no artifact compatibility claim"
+      ]
+    },
+    "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"
+  },
+  "installed_clients": {
+    "schema": 1,
+    "date": "2026-11-11T12:07:38.419571+00:00",
+    "scope": "Installed client output/guidance serialization against synthetic loopback provider; no real-provider billing/cache claim",
+    "kedvio_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+    "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "claude_sha256": "51f09bd1e021d9fa8a1864c179799bd37cb39962a937935c5cf6823398e86db4",
+    "cases": [
+      {
+        "artifact_retrieval_preserved_stdout": null,
+        "client": "claude",
+        "enabled": false,
+        "passed": true,
+        "provider_requests": 2,
+        "required_facts_preserved": true,
+        "repeated_fact_occurrences": 120,
+        "serialized_tool_result_bytes": 10321,
+        "tool_result_sha256": "ae1a3bcb5088a7daad9baae70c358aa2cffa0e3546023940edc6e769a0ea19a0"
+      },
+      {
+        "artifact_retrieval_preserved_stdout": true,
+        "client": "claude",
+        "enabled": true,
+        "passed": true,
+        "provider_requests": 2,
+        "required_facts_preserved": true,
+        "repeated_fact_occurrences": 1,
+        "serialized_tool_result_bytes": 633,
+        "tool_result_sha256": "62dff4e1b07ff1980674fd72b809aaec156eb469269b35e8cf011e46dc30af12"
+      },
+      {
+        "artifact_retrieval_preserved_stdout": null,
+        "client": "opencode",
+        "enabled": false,
+        "passed": true,
+        "provider_requests": 3,
+        "required_facts_preserved": true,
+        "repeated_fact_occurrences": 120,
+        "serialized_tool_result_bytes": 10212,
+        "tool_result_sha256": "c2b91494af0f0a2f3538834a736b61663cc499787ce3ba52496fe57ad94a5a1e"
+      },
+      {
+        "artifact_retrieval_preserved_stdout": true,
+        "client": "opencode",
+        "enabled": true,
+        "passed": true,
+        "provider_requests": 3,
+        "required_facts_preserved": true,
+        "repeated_fact_occurrences": 1,
+        "serialized_tool_result_bytes": 526,
+        "tool_result_sha256": "7f1399a0743a8bc1b1ef96a634838135df87e7dd73b4396d41b09253d017c750"
+      },
+      {
+        "client": "codex",
+        "enabled": false,
+        "passed": true,
+        "mechanism": "guidance_only",
+        "guidance_in_request": false,
+        "execution_enforcement": "not_claimed",
+        "provider_requests": 1
+      },
+      {
+        "client": "codex",
+        "enabled": true,
+        "passed": true,
+        "mechanism": "guidance_only",
+        "guidance_in_request": true,
+        "execution_enforcement": "not_claimed",
+        "provider_requests": 1
+      }
+    ],
+    "opencode_sha256": "7b63b34fafabded7d9231f6a9032755d0cdeaf8b9d2b70df8e25535471469eea",
+    "codex_sha256": "112fae7a5a1223e673c8a1791d32338f37df8b527ff1159bb8adac6c4dbf1b4b",
+    "kedvio_version": "kedvio 0.3.2",
+    "claude_version": "2.1.285 (Claude Code)",
+    "opencode_version": "1.18.34",
+    "codex_version": "codex-cli 0.160.0",
+    "status": "passed"
+  },
+  "benchmark": {
+    "data": {
+      "provider_requests": false,
+      "rows": [
+        {
+          "name": "status",
+          "p50_ms": 3.967958,
+          "p95_ms": 4.068084,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "plan",
+          "p50_ms": 3.9259999999999997,
+          "p95_ms": 4.0015,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "non_document_hook_total",
+          "p50_ms": 6.284583,
+          "p95_ms": 6.462833000000001,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "non_document_hook_added_over_control",
+          "p50_ms": 3.511292,
+          "p95_ms": 3.7891660000000003,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "fold:repetitive",
+          "p50_ms": 0.001375,
+          "p95_ms": 0.001459,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "optimizer:repetitive",
+          "p50_ms": 8.64075,
+          "p95_ms": 10.069333,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "spawned_optimizer:repetitive",
+          "p50_ms": 11.467500000000001,
+          "p95_ms": 14.1245,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "fold:mixed",
+          "p50_ms": 0.000833,
+          "p95_ms": 0.001042,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "optimizer:mixed",
+          "p50_ms": 8.218084000000001,
+          "p95_ms": 9.205292,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "spawned_optimizer:mixed",
+          "p50_ms": 15.458124999999999,
+          "p95_ms": 16.766875,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "fold:unique",
+          "p50_ms": 0.0020829999999999998,
+          "p95_ms": 0.002125,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "optimizer:unique",
+          "p50_ms": 0.008624999999999999,
+          "p95_ms": 0.009375,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "spawned_optimizer:unique",
+          "p50_ms": 3.9409170000000002,
+          "p95_ms": 5.2693330000000005,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "fold:npm-tree",
+          "p50_ms": 0.0006670000000000001,
+          "p95_ms": 0.000834,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "optimizer:npm-tree",
+          "p50_ms": 8.085417,
+          "p95_ms": 9.537624999999998,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "spawned_optimizer:npm-tree",
+          "p50_ms": 14.034415999999998,
+          "p95_ms": 14.169457999999999,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "fold:git-status",
+          "p50_ms": 0.001708,
+          "p95_ms": 0.001791,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "optimizer:git-status",
+          "p50_ms": 0.008,
+          "p95_ms": 0.009833,
+          "samples": 100,
+          "unavailable": null
+        },
+        {
+          "name": "spawned_optimizer:git-status",
+          "p50_ms": 3.9690000000000003,
+          "p95_ms": 5.2591660000000005,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:100:append",
+          "p50_ms": 4.802417,
+          "p95_ms": 5.766958,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:100:read",
+          "p50_ms": 0.371042,
+          "p95_ms": 0.56175,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:100:prune",
+          "p50_ms": 4.6834169999999995,
+          "p95_ms": 5.367958,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:1000:append",
+          "p50_ms": 7.296292,
+          "p95_ms": 8.463333,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:1000:read",
+          "p50_ms": 2.800417,
+          "p95_ms": 3.450042,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:1000:prune",
+          "p50_ms": 7.271332999999999,
+          "p95_ms": 8.282167,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:10000:append",
+          "p50_ms": 31.327792,
+          "p95_ms": 33.537,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:10000:read",
+          "p50_ms": 25.626958,
+          "p95_ms": 29.286040999999997,
+          "samples": 20,
+          "unavailable": null
+        },
+        {
+          "name": "ledger:10000:prune",
+          "p50_ms": 30.978167,
+          "p95_ms": 35.364167,
+          "samples": 20,
+          "unavailable": null
+        }
+      ],
+      "schema": 1,
+      "synthetic": true,
+      "warnings": [
+        "Local synthetic measurements are not client scheduling latency or provider savings"
+      ]
+    },
+    "executable": "/private/tmp/kedvio-cli-recovery-20261111/bin/kedvio",
+    "kind": "benchmark",
+    "root": "/private/tmp/kedvio-recovery-benchmark-c3l9wssx/state",
+    "schema": 1
+  },
+  "persistence_profile": {
+    "scope": "local diagnostic of std File::sync_data on 4096-byte files; 12 samples, not a client latency benchmark",
+    "dirty_median_ms": 3.976,
+    "clean_median_ms": 0.001,
+    "note": "Artifact store uses two writes with data synchronization; no durability barriers were removed"
+  },
+  "limits": [
+    "Real tool installation/update/repair is not qualified by synthetic local rollback",
+    "No app changes, PLAN edits, release or public distribution",
+    "Sub-5ms latency, real-provider billing and answer quality remain open"
+  ]
+}

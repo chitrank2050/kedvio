@@ -85,11 +85,6 @@ pub fn run_claude_hook<R: Read, W: Write>(
     if event.get("tool_name").and_then(Value::as_str) != Some("Bash") {
         return;
     }
-    let command = event
-        .get("tool_input")
-        .and_then(|i| i.get("command"))
-        .and_then(Value::as_str)
-        .map(ToString::to_string);
     let Some(response) = event
         .get_mut("tool_response")
         .and_then(Value::as_object_mut)
@@ -119,7 +114,7 @@ pub fn run_claude_hook<R: Read, W: Write>(
 
     let mut final_stdout = final_candidate;
     let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
-    if let Ok(meta) = store.store(stdout, Some("claude"), command.as_deref()) {
+    if let Ok(meta) = store.store(stdout, Some("claude"), None) {
         let saved_bytes = input_bytes.saturating_sub(final_stdout.len() as u64);
         let saved_kb = (saved_bytes as f64) / 1024.0;
         let breadcrumb = if is_toon {
@@ -144,6 +139,9 @@ pub fn run_claude_hook<R: Read, W: Write>(
         if final_stdout.len() + breadcrumb.len() < stdout.len() {
             final_stdout.push_str(&breadcrumb);
         }
+    } else {
+        // A replacement is useful only when its original remains recoverable.
+        return;
     }
 
     let output_bytes = final_stdout.len() as u64;
@@ -313,7 +311,7 @@ mod tests {
         let stdout = line.repeat(20);
         let payload = json!({
             "tool_name": "Bash",
-            "tool_input": { "command": "cargo build" },
+            "tool_input": { "command": "cargo build --token folded-command-secret" },
             "tool_response": {
                 "stdout": stdout,
                 "stderr": "",
@@ -338,10 +336,21 @@ mod tests {
         let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
         let list = store.list().unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].command.as_deref(), Some("cargo build"));
+        assert_eq!(list[0].command, None);
+        let metadata = std::fs::read_to_string(store.meta_path(&list[0].id)).unwrap();
+        assert!(!metadata.contains("command"));
+        assert!(!metadata.contains("folded-command-secret"));
+        assert_eq!(
+            store.load_content(list[0].short_id()).unwrap().as_bytes(),
+            stdout.as_bytes()
+        );
         assert_eq!(list[0].client.as_deref(), Some("claude"));
         let content = store.load_content(&list[0].id).unwrap();
         assert_eq!(content, stdout);
+        assert_eq!(
+            list[0].id,
+            crate::download::checksum::sha256_bytes(stdout.as_bytes())
+        );
     }
 
     #[test]
@@ -361,7 +370,7 @@ mod tests {
 ]"#;
         let payload = json!({
             "tool_name": "Bash",
-            "tool_input": { "command": "curl http://localhost:8080/services" },
+            "tool_input": { "command": "curl --token toon-command-secret http://localhost:8080/services" },
             "tool_response": {
                 "stdout": json_stdout,
                 "stderr": "",
@@ -387,11 +396,40 @@ mod tests {
         let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
         let list = store.list().unwrap();
         assert_eq!(list.len(), 1);
+        assert_eq!(list[0].command, None);
+        let metadata = std::fs::read_to_string(store.meta_path(&list[0].id)).unwrap();
+        assert!(!metadata.contains("command"));
+        assert!(!metadata.contains("toon-command-secret"));
         assert_eq!(
-            list[0].command.as_deref(),
-            Some("curl http://localhost:8080/services")
+            store.load_content(list[0].short_id()).unwrap().as_bytes(),
+            json_stdout.as_bytes()
         );
         let content = store.load_content(&list[0].id).unwrap();
         assert_eq!(content, json_stdout);
+        assert_eq!(
+            list[0].id,
+            crate::download::checksum::sha256_bytes(json_stdout.as_bytes())
+        );
+    }
+
+    #[test]
+    fn hook_preserves_original_when_artifact_storage_fails() {
+        let directory = tempfile::tempdir().expect("tempdir");
+        let paths = crate::core::paths::KedvioPaths::from_root(directory.path().into());
+        std::fs::write(&paths.optimizer_enabled, b"enabled\n").expect("marker");
+        std::fs::write(&paths.artifacts, b"blocked store").expect("blocked store");
+        let payload = json!({
+            "tool_name": "Bash",
+            "tool_input": { "command": "cargo build --token command-secret" },
+            "tool_response": { "stdout": "warning: repeated diagnostic\n".repeat(20) }
+        });
+        let mut output = Vec::new();
+        run_claude_hook(
+            &paths,
+            Cursor::new(serde_json::to_vec(&payload).unwrap()),
+            &mut output,
+        );
+        assert!(output.is_empty());
+        assert_eq!(std::fs::read(&paths.artifacts).unwrap(), b"blocked store");
     }
 }

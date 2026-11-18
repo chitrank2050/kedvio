@@ -5,6 +5,10 @@ use std::path::PathBuf;
 /// Errors returned by kedvio operations.
 #[derive(thiserror::Error, Debug)]
 pub enum KedvioError {
+    /// Reviewed management failed without exposing configuration contents.
+    #[cfg(unix)]
+    #[error("{0}")]
+    Management(#[from] crate::management::error::Error),
     /// Separately opted-in transcript ingestion failed without exposing source content.
     #[cfg(unix)]
     #[error("{0}")]

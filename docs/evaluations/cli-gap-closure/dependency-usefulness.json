@@ -1,0 +1,2849 @@
+{
+  "schema": 1,
+  "date": "2026-11-12",
+  "base": "daea67b",
+  "scope": "Priority 4 bounded dependency discovery and context availability; no model-answer or universal resolution guarantee",
+  "build": {
+    "binary": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+    "binary_sha256": "fa5e514376e3046a37ed8c35c67a1c5a2b7c9672a67c73a6d04327df09e5729d",
+    "version": "0.3.2",
+    "command": "cargo install --path . --root /private/tmp/kedvio-cli-map-qualified-20261112 --locked --offline",
+    "built_with_uncommitted_source": true,
+    "source_files_sha256": {
+      "src/commands/map/resolve.rs": "714e93a3f2d13837ea082ba4f4b6d69446878eaa980ce1b01c936c07ef01e62f",
+      "src/commands/map/resolve/rust.rs": "7ca888e92b7aa31bf0594d13530f66f6e966294692d3a635b88f1bb67d2bf9e8",
+      "tests/map_python_packages_test.rs": "65765b3da4902f8ff8bbe685df01056b007d46639a6a10e050dcca51225f1a61",
+      "tests/map_rust_bindings_test.rs": "5b9ca501f1051fb97e429080aa00aff155609ac1fe7ff39d4a9e87855080bf7c"
+    },
+    "source_commit": "e666ad3cd3fe38b4a03ae3cf3bdd113c70fe9311"
+  },
+  "approved_contract": {
+    "python": "Contiguous regular packages under source containers or at selected root; no namespace/sys.path/absolute-root inference",
+    "rust": "Explicit local bindings,16 hops,known tree; root-only bare paths,nested explicit anchors; cycle/ambiguity/attributed/glob forwarding rejected",
+    "approval": "User approved bounded Rust extension in chat; Python fixes restore regular-package behavior"
+  },
+  "quality": {
+    "fmt": "passed",
+    "all_target_clippy_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "rust_tests": {
+      "passed": 677,
+      "ignored": 3,
+      "suites": 79,
+      "seconds": 97.24
+    },
+    "comparison_controls": 17,
+    "latency_boundary_controls": 5,
+    "docs_entrypoints": 30,
+    "docs_links_and_fragments": 95,
+    "frozen_PLAN_app_manifest_release_policy": "unchanged",
+    "independent_review": "Initial resource finding fixed; no remaining Important/Critical findings; reviewer did not independently run all gates"
+  },
+  "parser_resource_regression": {
+    "before_inspections": 25005001,
+    "input_tokens": 5001,
+    "after_bound": "<=3*input tokens for statement boundary scans; terminated/unterminated repeated-use fixtures",
+    "method": "Deterministic actual scan observer, no wall-time assertion"
+  },
+  "questions_unchanged_sha256": "1a7156e89b0c581bdf95a133ce80e2efdda42c819176d46a19f62b9c19016d4a",
+  "summary": [
+    {
+      "question": "rust-set-expiration",
+      "required_files": 2,
+      "discovered_before": 1,
+      "discovered_after": 2,
+      "map_guided_facts_before": 2,
+      "map_guided_facts_after": 3,
+      "map_guided_missing_facts_after": [],
+      "reviewer_files_pack_missing_facts": []
+    },
+    {
+      "question": "python-get-session",
+      "required_files": 2,
+      "discovered_before": 1,
+      "discovered_after": 2,
+      "map_guided_facts_before": 1,
+      "map_guided_facts_after": 1,
+      "map_guided_missing_facts_after": [
+        "preparation",
+        "send"
+      ],
+      "reviewer_files_pack_missing_facts": []
+    },
+    {
+      "question": "typescript-priority-insertion",
+      "required_files": 2,
+      "discovered_before": 2,
+      "discovered_after": 2,
+      "map_guided_facts_before": 0,
+      "map_guided_facts_after": 0,
+      "map_guided_missing_facts_after": [
+        "tail-priority",
+        "binary-insertion",
+        "equal-priority-position"
+      ],
+      "reviewer_files_pack_missing_facts": []
+    }
+  ],
+  "before": {
+    "schema": 1,
+    "binary": "/private/tmp/kedvio-cli-release-ready-20261112/bin/kedvio",
+    "binary_sha256": "9a38390ff5fe010e79d8293a57d05d073a2f67e8b70cd937dfbefbbe85e77452",
+    "questions_sha256": "1a7156e89b0c581bdf95a133ce80e2efdda42c819176d46a19f62b9c19016d4a",
+    "cases": [
+      {
+        "id": "rust-set-expiration",
+        "question": "How does SET parse a millisecond expiry, pass it to the database, and convert it into a deadline?",
+        "provenance": {
+          "repository": "tokio-rs/mini-redis",
+          "commit": "3d93b42bc363220f85af4fc9e1bebd35b588a4a3",
+          "archive_sha256": "2959ff55744add5a1b4c9157ac7d5bc14709bc43e5ed4600ad06883c03133203"
+        },
+        "manifest_sha256": "7839754ac090cd1df3ce6d890ea0bbde5676e445c124d0319be1b5ca9c4765fc",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1997,
+            "estimated_tokens": 500,
+            "seconds": 0.016424,
+            "mode": "global_map",
+            "selected_files": [
+              "src/frame.rs",
+              "src/lib.rs",
+              "src/bin/cli.rs",
+              "src/bin/server.rs",
+              "src/clients/blocking_client.rs",
+              "src/clients/buffered_client.rs",
+              "src/db.rs"
+            ],
+            "missing_files": [
+              "src/cmd/set.rs"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 47806,
+            "estimated_tokens": 11952,
+            "seconds": 0.018415,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "src/bin/cli.rs",
+              "src/bin/server.rs",
+              "src/clients/blocking_client.rs",
+              "src/clients/buffered_client.rs",
+              "src/clients/client.rs",
+              "src/clients/mod.rs",
+              "src/cmd/get.rs",
+              "src/cmd/mod.rs",
+              "src/cmd/ping.rs",
+              "src/cmd/publish.rs",
+              "src/cmd/set.rs",
+              "src/cmd/subscribe.rs",
+              "src/cmd/unknown.rs",
+              "src/connection.rs",
+              "src/db.rs",
+              "src/frame.rs",
+              "src/lib.rs",
+              "src/parse.rs",
+              "src/server.rs",
+              "src/shutdown.rs"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "milliseconds",
+              "handoff",
+              "deadline"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/cmd/set.rs",
+                "--include",
+                "src/db.rs"
+              ],
+              "serialized_bytes": 20348,
+              "estimated_tokens": 5087,
+              "seconds": 0.012632,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 68154
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "src/cmd/set.rs"
+            ],
+            "serialized_bytes": 1991,
+            "estimated_tokens": 498,
+            "seconds": 0.014475,
+            "mode": "focused_map",
+            "selected_files": [
+              "src/cmd/set.rs",
+              "src/frame.rs",
+              "src/lib.rs",
+              "src/bin/cli.rs",
+              "src/bin/server.rs",
+              "src/clients/blocking_client.rs",
+              "src/clients/buffered_client.rs"
+            ],
+            "missing_files": [
+              "src/db.rs"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/cmd/set.rs",
+              "--include",
+              "src/db.rs"
+            ],
+            "serialized_bytes": 20348,
+            "estimated_tokens": 5087,
+            "seconds": 0.010994,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "src/cmd/set.rs",
+              "src/db.rs"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 20348
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/cmd/set.rs",
+              "--include",
+              "src/frame.rs",
+              "--include",
+              "src/lib.rs",
+              "--include",
+              "src/bin/cli.rs",
+              "--include",
+              "src/bin/server.rs",
+              "--include",
+              "src/clients/blocking_client.rs",
+              "--include",
+              "src/clients/buffered_client.rs"
+            ],
+            "serialized_bytes": 38760,
+            "estimated_tokens": 9690,
+            "seconds": 0.012737,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "src/bin/cli.rs",
+              "src/bin/server.rs",
+              "src/clients/blocking_client.rs",
+              "src/clients/buffered_client.rs",
+              "src/cmd/set.rs",
+              "src/frame.rs",
+              "src/lib.rs"
+            ],
+            "missing_files": [
+              "src/db.rs"
+            ],
+            "missing_facts": [
+              "deadline"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/rust",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/db.rs"
+              ],
+              "serialized_bytes": 14600,
+              "estimated_tokens": 3650,
+              "seconds": 0.011262,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 53360
+          }
+        ]
+      },
+      {
+        "id": "python-get-session",
+        "question": "How does the public GET helper create a temporary session, prepare a request and send it?",
+        "provenance": {
+          "repository": "psf/requests",
+          "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+          "archive_sha256": "53195693070a892c284d7a60b0f4e762348b36b57427576985338f12b082cff2"
+        },
+        "manifest_sha256": "e7696b8de843c7156d7e44a754de44fbce580b9754403f7e29cbf0d36966e351",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1956,
+            "estimated_tokens": 489,
+            "seconds": 0.016728,
+            "mode": "global_map",
+            "selected_files": [
+              "src/requests/__init__.py",
+              "src/requests/__version__.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/_types.py",
+              "src/requests/adapters.py",
+              "src/requests/api.py"
+            ],
+            "missing_files": [
+              "src/requests/sessions.py"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 47354,
+            "estimated_tokens": 11839,
+            "seconds": 0.018549,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "src/requests/__init__.py",
+              "src/requests/__version__.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/_types.py",
+              "src/requests/adapters.py",
+              "src/requests/api.py",
+              "src/requests/auth.py",
+              "src/requests/certs.py",
+              "src/requests/compat.py",
+              "src/requests/cookies.py",
+              "src/requests/exceptions.py",
+              "src/requests/help.py",
+              "src/requests/hooks.py",
+              "src/requests/models.py",
+              "src/requests/packages.py",
+              "src/requests/sessions.py",
+              "src/requests/status_codes.py",
+              "src/requests/structures.py",
+              "src/requests/utils.py"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "temporary-session",
+              "preparation",
+              "send"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/requests/api.py",
+                "--include",
+                "src/requests/sessions.py"
+              ],
+              "serialized_bytes": 42936,
+              "estimated_tokens": 10734,
+              "seconds": 0.012629,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 90290
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "src/requests/api.py"
+            ],
+            "serialized_bytes": 1940,
+            "estimated_tokens": 485,
+            "seconds": 0.018169,
+            "mode": "focused_map",
+            "selected_files": [
+              "src/requests/api.py",
+              "src/requests/__init__.py",
+              "src/requests/__version__.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/_types.py",
+              "src/requests/adapters.py"
+            ],
+            "missing_files": [
+              "src/requests/sessions.py"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/requests/api.py",
+              "--include",
+              "src/requests/sessions.py"
+            ],
+            "serialized_bytes": 42936,
+            "estimated_tokens": 10734,
+            "seconds": 0.013203,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "src/requests/api.py",
+              "src/requests/sessions.py"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 42936
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/requests/api.py",
+              "--include",
+              "src/requests/__init__.py",
+              "--include",
+              "src/requests/__version__.py",
+              "--include",
+              "src/requests/_internal_utils.py",
+              "--include",
+              "src/requests/_types.py",
+              "--include",
+              "src/requests/adapters.py"
+            ],
+            "serialized_bytes": 24179,
+            "estimated_tokens": 6045,
+            "seconds": 0.011861,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "src/requests/__init__.py",
+              "src/requests/__version__.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/_types.py",
+              "src/requests/adapters.py",
+              "src/requests/api.py"
+            ],
+            "missing_files": [
+              "src/requests/sessions.py"
+            ],
+            "missing_facts": [
+              "preparation",
+              "send"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/python",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/requests/sessions.py"
+              ],
+              "serialized_bytes": 35418,
+              "estimated_tokens": 8855,
+              "seconds": 0.012833,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 59597
+          }
+        ]
+      },
+      {
+        "id": "typescript-priority-insertion",
+        "question": "How are equal-priority tasks appended and the insertion point for a higher priority found?",
+        "provenance": {
+          "repository": "sindresorhus/p-queue",
+          "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8",
+          "archive_sha256": "a01d53fcabbb21aacdb455d8bea096b9340430c1f7a406919c42d93f09ca81b1"
+        },
+        "manifest_sha256": "a39951ae719c144e9c95e08d8c5c6b9ba5b841333c798b2f0d52e9a5a3289de6",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1998,
+            "estimated_tokens": 500,
+            "seconds": 0.012292,
+            "mode": "global_map",
+            "selected_files": [
+              "source/queue.ts",
+              "source/priority-queue.ts",
+              "source/options.ts",
+              "source/lower-bound.ts",
+              "source/index.ts"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 2726,
+            "estimated_tokens": 682,
+            "seconds": 0.01359,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "source/index.ts",
+              "source/lower-bound.ts",
+              "source/options.ts",
+              "source/priority-queue.ts",
+              "source/queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "tail-priority",
+              "binary-insertion",
+              "equal-priority-position"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "source/lower-bound.ts",
+                "--include",
+                "source/priority-queue.ts"
+              ],
+              "serialized_bytes": 5683,
+              "estimated_tokens": 1421,
+              "seconds": 0.010489,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 8409
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "source/priority-queue.ts"
+            ],
+            "serialized_bytes": 1998,
+            "estimated_tokens": 500,
+            "seconds": 0.011512,
+            "mode": "focused_map",
+            "selected_files": [
+              "source/priority-queue.ts",
+              "source/queue.ts",
+              "source/options.ts",
+              "source/lower-bound.ts",
+              "source/index.ts"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "source/priority-queue.ts",
+              "--include",
+              "source/lower-bound.ts"
+            ],
+            "serialized_bytes": 5683,
+            "estimated_tokens": 1421,
+            "seconds": 0.009985,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "source/lower-bound.ts",
+              "source/priority-queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 5683
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "source/priority-queue.ts",
+              "--include",
+              "source/queue.ts",
+              "--include",
+              "source/options.ts",
+              "--include",
+              "source/lower-bound.ts",
+              "--include",
+              "source/index.ts"
+            ],
+            "serialized_bytes": 2726,
+            "estimated_tokens": 682,
+            "seconds": 0.012393,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "source/index.ts",
+              "source/lower-bound.ts",
+              "source/options.ts",
+              "source/priority-queue.ts",
+              "source/queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "tail-priority",
+              "binary-insertion",
+              "equal-priority-position"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-kb40ozky/typescript",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "source/lower-bound.ts",
+                "--include",
+                "source/priority-queue.ts"
+              ],
+              "serialized_bytes": 5683,
+              "estimated_tokens": 1421,
+              "seconds": 0.009353,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 8409
+          }
+        ]
+      }
+    ],
+    "limits": [
+      "No model answers, semantic-equivalence claims, or Aider/Repomix selection comparison",
+      "Focus and required files are reviewed inputs, not automatically inferred from natural language",
+      "Tokens use ceil(serialized UTF-8 bytes/4), not a provider tokenizer; one timing observation per command"
+    ]
+  },
+  "after": {
+    "schema": 1,
+    "binary": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+    "binary_sha256": "fa5e514376e3046a37ed8c35c67a1c5a2b7c9672a67c73a6d04327df09e5729d",
+    "questions_sha256": "1a7156e89b0c581bdf95a133ce80e2efdda42c819176d46a19f62b9c19016d4a",
+    "cases": [
+      {
+        "id": "rust-set-expiration",
+        "question": "How does SET parse a millisecond expiry, pass it to the database, and convert it into a deadline?",
+        "provenance": {
+          "repository": "tokio-rs/mini-redis",
+          "commit": "3d93b42bc363220f85af4fc9e1bebd35b588a4a3",
+          "archive_sha256": "2959ff55744add5a1b4c9157ac7d5bc14709bc43e5ed4600ad06883c03133203"
+        },
+        "manifest_sha256": "7839754ac090cd1df3ce6d890ea0bbde5676e445c124d0319be1b5ca9c4765fc",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1978,
+            "estimated_tokens": 495,
+            "seconds": 0.392867,
+            "mode": "global_map",
+            "selected_files": [
+              "src/frame.rs",
+              "src/connection.rs",
+              "src/parse.rs",
+              "src/db.rs",
+              "src/shutdown.rs",
+              "src/lib.rs"
+            ],
+            "missing_files": [
+              "src/cmd/set.rs"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 47806,
+            "estimated_tokens": 11952,
+            "seconds": 0.016459,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "src/bin/cli.rs",
+              "src/bin/server.rs",
+              "src/clients/blocking_client.rs",
+              "src/clients/buffered_client.rs",
+              "src/clients/client.rs",
+              "src/clients/mod.rs",
+              "src/cmd/get.rs",
+              "src/cmd/mod.rs",
+              "src/cmd/ping.rs",
+              "src/cmd/publish.rs",
+              "src/cmd/set.rs",
+              "src/cmd/subscribe.rs",
+              "src/cmd/unknown.rs",
+              "src/connection.rs",
+              "src/db.rs",
+              "src/frame.rs",
+              "src/lib.rs",
+              "src/parse.rs",
+              "src/server.rs",
+              "src/shutdown.rs"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "milliseconds",
+              "handoff",
+              "deadline"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/cmd/set.rs",
+                "--include",
+                "src/db.rs"
+              ],
+              "serialized_bytes": 20348,
+              "estimated_tokens": 5087,
+              "seconds": 0.010477,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 68154
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "src/cmd/set.rs"
+            ],
+            "serialized_bytes": 1921,
+            "estimated_tokens": 481,
+            "seconds": 0.013984,
+            "mode": "focused_map",
+            "selected_files": [
+              "src/cmd/set.rs",
+              "src/frame.rs",
+              "src/connection.rs",
+              "src/parse.rs",
+              "src/db.rs",
+              "src/shutdown.rs"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/cmd/set.rs",
+              "--include",
+              "src/db.rs"
+            ],
+            "serialized_bytes": 20348,
+            "estimated_tokens": 5087,
+            "seconds": 0.009914,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "src/cmd/set.rs",
+              "src/db.rs"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 20348
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/rust",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/cmd/set.rs",
+              "--include",
+              "src/frame.rs",
+              "--include",
+              "src/connection.rs",
+              "--include",
+              "src/parse.rs",
+              "--include",
+              "src/db.rs",
+              "--include",
+              "src/shutdown.rs"
+            ],
+            "serialized_bytes": 47033,
+            "estimated_tokens": 11759,
+            "seconds": 0.01108,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "src/cmd/set.rs",
+              "src/connection.rs",
+              "src/db.rs",
+              "src/frame.rs",
+              "src/parse.rs",
+              "src/shutdown.rs"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 47033
+          }
+        ]
+      },
+      {
+        "id": "python-get-session",
+        "question": "How does the public GET helper create a temporary session, prepare a request and send it?",
+        "provenance": {
+          "repository": "psf/requests",
+          "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+          "archive_sha256": "53195693070a892c284d7a60b0f4e762348b36b57427576985338f12b082cff2"
+        },
+        "manifest_sha256": "e7696b8de843c7156d7e44a754de44fbce580b9754403f7e29cbf0d36966e351",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1989,
+            "estimated_tokens": 498,
+            "seconds": 0.017519,
+            "mode": "global_map",
+            "selected_files": [
+              "src/requests/compat.py",
+              "src/requests/structures.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/__version__.py",
+              "src/requests/_types.py",
+              "src/requests/cookies.py"
+            ],
+            "missing_files": [
+              "src/requests/api.py",
+              "src/requests/sessions.py"
+            ],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 47354,
+            "estimated_tokens": 11839,
+            "seconds": 0.018746,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "src/requests/__init__.py",
+              "src/requests/__version__.py",
+              "src/requests/_internal_utils.py",
+              "src/requests/_types.py",
+              "src/requests/adapters.py",
+              "src/requests/api.py",
+              "src/requests/auth.py",
+              "src/requests/certs.py",
+              "src/requests/compat.py",
+              "src/requests/cookies.py",
+              "src/requests/exceptions.py",
+              "src/requests/help.py",
+              "src/requests/hooks.py",
+              "src/requests/models.py",
+              "src/requests/packages.py",
+              "src/requests/sessions.py",
+              "src/requests/status_codes.py",
+              "src/requests/structures.py",
+              "src/requests/utils.py"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "temporary-session",
+              "preparation",
+              "send"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/requests/api.py",
+                "--include",
+                "src/requests/sessions.py"
+              ],
+              "serialized_bytes": 42936,
+              "estimated_tokens": 10734,
+              "seconds": 0.011162,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 90290
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "src/requests/api.py"
+            ],
+            "serialized_bytes": 1954,
+            "estimated_tokens": 489,
+            "seconds": 0.016588,
+            "mode": "focused_map",
+            "selected_files": [
+              "src/requests/api.py",
+              "src/requests/models.py",
+              "src/requests/sessions.py",
+              "src/requests/__init__.py"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/requests/api.py",
+              "--include",
+              "src/requests/sessions.py"
+            ],
+            "serialized_bytes": 42936,
+            "estimated_tokens": 10734,
+            "seconds": 0.011443,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "src/requests/api.py",
+              "src/requests/sessions.py"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 42936
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "src/requests/api.py",
+              "--include",
+              "src/requests/models.py",
+              "--include",
+              "src/requests/sessions.py",
+              "--include",
+              "src/requests/__init__.py"
+            ],
+            "serialized_bytes": 16929,
+            "estimated_tokens": 4233,
+            "seconds": 0.016032,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "src/requests/__init__.py",
+              "src/requests/api.py",
+              "src/requests/models.py",
+              "src/requests/sessions.py"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "preparation",
+              "send"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/python",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "src/requests/sessions.py"
+              ],
+              "serialized_bytes": 35418,
+              "estimated_tokens": 8855,
+              "seconds": 0.015882,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 52347
+          }
+        ]
+      },
+      {
+        "id": "typescript-priority-insertion",
+        "question": "How are equal-priority tasks appended and the insertion point for a higher priority found?",
+        "provenance": {
+          "repository": "sindresorhus/p-queue",
+          "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8",
+          "archive_sha256": "a01d53fcabbb21aacdb455d8bea096b9340430c1f7a406919c42d93f09ca81b1"
+        },
+        "manifest_sha256": "a39951ae719c144e9c95e08d8c5c6b9ba5b841333c798b2f0d52e9a5a3289de6",
+        "rows": [
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+              "--json",
+              "--max-tokens",
+              "500"
+            ],
+            "serialized_bytes": 1998,
+            "estimated_tokens": 500,
+            "seconds": 0.013855,
+            "mode": "global_map",
+            "selected_files": [
+              "source/queue.ts",
+              "source/priority-queue.ts",
+              "source/options.ts",
+              "source/lower-bound.ts",
+              "source/index.ts"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000"
+            ],
+            "serialized_bytes": 2726,
+            "estimated_tokens": 682,
+            "seconds": 0.015637,
+            "mode": "whole_subset_pack",
+            "selection_source": "workspace",
+            "selected_files": [
+              "source/index.ts",
+              "source/lower-bound.ts",
+              "source/options.ts",
+              "source/priority-queue.ts",
+              "source/queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "tail-priority",
+              "binary-insertion",
+              "equal-priority-position"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "source/lower-bound.ts",
+                "--include",
+                "source/priority-queue.ts"
+              ],
+              "serialized_bytes": 5683,
+              "estimated_tokens": 1421,
+              "seconds": 0.013163,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 8409
+          },
+          {
+            "arguments": [
+              "map",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+              "--json",
+              "--max-tokens",
+              "500",
+              "--focus",
+              "source/priority-queue.ts"
+            ],
+            "serialized_bytes": 1998,
+            "estimated_tokens": 500,
+            "seconds": 0.031059,
+            "mode": "focused_map",
+            "selected_files": [
+              "source/priority-queue.ts",
+              "source/queue.ts",
+              "source/options.ts",
+              "source/lower-bound.ts",
+              "source/index.ts"
+            ],
+            "missing_files": [],
+            "fact_availability": "not scored: maps are declaration summaries"
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "source/priority-queue.ts",
+              "--include",
+              "source/lower-bound.ts"
+            ],
+            "serialized_bytes": 5683,
+            "estimated_tokens": 1421,
+            "seconds": 0.028567,
+            "mode": "reviewed_files_pack",
+            "selection_source": "reviewer_required_files",
+            "selected_files": [
+              "source/lower-bound.ts",
+              "source/priority-queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [],
+            "total_bytes_with_followup": 5683
+          },
+          {
+            "arguments": [
+              "pack",
+              "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+              "--format",
+              "json",
+              "--max-tokens",
+              "12000",
+              "--include",
+              "source/priority-queue.ts",
+              "--include",
+              "source/queue.ts",
+              "--include",
+              "source/options.ts",
+              "--include",
+              "source/lower-bound.ts",
+              "--include",
+              "source/index.ts"
+            ],
+            "serialized_bytes": 2726,
+            "estimated_tokens": 682,
+            "seconds": 0.025759,
+            "mode": "focused_map_files_pack",
+            "selection_source": "focused_map_records",
+            "selected_files": [
+              "source/index.ts",
+              "source/lower-bound.ts",
+              "source/options.ts",
+              "source/priority-queue.ts",
+              "source/queue.ts"
+            ],
+            "missing_files": [],
+            "missing_facts": [
+              "tail-priority",
+              "binary-insertion",
+              "equal-priority-position"
+            ],
+            "followup": {
+              "arguments": [
+                "pack",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-usefulness-d2ahbbvh/typescript",
+                "--format",
+                "json",
+                "--max-tokens",
+                "12000",
+                "--include",
+                "source/lower-bound.ts",
+                "--include",
+                "source/priority-queue.ts"
+              ],
+              "serialized_bytes": 5683,
+              "estimated_tokens": 1421,
+              "seconds": 0.013139,
+              "remaining_missing_facts": [],
+              "selection_source": "reviewer_missing_fact_files"
+            },
+            "total_bytes_with_followup": 8409
+          }
+        ]
+      }
+    ],
+    "limits": [
+      "No model answers, semantic-equivalence claims, or Aider/Repomix selection comparison",
+      "Focus and required files are reviewed inputs, not automatically inferred from natural language",
+      "Tokens use ceil(serialized UTF-8 bytes/4), not a provider tokenizer; one timing observation per command"
+    ]
+  },
+  "installed": {
+    "schema": 1,
+    "version": "kedvio 0.3.2",
+    "binary": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+    "binary_sha256": "fa5e514376e3046a37ed8c35c67a1c5a2b7c9672a67c73a6d04327df09e5729d",
+    "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "checks": {
+      "compact_restore_drift_format_and_no_false_savings": "pass",
+      "selection_manifest_and_fail_closed_output": "pass",
+      "focused_map": "pass",
+      "shared_scalar_table_encoder": "pass"
+    },
+    "plugin_acceptance": {
+      "status": "passed",
+      "node": "/Users/chitrank/.nvm/versions/node/v24.14.0/bin/node",
+      "node_version": "v24.14.0",
+      "supported_table": "pass",
+      "unsupported_original": "pass",
+      "timeout_original_and_child_exit": "pass",
+      "deadline_ms": 250,
+      "timeout_observed_ms": 274.952,
+      "scope": "installed generated plugin under Node; client-native lifecycle is separate"
+    },
+    "lifecycle_acceptance": {
+      "status": "passed",
+      "commands": [
+        {
+          "arguments": [
+            "setup",
+            "--client",
+            "claude",
+            "--dry-run",
+            "--yes",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "enable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "enable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "enable",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/lifecycle-home/synthetic-transcripts",
+            "--history",
+            "existing"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "repair",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--yes"
+          ],
+          "exit_code": 0
+        }
+      ],
+      "checks": [
+        "setup_preview",
+        "optimizer_drift_retry",
+        "independent_consent",
+        "local_retained_version_rollback",
+        "repair_preview",
+        "uninstall_preserves_user_data"
+      ],
+      "limitations": [
+        "No real tool download, update or repair installation was exercised",
+        "Rollback directories are synthetic; no artifact compatibility claim"
+      ]
+    },
+    "management_recovery": {
+      "status": "passed",
+      "cases": [
+        {
+          "check": "partial_failure_recovery",
+          "status": "passed",
+          "commands": [
+            {
+              "arguments": [
+                "manage",
+                "plan",
+                "--action",
+                "remove-tool",
+                "--tool-id",
+                "ponytail",
+                "--managed-client",
+                "codex",
+                "--client-executable",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "effects": [
+                  {
+                    "change": "remove-tool Ponytail (catalog target 1.0.0); preserve unselected registrations, manual entries and measurement data. Removed owned files are retained in private backups",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state/tools/ponytail"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.codex/config.toml"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.codex/AGENTS.md"
+                  },
+                  {
+                    "change": "Retain configuration backups and removed owned tool files for recovery",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state/backups"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zshenv"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zprofile"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zshrc"
+                  },
+                  {
+                    "change": "Invoke this selected client for native plugin management; upstream plugin-store changes are client-owned and can partially complete",
+                    "network": true,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client"
+                  }
+                ],
+                "executable": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+                "expires_at": 1794478130,
+                "id": "9200e7c199e696b0db3ebd80ade125be",
+                "request": {
+                  "action": "remove-tool",
+                  "client_executable": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client",
+                  "clients": [
+                    "codex"
+                  ],
+                  "tool_id": "ponytail"
+                },
+                "root": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state",
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "9200e7c199e696b0db3ebd80ade125be",
+                "--json"
+              ],
+              "exit_code": 1,
+              "result": {
+                "committed": [],
+                "id": "9200e7c199e696b0db3ebd80ade125be",
+                "message": "Operation could not be verified; inspect configuration before further changes",
+                "schema": 1,
+                "status": "partial"
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "9200e7c199e696b0db3ebd80ade125be",
+                "--json"
+              ],
+              "exit_code": 1,
+              "result": {
+                "committed": [],
+                "id": "9200e7c199e696b0db3ebd80ade125be",
+                "message": "Operation could not be verified; inspect configuration before further changes",
+                "schema": 1,
+                "status": "partial"
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "plan",
+                "--action",
+                "remove-tool",
+                "--tool-id",
+                "ponytail",
+                "--managed-client",
+                "codex",
+                "--client-executable",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "effects": [
+                  {
+                    "change": "remove-tool Ponytail (catalog target 1.0.0); preserve unselected registrations, manual entries and measurement data. Removed owned files are retained in private backups",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state/tools/ponytail"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.codex/config.toml"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.codex/AGENTS.md"
+                  },
+                  {
+                    "change": "Retain configuration backups and removed owned tool files for recovery",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state/backups"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zshenv"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zprofile"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/.zshrc"
+                  },
+                  {
+                    "change": "Invoke this selected client for native plugin management; upstream plugin-store changes are client-owned and can partially complete",
+                    "network": true,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client"
+                  }
+                ],
+                "executable": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+                "expires_at": 1794478130,
+                "id": "1f425cd2719ab8ba5027004a96ca93cb",
+                "request": {
+                  "action": "remove-tool",
+                  "client_executable": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/fixture-client",
+                  "clients": [
+                    "codex"
+                  ],
+                  "tool_id": "ponytail"
+                },
+                "root": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/partial-management/state",
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "1f425cd2719ab8ba5027004a96ca93cb",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "committed": [
+                  "remove-tool:ponytail:codex",
+                  "retained-removed-tool:ponytail",
+                  "selected_tool_lifecycle"
+                ],
+                "id": "1f425cd2719ab8ba5027004a96ca93cb",
+                "message": null,
+                "schema": 1,
+                "status": "completed"
+              }
+            }
+          ]
+        },
+        {
+          "check": "interrupted_recovery",
+          "status": "passed",
+          "commands": [
+            {
+              "arguments": [
+                "manage",
+                "plan",
+                "--action",
+                "remove-tool",
+                "--tool-id",
+                "ponytail",
+                "--managed-client",
+                "codex",
+                "--client-executable",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "effects": [
+                  {
+                    "change": "remove-tool Ponytail (catalog target 1.0.0); preserve unselected registrations, manual entries and measurement data. Removed owned files are retained in private backups",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state/tools/ponytail"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.codex/config.toml"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.codex/AGENTS.md"
+                  },
+                  {
+                    "change": "Retain configuration backups and removed owned tool files for recovery",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state/backups"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zshenv"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zprofile"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zshrc"
+                  },
+                  {
+                    "change": "Invoke this selected client for native plugin management; upstream plugin-store changes are client-owned and can partially complete",
+                    "network": true,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client"
+                  }
+                ],
+                "executable": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+                "expires_at": 1794478130,
+                "id": "7d4bf0019bc0dc53778c7eca5ae879fb",
+                "request": {
+                  "action": "remove-tool",
+                  "client_executable": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client",
+                  "clients": [
+                    "codex"
+                  ],
+                  "tool_id": "ponytail"
+                },
+                "root": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state",
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "operation",
+                "--id",
+                "7d4bf0019bc0dc53778c7eca5ae879fb",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "committed": [],
+                "id": "7d4bf0019bc0dc53778c7eca5ae879fb",
+                "message": null,
+                "schema": 1,
+                "status": "running"
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "7d4bf0019bc0dc53778c7eca5ae879fb",
+                "--json"
+              ],
+              "exit_code": 1,
+              "result": {
+                "error": {
+                  "code": "recovery_required",
+                  "message": "recovery_required: inspect the partial operation before applying again"
+                },
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "7d4bf0019bc0dc53778c7eca5ae879fb",
+                "--json"
+              ],
+              "exit_code": 1,
+              "result": {
+                "error": {
+                  "code": "recovery_required",
+                  "message": "recovery_required: inspect the partial operation before applying again"
+                },
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "plan",
+                "--action",
+                "remove-tool",
+                "--tool-id",
+                "ponytail",
+                "--managed-client",
+                "codex",
+                "--client-executable",
+                "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "effects": [
+                  {
+                    "change": "remove-tool Ponytail (catalog target 1.0.0); preserve unselected registrations, manual entries and measurement data. Removed owned files are retained in private backups",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state/tools/ponytail"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.codex/config.toml"
+                  },
+                  {
+                    "change": "Review receipt-owned Ponytail configuration for codex; back up and verify each write",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.codex/AGENTS.md"
+                  },
+                  {
+                    "change": "Retain configuration backups and removed owned tool files for recovery",
+                    "network": false,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state/backups"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zshenv"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zprofile"
+                  },
+                  {
+                    "change": "Adjust only selected managed tool PATH entries when applicable; preserve unrelated shell content",
+                    "network": false,
+                    "path": "/private/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/.zshrc"
+                  },
+                  {
+                    "change": "Invoke this selected client for native plugin management; upstream plugin-store changes are client-owned and can partially complete",
+                    "network": true,
+                    "path": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client"
+                  }
+                ],
+                "executable": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+                "expires_at": 1794478131,
+                "id": "34d0c1f1dd2554b4bebb694117244ebc",
+                "request": {
+                  "action": "remove-tool",
+                  "client_executable": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/fixture-client",
+                  "clients": [
+                    "codex"
+                  ],
+                  "tool_id": "ponytail"
+                },
+                "root": "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-r3l_2h6h/interrupted-management/state",
+                "schema": 1
+              }
+            },
+            {
+              "arguments": [
+                "manage",
+                "apply",
+                "--id",
+                "34d0c1f1dd2554b4bebb694117244ebc",
+                "--json"
+              ],
+              "exit_code": 0,
+              "result": {
+                "committed": [
+                  "remove-tool:ponytail:codex",
+                  "retained-removed-tool:ponytail",
+                  "selected_tool_lifecycle"
+                ],
+                "id": "34d0c1f1dd2554b4bebb694117244ebc",
+                "message": null,
+                "schema": 1,
+                "status": "completed"
+              }
+            }
+          ]
+        }
+      ],
+      "scope": "real installed CLI with invented plugin receipt and fixture command; no native plugin service or personal client profiles"
+    },
+    "reset_privacy": {
+      "local_reset_keeps_external_rtk": "pass",
+      "explicit_reset_arguments": "pass",
+      "external_failure_reports_local_completion": "pass",
+      "scope": "installed CLI; invented RTK executable/private state; no shared history paths accessed"
+    },
+    "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"
+  },
+  "mcp": {
+    "schema": 1,
+    "date": "2026-11-12T09:53:50.868219+00:00",
+    "binary": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "fa5e514376e3046a37ed8c35c67a1c5a2b7c9672a67c73a6d04327df09e5729d",
+    "installation": {
+      "kind": "cargo_install",
+      "metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab"
+    },
+    "installation_metadata_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "binary_bytes": 6671696,
+    "stable_binary_bytes": 5157040,
+    "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "limits": {
+      "input_bytes": 65536,
+      "encoded_output_bytes": 2097152,
+      "pending_requests": 8,
+      "active_workers": 1
+    },
+    "companion_snapshot_contract": {
+      "result": "pass",
+      "checks": [
+        "missing_is_not_zero",
+        "cache_schema_and_metric",
+        "independent_consent_defaults",
+        "legacy_reports_preserve_bytes_and_estimate_labels",
+        "empty_corrupt_and_future_ledger_are_distinct",
+        "zero_share_has_known_denominator",
+        "partial_share_uses_only_paired_counts",
+        "counts_are_client_separated_and_identity_free",
+        "pricing_and_event_interval_remain_unknown",
+        "snapshot_only_without_source_or_mutation",
+        "disable_preserves_counts",
+        "bad_snapshot_is_unavailable_not_zero"
+      ],
+      "scope": "invented local state; no native app, filesystem watcher or real-provider billing acceptance"
+    },
+    "initialize_seconds": {
+      "samples": [
+        0.003157583996653557,
+        0.0028842920437455177,
+        0.0027815409703180194,
+        0.00348362501244992,
+        0.00310329208150506
+      ],
+      "median": 0.00310329208150506
+    },
+    "parent_idle_rss_bytes": {
+      "samples": [
+        9519104,
+        9519104,
+        9535488,
+        9502720,
+        9486336
+      ],
+      "maximum": 9535488
+    },
+    "worker_start_rss_bytes": {
+      "samples": [
+        7847936,
+        5718016,
+        5914624
+      ],
+      "maximum": 7847936,
+      "scope": "startup samples, not peak-memory bounds"
+    },
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees",
+    "result": "pass"
+  },
+  "latency": {
+    "schema": 1,
+    "binary": "/private/tmp/kedvio-cli-map-qualified-20261112/bin/kedvio",
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "fa5e514376e3046a37ed8c35c67a1c5a2b7c9672a67c73a6d04327df09e5729d",
+    "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+    "platform": "macOS-27.0.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "contract": {
+      "approval": "explicit user approval in chat on November 12, 2026",
+      "passthrough_p95_ms": 10,
+      "durable_transformation_p95_ms": 50,
+      "samples_per_row": 50,
+      "warmups_per_row": 3,
+      "percentile": "nearest rank"
+    },
+    "rows": [
+      {
+        "name": "disabled",
+        "metrics": false,
+        "p50_ms": 4.114958050195128,
+        "p95_ms": 5.445583024993539,
+        "maximum_ms": 5.624333978630602,
+        "samples_ms": [
+          5.2147089736536145,
+          5.152583005838096,
+          4.511917009949684,
+          4.765709047205746,
+          4.832291975617409,
+          5.611749948002398,
+          4.571457975544035,
+          4.228582954965532,
+          4.285625065676868,
+          3.9871250046417117,
+          4.000209039077163,
+          3.9735831087455153,
+          4.963750019669533,
+          4.456374910660088,
+          4.4593330239877105,
+          3.951541963033378,
+          3.847916959784925,
+          3.7533330032601953,
+          3.8187080062925816,
+          3.896040958352387,
+          5.107791046611965,
+          4.373375093564391,
+          3.9463330758735538,
+          3.915125038474798,
+          3.9575831033289433,
+          3.843334037810564,
+          4.350958042778075,
+          3.999584005214274,
+          4.937999998219311,
+          4.450250067748129,
+          3.9058340480551124,
+          3.977083950303495,
+          3.9020839612931013,
+          4.052250063978136,
+          3.87329189106822,
+          3.8842910435050726,
+          4.940749960951507,
+          4.694834002293646,
+          4.1078750509768724,
+          3.987791948020458,
+          3.9552919333800673,
+          3.93295893445611,
+          3.7873329129070044,
+          3.6858340026810765,
+          5.445583024993539,
+          4.92287497036159,
+          5.624333978630602,
+          5.066875019110739,
+          4.122041049413383,
+          4.432791960425675
+        ],
+        "limit_ms": 10,
+        "passed": true,
+        "original_retrieval": "not needed: no replacement"
+      },
+      {
+        "name": "passthrough",
+        "metrics": false,
+        "p50_ms": 4.245062998961657,
+        "p95_ms": 5.01112500205636,
+        "maximum_ms": 5.434749997220933,
+        "samples_ms": [
+          4.662124905735254,
+          4.583791014738381,
+          4.00887499563396,
+          4.2120839934796095,
+          3.9093330269679427,
+          3.89970897231251,
+          3.887249971739948,
+          3.8113329792395234,
+          4.3685410637408495,
+          4.769833059981465,
+          4.71658306196332,
+          4.033584031276405,
+          3.9273749571293592,
+          3.743582987226546,
+          3.9813750190660357,
+          3.8482920499518514,
+          4.659708007238805,
+          4.400834091939032,
+          3.9393330225721,
+          3.842083038762212,
+          3.8018330233171582,
+          3.6704589147120714,
+          4.055375000461936,
+          3.822374972514808,
+          4.4839580077677965,
+          5.01112500205636,
+          4.344457993283868,
+          3.964166040532291,
+          4.657749901525676,
+          4.147708066739142,
+          4.409500048495829,
+          4.012166988104582,
+          5.407624994404614,
+          4.8454999923706055,
+          4.399040946736932,
+          4.504875047132373,
+          4.158583004027605,
+          4.202375072054565,
+          4.17724996805191,
+          4.48195799253881,
+          4.5813750475645065,
+          4.426750005222857,
+          4.168833023868501,
+          4.315249971114099,
+          4.777791094966233,
+          4.34108404442668,
+          4.512874991632998,
+          5.434749997220933,
+          4.278042004443705,
+          3.8979999953880906
+        ],
+        "limit_ms": 10,
+        "passed": true,
+        "original_retrieval": "not needed: no replacement"
+      },
+      {
+        "name": "fold_reused",
+        "metrics": false,
+        "p50_ms": 14.086749986745417,
+        "p95_ms": 16.295250039547682,
+        "maximum_ms": 18.662082962691784,
+        "samples_ms": [
+          13.709999970160425,
+          13.549000024795532,
+          13.252542004920542,
+          13.204250019043684,
+          12.941416935063899,
+          13.623291975818574,
+          14.909416902810335,
+          14.607707969844341,
+          12.591833947226405,
+          13.000915991142392,
+          14.758749981410801,
+          13.12775001861155,
+          15.214083017781377,
+          13.752583996392787,
+          13.449041056446731,
+          13.736041029915214,
+          13.822625041939318,
+          15.464792028069496,
+          14.13825002964586,
+          14.498417032882571,
+          14.798333984799683,
+          15.100749908015132,
+          15.075875096954405,
+          12.754666968248785,
+          12.761707999743521,
+          12.8296670736745,
+          13.224499998614192,
+          13.580000028014183,
+          13.450833037495613,
+          14.103792025707662,
+          12.891334015876055,
+          13.38495803065598,
+          13.774082995951176,
+          13.507249997928739,
+          14.509167056530714,
+          17.200666945427656,
+          18.662082962691784,
+          15.865917084738612,
+          13.846000074408948,
+          14.069707947783172,
+          14.366250019520521,
+          15.604290994815528,
+          14.301499933935702,
+          16.295250039547682,
+          15.017167082987726,
+          14.476125012151897,
+          15.975582995451987,
+          16.106874914839864,
+          15.250874916091561,
+          14.460249920375645
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "fold_distinct",
+        "metrics": false,
+        "p50_ms": 13.697542017325759,
+        "p95_ms": 14.909541001543403,
+        "maximum_ms": 15.49525000154972,
+        "samples_ms": [
+          15.459249960258603,
+          13.096040929667652,
+          13.699375092983246,
+          14.835332985967398,
+          13.694582972675562,
+          13.704957906156778,
+          13.339249999262393,
+          14.20795894227922,
+          13.404499972239137,
+          13.648250023834407,
+          13.51170800626278,
+          13.927333988249302,
+          14.082583948038518,
+          13.972625019960105,
+          14.909541001543403,
+          13.695708941668272,
+          12.655833037570119,
+          14.01825004722923,
+          14.160374994389713,
+          13.38891708292067,
+          13.868374982848763,
+          13.607541914097965,
+          13.361916993744671,
+          13.28104198910296,
+          13.599041965790093,
+          12.765334104187787,
+          13.183832983486354,
+          12.880207970738411,
+          13.573291013017297,
+          13.865959015674889,
+          13.752290979027748,
+          13.69520800653845,
+          12.868958991020918,
+          13.437874964438379,
+          13.384874910116196,
+          13.861290994100273,
+          14.7190410643816,
+          14.496874995529652,
+          14.588208054192364,
+          13.363124919123948,
+          13.515083002857864,
+          15.49525000154972,
+          13.91858293209225,
+          14.60441597737372,
+          12.900417088530958,
+          13.908166089095175,
+          14.463707921095192,
+          13.454584055580199,
+          14.207166968844831,
+          13.773874961771071
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "toon_reused",
+        "metrics": false,
+        "p50_ms": 14.726062421686947,
+        "p95_ms": 15.737415989860892,
+        "maximum_ms": 16.185457934625447,
+        "samples_ms": [
+          15.737415989860892,
+          14.442874933592975,
+          13.515750062651932,
+          14.644250040873885,
+          14.644708018749952,
+          14.85899998806417,
+          15.5180839356035,
+          14.72849992569536,
+          14.7223329404369,
+          13.795666978694499,
+          14.880834030918777,
+          14.03629092965275,
+          14.02479107491672,
+          14.653959078714252,
+          14.948874944821,
+          14.927666983567178,
+          15.737749985419214,
+          15.048792003653944,
+          15.222541056573391,
+          15.07316599600017,
+          13.570416951552033,
+          15.62104094773531,
+          15.42349997907877,
+          14.223459060303867,
+          14.820332988165319,
+          13.84475000668317,
+          15.358790988102555,
+          15.315874945372343,
+          14.735708013176918,
+          14.579916023649275,
+          14.723624917678535,
+          15.02258307300508,
+          14.599625021219254,
+          14.888833044096828,
+          14.5032909931615,
+          15.571124968118966,
+          15.102374949492514,
+          14.522125013172626,
+          14.370333985425532,
+          14.585625031031668,
+          14.868292026221752,
+          14.364791917614639,
+          14.709875104017556,
+          14.754333067685366,
+          14.177583972923458,
+          14.075750019401312,
+          14.14962497074157,
+          14.192083035595715,
+          16.185457934625447,
+          14.962124987505376
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "toon_distinct",
+        "metrics": false,
+        "p50_ms": 14.698396029416472,
+        "p95_ms": 17.05904200207442,
+        "maximum_ms": 23.551999940536916,
+        "samples_ms": [
+          15.95679100137204,
+          16.12462499178946,
+          13.156041037291288,
+          14.181124977767467,
+          15.302542014978826,
+          15.277041937224567,
+          14.98858304694295,
+          14.517290983349085,
+          14.914250001311302,
+          16.66125003248453,
+          17.05904200207442,
+          15.221667010337114,
+          15.298290993086994,
+          15.00762498471886,
+          15.856166020967066,
+          15.134832938201725,
+          14.722333988174796,
+          18.07270897552371,
+          15.035124961286783,
+          15.58562507852912,
+          15.728874946944416,
+          23.551999940536916,
+          13.626334024593234,
+          14.537291950546205,
+          14.749582973308861,
+          13.448124984279275,
+          15.358666074462235,
+          14.079625019803643,
+          14.52833297662437,
+          14.885707991197705,
+          13.243915978819132,
+          13.944500009529293,
+          13.677333015948534,
+          14.718167018145323,
+          14.323792071081698,
+          13.336708070710301,
+          14.50200006365776,
+          14.884875039570034,
+          13.686749967746437,
+          14.545208076015115,
+          14.567249920219183,
+          13.649416039697826,
+          14.109374955296516,
+          14.67862504068762,
+          14.129999908618629,
+          13.729208032600582,
+          13.712499989196658,
+          13.755167019553483,
+          13.762708054855466,
+          15.522500034421682
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "disabled",
+        "metrics": true,
+        "p50_ms": 3.976979060098529,
+        "p95_ms": 4.841166897676885,
+        "maximum_ms": 5.289832944981754,
+        "samples_ms": [
+          4.0129158878698945,
+          4.0213329484686255,
+          3.935416927561164,
+          4.734791931696236,
+          4.217333975248039,
+          3.891124972142279,
+          4.181249998509884,
+          4.1725418996065855,
+          4.068000009283423,
+          3.9772080490365624,
+          3.849165979772806,
+          4.841166897676885,
+          4.2627910152077675,
+          3.864375059492886,
+          3.8154999492689967,
+          3.9536659605801105,
+          4.05316601973027,
+          3.8672079099342227,
+          3.8110410096123815,
+          4.915166995488107,
+          4.32366703171283,
+          4.436250077560544,
+          4.062957945279777,
+          3.9353339234367013,
+          3.9285420207306743,
+          3.9692919235676527,
+          3.7593330489471555,
+          5.289832944981754,
+          4.381832899525762,
+          3.9767500711604953,
+          3.8668339839205146,
+          3.8222079165279865,
+          3.848500084131956,
+          3.8959169760346413,
+          3.817707998678088,
+          4.489665967412293,
+          4.287041956558824,
+          3.832792048342526,
+          4.00749989785254,
+          4.135249997489154,
+          3.719666972756386,
+          3.890999942086637,
+          3.725041984580457,
+          4.7966670244932175,
+          4.280332941561937,
+          4.034249926917255,
+          4.120375029742718,
+          3.9701249916106462,
+          3.788542002439499,
+          3.8427090039476752
+        ],
+        "limit_ms": 10,
+        "passed": true,
+        "original_retrieval": "not needed: no replacement"
+      },
+      {
+        "name": "passthrough",
+        "metrics": true,
+        "p50_ms": 4.224291478749365,
+        "p95_ms": 5.497333011589944,
+        "maximum_ms": 6.107332999818027,
+        "samples_ms": [
+          3.953334060497582,
+          4.344207933172584,
+          5.497333011589944,
+          4.387583001516759,
+          4.302082932554185,
+          4.412958980537951,
+          4.128459026105702,
+          4.193624947220087,
+          4.109582980163395,
+          5.33729197923094,
+          4.674874944612384,
+          4.290250013582408,
+          4.4014169834554195,
+          4.185374942608178,
+          4.160999902524054,
+          3.926957957446575,
+          4.654332995414734,
+          5.460959044285119,
+          4.2290829587727785,
+          4.016291000880301,
+          4.197333008050919,
+          4.281042027287185,
+          4.06395795289427,
+          4.2674579890444875,
+          4.7634170623496175,
+          5.536500015296042,
+          4.951042006723583,
+          4.388583009131253,
+          4.215667024254799,
+          4.196458030492067,
+          4.145417013205588,
+          5.132708000019193,
+          4.902167012915015,
+          4.178583039902151,
+          3.896125010214746,
+          3.8571670884266496,
+          3.9229169487953186,
+          3.852041088975966,
+          3.8929999573156238,
+          4.501209012232721,
+          4.349333932623267,
+          3.905624966137111,
+          3.75383289065212,
+          3.9267909014597535,
+          3.9295830065384507,
+          4.219499998725951,
+          3.7685410352423787,
+          4.650083021260798,
+          6.107332999818027,
+          4.789625061675906
+        ],
+        "limit_ms": 10,
+        "passed": true,
+        "original_retrieval": "not needed: no replacement"
+      },
+      {
+        "name": "fold_reused",
+        "metrics": true,
+        "p50_ms": 14.724416483659297,
+        "p95_ms": 15.682541998103261,
+        "maximum_ms": 15.952834044583142,
+        "samples_ms": [
+          13.06454197037965,
+          15.176209039054811,
+          14.007874997332692,
+          14.796874951571226,
+          14.413666096515954,
+          15.278332983143628,
+          14.810624998062849,
+          15.538166975602508,
+          14.664959046058357,
+          15.952834044583142,
+          14.776582946069539,
+          14.205041923560202,
+          14.975333004258573,
+          14.919916982762516,
+          15.550959040410817,
+          14.384291949681938,
+          15.10499999858439,
+          15.42945799883455,
+          15.650541987270117,
+          13.573125004768372,
+          15.808833064511418,
+          13.833832927048206,
+          14.377207960933447,
+          14.406749978661537,
+          15.03695803694427,
+          14.440166996791959,
+          15.105500002391636,
+          14.475959003902972,
+          14.464208041317761,
+          14.944084105081856,
+          13.538667000830173,
+          14.862500014714897,
+          15.384916914626956,
+          14.691957971081138,
+          14.257082948461175,
+          12.925832998007536,
+          15.034292009659111,
+          15.2581250295043,
+          14.548541978001595,
+          14.51025006826967,
+          13.297084020450711,
+          14.101958950050175,
+          15.682541998103261,
+          14.630832942202687,
+          15.190833015367389,
+          13.922916958108544,
+          14.359500026330352,
+          15.516542014665902,
+          14.756874996237457,
+          14.209583052434027
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "fold_distinct",
+        "metrics": true,
+        "p50_ms": 14.617271022871137,
+        "p95_ms": 16.147792106494308,
+        "maximum_ms": 16.533917048946023,
+        "samples_ms": [
+          13.789457967504859,
+          13.956042006611824,
+          14.964916044846177,
+          13.464125106111169,
+          15.555249992758036,
+          14.430999988690019,
+          14.818042051047087,
+          15.637791948392987,
+          14.523666934110224,
+          14.769583009183407,
+          14.665666967630386,
+          14.313917024992406,
+          14.995292061939836,
+          12.57058302871883,
+          14.361166977323592,
+          14.63395799510181,
+          14.891083003021777,
+          15.679333009757102,
+          14.600584050640464,
+          15.275749959982932,
+          13.802582980133593,
+          14.767125016078353,
+          15.28162497561425,
+          14.536333037540317,
+          14.428416965529323,
+          14.873042004182935,
+          15.125541016459465,
+          14.201624901033938,
+          13.722041971050203,
+          14.410167001187801,
+          15.041459002532065,
+          13.965207966975868,
+          13.114374945871532,
+          13.622416998259723,
+          14.310166938230395,
+          15.489374985918403,
+          14.807624975219369,
+          15.781999914906919,
+          15.22183301858604,
+          15.76520805247128,
+          16.533917048946023,
+          16.314541921019554,
+          14.322416973300278,
+          14.198791002854705,
+          14.22566594555974,
+          15.162333962507546,
+          16.147792106494308,
+          13.894374947994947,
+          14.429957955144346,
+          13.928625034168363
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "toon_reused",
+        "metrics": true,
+        "p50_ms": 15.27639594860375,
+        "p95_ms": 16.50691602844745,
+        "maximum_ms": 16.668290947563946,
+        "samples_ms": [
+          15.233916928991675,
+          16.50691602844745,
+          14.699999941512942,
+          15.775084029883146,
+          15.983790974132717,
+          16.091582947410643,
+          16.253167064860463,
+          16.100000008009374,
+          14.841709053143859,
+          15.579666942358017,
+          15.292917029000819,
+          15.807165997102857,
+          15.778500004671514,
+          15.343790990300477,
+          15.273917000740767,
+          16.60387497395277,
+          15.794249949976802,
+          14.821500051766634,
+          16.668290947563946,
+          15.746708028018475,
+          14.393791905604303,
+          15.817707986570895,
+          14.74066695664078,
+          15.001832973212004,
+          15.325334039516747,
+          14.623083057813346,
+          15.278874896466732,
+          15.52108395844698,
+          15.144167002290487,
+          15.071666915901005,
+          14.65370797086507,
+          16.297792084515095,
+          15.306084067560732,
+          15.535750077106059,
+          15.12762508355081,
+          14.727624948136508,
+          14.46045795455575,
+          14.380499953404069,
+          14.967916999012232,
+          14.637500047683716,
+          15.686541912145913,
+          14.401166932657361,
+          14.381875051185489,
+          13.787959003821015,
+          14.103207970038056,
+          15.618084114976227,
+          14.371042023412883,
+          14.68366605695337,
+          15.841334010474384,
+          14.78304190095514
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      },
+      {
+        "name": "toon_distinct",
+        "metrics": true,
+        "p50_ms": 15.251707984134555,
+        "p95_ms": 16.476084012538195,
+        "maximum_ms": 18.35150003898889,
+        "samples_ms": [
+          15.632249996997416,
+          15.090792090632021,
+          15.07475005928427,
+          14.94362496305257,
+          15.136917005293071,
+          15.881791012361646,
+          15.3907909989357,
+          14.380875043570995,
+          18.35150003898889,
+          16.767416964285076,
+          14.73149994853884,
+          14.641999965533614,
+          13.469750061631203,
+          15.275916084647179,
+          15.320667065680027,
+          14.070332981646061,
+          14.621000038459897,
+          15.434334054589272,
+          13.371707987971604,
+          15.906417043879628,
+          15.355499926954508,
+          14.284459059126675,
+          13.472541933879256,
+          15.236707986332476,
+          15.682916971854866,
+          14.852040912956,
+          15.56479197461158,
+          16.112208017148077,
+          14.962792047299445,
+          15.414249966852367,
+          14.76549997460097,
+          16.181375016458333,
+          16.476084012538195,
+          15.266707981936634,
+          13.888041954487562,
+          15.958750038407743,
+          15.27041697409004,
+          14.392332988791168,
+          15.300709055736661,
+          14.794624992646277,
+          15.361583093181252,
+          16.057249973528087,
+          15.63304103910923,
+          14.833291992545128,
+          14.47112497407943,
+          15.225333045236766,
+          16.371958889067173,
+          14.702667016535997,
+          14.144500019028783,
+          16.13587501924485
+        ],
+        "limit_ms": 50,
+        "passed": true,
+        "original_retrieval": "all 53 transforming invocations exact"
+      }
+    ],
+    "scope": "Warm Mac core-process elapsed time on fixed synthetic fixtures; no cold-cache, every-input or native-client scheduling guarantee",
+    "original_5ms_target_met": false,
+    "approved_contract_passed": true
+  },
+  "package": {
+    "files": 318,
+    "archive_sha256": "ef1c81fa650b5a20d9f1c4db63722a453913bba729c0ab5ac72728bc77f5ecee",
+    "new_sources_and_regressions_match_tested_source": true,
+    "app_plans_evaluations_harnesses_excluded": true,
+    "archive_installation_rerun": false,
+    "scope": "Local archive source-byte/boundary check; exact-source installed acceptance below. Prior archive-install qualification remains in release-readiness.json."
+  },
+  "prior_lifecycle_evidence": {
+    "receipt": "release-readiness.json",
+    "scope": "Genuine stable lifecycle evidence retained; network installation matrix not rerun this cycle"
+  },
+  "limits": [
+    "Focused maps discover 6/6 reviewed files at the same 500 estimated-token budget; not proof of semantic relevance",
+    "Packing every focused map record retains 4/9 reviewed body facts at the same 12000 estimated-token budget, up from 3/9; Python/TypeScript body misses remain",
+    "Reviewer-selected required-file packs retain 9/9 facts; follow-up uses reviewer missing-fact files, not autonomous model retrieval",
+    "No named tokenizer dependency, model request, app work, version bump or publication"
+  ]
+}

@@ -48,9 +48,8 @@ pub fn manage_with_interactive(
         }
         crate::cli::MetricsCommand::Reset { yes, all } => {
             let rtk_bin = paths.tools.join("rtk/current/rtk");
-            let rtk_available = rtk_bin.exists();
 
-            let prompt = if rtk_available || all {
+            let prompt = if all {
                 "Delete all stored Kedvio metrics and reset RTK token statistics?"
             } else {
                 "Delete all stored metrics events?"
@@ -64,16 +63,13 @@ pub fn manage_with_interactive(
             MetricsLedger::reset(&paths.metrics)?;
             println!("Stored Kedvio metrics events were deleted.");
 
-            if (rtk_available || all) && rtk_bin.exists() {
-                let _ = std::fs::remove_file("/tmp/rtk-history.db");
-                let _ = std::fs::remove_file("/tmp/rtk-history.db-wal");
-                let _ = std::fs::remove_file("/tmp/rtk-history.db-shm");
-                let _ = std::process::Command::new(&rtk_bin)
-                    .args(["gain", "--reset", "--yes"])
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status();
-                println!("RTK token statistics were reset to zero.");
+            if all {
+                if !crate::commands::savings::reset_rtk_statistics(&rtk_bin) {
+                    return Err(KedvioError::Other(
+                        "Kedvio metrics were deleted, but RTK statistics could not be reset; RTK was unavailable, failed, exceeded its output limit or timed out".into(),
+                    ));
+                }
+                println!("RTK token statistics were reset.");
             }
         }
         crate::cli::MetricsCommand::Prune { before, yes } => {
@@ -226,4 +222,80 @@ fn manage_transcripts(
         println!("Coverage: {}", serde_json::to_string(&report.coverage)?);
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod reset_boundary_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn local_reset_does_not_invoke_installed_rtk() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(dir.path().join("state"));
+        let rtk = paths.tools.join("rtk/current/rtk");
+        std::fs::create_dir_all(rtk.parent().unwrap()).unwrap();
+        let called = dir.path().join("external-reset");
+        std::fs::write(
+            &rtk,
+            format!("#!/bin/sh\nprintf called > '{}'\n", called.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
+        manage_with_interactive(
+            &paths,
+            crate::cli::MetricsCommand::Reset {
+                yes: true,
+                all: false,
+            },
+            false,
+        )
+        .unwrap();
+        assert!(!called.exists(), "local-only reset invoked external RTK");
+    }
+
+    #[test]
+    fn all_reset_explicitly_invokes_rtk_and_reports_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(dir.path().join("state"));
+        let rtk = paths.tools.join("rtk/current/rtk");
+        std::fs::create_dir_all(rtk.parent().unwrap()).unwrap();
+        let called = dir.path().join("requested-reset");
+        std::fs::write(
+            &rtk,
+            format!("#!/bin/sh\n[ \"$*\" = 'gain --reset --yes' ] || exit 9\nprintf called > '{}'\nexit 1\n", called.display()),
+        ).unwrap();
+        std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let error = manage_with_interactive(
+            &paths,
+            crate::cli::MetricsCommand::Reset {
+                yes: true,
+                all: true,
+            },
+            false,
+        )
+        .unwrap_err();
+        assert!(called.exists());
+        assert!(
+            error
+                .to_string()
+                .contains("Kedvio metrics were deleted, but RTK statistics could not be reset")
+        );
+    }
+
+    #[test]
+    fn all_reset_missing_rtk_is_not_reported_as_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(dir.path().join("state"));
+        let result = manage_with_interactive(
+            &paths,
+            crate::cli::MetricsCommand::Reset {
+                yes: true,
+                all: true,
+            },
+            false,
+        );
+        assert!(result.is_err());
+    }
 }

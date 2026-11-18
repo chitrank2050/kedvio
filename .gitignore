@@ -43,6 +43,7 @@ tarpaulin-report.html
 
 # Staging, Temp & Logs
 /staging/
+/.superpowers/
 *.tmp
 *.log
 

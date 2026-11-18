@@ -6,7 +6,7 @@ import sys
 import tomllib
 
 VERSION = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', re.ASCII)
-FILES = ('Cargo.toml', 'Cargo.lock', 'tools/pack-evaluation/Cargo.lock')
+FILES = ('Cargo.toml', 'Cargo.lock')
 
 
 def replace_package(text, section, version):

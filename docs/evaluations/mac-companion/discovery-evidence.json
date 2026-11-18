@@ -1,0 +1,233 @@
+[
+  {
+    "query": "topic:token-optimization archived:false",
+    "source_url": "https://api.github.com/search/repositories?q=topic%3Atoken-optimization+archived%3Afalse&sort=stars&order=desc&per_page=10",
+    "total_count": 1829,
+    "items": [
+      {
+        "full_name": "rtk-ai/rtk",
+        "html_url": "https://github.com/rtk-ai/rtk",
+        "description": "CLI proxy that reduces LLM token consumption by 60-90% on common dev commands. Single Rust binary, zero dependencies",
+        "stargazers_count": 85260,
+        "archived": false
+      },
+      {
+        "full_name": "headroomlabs-ai/headroom",
+        "html_url": "https://github.com/headroomlabs-ai/headroom",
+        "description": "Compress tool outputs, logs, files, and RAG chunks before they reach the LLM. 20% fewer tokens for coding agents, 60-95% fewer tokens for JSON, same answers. Library, proxy, MCP server.",
+        "stargazers_count": 78588,
+        "archived": false
+      },
+      {
+        "full_name": "microsoft/TokenEconomizer",
+        "html_url": "https://github.com/microsoft/TokenEconomizer",
+        "description": "Experience-Driven Black-Box Cost Control for Coding Agents",
+        "stargazers_count": 4143,
+        "archived": false
+      },
+      {
+        "full_name": "alexgreensh/token-optimizer",
+        "html_url": "https://github.com/alexgreensh/token-optimizer",
+        "description": "Find the ghost tokens. Fix them. Survive compaction. Avoid context quality decay. ",
+        "stargazers_count": 2839,
+        "archived": false
+      },
+      {
+        "full_name": "jgravelle/jcodemunch-mcp",
+        "html_url": "https://github.com/jgravelle/jcodemunch-mcp",
+        "description": "Symbol-level code retrieval for AI agents: fetch the function you need, not the whole file. Runs locally. 94.5% fewer tokens per lookup on average than grep-and-read on our 15-lookup benchmark. Works with Claude Code, Cursor, Codex and any MCP client.",
+        "stargazers_count": 2829,
+        "archived": false
+      },
+      {
+        "full_name": "redhat-et/ripwire",
+        "html_url": "https://github.com/redhat-et/ripwire",
+        "description": "The ripgrep of AI context: a zero-dependency C++23 CLI + MCP server for coding agents. Find what you want without reading the repo, then check you built what you meant \u2014 blast radius, tests-to-run, quality deltas. Signatures at 74.7% fewer bytes than bodies; every guess labelled, every loss published. Paddle out with a map.",
+        "stargazers_count": 2504,
+        "archived": false
+      },
+      {
+        "full_name": "cytostack/openwolf",
+        "html_url": "https://github.com/cytostack/openwolf",
+        "description": "Portable project memory across Claude Code, Codex and OpenCode, plus token accounting measured from harness transcripts. Local file I/O, no API calls, no telemetry.",
+        "stargazers_count": 2400,
+        "archived": false
+      },
+      {
+        "full_name": "Paritok-official/paritok-4b-v1",
+        "html_url": "https://github.com/Paritok-official/paritok-4b-v1",
+        "description": "Non-destructive compression gateway for AI coding agents. Cuts token bills 25% on turn 1 to past 85% in long or saturated sessions, and fits ~3\u00d7 more turns in the same context window. Powered by our open-source code-native 4B model. Drop-in for Claude Code, Cursor, Codex, OpenHands, and any BASE_URL agent.",
+        "stargazers_count": 1442,
+        "archived": false
+      },
+      {
+        "full_name": "lucasrosati/claude-code-memory-setup",
+        "html_url": "https://github.com/lucasrosati/claude-code-memory-setup",
+        "description": "Up to 71.5x fewer tokens per session on Claude Code with Obsidian + Graphify. Persistent memory, codebase knowledge graphs, and chat import pipeline. \ud83c\udde7\ud83c\uddf7 PT-BR included.",
+        "stargazers_count": 1051,
+        "archived": false
+      },
+      {
+        "full_name": "JayPokale/Chisle",
+        "html_url": "https://github.com/JayPokale/Chisle",
+        "description": "Cut your AI coding agent's token bill on three axes: terse prose, YAGNI-first code, and tool-output compression. Claude Code, Pi, Cursor, Codex, Gemini + 4 more. Zero deps, published benchmarks including the runs it loses.",
+        "stargazers_count": 734,
+        "archived": false
+      }
+    ]
+  },
+  {
+    "query": "claude codex usage in:description archived:false",
+    "source_url": "https://api.github.com/search/repositories?q=claude+codex+usage+in%3Adescription+archived%3Afalse&sort=stars&order=desc&per_page=10",
+    "total_count": 2768,
+    "items": [
+      {
+        "full_name": "steipete/CodexBar",
+        "html_url": "https://github.com/steipete/CodexBar",
+        "description": "Show usage stats for OpenAI Codex and Claude Code, without having to login.",
+        "stargazers_count": 22938,
+        "archived": false
+      },
+      {
+        "full_name": "getagentseal/codeburn",
+        "html_url": "https://github.com/getagentseal/codeburn",
+        "description": "Free, local tool to track AI coding token usage and cost across 37 tools and agents (Claude Code, Cursor, Codex, Gemini and more), by model, project, and task. npx codeburn",
+        "stargazers_count": 11648,
+        "archived": false
+      },
+      {
+        "full_name": "Javis603/token-monitor",
+        "html_url": "https://github.com/Javis603/token-monitor",
+        "description": "Local-first desktop widget for tracking token usage, costs, limits, and session activity across 48+ AI coding tools\u2014including Claude Code, Codex, Cursor, OpenCode, OpenClaw, and more\u2014with multi-device sync.",
+        "stargazers_count": 3509,
+        "archived": false
+      },
+      {
+        "full_name": "vinzdg/codenotch",
+        "html_url": "https://github.com/vinzdg/codenotch",
+        "description": "A macOS app that pins usage limits from Claude Code, Cursor, Codex, and Antigravity to a screen edge.",
+        "stargazers_count": 2983,
+        "archived": false
+      },
+      {
+        "full_name": "xiufengsun/TokenTracker",
+        "html_url": "https://github.com/xiufengsun/TokenTracker",
+        "description": "Local-first AI token usage & cost tracker for 31 coding tools incl. Claude Code, Codex, Cursor, Gemini & DeepSeek Harness\u2014with native apps. Never reads prompts.",
+        "stargazers_count": 2170,
+        "archived": false
+      },
+      {
+        "full_name": "tddworks/ClaudeBar",
+        "html_url": "https://github.com/tddworks/ClaudeBar",
+        "description": "A macOS menu bar application that monitors AI coding assistant usage quotas. Keep track of your Claude, Codex, Antigravity ,and Gemini usage at a glance.",
+        "stargazers_count": 1566,
+        "archived": false
+      },
+      {
+        "full_name": "hoangsonww/Claude-Code-Agent-Monitor",
+        "html_url": "https://github.com/hoangsonww/Claude-Code-Agent-Monitor",
+        "description": "\ud83d\ude80 A real-time monitoring dashboard for Claude Code & Codex, built with SQLite3, Node.js, Express, React, Vite, TailwindCSS, & WebSockets. It tracks sessions, agent activity, tool usage, and subagent orchestration, providing live analytics, a Kanban status board, status notifications, a cute buddy, & an interactive web UI/MacOS/Windows native app.",
+        "stargazers_count": 1136,
+        "archived": false
+      },
+      {
+        "full_name": "sno-ai/sno-station",
+        "html_url": "https://github.com/sno-ai/sno-station",
+        "description": "When Claude Code hits its usage limit, Codex picks the task up from the same memory. Sno Station puts Codex, Claude Code, Cursor, Hermes Agent and OpenClaw on one squad: they hand work to each other and review each other's code. Open source, runs on your computer.",
+        "stargazers_count": 1091,
+        "archived": false
+      },
+      {
+        "full_name": "lich0821/ccNexus",
+        "html_url": "https://github.com/lich0821/ccNexus",
+        "description": "Intelligent API gateway for Claude Code and Codex CLI - rotate endpoints, monitor usage, and seamlessly integrate OpenAI, Gemini, and other platforms.",
+        "stargazers_count": 973,
+        "archived": false
+      },
+      {
+        "full_name": "CodeZeno/Claude-Code-Usage-Monitor",
+        "html_url": "https://github.com/CodeZeno/Claude-Code-Usage-Monitor",
+        "description": "Windows taskbar widget for Claude Code, Codex, Cursor and more. Track usage limits and reset times. Free and open source.",
+        "stargazers_count": 674,
+        "archived": false
+      }
+    ]
+  },
+  {
+    "query": "codebase context in:description archived:false",
+    "source_url": "https://api.github.com/search/repositories?q=codebase+context+in%3Adescription+archived%3Afalse&sort=stars&order=desc&per_page=10",
+    "total_count": 1742,
+    "items": [
+      {
+        "full_name": "tirth8205/code-review-graph",
+        "html_url": "https://github.com/tirth8205/code-review-graph",
+        "description": "Local-first code intelligence graph for MCP and CLI. Builds a persistent map of your codebase so AI coding tools read only what matters, with benchmarked context reductions on reviews and large-repo workflows.",
+        "stargazers_count": 32553,
+        "archived": false
+      },
+      {
+        "full_name": "zilliztech/claude-context",
+        "html_url": "https://github.com/zilliztech/claude-context",
+        "description": "Code search MCP for Claude Code. Make entire codebase the context for any coding agent.",
+        "stargazers_count": 12662,
+        "archived": false
+      },
+      {
+        "full_name": "forloopcodes/contextplus",
+        "html_url": "https://github.com/forloopcodes/contextplus",
+        "description": "Semantic Intelligence for Large-Scale Engineering. Context+ is an MCP server designed for developers who demand 99% accuracy. By combining RAG, Tree-sitter AST, Spectral Clustering, and Obsidian-style linking, Context+ turns a massive codebase into a searchable, hierarchical feature graph.",
+        "stargazers_count": 1988,
+        "archived": false
+      },
+      {
+        "full_name": "aoci-spec/aoci-code",
+        "html_url": "https://github.com/aoci-spec/aoci-code",
+        "description": "A persistent, Git-versioned map of your whole codebase and database schema that coding agents read before they touch anything. Local-first MCP server + CLI in Go: a governed repository index of code knowledge that gives Claude Code, Codex, Cursor, and opencode long-term context, memory, and code intelligence.",
+        "stargazers_count": 1834,
+        "archived": false
+      },
+      {
+        "full_name": "cased/kit",
+        "html_url": "https://github.com/cased/kit",
+        "description": "The toolkit for AI devtools context engineering. Build with codebase mapping, symbol extraction, and many kinds of code search.",
+        "stargazers_count": 1309,
+        "archived": false
+      },
+      {
+        "full_name": "raphaelmansuy/code2prompt",
+        "html_url": "https://github.com/raphaelmansuy/code2prompt",
+        "description": "Code2Prompt is a powerful command-line tool that simplifies the process of providing context to Large Language Models (LLMs) by generating a comprehensive Markdown file containing the content of your codebase. \u2b50 If you find Code2Prompt useful, consider giving us a star on GitHub! It helps us reach more developers and improve the tool. \u2b50 ",
+        "stargazers_count": 886,
+        "archived": false
+      },
+      {
+        "full_name": "probelabs/probe",
+        "html_url": "https://github.com/probelabs/probe",
+        "description": "AI-friendly semantic code search engine for large codebases. Combines ripgrep speed with tree-sitter AST parsing. Powers AI coding assistants with precise, context-aware code understanding.",
+        "stargazers_count": 736,
+        "archived": false
+      },
+      {
+        "full_name": "fjrdomingues/autopilot",
+        "html_url": "https://github.com/fjrdomingues/autopilot",
+        "description": "Code Autopilot, a tool that uses GPT to read a codebase, create context and solve tasks.",
+        "stargazers_count": 608,
+        "archived": false
+      },
+      {
+        "full_name": "GlitterKill/sdl-mcp",
+        "html_url": "https://github.com/GlitterKill/sdl-mcp",
+        "description": "Symbol Delta Ledger (SDL-MCP) is a policy-centered context budget layer for coding agents: Symbol-graph intelligence combined with precision tools.  It turns sprawling codebases into compact, high-signal context that saves tokens, speeds up workflows, and improves agent output.",
+        "stargazers_count": 497,
+        "archived": false
+      },
+      {
+        "full_name": "facebookresearch/DocAgent",
+        "html_url": "https://github.com/facebookresearch/DocAgent",
+        "description": "DocAgent is a system designed to generate high-quality, context-aware code documentation for Python codebases using a multi-agent approach and hierarchical processing.",
+        "stargazers_count": 455,
+        "archived": false
+      }
+    ]
+  }
+]

@@ -5,6 +5,47 @@
 use kedvio::commands::savings::{SavingsLedgerStatus, SavingsReport, matches_filters};
 use kedvio::metrics::MetricEvent;
 
+#[test]
+fn json_report_reads_legacy_ledger_without_migrating_or_removing_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let legacy = temp.path().join("metrics.json");
+    let jsonl = temp.path().join("metrics.jsonl");
+    let mut ledger = kedvio::metrics::MetricsLedger::default();
+    ledger.events.push(event("test", "codex", 100, 40, false));
+    let original = serde_json::to_vec(&ledger).unwrap();
+    std::fs::write(&legacy, &original).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .env("KEDVIO_ROOT", temp.path())
+        .args(["savings", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["event_count"], 1);
+    assert_eq!(report["ledger_status"], "available");
+    assert_eq!(std::fs::read(&legacy).unwrap(), original);
+    assert!(!jsonl.exists());
+}
+
+#[test]
+fn json_report_marks_a_busy_snapshot_unavailable_without_rewriting_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("metrics.jsonl");
+    let original = b"{\"header\":{\"schema_version\":2}}\n";
+    std::fs::write(&path, original).unwrap();
+    let _lock = kedvio::state::lock::StateLock::acquire(&path.with_extension("lock")).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .env("KEDVIO_ROOT", temp.path())
+        .args(["savings", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["ledger_status"], "unavailable");
+    assert_eq!(report["estimated_tokens_saved"], serde_json::Value::Null);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+}
+
 fn event(source: &str, client: &str, input: u64, output: u64, failed_open: bool) -> MetricEvent {
     MetricEvent {
         timestamp: "2026-09-22T00:00:00Z".into(),
@@ -284,7 +325,7 @@ fn date_filters_accept_recorder_produced_utc_timestamps() {
 }
 
 #[test]
-fn schema_compaction_and_toon_events_produce_valid_savings_and_filters() {
+fn legacy_configuration_events_remain_filterable_but_do_not_count_as_savings() {
     let temp = tempfile::TempDir::new().unwrap();
     let paths = kedvio::core::paths::KedvioPaths::from_root(temp.path().join("kedvio"));
     kedvio::metrics::MetricsLedger::set_recording_enabled(
@@ -325,11 +366,11 @@ fn schema_compaction_and_toon_events_produce_valid_savings_and_filters() {
 
     let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
     let report = SavingsReport::from_events(&event_refs);
-    assert_eq!(report.event_count, 2);
-    assert_eq!(report.input_bytes, 13000);
-    assert_eq!(report.output_bytes, 5200);
+    assert_eq!(report.event_count, 1);
+    assert_eq!(report.input_bytes, 8000);
+    assert_eq!(report.output_bytes, 3200);
     assert_eq!(report.bytes_saved, None);
-    assert_eq!(report.estimated_tokens_saved, Some(7800 / 4));
+    assert_eq!(report.estimated_tokens_saved, Some(4800 / 4));
     assert_eq!(report.savings_ratio_percent, Some(60.0));
 
     // Verify filter matching

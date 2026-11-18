@@ -147,7 +147,8 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 if let Ok(Record::Usage(identity, _, _, _)) = native::parse_for(s.client, line) {
                     let id = super::store::digest(&s.key, b"response", identity.as_bytes())?;
                     if !s.excluded.contains(&id)
-                        && s.excluded.len() + s.events.len() >= super::MAX_EVENTS
+                        && s.excluded.len() + s.events.len() + s.discarded.len()
+                            >= super::MAX_EVENTS
                     {
                         return Err(Error::Capacity);
                     }

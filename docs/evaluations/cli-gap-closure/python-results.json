@@ -1,0 +1,449 @@
+{
+  "schema": 1,
+  "platform": "macOS-27.0.1-arm64-arm-64bit",
+  "manifest_sha256": "e7696b8de843c7156d7e44a754de44fbce580b9754403f7e29cbf0d36966e351",
+  "cache_policy": "one warm-up; five warm process runs; no cold-cache claim",
+  "tokenizer_version": "0.12.0",
+  "corpus": "Pinned public python src/ files only; no whole-repository or answer-quality claim",
+  "provenance": {
+    "repository": "psf/requests",
+    "commit": "3c7baaa05ab4aa49cc819ce3a819d260de19c157",
+    "archive_sha256": "53195693070a892c284d7a60b0f4e762348b36b57427576985338f12b082cff2"
+  },
+  "cases": [
+    {
+      "tool": "kedvio",
+      "status": "measured",
+      "version": "kedvio 0.3.2",
+      "executable_sha256": "aca32d9d1f7cb8658752aa7610e47d7923d9016b6d5d48ce90fea0b68e3b0869",
+      "runtime": null,
+      "mode": "full-source/default-screening/xml",
+      "wall_seconds": {
+        "median": 0.02309799997601658,
+        "min": 0.02277770801447332,
+        "max": 0.02379220793955028
+      },
+      "peak_rss_bytes": 12746752,
+      "serialized_bytes": 235469,
+      "tokens": {
+        "cl100k_base": 57311,
+        "o200k_base": 57460
+      },
+      "runtime_footprint_bytes": null,
+      "runtime_footprint_reason": "Measure entire isolated prefix separately",
+      "facts": [
+        {
+          "path": "src/requests/__init__.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/__version__.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/_internal_utils.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/_types.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/adapters.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/api.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/auth.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/certs.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/compat.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/cookies.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/exceptions.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/help.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/hooks.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/models.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/packages.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/sessions.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/status_codes.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/structures.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/utils.py",
+          "included": true,
+          "byte_preserved": true,
+          "source_text_retained": true,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        }
+      ]
+    },
+    {
+      "tool": "repomix",
+      "status": "measured",
+      "version": "1.18.1",
+      "executable_sha256": "05e394c4db4a166501ca9578f81ab6edd641b644b84467ad24dd97fbc87235f9",
+      "runtime": {
+        "version": "v24.14.0",
+        "sha256": "20a18709f0154d668f1bd6f6ea8c2a7ae001447b4b2c339732f22e57a8767a55"
+      },
+      "mode": "full-source/default-screening/xml",
+      "wall_seconds": {
+        "median": 0.18919420905876905,
+        "min": 0.18532770802266896,
+        "max": 0.19382570800371468
+      },
+      "peak_rss_bytes": 180846592,
+      "serialized_bytes": 237281,
+      "tokens": {
+        "cl100k_base": 57643,
+        "o200k_base": 57794
+      },
+      "runtime_footprint_bytes": null,
+      "runtime_footprint_reason": "Measure entire isolated prefix separately",
+      "facts": [
+        {
+          "path": "src/requests/__init__.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/__version__.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/_internal_utils.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/_types.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/adapters.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/api.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/auth.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/certs.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/compat.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/cookies.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/exceptions.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/help.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/hooks.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/models.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/packages.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/sessions.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/status_codes.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/structures.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        },
+        {
+          "path": "src/requests/utils.py",
+          "included": true,
+          "byte_preserved": false,
+          "source_text_retained": false,
+          "equal_except_boundary_newlines": true,
+          "data_preserved": null,
+          "retained": [],
+          "omitted": []
+        }
+      ]
+    }
+  ],
+  "unsupported": {
+    "aider": "Agent-integrated identifier selection is not full-source packaging",
+    "headroom": "Request-pipeline optimization is not full-source workspace packaging",
+    "extraheadroom": "Desktop/runtime UX reference; no bundler benchmark"
+  }
+}

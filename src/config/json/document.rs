@@ -16,6 +16,37 @@ fn invalid() -> KedvioError {
 /// Parsed editor document; retains its root while any descendant is in use.
 pub struct Document(CstRootNode);
 impl Document {
+    /// Removes only explicitly embedded tool metadata, preserving surrounding JSONC syntax.
+    pub fn compact_embedded_tools(&self, aggressive: bool) -> Result<String, KedvioError> {
+        let root = self.0.object_value().ok_or_else(invalid)?;
+        for section in ["mcpServers", "mcp"] {
+            if root.get(section).is_some() && root.object_value(section).is_none() {
+                return Err(invalid());
+            }
+            let Some(servers) = root.object_value(section) else {
+                continue;
+            };
+            for property in servers.properties() {
+                let Some(server) = property.value().and_then(|v| v.as_object()) else {
+                    return Err(invalid());
+                };
+                let Some(tools) = server.array_value("tools") else {
+                    continue;
+                };
+                for tool in tools.elements() {
+                    let mut desired = tool.to_serde_value().ok_or_else(invalid)?;
+                    let options = if aggressive {
+                        crate::integrations::schema::SchemaMinifyOptions::aggressive()
+                    } else {
+                        crate::integrations::schema::SchemaMinifyOptions::default()
+                    };
+                    crate::integrations::schema::minify_tool_definition(&mut desired, &options);
+                    remove_omitted(&tool, &desired)?;
+                }
+            }
+        }
+        Ok(self.0.to_string())
+    }
     /// Reads bounded text and validates object shape and duplicate decoded keys.
     pub fn read(path: &Path) -> Result<(String, Self), KedvioError> {
         let text = match std::fs::File::open(path) {
@@ -90,6 +121,23 @@ impl Document {
         }
         Ok(self.0.to_string())
     }
+}
+fn remove_omitted(node: &CstNode, desired: &Value) -> Result<(), KedvioError> {
+    if let (Some(object), Some(values)) = (node.as_object(), desired.as_object()) {
+        for property in object.properties() {
+            let name = property.decoded_name().ok_or_else(invalid)?;
+            if let Some(value) = values.get(&name) {
+                remove_omitted(&property.value().ok_or_else(invalid)?, value)?;
+            } else {
+                property.remove();
+            }
+        }
+    } else if let (Some(array), Some(values)) = (node.as_array(), desired.as_array()) {
+        for (child, value) in array.elements().iter().zip(values) {
+            remove_omitted(child, value)?;
+        }
+    }
+    Ok(())
 }
 fn validate(node: &CstNode, depth: usize) -> Result<(), KedvioError> {
     if depth > 64 {

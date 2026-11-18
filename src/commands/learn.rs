@@ -15,7 +15,7 @@ use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 
 /// Synthesized guideline generated from failure pattern analysis.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LearnedRule {
     /// Unique identifier for deduplication.
     pub id: String,

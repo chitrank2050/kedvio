@@ -63,6 +63,7 @@ codex = "codex"
 opencode = "opencode"
 
 [tools.codebase-memory]
+# Separate explicit opt-in: detached per-user local coordination daemon; excluded from recommended.
 id = "codebase-memory"
 name = "Codebase Memory"
 version = "0.10.8"
@@ -89,11 +90,11 @@ aarch64-apple-darwin = "https://github.com/DeusData/codebase-memory-mcp/releases
 id = "ponytail"
 name = "Ponytail"
 type = "plugin"
-# Marketplace plugins are not version-pinned upstream; recorded here for audit only.
+# Native marketplace v1.0.0 must resolve to 95ba2bafcb1fcff082ea9b330c73d930090b5a9f.
 version = "1.0.0"
 runtime = "none"
 health_check = ["claude", "plugin", "list"]
-marketplace = "DietrichGebert/ponytail"
+marketplace = "https://github.com/DietrichGebert/ponytail.git"
 marketplace_name = "ponytail"
 plugin_ref = "ponytail@ponytail"
 supported_clients = ["claude_code", "codex"]

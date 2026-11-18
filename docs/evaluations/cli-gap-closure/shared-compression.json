@@ -1,0 +1,189 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "schema": 1,
+      "fixture": {
+        "kind": "json",
+        "description": "120 synthetic service results with one outlier",
+        "sha256": "f5f8766e67a410bb3637739cd55e969671b2fdab5910eaa8e7b0d24189c3fb68",
+        "bytes": 18771
+      },
+      "kedvio": {
+        "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
+        "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+        "mechanism": "installed optimize-hook",
+        "content_bytes": 6878,
+        "serialized_result_bytes": 7841,
+        "replacement_emitted": true,
+        "single_local_invocation_seconds": 0.014569,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": true,
+        "retrieval_response_bytes": 18771
+      },
+      "headroom": {
+        "mechanism": "connected headroom_compress/headroom_retrieve MCP tools",
+        "implementation_version": "unavailable from tool response",
+        "content_bytes": 5895,
+        "normalized_result_json_bytes": 6318,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": true,
+        "normalized_retrieval_json_bytes": 22036,
+        "transforms": [
+          "router:mixed:0.26"
+        ],
+        "captured_response": {
+          "compressed": "[120]{id:int,latency_ms:int,message:string,request_id:string,route:string,status:int}\n1,12,completed,public-fixture-001,/v1/jobs,200\n2,12,completed,public-fixture-002,/v1/jobs,200\n3,12,completed,public-fixture-003,/v1/jobs,200\n4,12,completed,public-fixture-004,/v1/jobs,200\n5,12,completed,public-fixture-005,/v1/jobs,200\n6,12,completed,public-fixture-006,/v1/jobs,200\n7,12,completed,public-fixture-007,/v1/jobs,200\n8,12,completed,public-fixture-008,/v1/jobs,200\n9,12,completed,public-fixture-009,/v1/jobs,200\n10,12,completed,public-fixture-010,/v1/jobs,200\n11,12,completed,public-fixture-011,/v1/jobs,200\n12,12,completed,public-fixture-012,/v1/jobs,200\n13,12,completed,public-fixture-013,/v1/jobs,200\n14,12,completed,public-fixture-014,/v1/jobs,200\n15,12,completed,public-fixture-015,/v1/jobs,200\n16,12,completed,public-fixture-016,/v1/jobs,200\n17,12,completed,public-fixture-017,/v1/jobs,200\n18,12,completed,public-fixture-018,/v1/jobs,200\n19,12,completed,public-fixture-019,/v1/jobs,200\n20,12,completed,public-fixture-020,/v1/jobs,200\n21,12,completed,public-fixture-021,/v1/jobs,200\n22,12,completed,public-fixture-022,/v1/jobs,200\n23,12,completed,public-fixture-023,/v1/jobs,200\n24,12,completed,public-fixture-024,/v1/jobs,200\n25,12,completed,public-fixture-025,/v1/jobs,200\n26,12,completed,public-fixture-026,/v1/jobs,200\n27,12,completed,public-fixture-027,/v1/jobs,200\n28,12,completed,public-fixture-028,/v1/jobs,200\n29,12,completed,public-fixture-029,/v1/jobs,200\n30,12,completed,public-fixture-030,/v1/jobs,200\n31,12,completed,public-fixture-031,/v1/jobs,200\n32,12,completed,public-fixture-032,/v1/jobs,200\n33,12,completed,public-fixture-033,/v1/jobs,200\n34,12,completed,public-fixture-034,/v1/jobs,200\n35,12,completed,public-fixture-035,/v1/jobs,200\n36,12,completed,public-fixture-036,/v1/jobs,200\n37,12,completed,public-fixture-037,/v1/jobs,200\n38,12,completed,public-fixture-038,/v1/jobs,200\n39,12,completed,public-fixture-039,/v1/jobs,200\n40,12,completed,public-fixture-040,/v1/jobs,200\n41,12,completed,public-fixture-041,/v1/jobs,200\n42,12,completed,public-fixture-042,/v1/jobs,200\n43,12,completed,public-fixture-043,/v1/jobs,200\n44,12,completed,public-fixture-044,/v1/jobs,200\n45,12,completed,public-fixture-045,/v1/jobs,200\n46,12,completed,public-fixture-046,/v1/jobs,200\n47,12,completed,public-fixture-047,/v1/jobs,200\n48,12,completed,public-fixture-048,/v1/jobs,200\n49,12,completed,public-fixture-049,/v1/jobs,200\n50,12,completed,public-fixture-050,/v1/jobs,200\n51,12,completed,public-fixture-051,/v1/jobs,200\n52,12,completed,public-fixture-052,/v1/jobs,200\n53,12,completed,public-fixture-053,/v1/jobs,200\n54,12,completed,public-fixture-054,/v1/jobs,200\n55,12,completed,public-fixture-055,/v1/jobs,200\n56,12,completed,public-fixture-056,/v1/jobs,200\n57,12,completed,public-fixture-057,/v1/jobs,200\n58,12,completed,public-fixture-058,/v1/jobs,200\n59,12,completed,public-fixture-059,/v1/jobs,200\n60,12,completed,public-fixture-060,/v1/jobs,200\n61,12,completed,public-fixture-061,/v1/jobs,200\n62,12,completed,public-fixture-062,/v1/jobs,200\n63,12,completed,public-fixture-063,/v1/jobs,200\n64,12,completed,public-fixture-064,/v1/jobs,200\n65,12,completed,public-fixture-065,/v1/jobs,200\n66,12,completed,public-fixture-066,/v1/jobs,200\n67,12,completed,public-fixture-067,/v1/jobs,200\n68,12,completed,public-fixture-068,/v1/jobs,200\n69,12,completed,public-fixture-069,/v1/jobs,200\n70,12,completed,public-fixture-070,/v1/jobs,200\n71,12,completed,public-fixture-071,/v1/jobs,200\n72,12,completed,public-fixture-072,/v1/jobs,200\n73,12,completed,public-fixture-073,/v1/jobs,200\n74,12,completed,public-fixture-074,/v1/jobs,200\n75,12,completed,public-fixture-075,/v1/jobs,200\n76,12,completed,public-fixture-076,/v1/jobs,200\n77,12,completed,public-fixture-077,/v1/jobs,200\n78,12,completed,public-fixture-078,/v1/jobs,200\n79,12,completed,public-fixture-079,/v1/jobs,200\n80,12,completed,public-fixture-080,/v1/jobs,200\n81,12,completed,public-fixture-081,/v1/jobs,200\n82,12,completed,public-fixture-082,/v1/jobs,200\n83,12,completed,public-fixture-083,/v1/jobs,200\n84,12,completed,public-fixture-084,/v1/jobs,200\n85,12,completed,public-fixture-085,/v1/jobs,200\n86,12,completed,public-fixture-086,/v1/jobs,200\n87,12,completed,public-fixture-087,/v1/jobs,200\n88,12,completed,public-fixture-088,/v1/jobs,200\n89,12,completed,public-fixture-089,/v1/jobs,200\n90,12,completed,public-fixture-090,/v1/jobs,200\n91,12,completed,public-fixture-091,/v1/jobs,200\n92,12,completed,public-fixture-092,/v1/jobs,200\n93,12,completed,public-fixture-093,/v1/jobs,200\n94,12,completed,public-fixture-094,/v1/jobs,200\n95,12,completed,public-fixture-095,/v1/jobs,200\n96,12,completed,public-fixture-096,/v1/jobs,200\n97,12,completed,public-fixture-097,/v1/jobs,200\n98,9041,upstream unavailable; retry budget exhausted,public-fixture-098,/v1/jobs,503\n99,12,completed,public-fixture-099,/v1/jobs,200\n100,12,completed,public-fixture-100,/v1/jobs,200\n101,12,completed,public-fixture-101,/v1/jobs,200\n102,12,completed,public-fixture-102,/v1/jobs,200\n103,12,completed,public-fixture-103,/v1/jobs,200\n104,12,completed,public-fixture-104,/v1/jobs,200\n105,12,completed,public-fixture-105,/v1/jobs,200\n106,12,completed,public-fixture-106,/v1/jobs,200\n107,12,completed,public-fixture-107,/v1/jobs,200\n108,12,completed,public-fixture-108,/v1/jobs,200\n109,12,completed,public-fixture-109,/v1/jobs,200\n110,12,completed,public-fixture-110,/v1/jobs,200\n111,12,completed,public-fixture-111,/v1/jobs,200\n112,12,completed,public-fixture-112,/v1/jobs,200\n113,12,completed,public-fixture-113,/v1/jobs,200\n114,12,completed,public-fixture-114,/v1/jobs,200\n115,12,completed,public-fixture-115,/v1/jobs,200\n116,12,completed,public-fixture-116,/v1/jobs,200\n117,12,completed,public-fixture-117,/v1/jobs,200\n118,12,completed,public-fixture-118,/v1/jobs,200\n119,12,completed,public-fixture-119,/v1/jobs,200\n120,12,completed,public-fixture-120,/v1/jobs,200\n",
+          "hash": "f5f8766e67a410bb3637739c",
+          "original_tokens": 6616,
+          "compressed_tokens": 2196,
+          "tokens_saved": 4420,
+          "savings_percent": 66.8,
+          "transforms": [
+            "router:mixed:0.26"
+          ],
+          "note": "Original stored with hash=f5f8766e67a410bb3637739c. Use mcp__headroom__headroom_retrieve to get full content later."
+        },
+        "retrieval_hash": "f5f8766e67a410bb3637739c",
+        "retrieved_original_sha256": "f5f8766e67a410bb3637739cd55e969671b2fdab5910eaa8e7b0d24189c3fb68",
+        "capture_sha256": "701510f269f70615295d643090eb603f6049da0f629a91edfa9be33b18d4f89f"
+      },
+      "limits": [
+        "Fixed synthetic fixture; no broad winner, answer-quality, billing or cache claim",
+        "Headroom version/startup/dependency footprint and engine runtime were not exposed; MCP call time is not local engine time",
+        "Transport formats and persistence contracts differ; normalized JSON sizes are not measured MCP wire bytes",
+        "Headroom token/savings estimates are deliberately not mixed with byte counts or treated as billed savings",
+        "No raw RTK filtering is applied to this shared JSON-table input"
+      ]
+    },
+    {
+      "schema": 1,
+      "fixture": {
+        "kind": "repeated-log",
+        "description": "120 synthetic service results with one outlier",
+        "sha256": "40931c270b1c47ca7d0e2367afd8c8bc4a9109af739245274c9eb11504b44cf7",
+        "bytes": 7127
+      },
+      "kedvio": {
+        "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
+        "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+        "mechanism": "installed optimize-hook",
+        "content_bytes": 543,
+        "serialized_result_bytes": 668,
+        "replacement_emitted": true,
+        "single_local_invocation_seconds": 0.012898,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": true,
+        "retrieval_response_bytes": 7127
+      },
+      "headroom": {
+        "mechanism": "connected headroom_compress/headroom_retrieve MCP tools",
+        "implementation_version": "unavailable from tool response",
+        "content_bytes": 7127,
+        "normalized_result_json_bytes": 7554,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": true,
+        "normalized_retrieval_json_bytes": 7391,
+        "transforms": [
+          "router:protected:recent_code"
+        ],
+        "captured_response": {
+          "compressed": "INFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nERROR public-fixture-098 /v1/jobs status=503 latency_ms=9041 upstream unavailable; retry budget exhausted\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\nINFO completed /v1/jobs status=200 latency_ms=12 completed\n",
+          "hash": "40931c270b1c47ca7d0e2367",
+          "original_tokens": 1817,
+          "compressed_tokens": 1817,
+          "tokens_saved": 0,
+          "savings_percent": 0,
+          "transforms": [
+            "router:protected:recent_code"
+          ],
+          "note": "Original stored with hash=40931c270b1c47ca7d0e2367. Use mcp__headroom__headroom_retrieve to get full content later."
+        },
+        "retrieval_hash": "40931c270b1c47ca7d0e2367",
+        "retrieved_original_sha256": "40931c270b1c47ca7d0e2367afd8c8bc4a9109af739245274c9eb11504b44cf7",
+        "capture_sha256": "192bbc31eb641502ed0a57be19094b7a331ef1da21a45dc96b275897f28a67ca"
+      },
+      "limits": [
+        "Fixed synthetic fixture; no broad winner, answer-quality, billing or cache claim",
+        "Headroom version/startup/dependency footprint and engine runtime were not exposed; MCP call time is not local engine time",
+        "Transport formats and persistence contracts differ; normalized JSON sizes are not measured MCP wire bytes",
+        "Headroom token/savings estimates are deliberately not mixed with byte counts or treated as billed savings",
+        "No raw RTK filtering is applied to this shared JSON-table input"
+      ]
+    },
+    {
+      "schema": 1,
+      "fixture": {
+        "kind": "unique-log",
+        "description": "120 synthetic service results with one outlier",
+        "sha256": "d6707a7b63508a18a72ccc5f76b84c11f4a805156b4e728485a4ea52add4ffdc",
+        "bytes": 8198
+      },
+      "kedvio": {
+        "binary": "/private/tmp/kedvio-cli-transition-20261111/bin/kedvio",
+        "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+        "mechanism": "installed optimize-hook",
+        "content_bytes": 8198,
+        "serialized_result_bytes": 0,
+        "replacement_emitted": false,
+        "single_local_invocation_seconds": 0.00833,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": "not needed: unchanged input",
+        "retrieval_response_bytes": 8198
+      },
+      "headroom": {
+        "mechanism": "connected headroom_compress/headroom_retrieve MCP tools",
+        "implementation_version": "unavailable from tool response",
+        "content_bytes": 8198,
+        "normalized_result_json_bytes": 8625,
+        "facts": {
+          "missing_literals": [],
+          "outlier_fields_in_one_row": true
+        },
+        "exact_original_retrieval": true,
+        "normalized_retrieval_json_bytes": 8462,
+        "transforms": [
+          "router:protected:recent_code"
+        ],
+        "captured_response": {
+          "compressed": "INFO public-fixture-001 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-002 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-003 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-004 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-005 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-006 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-007 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-008 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-009 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-010 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-011 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-012 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-013 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-014 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-015 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-016 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-017 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-018 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-019 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-020 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-021 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-022 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-023 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-024 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-025 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-026 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-027 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-028 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-029 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-030 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-031 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-032 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-033 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-034 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-035 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-036 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-037 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-038 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-039 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-040 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-041 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-042 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-043 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-044 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-045 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-046 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-047 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-048 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-049 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-050 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-051 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-052 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-053 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-054 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-055 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-056 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-057 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-058 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-059 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-060 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-061 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-062 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-063 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-064 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-065 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-066 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-067 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-068 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-069 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-070 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-071 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-072 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-073 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-074 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-075 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-076 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-077 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-078 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-079 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-080 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-081 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-082 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-083 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-084 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-085 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-086 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-087 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-088 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-089 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-090 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-091 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-092 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-093 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-094 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-095 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-096 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-097 /v1/jobs status=200 latency_ms=12 completed\nERROR public-fixture-098 /v1/jobs status=503 latency_ms=9041 upstream unavailable; retry budget exhausted\nINFO public-fixture-099 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-100 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-101 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-102 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-103 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-104 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-105 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-106 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-107 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-108 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-109 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-110 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-111 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-112 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-113 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-114 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-115 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-116 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-117 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-118 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-119 /v1/jobs status=200 latency_ms=12 completed\nINFO public-fixture-120 /v1/jobs status=200 latency_ms=12 completed\n",
+          "hash": "d6707a7b63508a18a72ccc5f",
+          "original_tokens": 2293,
+          "compressed_tokens": 2293,
+          "tokens_saved": 0,
+          "savings_percent": 0,
+          "transforms": [
+            "router:protected:recent_code"
+          ],
+          "note": "Original stored with hash=d6707a7b63508a18a72ccc5f. Use mcp__headroom__headroom_retrieve to get full content later."
+        },
+        "retrieval_hash": "d6707a7b63508a18a72ccc5f",
+        "retrieved_original_sha256": "d6707a7b63508a18a72ccc5f76b84c11f4a805156b4e728485a4ea52add4ffdc",
+        "capture_sha256": "65f7796d602d6803fdb6ed36b920b3d69fb3249f9d97649cc37556521e985a37"
+      },
+      "limits": [
+        "Fixed synthetic fixture; no broad winner, answer-quality, billing or cache claim",
+        "Headroom version/startup/dependency footprint and engine runtime were not exposed; MCP call time is not local engine time",
+        "Transport formats and persistence contracts differ; normalized JSON sizes are not measured MCP wire bytes",
+        "Headroom token/savings estimates are deliberately not mixed with byte counts or treated as billed savings",
+        "No raw RTK filtering is applied to this shared JSON-table input"
+      ]
+    }
+  ],
+  "llmlingua": "unavailable: no isolated model/runtime qualification performed"
+}

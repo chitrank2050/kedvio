@@ -69,6 +69,12 @@ impl fmt::Display for DiagnosticMessage {
 pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
     match err {
         #[cfg(unix)]
+        KedvioError::Management(error) => DiagnosticMessage {
+            class: ErrorClass::Unknown,
+            user_message: error.to_string(),
+            suggestion: "Inspect current configuration and review a new plan; do not replay an unverified partial operation.".into(),
+        },
+        #[cfg(unix)]
         KedvioError::Transcript(error) => DiagnosticMessage {
             class: ErrorClass::Unknown,
             user_message: error.to_string(),

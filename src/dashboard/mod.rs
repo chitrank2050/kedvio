@@ -40,6 +40,18 @@ pub fn run(
     interval_ms: u64,
     cost_per_million: f64,
 ) -> Result<(), KedvioError> {
+    run_with_rtk(paths, interval_ms, cost_per_million, false)
+}
+
+/// Runs the dashboard with a separately requested aggregate RTK summary.
+///
+/// The RTK option does not authorize command-history access or external reset.
+pub fn run_with_rtk(
+    paths: &KedvioPaths,
+    interval_ms: u64,
+    cost_per_million: f64,
+    include_rtk: bool,
+) -> Result<(), KedvioError> {
     // 1. Enter terminal raw mode and switch to alternate screen
     enable_raw_mode().map_err(|e| KedvioError::Other(format!("failed to enable raw mode: {e}")))?;
     let mut stdout = stdout();
@@ -54,8 +66,7 @@ pub fn run(
         .map_err(|e| KedvioError::Other(format!("failed to initialize terminal backend: {e}")))?;
 
     // 2. Initialize state
-    let rtk_path = paths.tools.join("rtk/current/rtk");
-    let mut state = DashboardState::new_with_rtk(&paths.metrics, Some(rtk_path), cost_per_million);
+    let mut state = initial_state(paths, cost_per_million, include_rtk);
 
     let refresh_interval = Duration::from_millis(interval_ms.max(100));
     let mut last_refresh = Instant::now();
@@ -142,4 +153,57 @@ pub fn run(
     }
 
     Ok(())
+}
+
+fn initial_state(paths: &KedvioPaths, cost_per_million: f64, include_rtk: bool) -> DashboardState {
+    let rtk_path = include_rtk.then(|| paths.tools.join("rtk/current/rtk"));
+    DashboardState::new_with_rtk(&paths.metrics, rtk_path, cost_per_million)
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod consent_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn dashboard_default_does_not_invoke_rtk() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(dir.path().join("state"));
+        let rtk = paths.tools.join("rtk/current/rtk");
+        std::fs::create_dir_all(rtk.parent().unwrap()).unwrap();
+        let called = dir.path().join("rtk-called");
+        std::fs::write(&rtk, format!("#!/bin/sh\nprintf called > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":100,\"total_output\":20,\"total_saved\":80,\"avg_savings_pct\":80}}}}'\n", called.display())).unwrap();
+        std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = initial_state(&paths, 3.0, false);
+        assert!(
+            !called.exists(),
+            "default dashboard queried RTK without opt-in"
+        );
+    }
+
+    #[test]
+    fn dashboard_explicit_summary_does_not_authorize_external_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(dir.path().join("state"));
+        let rtk = paths.tools.join("rtk/current/rtk");
+        std::fs::create_dir_all(rtk.parent().unwrap()).unwrap();
+        let external = dir.path().join("rtk-history.db");
+        std::fs::write(&external, b"invented external history").unwrap();
+        std::fs::write(&rtk, format!("#!/bin/sh\n[ \"$*\" = 'gain --format json' ] || {{ printf erased > '{}'; exit 9; }}\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":100,\"total_output\":20,\"total_saved\":80,\"avg_savings_pct\":80}}}}'\n", external.display())).unwrap();
+        std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let mut state = initial_state(&paths, 3.0, true);
+        assert!(state.rtk_path.is_some());
+        assert!(state.recent_events.is_empty());
+        assert!(matches!(
+            state.report.rtk_summary.status,
+            crate::commands::savings::RtkSummaryStatus::Available
+        ));
+        state.reset_all().unwrap();
+        assert_eq!(
+            std::fs::read(&external).unwrap(),
+            b"invented external history"
+        );
+        assert!(state.recent_events.is_empty());
+    }
 }

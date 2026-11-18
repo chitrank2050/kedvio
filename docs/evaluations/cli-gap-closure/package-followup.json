@@ -1,0 +1,359 @@
+{
+  "schema": 1,
+  "date": "2026-11-11",
+  "scope": "local CLI source archive only; no publication or repository extraction",
+  "source_archive": {
+    "path": "target/package/kedvio-0.3.2.crate",
+    "sha256": "2c544d5ebe1d16636474854888dbb800d2f4660d345b3276676fdd9c7129569b",
+    "bytes": 607725,
+    "files": 314,
+    "file_list_sha256": "4f9d37a3b6a2f4cf9de4c4fdda6002184eb2440c1e32d1f2d9b3bc706022e688",
+    "vcs_info": {
+      "git": {
+        "sha1": "3d007d845fd467a2ef0c72ef05b51bcff4bf7bc6",
+        "dirty": true
+      },
+      "path_in_vcs": ""
+    }
+  },
+  "manifest_sha256": "c470b724d8ed6d0d6312630f5dcf95da76239d9dd9c030ec9799d70b799f9c3d",
+  "commands": [
+    "python3 tests/release/package-contents.py",
+    "cargo package --allow-dirty --offline",
+    "cargo install --path target/package/kedvio-0.3.2 --locked --offline --target-dir target --root /private/tmp/kedvio-cli-package-20261111"
+  ],
+  "installed_cli": {
+    "schema": 1,
+    "version": "kedvio 0.3.2",
+    "binary": "/private/tmp/kedvio-cli-package-20261111/bin/kedvio",
+    "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+    "install_receipt_sha256": "cfcf55f3c239059ae6dbdae2e1ba25c56d24997805904a2451d618228976c0b3",
+    "checks": {
+      "compact_restore_drift_format_and_no_false_savings": "pass",
+      "selection_manifest_and_fail_closed_output": "pass",
+      "focused_map": "pass",
+      "shared_scalar_table_encoder": "pass"
+    },
+    "plugin_acceptance": {
+      "status": "passed",
+      "node": "/Users/chitrank/.nvm/versions/node/v24.14.0/bin/node",
+      "node_version": "v24.14.0",
+      "supported_table": "pass",
+      "unsupported_original": "pass",
+      "timeout_original_and_child_exit": "pass",
+      "deadline_ms": 250,
+      "timeout_observed_ms": 278.932,
+      "scope": "installed generated plugin under Node; client-native lifecycle is separate"
+    },
+    "lifecycle_acceptance": {
+      "status": "passed",
+      "commands": [
+        {
+          "arguments": [
+            "setup",
+            "--client",
+            "claude",
+            "--dry-run",
+            "--yes",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "enable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "optimize",
+            "disable",
+            "--client",
+            "claude"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "enable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics-record",
+            "--source",
+            "fixture",
+            "--client",
+            "claude",
+            "--tool",
+            "bash",
+            "--input-bytes",
+            "120",
+            "--output-bytes",
+            "30"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "savings",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "enable",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-zvy93j4h/lifecycle-home/synthetic-transcripts",
+            "--history",
+            "existing"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-zvy93j4h/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "disable"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "metrics",
+            "transcripts",
+            "--client",
+            "claude",
+            "refresh",
+            "--root",
+            "/var/folders/q1/9498s9914m31_cnj__snl5xm0000gn/T/kedvio-cli-gaps-zvy93j4h/lifecycle-home/synthetic-transcripts",
+            "--json"
+          ],
+          "exit_code": 1
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "rollback",
+            "rtk"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "repair",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--dry-run",
+            "--yes"
+          ],
+          "exit_code": 0
+        },
+        {
+          "arguments": [
+            "uninstall",
+            "--yes"
+          ],
+          "exit_code": 0
+        }
+      ],
+      "checks": [
+        "setup_preview",
+        "optimizer_drift_retry",
+        "independent_consent",
+        "local_retained_version_rollback",
+        "repair_preview",
+        "uninstall_preserves_user_data"
+      ],
+      "limitations": [
+        "No real tool download, update or repair installation was exercised",
+        "Rollback directories are synthetic; no artifact compatibility claim"
+      ]
+    },
+    "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"
+  },
+  "installed_mcp": {
+    "schema": 1,
+    "date": "2026-11-11T12:28:03.007390+00:00",
+    "binary": "/private/tmp/kedvio-cli-package-20261111/bin/kedvio",
+    "version": "kedvio 0.3.2",
+    "binary_sha256": "a4593c9e899b77b6bb9e051a6b4dbd85ddcd99e0e1ce9aa72f438f5b7abf6cd5",
+    "installation": {
+      "kind": "cargo_install",
+      "metadata_sha256": "cfcf55f3c239059ae6dbdae2e1ba25c56d24997805904a2451d618228976c0b3"
+    },
+    "installation_metadata_sha256": "cfcf55f3c239059ae6dbdae2e1ba25c56d24997805904a2451d618228976c0b3",
+    "binary_bytes": 6655168,
+    "stable_binary_bytes": 5157040,
+    "stable_binary_sha256": "e1313ef9f762974e13c51161ec05dd1a9ec7683ea61440e5f8d99d9833b49ea0",
+    "checks": {
+      "stable_outline": "pass",
+      "stable_pack": "pass",
+      "stable_map": "pass",
+      "stable_savings": "pass",
+      "tools_redaction_original_data_errors_framing_stdout_purity": "pass",
+      "no_implicit_expand_or_app_state": "pass",
+      "separate_artifact_grants_redaction_and_integrity": "pass",
+      "active_worker_cancel": "pass",
+      "active_worker_eof": "pass",
+      "active_worker_terminate": "pass"
+    },
+    "limits": {
+      "input_bytes": 65536,
+      "encoded_output_bytes": 2097152,
+      "pending_requests": 8,
+      "active_workers": 1
+    },
+    "companion_snapshot_contract": {
+      "result": "pass",
+      "checks": [
+        "missing_is_not_zero",
+        "cache_schema_and_metric",
+        "independent_consent_defaults",
+        "legacy_reports_preserve_bytes_and_estimate_labels",
+        "empty_corrupt_and_future_ledger_are_distinct",
+        "zero_share_has_known_denominator",
+        "partial_share_uses_only_paired_counts",
+        "counts_are_client_separated_and_identity_free",
+        "pricing_and_event_interval_remain_unknown",
+        "snapshot_only_without_source_or_mutation",
+        "disable_preserves_counts",
+        "bad_snapshot_is_unavailable_not_zero"
+      ],
+      "scope": "invented local state; no native app, filesystem watcher or real-provider billing acceptance"
+    },
+    "initialize_seconds": {
+      "samples": [
+        0.0026811669813469052,
+        0.003022791934199631,
+        0.0031294580549001694,
+        0.002895917044952512,
+        0.0028520829509943724
+      ],
+      "median": 0.002895917044952512
+    },
+    "parent_idle_rss_bytes": {
+      "samples": [
+        9453568,
+        9437184,
+        9486336,
+        9437184,
+        9437184
+      ],
+      "maximum": 9486336
+    },
+    "worker_start_rss_bytes": {
+      "samples": [
+        2916352,
+        2834432,
+        5062656
+      ],
+      "maximum": 5062656,
+      "scope": "startup samples, not peak-memory bounds"
+    },
+    "limitations": "single Mac; synthetic stdio peer; editor configuration/permission/reload compatibility and real-provider billing are not claimed; OS RSS samples are not peak-memory guarantees",
+    "result": "pass"
+  },
+  "validation": {
+    "package_build": "passed",
+    "installed_cli": "passed",
+    "installed_mcp_and_checksum_stable_baseline": "passed",
+    "independent_review": "no high/medium blockers",
+    "full_suite": {
+      "passed": 650,
+      "ignored": 3,
+      "suites": 76
+    },
+    "fmt": "passed",
+    "clippy_all_targets_warnings_denied": "passed",
+    "rustdoc": "passed",
+    "archived_source_bytes": "match checkout",
+    "release_policy_version_prepare_fixtures": "passed"
+  },
+  "boundaries": {
+    "PLAN_md": "unchanged",
+    "app_source": "unchanged",
+    "public_distribution": "disabled"
+  },
+  "limits": [
+    "Local archive records a dirty source tree and is not a published release",
+    "Full CLI latency and broader tool installer/update gates remain open"
+  ]
+}

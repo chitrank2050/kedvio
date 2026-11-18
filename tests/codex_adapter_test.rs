@@ -462,3 +462,153 @@ fn managed_entry_updates_and_user_customizations_survive_reinstall() {
         Some(test_entry("/user/custom"))
     );
 }
+
+#[test]
+fn tool_guidance_preserves_other_tools_and_custom_legacy() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = make_adapter(dir.path());
+    adapter.write_managed_instructions("USER_KEEP").unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    adapter
+        .write_tool_instructions("rtk", "token compression")
+        .unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    let body = adapter.read_managed_instructions().unwrap();
+    assert!(body.contains("USER_KEEP"));
+    assert_eq!(body.matches("BEGIN KEDVIO TOOL markitdown").count(), 1);
+    assert!(body.contains("token compression"));
+    adapter
+        .remove_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    let body = adapter.read_managed_instructions().unwrap();
+    assert!(body.contains("USER_KEEP"));
+    assert!(body.contains("token compression"));
+    assert!(!body.contains("document conversion"));
+}
+
+#[test]
+fn tool_guidance_migrates_exact_legacy_but_preserves_modified_named_section() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = make_adapter(dir.path());
+    adapter
+        .write_managed_instructions("document conversion")
+        .unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    let body = adapter.read_managed_instructions().unwrap();
+    assert_eq!(body.matches("document conversion").count(), 1);
+    adapter
+        .write_managed_instructions(&body.replace("document conversion", "custom conversion"))
+        .unwrap();
+    assert!(
+        adapter
+            .write_tool_instructions("markitdown", "document conversion")
+            .is_err()
+    );
+    assert!(
+        adapter
+            .remove_tool_instructions("markitdown", "document conversion")
+            .is_err()
+    );
+    assert!(
+        adapter
+            .read_managed_instructions()
+            .unwrap()
+            .contains("custom conversion")
+    );
+}
+
+#[test]
+fn tool_guidance_uses_backup_and_preserves_unrelated_opencode_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = kedvio::clients::OpenCodeAdapter::new(
+        dir.path().to_path_buf(),
+        dir.path().join("receipts"),
+    );
+    let path = dir.path().join(".config/opencode/AGENTS.md");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "# My instructions\n\nUSER_KEEP\n").unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(path.with_extension("md.kedvio-backup")).unwrap(),
+        "# My instructions\n\nUSER_KEEP\n"
+    );
+    adapter
+        .write_tool_instructions("rtk", "token compression")
+        .unwrap();
+    let before = std::fs::read(&path).unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "document conversion")
+        .unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    adapter
+        .remove_tool_instructions("rtk", "token compression")
+        .unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(text.contains("USER_KEEP"));
+    assert!(text.contains("document conversion"));
+    assert!(!text.contains("token compression"));
+}
+
+#[cfg(unix)]
+#[test]
+fn tool_guidance_refuses_symlink_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let adapter = make_adapter(dir.path());
+    let target = dir.path().join("personal.md");
+    let path = dir.path().join(".codex/AGENTS.md");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&target, "USER_KEEP").unwrap();
+    std::os::unix::fs::symlink(&target, &path).unwrap();
+    assert!(
+        adapter
+            .write_tool_instructions("rtk", "compression")
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(target).unwrap(), "USER_KEEP");
+}
+
+#[test]
+fn legacy_tool_removal_does_not_remove_equal_text_inside_another_named_tool() {
+    let body = "<!-- BEGIN KEDVIO TOOL rtk -->\nshared guidance\n<!-- END KEDVIO TOOL rtk -->\n\nshared guidance";
+    let updated = kedvio::clients::instructions::update_tool_instructions(
+        body,
+        "markitdown",
+        "shared guidance",
+        true,
+    )
+    .unwrap();
+    assert_eq!(
+        updated,
+        "<!-- BEGIN KEDVIO TOOL rtk -->\nshared guidance\n<!-- END KEDVIO TOOL rtk -->"
+    );
+}
+
+#[test]
+fn matching_tool_text_inside_custom_legacy_body_is_preserved() {
+    let custom = "USER_KEEP\n\nshared guidance\n\nUSER_SUFFIX";
+    let updated = kedvio::clients::instructions::update_tool_instructions(
+        custom,
+        "rtk",
+        "shared guidance",
+        false,
+    )
+    .unwrap();
+    assert!(updated.starts_with(custom));
+    assert_eq!(updated.matches("shared guidance").count(), 2);
+    let removed = kedvio::clients::instructions::update_tool_instructions(
+        &updated,
+        "rtk",
+        "shared guidance",
+        true,
+    )
+    .unwrap();
+    assert_eq!(removed, custom);
+}

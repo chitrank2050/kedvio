@@ -37,7 +37,7 @@ fn receipt_path(receipts: &Path, client: &str) -> PathBuf {
     receipts.join(format!("{client}_context7_guidance.json"))
 }
 
-fn read(path: &Path) -> Result<Option<String>, KedvioError> {
+pub(crate) fn read(path: &Path) -> Result<Option<String>, KedvioError> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
             return Err(KedvioError::Other(
@@ -82,7 +82,7 @@ fn owned_block(text: &str) -> Option<&str> {
     text.get(start..end)
 }
 
-fn write_verified(
+pub(crate) fn write_verified(
     path: &Path,
     value: &str,
     expected: Option<&str>,

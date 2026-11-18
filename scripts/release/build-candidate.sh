@@ -41,7 +41,7 @@ if command -v strip >/dev/null 2>&1; then
   strip "${package_dir}/kedvio" 2>/dev/null || true
 fi
 
-tar -czf "$archive_path" -C "$staging_dir" "$archive_name"
+COPYFILE_DISABLE=1 tar -czf "$archive_path" -C "$staging_dir" "$archive_name"
 
 if command -v shasum >/dev/null 2>&1; then
   sha256_hash="$(shasum -a 256 "$archive_path" | awk '{print $1}')"

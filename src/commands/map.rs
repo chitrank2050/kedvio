@@ -80,7 +80,7 @@ pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGra
         if language == SourceLanguage::Generic || file.mode != pack::FileMode::Full {
             continue;
         }
-        let content = pack::redact_credentials(&file.content)?;
+        let content = pack::redact_source_credentials(&file.content)?;
         let tokens = lexer::scan(&content, language);
         let (names, symbols) = declarations(&tokens, language)?;
         sources.push(SourceModule {
@@ -134,6 +134,71 @@ pub fn digest_from_files(
 ) -> Result<String, KedvioError> {
     render::digest(&graph_from_files(files)?, max_tokens, json)
 }
+/// Prioritizes explicit focus files and their immediate verified import neighbors.
+/// Existing PageRank values remain unchanged; this is structural selection, not semantic search.
+pub fn build_focused_digest(
+    options: &MapOptions,
+    focus: &[PathBuf],
+) -> Result<String, KedvioError> {
+    if focus.len() > 128 {
+        return Err(KedvioError::InvalidConfig(
+            "At most 128 focus files are supported".into(),
+        ));
+    }
+    let mut graph = build_graph(options)?;
+    let root = options.dir.canonicalize()?;
+    let mut focused = BTreeSet::new();
+    for path in focus {
+        let path = if path.is_absolute() {
+            path.clone()
+        } else {
+            root.join(path)
+        };
+        let canonical = path.canonicalize()?;
+        let relative = canonical.strip_prefix(&root).map_err(|_| {
+            KedvioError::InvalidConfig("Focus file must be inside the workspace".into())
+        })?;
+        let relative = relative
+            .to_str()
+            .ok_or_else(|| KedvioError::NonUtf8 { path: path.clone() })?;
+        let name = pack::redact_credentials(relative)?;
+        if !graph.modules.iter().any(|module| module.path == name) {
+            return Err(KedvioError::InvalidConfig(
+                "Focus file is not an eligible supported workspace source".into(),
+            ));
+        }
+        focused.insert(name);
+    }
+    let mut neighbors = BTreeSet::new();
+    for module in &graph.modules {
+        if focused.contains(&module.path) {
+            neighbors.extend(module.imports.iter().cloned());
+        }
+        if module.imports.iter().any(|path| focused.contains(path)) {
+            neighbors.insert(module.path.clone());
+        }
+    }
+    graph.modules.sort_by_key(|module| {
+        if focused.contains(&module.path) {
+            0
+        } else if neighbors.contains(&module.path) {
+            1
+        } else {
+            2
+        }
+    });
+    render::digest(&graph, options.max_tokens, options.json)
+}
+
+/// Writes a focused digest through the ordinary bounded map serializer.
+pub fn run_focused(options: &MapOptions, focus: &[PathBuf]) -> Result<(), KedvioError> {
+    let digest = build_focused_digest(options, focus)?;
+    let mut stdout = std::io::stdout().lock();
+    stdout.write_all(digest.as_bytes())?;
+    stdout.flush()?;
+    Ok(())
+}
+
 /// Writes a validated digest to stdout, then exits without a daemon or configuration edits.
 pub fn run(options: &MapOptions) -> Result<(), KedvioError> {
     let output = build_digest(options)?;
@@ -247,7 +312,7 @@ fn declarations(
             .map(|t| t.text.as_str())
             .collect::<Vec<_>>()
             .join(" ");
-        let signature = pack::redact_credentials(&header)?;
+        let signature = pack::redact_source_credentials(&header)?;
         symbols.push(Declaration { signature });
     }
     Ok((names, symbols))

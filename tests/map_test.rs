@@ -408,3 +408,44 @@ fn template_division_does_not_hide_following_imports() {
     let g = graph(&root);
     assert_eq!(imports(&g, "a.mjs"), vec!["core.js"]);
 }
+
+#[test]
+fn focused_map_prioritizes_explicit_file_then_verified_import_neighbors() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "core.ts", "export function shared() {}\n");
+    write(
+        root.path(),
+        "focused.ts",
+        "import { shared } from './core';\nexport function selected() {}\n",
+    );
+    write(
+        root.path(),
+        "other.ts",
+        "import { shared } from './core';\nexport function other() {}\n",
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("map")
+        .arg(root.path())
+        .args(["--focus", "focused.ts", "--json", "--max-tokens", "2000"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["modules"][0]["path"], "focused.ts");
+    assert_eq!(value["modules"][1]["path"], "core.ts");
+    let outside = TempDir::new().unwrap();
+    write(outside.path(), "external.ts", "export function no() {}\n");
+    let failed = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("map")
+        .arg(root.path())
+        .arg("--focus")
+        .arg(outside.path().join("external.ts"))
+        .output()
+        .unwrap();
+    assert!(!failed.status.success());
+    assert!(failed.stdout.is_empty());
+}

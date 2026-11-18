@@ -50,7 +50,7 @@ async fn test_full_lifecycle_sequence() {
 
     // 1. Initial Clean State
     let initial_plan = plan::build_plan(&paths, None, None).expect("plan generation");
-    assert_eq!(initial_plan.tool_steps.len(), 6);
+    assert_eq!(initial_plan.tool_steps.len(), 5);
     assert_eq!(initial_plan.runtime_steps.len(), 2);
 
     // Initial status verifies no tools installed
@@ -110,11 +110,15 @@ async fn test_full_lifecycle_sequence() {
             installed_at: "2026-09-22T00:00:00Z".to_string(),
             paths: vec![paths.tools.join(tool_id)],
             clients: client_changes,
-            extra: BTreeMap::new(),
+            extra: BTreeMap::from([(
+                "source_commit".into(),
+                serde_json::json!(kedvio::integrations::ponytail::PONYTAIL_SOURCE_COMMIT),
+            )]),
         };
         receipt.save(&paths.receipts).unwrap();
     }
 
+    let rtk = kedvio::integrations::rtk::RtkIntegration::new(paths.clone(), shell.clone());
     // MarkItDown, Ponytail, and RTK receipts
     for (tool_id, version) in [
         ("markitdown", "0.1.2"),
@@ -134,8 +138,22 @@ async fn test_full_lifecycle_sequence() {
             checksum: "sha256:verified".to_string(),
             installed_at: "2026-09-22T00:00:00Z".to_string(),
             paths: vec![paths.tools.join(tool_id)],
-            clients: BTreeMap::new(),
-            extra: BTreeMap::new(),
+            clients: if tool_id == "rtk" {
+                BTreeMap::from([(
+                    "codex".into(),
+                    ClientChange {
+                        entry_type: "instructions".into(),
+                        entry_name: "rtk".into(),
+                        entry_content: serde_json::json!({"instructions":rtk.managed_instructions()}),
+                    },
+                )])
+            } else {
+                BTreeMap::new()
+            },
+            extra: BTreeMap::from([(
+                "source_commit".into(),
+                serde_json::json!(kedvio::integrations::ponytail::PONYTAIL_SOURCE_COMMIT),
+            )]),
         };
         receipt.save(&paths.receipts).unwrap();
     }
@@ -145,7 +163,7 @@ async fn test_full_lifecycle_sequence() {
 
     // Add managed instructions to Codex
     codex
-        .write_managed_instructions("Managed instructions content")
+        .write_tool_instructions("rtk", rtk.managed_instructions())
         .unwrap();
 
     // Add hook to Claude

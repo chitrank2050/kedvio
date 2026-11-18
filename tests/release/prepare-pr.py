@@ -55,9 +55,6 @@ class PreparePrTests(unittest.TestCase):
         (self.repo / 'Cargo.toml').write_text('[package]\nname="kedvio"\nversion="0.3.1"\n')
         lock = 'version=4\n[[package]]\nname="kedvio"\nversion="0.3.1"\n'
         (self.repo / 'Cargo.lock').write_text(lock)
-        evaluation = self.repo / 'tools/pack-evaluation/Cargo.lock'
-        evaluation.parent.mkdir(parents=True)
-        evaluation.write_text(lock)
         self.commit('fixture')
         self.git('config', 'commit.gpgsign', 'false')
         self.git('push', '-u', 'origin', 'main')
@@ -93,7 +90,7 @@ class PreparePrTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         commit = self.git('rev-parse', 'HEAD').strip()
         self.assertEqual(self.git('diff', '--name-only', 'origin/main', 'HEAD').splitlines(),
-                         ['Cargo.lock', 'Cargo.toml', 'tools/pack-evaluation/Cargo.lock'])
+                         ['Cargo.lock', 'Cargo.toml'])
         self.assertIn('Generated release notes preview', json.loads(self.state.read_text())['bodies'][0])
         self.git('switch', 'main')
         retry = self.prepare()
@@ -140,8 +137,48 @@ class PreparePrTests(unittest.TestCase):
         result = subprocess.run(['bash', '-e', '-c', script], env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 7, result.stderr)
 
+    def test_live_acceptance_qualifies_fresh_installed_arm64_candidate(self):
+        workflow = (ROOT / '.github/workflows/live-acceptance.yml').read_text()
+        for required in [
+            'runs-on: macos-15', '[ "$(uname -m)" = arm64 ]',
+            'cargo doc --no-deps', 'cargo install --path . --locked',
+            '--root "$ACCEPTANCE_PREFIX" --target aarch64-apple-darwin',
+            'python3 tools/cli-gap-acceptance/run.py --prefix "$ACCEPTANCE_PREFIX"',
+            'python3 tools/cli-gap-acceptance/latency.py --prefix "$ACCEPTANCE_PREFIX"',
+            'test "$resolved" = "$ACCEPTANCE_PREFIX/bin/kedvio"',
+            'verify-version.py "v$version" --binary "$resolved"',
+            'install_receipt_sha256', 'binary_sha256',
+            'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+        ]:
+            self.assertIn(required, workflow)
+        self.assertNotIn('cargo run', workflow)
+        self.assertIn('if: always()', workflow)
+        provenance = textwrap.dedent(workflow.split("          python3 - <<'PYCODE'\n", 1)[1].split('          PYCODE\n', 1)[0])
+        prefix = self.directory / 'installed'
+        (prefix / 'bin').mkdir(parents=True)
+        (prefix / 'bin/kedvio').write_bytes(b'fixture installed binary')
+        evidence = self.directory / 'evidence'
+        evidence.mkdir()
+        (evidence / 'rustc.txt').write_text('fixture compiler provenance')
+        receipt = prefix / '.crates2.json'
+        package = f'kedvio 0.3.1 (path+{self.repo.resolve().as_uri()})'
+        metadata = {'bins': ['kedvio'], 'target': 'aarch64-apple-darwin', 'profile': 'release'}
+        receipt.write_text(json.dumps({'installs': {package: metadata}}))
+        env = dict(self.env, ACCEPTANCE_PREFIX=str(prefix), ACCEPTANCE_EVIDENCE=str(evidence),
+                   GITHUB_WORKSPACE=str(self.repo), GITHUB_SHA='fixture-commit')
+        result = subprocess.run(['python3', '-c', provenance], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        recorded = json.loads((evidence / 'provenance.json').read_text())
+        self.assertEqual(recorded['commit'], 'fixture-commit')
+        self.assertEqual(len(recorded['binary_sha256']), 64)
+        for field, invalid in [('target', 'x86_64-apple-darwin'), ('profile', 'debug'), ('bins', ['other'])]:
+            changed = dict(metadata, **{field: invalid})
+            receipt.write_text(json.dumps({'installs': {package: changed}}))
+            result = subprocess.run(['python3', '-c', provenance], env=env, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0, field)
+
     def test_already_aligned_source_does_not_open_a_pr_or_tag(self):
-        for name in ['Cargo.toml', 'Cargo.lock', 'tools/pack-evaluation/Cargo.lock']:
+        for name in ['Cargo.toml', 'Cargo.lock']:
             path = self.repo / name
             path.write_text(path.read_text().replace('0.3.1', '0.3.2'))
         self.commit('already aligned')

@@ -6,7 +6,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 fn failed() -> KedvioError {
     KedvioError::Other("Scoped MCP local verification failed; check executable, root permissions and configuration (raw output suppressed)".into())
 }
-pub(super) fn check(entry: &McpEntry) -> Result<(), KedvioError> {
+pub(crate) fn check(entry: &McpEntry) -> Result<(), KedvioError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -33,7 +33,7 @@ async fn run(entry: &McpEntry) -> Result<(), KedvioError> {
         input.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n").await?;
         let list=response(&mut output,2).await?;
         let tools=list["tools"].as_array().ok_or_else(failed)?;
-        if tools.len()!=3 || list.get("nextCursor").is_some() || ["kedvio_outline","kedvio_pack","kedvio_map"].iter().any(|name| !tools.iter().any(|t|t["name"]==*name)) { return Err(failed()); }
+        if tools.len() != if entry.args.iter().any(|arg| arg == "--artifact-id") { 4 } else { 3 } || list.get("nextCursor").is_some() || ["kedvio_outline","kedvio_pack","kedvio_map"].iter().any(|name| !tools.iter().any(|t|t["name"]==*name)) { return Err(failed()); }
         drop(input);
         if !child.wait().await?.success() { return Err(failed()); }
         Ok(())

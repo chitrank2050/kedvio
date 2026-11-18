@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 mod context7;
 #[cfg(unix)]
-mod scoped;
+pub(crate) mod scoped;
 
 use crate::catalog::load_catalog;
 use crate::clients::{
@@ -203,7 +203,15 @@ pub fn run_with_adapters(
     adapters: &McpClientAdapters,
 ) -> Result<(), KedvioError> {
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
-
+    #[cfg(unix)]
+    let _scoped_lock = if matches!(
+        &action,
+        McpAction::Connect { .. } | McpAction::Disconnect { .. }
+    ) {
+        Some(crate::state::lock::StateLock::acquire(&paths.lock)?)
+    } else {
+        None
+    };
     match action {
         #[cfg(unix)]
         McpAction::Connect { client, roots } => scoped::connect(paths, adapters, &client, &roots),
@@ -527,7 +535,7 @@ fn disable_mcp_server(
     Ok(())
 }
 
-/// Compacts registered MCP tool schemas across client configurations to save prompt tokens.
+/// Compacts explicitly embedded tool metadata without claiming model-context savings.
 ///
 /// # Errors
 ///
@@ -538,130 +546,10 @@ pub fn compact_mcp_servers(
     target_client: Option<&str>,
     aggressive: bool,
 ) -> Result<(), KedvioError> {
-    if let Some(client) = target_client {
-        validate_client_id(client)?;
-    }
-
-    let clients_to_update = match target_client {
-        Some(c) => vec![normalize_client_id(c)],
-        None => vec![
-            "opencode".to_string(),
-            "claude".to_string(),
-            "codex".to_string(),
-        ],
-    };
-
-    let options = if aggressive {
-        crate::integrations::schema::SchemaMinifyOptions::aggressive()
-    } else {
-        crate::integrations::schema::SchemaMinifyOptions::default()
-    };
-
-    let mut total_saved_bytes = 0;
-    let mut total_saved_tokens = 0;
-
-    for client_id in &clients_to_update {
-        let (name, config_path) = match client_id.as_str() {
-            "claude" => (
-                "Claude Code CLI",
-                adapters.claude.managed_files().into_iter().next(),
-            ),
-            "opencode" => (
-                "OpenCode CLI",
-                adapters.opencode.managed_files().into_iter().next(),
-            ),
-            "codex" => (
-                "Codex CLI",
-                adapters.codex.managed_files().into_iter().next(),
-            ),
-            _ => continue,
-        };
-
-        let Some(path) = config_path else {
-            continue;
-        };
-
-        if !path.exists() {
-            continue;
-        }
-
-        let raw = match std::fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(_) => continue,
-        };
-
-        let backup_path = paths
-            .receipts
-            .join(format!("{client_id}_compact_backup.bak"));
-        if !backup_path.exists() {
-            if let Some(parent) = backup_path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let _ = std::fs::write(&backup_path, &raw);
-        }
-
-        if client_id == "codex" {
-            if let Ok(Some(mut doc)) = crate::config::toml::read_toml(&path) {
-                let original_bytes = raw.len();
-                crate::config::toml::canonicalize_toml_mcp_servers(&mut doc);
-                let toml_str = doc.to_string();
-                let minified_bytes = toml_str.len();
-                if crate::config::toml::write_toml(&path, &doc, None).is_ok() {
-                    println!("  ✓ Compacted and canonicalized {name} configuration");
-                    if original_bytes > minified_bytes {
-                        let saved = original_bytes - minified_bytes;
-                        total_saved_bytes += saved;
-                        total_saved_tokens += saved / 4;
-                        let stats = crate::integrations::schema::MinificationStats {
-                            original_bytes,
-                            minified_bytes,
-                            bytes_saved: saved,
-                            reduction_percentage: ((saved as f64) / (original_bytes as f64) * 100.0)
-                                .round() as u32,
-                            estimated_tokens_saved: saved / 4,
-                        };
-                        record_schema_compaction_metric(paths, client_id, &stats);
-                    }
-                }
-            }
-        } else {
-            match crate::integrations::schema::minify_json_string(&raw, &options) {
-                Ok((minified, stats)) => {
-                    if crate::config::atomic_write(&path, minified.as_bytes()).is_ok() {
-                        total_saved_bytes += stats.bytes_saved;
-                        total_saved_tokens += stats.estimated_tokens_saved;
-                        println!(
-                            "  ✓ Compacted {name}: saved {} bytes (~{} tokens, {}% reduction)",
-                            stats.bytes_saved,
-                            stats.estimated_tokens_saved,
-                            stats.reduction_percentage
-                        );
-                        if stats.bytes_saved > 0 {
-                            record_schema_compaction_metric(paths, client_id, &stats);
-                        }
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!("Failed to minify JSON for {name}: {e}");
-                }
-            }
-        }
-    }
-
-    if total_saved_bytes > 0 {
-        println!(
-            "\nSuccessfully compacted schemas! Total savings: {} bytes (~{} base tokens per prompt).",
-            total_saved_bytes, total_saved_tokens
-        );
-        println!("Run 'kedvio mcp uncompact' at any time to restore full schema definitions.");
-    } else {
-        println!("\nConfigurations aligned; no further schema bytes to compact.");
-    }
-
-    Ok(())
+    configuration_compaction(paths, adapters, target_client, Some(aggressive))
 }
 
-/// Restores original uncompacted MCP tool schemas from backup.
+/// Restores unchanged compacted configuration from a verified backup.
 ///
 /// # Errors
 ///
@@ -671,88 +559,39 @@ pub fn uncompact_mcp_servers(
     adapters: &McpClientAdapters,
     target_client: Option<&str>,
 ) -> Result<(), KedvioError> {
-    if let Some(client) = target_client {
-        validate_client_id(client)?;
-    }
-
-    let clients_to_update = match target_client {
-        Some(c) => vec![normalize_client_id(c)],
-        None => vec![
-            "opencode".to_string(),
-            "claude".to_string(),
-            "codex".to_string(),
-        ],
-    };
-
-    let mut restored_count = 0;
-
-    for client_id in &clients_to_update {
-        let (name, config_path) = match client_id.as_str() {
-            "claude" => (
-                "Claude Code CLI",
-                adapters.claude.managed_files().into_iter().next(),
-            ),
-            "opencode" => (
-                "OpenCode CLI",
-                adapters.opencode.managed_files().into_iter().next(),
-            ),
-            "codex" => (
-                "Codex CLI",
-                adapters.codex.managed_files().into_iter().next(),
-            ),
-            _ => continue,
-        };
-
-        let Some(path) = config_path else {
-            continue;
-        };
-
-        let backup_path = paths
-            .receipts
-            .join(format!("{client_id}_compact_backup.bak"));
-        if backup_path.exists() {
-            if let Ok(raw) = std::fs::read_to_string(&backup_path) {
-                if crate::config::atomic_write(&path, raw.as_bytes()).is_ok() {
-                    let _ = std::fs::remove_file(&backup_path);
-                    restored_count += 1;
-                    println!("  ✓ Restored full uncompacted configuration for {name}");
-                }
-            }
-        } else {
-            println!("  • No compacted backup found for {name} (already uncompacted)");
-        }
-    }
-
-    if restored_count > 0 {
-        println!("\nRestored {restored_count} client configuration(s) from backup.");
-    }
-
-    Ok(())
+    configuration_compaction(paths, adapters, target_client, None)
 }
 
-fn record_schema_compaction_metric(
+fn configuration_compaction(
     paths: &KedvioPaths,
-    client: &str,
-    stats: &crate::integrations::schema::MinificationStats,
-) {
-    if let Ok(timestamp) =
-        time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
-    {
-        let _ = crate::metrics::MetricsLedger::record_if_enabled(
-            &paths.metrics,
-            &paths.metrics_lock,
-            crate::metrics::MetricEvent {
-                timestamp,
-                client: client.to_string(),
-                source: "schema_compact".to_string(),
-                tool: Some("mcp".to_string()),
-                command_category: Some("schema".to_string()),
-                input_bytes: stats.original_bytes as u64,
-                output_bytes: stats.minified_bytes as u64,
-                measured_input_tokens: None,
-                measured_output_tokens: None,
-                failed_open: false,
-            },
+    adapters: &McpClientAdapters,
+    target: Option<&str>,
+    compact: Option<bool>,
+) -> Result<(), KedvioError> {
+    if let Some(client) = target {
+        validate_client_id(client)?;
+    }
+    let clients = target
+        .map(|c| vec![normalize_client_id(c)])
+        .unwrap_or_else(|| vec!["claude".into(), "codex".into(), "opencode".into()]);
+    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    for client in clients {
+        let adapter: &dyn ClientAdapter = match client.as_str() {
+            "claude" => &adapters.claude,
+            "codex" => &adapters.codex,
+            "opencode" => &adapters.opencode,
+            _ => {
+                return Err(KedvioError::UnsupportedOperation {
+                    client,
+                    operation: "embedded configuration compaction".into(),
+                });
+            }
+        };
+        let saved = adapter.compact_configuration(&paths.receipts, compact)?;
+        println!(
+            "  {}: {saved} configuration bytes removed; model-context savings unverified",
+            adapter.name()
         );
     }
+    Ok(())
 }

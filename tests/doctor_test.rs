@@ -459,3 +459,39 @@ command = "a"
         remaining_cache_issues
     );
 }
+
+#[test]
+fn old_plugin_receipt_does_not_establish_qualified_source_provenance() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let receipt = Receipt {
+        schema_version: RECEIPT_SCHEMA_VERSION,
+        tool: "ponytail".into(),
+        version: "1.0.0".into(),
+        checksum: "marketplace:ponytail@ponytail".into(),
+        installed_at: "2026-11-12T00:00:00Z".into(),
+        paths: vec![],
+        clients: BTreeMap::new(),
+        extra: BTreeMap::new(),
+    };
+    receipt.save(&paths.receipts).unwrap();
+    let report = diagnose(&paths, &[], &shell).unwrap();
+    assert!(
+        !report
+            .tools
+            .iter()
+            .find(|tool| tool.id == "ponytail")
+            .unwrap()
+            .healthy
+    );
+    let issue = report
+        .issues
+        .iter()
+        .find(|issue| issue.tool_id == "ponytail" && issue.component == "source_pin")
+        .unwrap();
+    assert!(!issue.repairable);
+    let plan =
+        kedvio::commands::plan::build_plan_for_tools(&paths, Some(&[]), None, &["ponytail".into()])
+            .unwrap();
+    assert_eq!(plan.tool_steps.len(), 1);
+}

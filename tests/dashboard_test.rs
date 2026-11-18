@@ -10,6 +10,24 @@ use kedvio::dashboard::state::DashboardState;
 use kedvio::dashboard::ui;
 
 #[test]
+fn dashboard_refresh_preserves_legacy_ledger_contents() {
+    let temp = TempDir::new().unwrap();
+    let legacy = temp.path().join("metrics.json");
+    let ledger = kedvio::metrics::MetricsLedger {
+        events: DashboardState::mock_sample().recent_events,
+        ..Default::default()
+    };
+    let original = serde_json::to_vec(&ledger).unwrap();
+    std::fs::write(&legacy, &original).unwrap();
+    let jsonl = temp.path().join("metrics.jsonl");
+    let mut state = DashboardState::new(&jsonl, 3.0);
+    state.reload();
+    assert_eq!(state.report.event_count, ledger.events.len());
+    assert_eq!(std::fs::read(&legacy).unwrap(), original);
+    assert!(!jsonl.exists());
+}
+
+#[test]
 fn test_dashboard_state_mock_and_metrics_calculation() {
     let state = DashboardState::mock_sample();
 
@@ -85,6 +103,42 @@ fn test_dashboard_headless_render_overview_tab() {
     assert!(rendered_text.contains("OPTIMIZATION EVENTS"));
     assert!(rendered_text.contains("Recent Optimization Activity"));
     assert!(rendered_text.contains("[q / Esc]"));
+}
+
+#[test]
+fn dashboard_renders_unknown_estimates_without_turning_them_into_zero() {
+    let backend = TestBackend::new(120, 35);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut state = DashboardState::mock_sample();
+    state.report.estimated_tokens_saved = None;
+    state.report.estimated_usd_saved = None;
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .skip(6 * 120)
+        .take(5 * 120)
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.matches("unavailable").count() >= 2);
+    assert!(!text.contains("$0.00"));
+
+    state.report.estimated_tokens_saved = Some(0);
+    state.report.estimated_usd_saved = Some(0.0);
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .skip(6 * 120)
+        .take(5 * 120)
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("$0.00"));
+    assert!(!text.contains("unavailable"));
 }
 
 #[test]
@@ -178,7 +232,7 @@ fn test_dashboard_flash_message_and_reset_state() {
     let buffer = terminal.backend().buffer();
     let content = format!("{:?}", buffer);
     assert!(content.contains("Confirm Metrics Reset"));
-    assert!(content.contains("Reset all metrics and RTK stats? [y/N]"));
+    assert!(content.contains("Reset Kedvio metrics only? [y/N]"));
     assert!(content.contains("Refreshed at 21:35:10 UTC"));
 }
 

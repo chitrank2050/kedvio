@@ -1,5 +1,7 @@
 # Pack evaluation baseline
 
+Historical experiment: reproduce the archived probe from Git revision `6e165d0`. The current CLI/release pipeline does not depend on that research crate; recorded results retain their original scope.
+
 Source baseline: `ad6c5e4`, measured on 2026-10-20. Production source, root Cargo.toml and root Cargo.lock are unchanged by this evaluation. Platform: `macOS-27.0.1-arm64-arm-64bit`; compiler: `rustc 1.93.1 (01f6ddf75 2026-02-11)`. Candidate all-features checks also passed with installed Rust 1.88.0 on this Apple Silicon machine. Other target builds are not qualified.
 
 ## Controls and reproducibility
@@ -21,4 +23,4 @@ Command: `target/release/kedvio pack tests/fixtures/pack-evaluation --format jso
 - Bundle SHA-256: `64683d06c19ad755d796a9726faac1ff1315ce1272e584379ccfa524242dcefb`.
 - Thirty measured subprocess runs after five warmups: median 13.324 ms, nearest-rank p95 14.331 ms. Includes process startup and warm filesystem caches.
 
-The 72 records include the 70 fixtures, manifest and corpus README. This is a small synthetic workspace, not a representative large repository performance claim. Raw data: [resources.json](resources.json), [results.json](results.json). Reproduce with [tooling instructions](../../../tools/pack-evaluation/README.md).
+The 72 records include the 70 fixtures, manifest and corpus README. This is a small synthetic workspace, not a representative large repository performance claim. Raw data: [resources.json](resources.json), [results.json](results.json). Reproduce with tooling instructions at `git show 6e165d0:tools/pack-evaluation/README.md`.
