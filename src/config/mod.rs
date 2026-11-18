@@ -1,5 +1,7 @@
 //! Client config file helpers (format-preserving JSON/TOML read/write).
 
+/// Verified, drift-preserving embedded configuration compaction.
+pub(crate) mod compaction;
 pub mod json;
 /// Scoped MCP document operations preserving JSONC/TOML syntax.
 pub mod mcp;

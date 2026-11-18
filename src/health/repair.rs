@@ -121,7 +121,8 @@ pub fn apply_repairs(
                 }
                 "claude_hook" => {
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
-                        if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec() {
+                        if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec_for(paths)
+                        {
                             adapter.install_hook(&hook)?;
                             fixed_count += 1;
                         }
@@ -129,7 +130,8 @@ pub fn apply_repairs(
                 }
                 "opencode_plugin" => {
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
-                        let addon = crate::commands::optimize::opencode_optimizer_plugin_addon();
+                        let addon =
+                            crate::commands::optimize::opencode_optimizer_plugin_addon_for(paths)?;
                         adapter.install_plugin(&addon)?;
                         fixed_count += 1;
                     }
@@ -204,7 +206,6 @@ pub fn apply_repairs(
             "wrapper" => {
                 if action.tool_id == "rtk" {
                     RtkIntegration::deploy_wrapper(&rtk.version_dir())?;
-                    RtkIntegration::tune_rtk_config();
                     fixed_count += 1;
                 }
             }
@@ -250,7 +251,6 @@ pub fn apply_repairs(
                 } else if action.tool_id == "rtk" {
                     shell_manager.ensure_path_block(&rtk.current_symlink())?;
                     let _ = RtkIntegration::deploy_wrapper(&rtk.version_dir());
-                    RtkIntegration::tune_rtk_config();
                     fixed_count += 1;
                 }
             }
@@ -286,10 +286,13 @@ pub fn apply_repairs(
                 let adapter = adapters.iter().find(|a| a.id() == client_id);
                 if let Some(adapter) = adapter {
                     if action.tool_id == "markitdown" {
-                        adapter.write_managed_instructions(markitdown.managed_instructions())?;
+                        adapter.write_tool_instructions(
+                            "markitdown",
+                            markitdown.managed_instructions(),
+                        )?;
                         fixed_count += 1;
                     } else if action.tool_id == "rtk" {
-                        adapter.write_managed_instructions(rtk.managed_instructions())?;
+                        adapter.write_tool_instructions("rtk", rtk.managed_instructions())?;
                         if adapter.id() == "codex" {
                             RtkIntegration::sync_codex_instructions();
                         }

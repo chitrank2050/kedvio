@@ -4,20 +4,20 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## Threat model
 
-| Threat                                                       | Mitigation                                                                                                                                                   |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Malicious or tampered download                               | HTTPS for production sources, pinned versions, SHA-256 checksum from catalog; HTTP is limited to loopback fixtures                                           |
-| Archive traversal (`../` in archive)                         | Staged extraction, reject paths that escape the staging root                                                                                                 |
-| Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                     |
-| Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                                 |
-| Concurrent Kedvio runs corrupting state                      | File lock (`state/lock`) acquired for all mutating operations                                                                                                |
-| Unbounded download                                           | Size limits and timeouts on all downloads                                                                                                                    |
-| Remote code execution via installer                          | Kedvio never executes remote installation scripts                                                                                                            |
-| Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                                |
-| Drift detection reading user data                            | Doctor reads only Kedvio-owned entries and client config metadata, not document contents                                                                     |
-| Savings ledger retaining user content                        | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                    |
-| Metrics failure blocking agent work                          | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand                                                                    |
-| Experimental output optimizer changing client-visible output | Disabled by default; one Claude Code Bash `PostToolUse` hook, bounded input, two-second timeout, no originals retained, and a direct no-replacement fallback |
+| Threat                                                       | Mitigation                                                                                                                                                |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Malicious or tampered download                               | HTTPS for production sources, pinned versions, SHA-256 checksum from catalog; HTTP is limited to loopback fixtures                                        |
+| Archive traversal (`../` in archive)                         | Staged extraction, reject paths that escape the staging root                                                                                              |
+| Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                  |
+| Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                              |
+| Concurrent Kedvio runs corrupting state                      | File lock (`state/lock`) acquired for all mutating operations                                                                                             |
+| Unbounded download                                           | Size limits and timeouts on all downloads                                                                                                                 |
+| Remote code execution via installer                          | Kedvio never executes remote installation scripts                                                                                                         |
+| Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                             |
+| Drift detection reading user data                            | Doctor reads only Kedvio-owned entries and client config metadata, not document contents                                                                  |
+| Savings ledger retaining user content                        | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                 |
+| Metrics failure blocking agent work                          | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand                                                                 |
+| Experimental output optimizer changing client-visible output | Disabled by default; bounded client-specific transformations retain local originals for recovery; storage failure leaves original client output unchanged |
 
 ## Supply chain
 
@@ -25,8 +25,8 @@ Kedvio installs third-party tooling and edits client configuration on the user's
   accepted only for loopback fixtures; redirects from that boundary cannot target
   external plain HTTP hosts.
 - Versions are pinned in `assets/catalog.toml`; there is no `latest`.
-- Every artifact carries a SHA-256 checksum verified before staging.
-- Tool versions are immutable on disk under `tools/<tool>/versions/<version>/`.
+- Downloaded release archives and prebuilt binaries carry a SHA-256 checksum verified before staging. Package-manager integrations use the distinct integrity policy below.
+- Tool versions live under `tools/<tool>/versions/<version>/`; repair can replace a damaged installation after verification.
 - Managed Python/Node runtimes are downloaded, checksummed, and stored under `runtimes/`; system runtimes are never used or modified.
 
 ## Filesystem safety
@@ -39,8 +39,9 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## Secrets
 
-- Kedvio does not read, store, or log user API keys, tokens, or environment variables.
-- Tool configurations written by Kedvio contain no secrets. Tools that require keys read them from their own native mechanisms (client-managed or environment-provided by the user).
+- Ordinary setup does not collect prompts or tool output. Installation state, ownership receipts and configuration backups support management and recovery; backups can contain credentials already present in a user configuration.
+- Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts; inspect and prune them explicitly.
+- Context7 authentication can read an explicitly provided key file and store the validated credential locally in `credentials/context7.env` (private directory and file). Other managed tools and clients have their own credential mechanisms and privacy boundaries.
 - Log output must never contain secrets; treat any log line containing a credential as a bug.
 
 ## V2 metrics privacy
@@ -72,11 +73,23 @@ lines and replaces them with a repetition count, which is intentionally a
 lossy display transformation. Input is limited to 256 KiB and the Claude hook
 timeout is two seconds. Unsupported, malformed, oversized, timed-out, or
 non-reducing cases do not provide replacement output, leaving the client on its
-original tool result path. The adapter does not inspect MCP payloads, persist
-original output, or send data to a service. Aggregate byte counts are sent to a
+original tool result path. Successful transformations persist original stdout
+locally before returning replacement output, without copying the tool command into
+new artifact metadata. Older metadata remains readable and is not silently purged.
+Storage failure
+leaves the original client output unchanged. The Claude adapter handles Bash
+results, not arbitrary MCP payloads, and does not upload them to a service.
+OpenCode has a separate opt-in plugin with a bounded core helper; Codex uses
+managed guidance rather than enforced output interception. Artifact retrieval can
+disclose original content to the requesting client; scoped MCP expansion requires
+separate exact-artifact grants. Aggregate byte counts are sent to a
 short-lived local recorder only when the separate metrics preference is
 enabled; the write is best effort and may finish just after the hook exits.
-Disable the optimizer with `kedvio optimize disable`.
+Disable the optimizer with `kedvio optimize disable`; this retains existing
+artifacts. Metrics and per-client transcript-ingestion consent are separate
+preferences. Transcript ingestion reads approved local logs and stores bounded
+aggregate/checkpoint metadata, not raw transcripts. See [storage and privacy](docs/content/concepts/storage-and-privacy.md)
+and [transcript consent](docs/content/reference/transcripts.md).
 
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as
@@ -85,9 +98,10 @@ per-command history. RTK failures leave the local Kedvio report available.
 
 ## Runtime posture
 
-- No daemon, no background process, no network listener after setup.
+- Ordinary core commands exit after completion. Kedvio core installs no detached daemon or HTTP/socket listener. Codebase Memory 0.10.8 is the owner-approved third-party exception: it requires explicit tool selection, stays outside the recommended bundle and starts its own detached local daemon; disclose this before apply. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
 - No proxy or gateway in the runtime path; tools run directly under the client.
-- Idle resource usage of Kedvio itself: 0.
+- Managed directories and language environments isolate installations, not operating-system permissions. Third-party tools run with the permissions of their launching client/process.
+- Setup and updates can download tools. Managed tools and coding clients retain their own network behavior; Kedvio does not upload local metrics as product analytics.
 
 ## Vulnerability reporting
 

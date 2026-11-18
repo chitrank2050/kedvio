@@ -7,7 +7,10 @@ pub mod cache;
 pub mod clients;
 pub mod doctor;
 pub mod expand;
+pub mod inspect;
 pub mod learn;
+#[cfg(unix)]
+pub mod manage;
 pub mod map;
 pub mod mcp;
 pub mod metrics;

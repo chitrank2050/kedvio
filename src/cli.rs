@@ -9,7 +9,7 @@ use std::process::ExitCode;
 #[command(
     name = "kedvio",
     version,
-    about = "Local-first tool manager for MCP servers, plugins, skills, and hooks"
+    about = "Context optimization control plane with a zero-daemon core for AI coding agents"
 )]
 pub struct Cli {
     /// Enable verbose (debug) logging.
@@ -42,8 +42,14 @@ pub enum Command {
     #[command(hide = true)]
     McpWorker,
 
-    /// Select clients and install supported tools.
+    /// Select and install explicitly chosen catalogue tools.
     Setup {
+        /// Exact catalogue tool IDs; repeat or separate with commas.
+        #[arg(long, value_delimiter = ',', conflicts_with = "preset")]
+        tools: Vec<String>,
+        /// Explicit recommended catalogue bundle compatible with the target client.
+        #[arg(long, value_parser = ["recommended"], conflicts_with = "tools")]
+        preset: Option<String>,
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
@@ -62,6 +68,19 @@ pub enum Command {
     },
     /// Show status of installed tools and client configs.
     Status,
+    /// Inspect core capabilities and managed integration configuration without probing clients.
+    Inspect {
+        /// Emit versioned content-free JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Review and apply core-owned management plans.
+    #[cfg(unix)]
+    Manage {
+        /// Explicit management operation.
+        #[command(subcommand)]
+        command: ManagementCommand,
+    },
     /// Run opt-in local performance benchmarks.
     Benchmark,
     /// Diagnose environment issues.
@@ -202,6 +221,9 @@ pub enum Command {
         /// Emit a bounded JSON digest.
         #[arg(long)]
         json: bool,
+        /// Prioritize a workspace-relative source file and immediate import neighbors.
+        #[arg(long)]
+        focus: Vec<PathBuf>,
         /// Maximum source-file bytes; larger files are omitted.
         #[arg(long, default_value_t = 1_048_576)]
         max_file_size: u64,
@@ -223,6 +245,18 @@ pub enum Command {
         /// Maximum bytes per file; larger files receive skip markers.
         #[arg(long, default_value_t = 1_048_576)]
         max_file_size: u64,
+        /// Include matching gitignore-style patterns; repeat to select several patterns.
+        #[arg(long)]
+        include: Vec<String>,
+        /// Exclude matching patterns after workspace ignores and explicit inclusion.
+        #[arg(long)]
+        exclude: Vec<String>,
+        /// Select tracked worktree files changed since a local commit (Git root only).
+        #[arg(long)]
+        changed_since: Option<String>,
+        /// Print a schema-1 selection manifest without exporting source content.
+        #[arg(long)]
+        explain: bool,
         /// Disable targeted credential masking.
         #[arg(long)]
         no_redact: bool,
@@ -250,6 +284,9 @@ pub enum Command {
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
+    /// Internal bounded scalar-table encoder shared with the OpenCode plugin.
+    #[command(hide = true)]
+    EncodeToon,
     /// Record one aggregate hook event.
     #[command(hide = true)]
     MetricsRecord {
@@ -294,7 +331,7 @@ pub enum Command {
     Clients,
     /// List available tools in the catalog.
     Tools,
-    /// Show the planned install actions without executing.
+    /// Preview the recommended catalogue bundle without installing or selecting it.
     Plan {
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
@@ -393,8 +430,230 @@ pub enum OptimizeCommand {
         #[arg(long)]
         client: String,
     },
-    /// Disable the adapter or steering and remove managed hooks/instructions.
-    Disable,
+    /// Disable selected owned optimization, or all mechanisms when no client is supplied.
+    Disable {
+        /// Only remove this client’s verified managed mechanism.
+        #[arg(long)]
+        client: Option<String>,
+    },
+}
+
+/// Reviewed management actions supported by this core.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum ManagementAction {
+    /// Apply only selected rules from an authenticated generated preview.
+    ApplyLearnedRules,
+    /// Clean reviewed active artifact candidates with recovery copies.
+    PruneArtifacts,
+    /// Enable separately consented provider accounting.
+    EnableTranscriptAccounting,
+    /// Stop provider ingestion while preserving counts.
+    DisableTranscriptAccounting,
+    /// Refresh an explicitly consented transcript source.
+    RefreshTranscriptAccounting,
+    /// Reset one independently selected measurement ledger.
+    ResetMeasurements,
+    /// Prune output observations before a supplied cutoff.
+    PruneMeasurements,
+    /// Change only local output recording consent after review.
+    SetOutputRecording,
+    /// Remove owned selected-client integrations; retain the CLI and data.
+    RemoveAllManaged,
+    /// Install one catalog tool for explicit clients.
+    InstallTool,
+    /// Update one owned tool to its catalog version.
+    UpdateTool,
+    /// Repair one receipt-owned tool.
+    RepairTool,
+    /// Activate a receipt-backed retained version.
+    RollbackTool,
+    /// Remove selected owned tool registrations.
+    RemoveTool,
+    /// Install the exact explicitly resolved official release.
+    InstallRelease,
+    /// Review catalog installation and configuration for one CLI client.
+    SetupClient,
+    /// Configure the scoped Kedvio MCP server with explicit grants.
+    ConnectMcp,
+    /// Remove a verified owned Kedvio server registration.
+    DisconnectMcp,
+    /// Create a reviewed link in the selected home .local/bin.
+    LinkTerminal,
+    /// Install the reviewed running seed into the selected durable state root.
+    InstallCore,
+    /// Enable the selected optimizer mechanism.
+    EnableOptimizer,
+    /// Remove only the selected verified owned mechanism.
+    DisableOptimizer,
+}
+
+/// Passive native report kinds.
+#[cfg(unix)]
+#[derive(clap::ValueEnum, Debug, Clone, Copy)]
+pub enum ManagementQueryKind {
+    /// Bounded lexical outline of an explicitly selected file.
+    Outline,
+    /// Approximate import-based map of an explicit workspace.
+    Map,
+    /// Generated guideline suggestions without instruction writes.
+    LearnPreview,
+    /// Explicit offline synthetic performance measurements.
+    Benchmark,
+    /// Explicitly requested bounded artifact text.
+    Artifact,
+    /// Independent measurement consent and aggregate coverage.
+    MeasurementSettings,
+    /// Bounded local artifact storage summary.
+    Storage,
+    /// Embedded catalog and local registration evidence.
+    Tools,
+}
+
+/// Explicit review arguments shared by the terminal and native management gateway.
+#[cfg(unix)]
+#[derive(clap::Args, Debug)]
+pub struct ManagementPlanArgs {
+    /// Requested operation.
+    #[arg(long, value_enum)]
+    pub action: ManagementAction,
+    /// Authenticated generated guideline preview identifier.
+    #[arg(long)]
+    pub snapshot_id: Option<String>,
+    /// Generated rule IDs selected for apply; no arbitrary rule text is accepted.
+    #[arg(long = "rule-id")]
+    pub rule_ids: Vec<String>,
+    /// Explicit consent value for set-output-recording.
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub enabled: Option<bool>,
+    /// Explicit transcript source directory; never inferred from private sessions.
+    #[arg(long)]
+    pub source_root: Option<PathBuf>,
+    /// Include existing history or baseline existing sources.
+    #[arg(long, value_enum)]
+    pub history: Option<crate::metrics::transcripts::History>,
+    /// Independent ledger for reset-measurements.
+    #[arg(long, value_enum)]
+    pub target: Option<crate::management::plan::MeasurementTarget>,
+    /// Also reset verified RTK history, only with output reset.
+    #[arg(long)]
+    pub include_rtk: bool,
+    /// Explicit cutoff for prune-measurements.
+    #[arg(long)]
+    pub before: Option<String>,
+    /// Explicit artifact retention age in days.
+    #[arg(long)]
+    pub days: Option<u64>,
+    /// Explicit artifact active-store quota in MiB.
+    #[arg(long)]
+    pub max_mb: Option<u64>,
+    /// Exact embedded catalog tool for tool lifecycle actions.
+    #[arg(long)]
+    pub tool_id: Option<String>,
+    /// Exact catalogue tools for setup-client; repeat or separate with commas.
+    #[arg(long, value_delimiter = ',', conflicts_with = "preset")]
+    pub tools: Vec<String>,
+    /// Explicit recommended bundle for setup-client.
+    #[arg(long, value_parser = ["recommended"], conflicts_with = "tools")]
+    pub preset: Option<String>,
+    /// Explicit clients for tool lifecycle actions; repeat to select multiple.
+    #[arg(long = "managed-client", value_enum)]
+    pub clients: Vec<crate::management::plan::ManagedClient>,
+    /// Explicit supported client.
+    #[arg(long, value_enum)]
+    pub client: Option<crate::management::plan::ManagedClient>,
+    /// Trusted installed client CLI for reviewed native plugin setup.
+    #[arg(long)]
+    pub client_executable: Option<PathBuf>,
+    /// Exact trusted running seed for install-core.
+    #[arg(long)]
+    pub seed: Option<PathBuf>,
+    /// Opaque official release selection for install-release.
+    #[arg(long)]
+    pub selection_id: Option<String>,
+    /// Packaged seed SHA-256 for install-core.
+    #[arg(long)]
+    pub expected_sha256: Option<String>,
+    /// Explicit user-local terminal command destination.
+    #[arg(long)]
+    pub destination: Option<PathBuf>,
+    /// Explicit read-only workspace grants for connect-mcp.
+    #[arg(long = "workspace-root")]
+    pub workspace_roots: Vec<PathBuf>,
+    /// Exact immutable artifact grant identifiers.
+    #[arg(long = "artifact-id")]
+    pub artifact_ids: Vec<String>,
+    /// Emit versioned JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Review, apply, inspect or cancel a core-owned management operation.
+#[cfg(unix)]
+#[derive(Subcommand, Debug)]
+pub enum ManagementCommand {
+    /// Read bounded local reports without changing configuration or collecting data.
+    Query {
+        /// Explicit report kind.
+        #[arg(long, value_enum)]
+        kind: ManagementQueryKind,
+        /// Exact artifact ID or an unambiguous hexadecimal prefix of at least eight characters.
+        #[arg(long)]
+        artifact_id: Option<String>,
+        /// Explicit source file for outline.
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// Explicit workspace for map or learned-rule preview.
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Explicit instruction target within the selected workspace.
+        #[arg(long)]
+        target: Option<PathBuf>,
+        /// Positive map budget, estimated using the existing heuristic.
+        #[arg(long)]
+        max_tokens: Option<usize>,
+        /// Maximum recent commit subjects for learned-rule preview (at most 200).
+        #[arg(long)]
+        commit_count: Option<usize>,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Resolve official release metadata without installing or changing client configuration.
+    Release {
+        /// Emit the versioned release selection or controlled error JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Generate a sanitized review plan without changing client configuration.
+    Plan(Box<ManagementPlanArgs>),
+    /// Apply a previously reviewed opaque plan ID.
+    Apply {
+        /// Reviewed plan identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect progress without replaying configuration changes.
+    Operation {
+        /// Operation identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Request cancellation before the next uncommitted step.
+    Cancel {
+        /// Operation identifier.
+        #[arg(long)]
+        id: String,
+        /// Emit versioned JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Actions available under `kedvio mcp`.
@@ -554,6 +813,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             Err(_) => ExitCode::FAILURE,
         };
     }
+    if matches!(&cli.command, Command::EncodeToon) {
+        crate::optimizer::toon::encode_stdin();
+        return ExitCode::SUCCESS;
+    }
     if matches!(&cli.command, Command::OptimizeHook) {
         crate::commands::optimize::hook(paths);
         return ExitCode::SUCCESS;
@@ -606,6 +869,22 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
 
     match cli.command {
         #[cfg(unix)]
+        Command::Manage { command } => match crate::commands::manage::run(paths, command) {
+            Ok(true) => ExitCode::SUCCESS,
+            Ok(false) => ExitCode::FAILURE,
+            Err(error) => {
+                eprintln!("Management unavailable: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        Command::Inspect { json } => match crate::commands::inspect::run(paths, json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("Inspection unavailable: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        #[cfg(unix)]
         Command::Serve {
             mcp: _,
             roots,
@@ -631,6 +910,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         #[cfg(unix)]
         Command::McpWorker => unreachable!("worker dispatched before runtime creation"),
         Command::Setup {
+            tools,
+            preset,
             client,
             compact,
             dry_run,
@@ -640,6 +921,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             if let Err(e) = rt.block_on(crate::commands::setup::run(
                 paths,
                 client.as_deref(),
+                &tools,
+                preset.as_deref(),
                 dry_run,
                 yes,
                 json,
@@ -747,7 +1030,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 return ExitCode::SUCCESS;
             }
             if watch {
-                if let Err(e) = crate::dashboard::run(paths, 1000, cost_per_million) {
+                if let Err(e) =
+                    crate::dashboard::run_with_rtk(paths, 1000, cost_per_million, include_rtk)
+                {
                     eprintln!("Error running dashboard: {e}");
                     return ExitCode::FAILURE;
                 }
@@ -850,6 +1135,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             max_tokens,
             json,
             max_file_size,
+            focus,
         } => {
             let options = crate::commands::map::MapOptions {
                 dir,
@@ -857,7 +1143,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 json,
                 max_file_size,
             };
-            match crate::commands::map::run(&options) {
+            match crate::commands::map::run_focused(&options, &focus) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("Error generating module map: {error}");
@@ -872,6 +1158,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             format,
             max_file_size,
             no_redact,
+            include,
+            exclude,
+            changed_since,
+            explain,
         } => {
             let options = crate::commands::pack::PackOptions {
                 dir,
@@ -881,7 +1171,23 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 max_file_size,
                 no_redact,
             };
-            match crate::commands::pack::run(paths, options) {
+            let selection = crate::commands::pack::PackSelection {
+                include,
+                exclude,
+                changed_since,
+            };
+            let result = if explain {
+                crate::commands::pack::explain_selected(&options, &selection).and_then(|manifest| {
+                    use std::io::Write;
+                    std::io::stdout()
+                        .lock()
+                        .write_all(manifest.as_bytes())
+                        .map_err(Into::into)
+                })
+            } else {
+                crate::commands::pack::run_selected(paths, options, &selection)
+            };
+            match result {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("Error packing workspace: {error}");
@@ -900,7 +1206,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::OptimizeHook => unreachable!("internal hook handled before runtime setup"),
+        Command::EncodeToon | Command::OptimizeHook => {
+            unreachable!("internal hook handled before runtime setup")
+        }
         Command::Uninstall {
             keep_cache,
             dry_run,

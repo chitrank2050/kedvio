@@ -31,50 +31,48 @@ pub fn opencode_optimizer_plugin_addon() -> PluginAddon {
     }
 }
 
+/// Builds an output plugin pinned to this executable and the selected core root.
+///
+/// # Errors
+/// Fails when executable identity or literal path encoding is unavailable.
+pub fn opencode_optimizer_plugin_addon_for(
+    paths: &KedvioPaths,
+) -> Result<PluginAddon, KedvioError> {
+    let executable = std::env::current_exe()?;
+    let root = serde_json::to_string(&paths.root)?;
+    let binary = serde_json::to_string(&executable)?;
+    let source = crate::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS;
+    let root_line = r#"const baseDir = process.env.KEDVIO_ROOT || path.join(os.homedir(), "Library", "Application Support", "Kedvio");"#;
+    let bin_line = r#"const kedvioBin = process.env.KEDVIO_METRICS_BIN || "kedvio";"#;
+    if !source.contains(root_line) || !source.contains(bin_line) {
+        return Err(KedvioError::Other(
+            "optimizer template bindings are unavailable".into(),
+        ));
+    }
+    let source = source
+        .replace(root_line, "const baseDir = KEDVIO_MANAGED_ROOT;")
+        .replace(bin_line, "const kedvioBin = KEDVIO_MANAGED_BIN;");
+    let mut addon = opencode_optimizer_plugin_addon();
+    addon.plugin_ref = Some(format!(
+        "const KEDVIO_MANAGED_ROOT = {root};\nconst KEDVIO_MANAGED_BIN = {binary};\n{source}"
+    ));
+    Ok(addon)
+}
+
 /// Applies a user-selected optimizer action.
 pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
     match action {
-        crate::cli::OptimizeCommand::Status => {
-            println!(
-                "Output optimizer opt-in marker: {}",
-                if paths.optimizer_enabled.is_file() {
-                    "present (experimental)"
-                } else {
-                    "absent (disabled)"
-                }
-            );
-            if let Some(base_dirs) = directories::BaseDirs::new() {
-                let home = base_dirs.home_dir().to_path_buf();
-                let claude_receipt = paths
-                    .receipts
-                    .join("claude_code_hook_kedvio-output-optimizer.json");
-                let claude_status = if claude_receipt.exists() {
-                    "active (PostToolUse Bash hook)"
-                } else {
-                    "inactive"
-                };
-                let opencode_plugin_path =
-                    home.join(".config/opencode/plugins/kedvio-output-optimizer.js");
-                let opencode_status = if opencode_plugin_path.exists() {
-                    "active (output plugin)"
-                } else {
-                    "inactive"
-                };
-                let codex_adapter = CodexAdapter::new(home, paths.receipts.clone());
-                let codex_status = if codex_adapter.read_managed_instructions().is_some() {
-                    "active (AGENTS.md steering + RTK)"
-                } else {
-                    "inactive"
-                };
-                println!("  Claude Code: {claude_status}");
-                println!("  OpenCode:    {opencode_status}");
-                println!("  Codex CLI:   {codex_status}");
-            }
-        }
+        crate::cli::OptimizeCommand::Status => crate::commands::inspect::run(paths, false)?,
         crate::cli::OptimizeCommand::Enable { client } => {
             if client.eq_ignore_ascii_case("claude") || client.eq_ignore_ascii_case("claude-code") {
                 enable_claude(paths)?;
                 println!("Experimental Claude Code Bash output optimization enabled.");
+                println!(
+                    "Original stdout is retained in private local artifacts for recovery and may contain sensitive content."
+                );
+                println!(
+                    "Artifacts have no automatic expiry; explicit prune or repair cleanup may remove them."
+                );
                 println!("Disable it at any time with `kedvio optimize disable`.");
             } else if client.eq_ignore_ascii_case("opencode") {
                 enable_opencode(paths)?;
@@ -91,9 +89,21 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 ));
             }
         }
-        crate::cli::OptimizeCommand::Disable => {
-            disable(paths)?;
-            println!("Output optimizer disabled.");
+        crate::cli::OptimizeCommand::Disable { client } => {
+            if let Some(client) = client {
+                let home = directories::BaseDirs::new().ok_or_else(|| {
+                    KedvioError::Other("could not resolve user home directory".into())
+                })?;
+                crate::management::optimizer::disable_client(paths, home.home_dir(), &client)?;
+                println!("Selected {client} optimizer configuration disabled.");
+            } else {
+                let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+                disable(paths)?;
+                println!("Output optimizer disabled.");
+            }
+            println!(
+                "Existing artifacts are preserved; disabling optimization does not delete them."
+            );
         }
     }
     Ok(())
@@ -105,20 +115,15 @@ pub fn hook(paths: &KedvioPaths) {
 }
 
 fn enable_claude(paths: &KedvioPaths) -> Result<(), KedvioError> {
-    let base_dirs = directories::BaseDirs::new()
-        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let adapter =
-        ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    let hook = optimizer_hook_spec()?;
-    enable_with(paths, &adapter, &hook)
+    enable_selected(paths, "claude")
 }
-
 fn enable_opencode(paths: &KedvioPaths) -> Result<(), KedvioError> {
-    let base_dirs = directories::BaseDirs::new()
+    enable_selected(paths, "opencode")
+}
+fn enable_selected(paths: &KedvioPaths, client: &str) -> Result<(), KedvioError> {
+    let home = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let adapter = OpenCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    let addon = opencode_optimizer_plugin_addon();
-    enable_opencode_with(paths, &adapter, &addon)
+    crate::management::optimizer::enable_client(paths, home.home_dir(), client)
 }
 
 /// Enables the optimizer plugin for OpenCode using the specified adapter and plugin addon.
@@ -136,10 +141,7 @@ pub fn enable_opencode_with(
 }
 
 fn enable_codex(paths: &KedvioPaths) -> Result<(), KedvioError> {
-    let base_dirs = directories::BaseDirs::new()
-        .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let adapter = CodexAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    enable_codex_with(paths, &adapter)
+    enable_selected(paths, "codex")
 }
 
 /// Enables the optimizer instructions for Codex using the specified adapter.
@@ -160,7 +162,7 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let claude_adapter =
         ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    if let Ok(hook) = optimizer_hook_spec() {
+    if let Ok(hook) = optimizer_hook_spec_for(paths) {
         let _ = disable_with(paths, &claude_adapter, &hook);
     }
     let opencode_adapter =
@@ -272,7 +274,7 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         let _ = opencode_adapter.remove_plugin(&addon);
     }
 
-    let hook = optimizer_hook_spec()?;
+    let hook = optimizer_hook_spec_for(paths)?;
     let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
         let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
             Ok(()) => Ok(()),
@@ -298,10 +300,22 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
 ///
 /// Returns [`KedvioError`] if resolving the current executable fails.
 pub fn optimizer_hook_spec() -> Result<HookSpec, KedvioError> {
+    optimizer_hook_spec_for(&KedvioPaths::new()?)
+}
+
+/// Builds a hook command bound to the selected state root and executable.
+///
+/// # Errors
+/// Fails if the running executable cannot be resolved.
+pub fn optimizer_hook_spec_for(paths: &KedvioPaths) -> Result<HookSpec, KedvioError> {
     let executable = std::env::current_exe().map_err(|error| {
         KedvioError::Other(format!("could not resolve Kedvio executable: {error}"))
     })?;
-    let executable = shell_quote(&executable.display().to_string());
+    let executable = shell_quote(
+        executable
+            .to_str()
+            .ok_or_else(|| KedvioError::Other("client executable requires a UTF-8 path".into()))?,
+    );
     Ok(HookSpec {
         id: HOOK_ID.into(),
         name: "Kedvio experimental output optimizer".into(),
@@ -309,7 +323,12 @@ pub fn optimizer_hook_spec() -> Result<HookSpec, KedvioError> {
         client: "claude".into(),
         matcher: "Bash".into(),
         event: "PostToolUse".into(),
-        command: format!("{executable} optimize-hook"),
+        command: format!(
+            "env KEDVIO_ROOT={} {executable} optimize-hook",
+            shell_quote(paths.root.to_str().ok_or_else(|| KedvioError::Other(
+                "client state root requires a UTF-8 path".into()
+            ))?)
+        ),
         timeout: Some(2),
     })
 }

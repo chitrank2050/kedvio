@@ -388,7 +388,7 @@ fi
                     client = adapter.id(),
                     "Writing MarkItDown managed instructions block"
                 );
-                adapter.write_managed_instructions(self.managed_instructions())?;
+                adapter.write_tool_instructions("markitdown", self.managed_instructions())?;
 
                 client_changes.insert(
                     adapter.id().to_string(),
@@ -456,7 +456,10 @@ fi
                         }
                         "instructions" => {
                             info!(client = adapter.id(), "Removing MarkItDown instructions");
-                            let _ = adapter.remove_managed_instructions();
+                            let _ = adapter.remove_tool_instructions(
+                                "markitdown",
+                                self.managed_instructions(),
+                            );
                         }
                         _ => {}
                     }
@@ -470,7 +473,7 @@ fi
                 let _ = adapter.remove_hook(&hook_spec);
             }
             if caps.contains(&Capability::Instructions) {
-                let _ = adapter.remove_managed_instructions();
+                let _ = adapter.remove_tool_instructions("markitdown", self.managed_instructions());
             }
         }
 
@@ -535,7 +538,12 @@ fi
         let start = Instant::now();
         let timeout = Duration::from_secs(DEFAULT_SMOKE_TIMEOUT_SECS);
 
-        let mut child = Command::new(&bin).arg("--version").spawn()?;
+        let mut child = Command::new(&bin)
+            .arg("--version")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()?;
 
         loop {
             match child.try_wait()? {
@@ -551,6 +559,7 @@ fi
                 None => {
                     if start.elapsed() > timeout {
                         let _ = child.kill();
+                        let _ = child.wait();
                         return Err(KedvioError::Other(format!(
                             "MarkItDown health check timed out after {DEFAULT_SMOKE_TIMEOUT_SECS} seconds"
                         )));

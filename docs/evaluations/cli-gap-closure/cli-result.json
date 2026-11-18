@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "version": "kedvio 0.3.2",
+  "binary": "/private/tmp/kedvio-cli-ready-20261111/bin/kedvio",
+  "binary_sha256": "aca32d9d1f7cb8658752aa7610e47d7923d9016b6d5d48ce90fea0b68e3b0869",
+  "install_receipt_sha256": "ba53424d7fa69208b6a5402235f082e871dd933d1e8b2e7af4b3af6329f78cab",
+  "checks": {
+    "compact_restore_drift_format_and_no_false_savings": "pass",
+    "selection_manifest_and_fail_closed_output": "pass",
+    "focused_map": "pass",
+    "shared_scalar_table_encoder": "pass"
+  },
+  "scope": "fresh installed CLI with synthetic private home and state; no real provider or normal client configuration"
+}

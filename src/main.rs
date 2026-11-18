@@ -28,6 +28,7 @@ fn main() -> ExitCode {
         "warn"
     };
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(EnvFilter::new(filter))
         .init();
 
@@ -39,10 +40,23 @@ fn main() -> ExitCode {
         }
     };
 
+    #[cfg(unix)]
+    let management = matches!(&cli.command, cli::Command::Manage { .. });
+    #[cfg(not(unix))]
+    let management = false;
     if !mcp
+        && !management
         && !matches!(
             &cli.command,
-            cli::Command::OptimizeHook | cli::Command::MetricsRecord { .. }
+            cli::Command::OptimizeHook
+                | cli::Command::EncodeToon
+                | cli::Command::MetricsRecord { .. }
+                | cli::Command::Inspect { .. }
+                | cli::Command::Setup { .. }
+                | cli::Command::Plan { .. }
+                | cli::Command::Optimize {
+                    command: cli::OptimizeCommand::Status
+                }
         )
     {
         if let Err(e) = paths.ensure_dirs() {

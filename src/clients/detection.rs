@@ -5,6 +5,40 @@ use std::path::PathBuf;
 use super::{Capability, DetectedClient};
 use crate::core::error::KedvioError;
 
+/// Describes configurable CLI clients without executing their commands.
+/// Version discovery is deferred until setup has explicit apply confirmation.
+pub(crate) fn unprobed_cli_clients() -> Vec<DetectedClient> {
+    [
+        (
+            "claude",
+            "Claude Code CLI",
+            vec![Capability::Mcp, Capability::Plugin, Capability::Hook],
+        ),
+        (
+            "codex",
+            "Codex CLI",
+            vec![
+                Capability::Mcp,
+                Capability::Plugin,
+                Capability::Instructions,
+            ],
+        ),
+        (
+            "opencode",
+            "OpenCode CLI",
+            vec![Capability::Mcp, Capability::Instructions],
+        ),
+    ]
+    .into_iter()
+    .map(|(id, name, capabilities)| DetectedClient {
+        id,
+        name,
+        version: "not_probed".into(),
+        capabilities,
+    })
+    .collect()
+}
+
 /// Detect all installed clients by scanning common locations.
 pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
     let mut clients = Vec::new();

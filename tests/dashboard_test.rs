@@ -106,6 +106,42 @@ fn test_dashboard_headless_render_overview_tab() {
 }
 
 #[test]
+fn dashboard_renders_unknown_estimates_without_turning_them_into_zero() {
+    let backend = TestBackend::new(120, 35);
+    let mut terminal = Terminal::new(backend).unwrap();
+    let mut state = DashboardState::mock_sample();
+    state.report.estimated_tokens_saved = None;
+    state.report.estimated_usd_saved = None;
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .skip(6 * 120)
+        .take(5 * 120)
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.matches("unavailable").count() >= 2);
+    assert!(!text.contains("$0.00"));
+
+    state.report.estimated_tokens_saved = Some(0);
+    state.report.estimated_usd_saved = Some(0.0);
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .skip(6 * 120)
+        .take(5 * 120)
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("$0.00"));
+    assert!(!text.contains("unavailable"));
+}
+
+#[test]
 fn test_dashboard_headless_render_tools_tab() {
     let backend = TestBackend::new(120, 35);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -196,7 +232,7 @@ fn test_dashboard_flash_message_and_reset_state() {
     let buffer = terminal.backend().buffer();
     let content = format!("{:?}", buffer);
     assert!(content.contains("Confirm Metrics Reset"));
-    assert!(content.contains("Reset all metrics and RTK stats? [y/N]"));
+    assert!(content.contains("Reset Kedvio metrics only? [y/N]"));
     assert!(content.contains("Refreshed at 21:35:10 UTC"));
 }
 

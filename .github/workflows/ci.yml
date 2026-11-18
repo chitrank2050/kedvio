@@ -65,7 +65,6 @@ jobs:
             src:
               - 'src/**'
               - 'tests/**'
-              - 'tools/pack-evaluation/**'
               - 'tools/mcp-client-acceptance/**'
               - 'assets/**'
               - 'Cargo.toml'
@@ -111,12 +110,6 @@ jobs:
 
       - name: Clippy audit
         run: cargo clippy --all-targets -- -D warnings
-
-      - name: Check isolated evaluation crate
-        run: |
-          cargo clippy --manifest-path tools/pack-evaluation/Cargo.toml --all-targets --all-features --locked -- -D warnings
-          cargo test --manifest-path tools/pack-evaluation/Cargo.toml --all-features --locked
-          python3 -m unittest discover -s tools/pack-evaluation -p 'test_*.py'
 
       - name: Validate IDE acceptance harness
         run: python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
@@ -183,9 +176,6 @@ jobs:
 
       - name: License & Advisory Audit
         run: cargo-deny check
-
-      - name: Isolated evaluation advisory audit
-        run: cargo-deny --manifest-path tools/pack-evaluation/Cargo.toml --all-features --locked check advisories
 
   portable:
     name: Portable Linux Tests 🐧

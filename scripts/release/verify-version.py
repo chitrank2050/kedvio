@@ -23,12 +23,6 @@ def main():
         versions = [p["version"] for p in lock["package"] if p["name"] == "kedvio"]
         if manifest["package"]["name"] != "kedvio" or manifest["package"]["version"] != expected or versions != [expected]:
             raise ValueError(f"{args.tag} must match Cargo.toml and Cargo.lock package versions")
-        evaluation_lock = args.root / "tools/pack-evaluation/Cargo.lock"
-        if evaluation_lock.exists():
-            evaluation = tomllib.loads(evaluation_lock.read_text())
-            versions = [p["version"] for p in evaluation["package"] if p["name"] == "kedvio"]
-            if versions != [expected]:
-                raise ValueError(f"{args.tag} must match the evaluation Cargo.lock package version")
         if args.binary:
             result = subprocess.run([str(args.binary.resolve()), "--version"], capture_output=True, text=True, check=True, timeout=30)
             if result.stdout.strip() != f"kedvio {expected}":

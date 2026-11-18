@@ -1,5 +1,7 @@
 # Repository audit and cleanup
 
+**Historical record.** The approved November 12 CLI-only [release contract](../../PLAN.md) supersedes this document as a release authority. Preserve its original decisions/evidence below; its older requirements and checkboxes are not a second active plan.
+
 Goal: resolve evidence-backed correctness defects before 0.4.0 work, remove verified leftovers, and hold public launch/package distribution until the committed PLAN.md is complete and the user explicitly authorizes public launch. GitHub Releases continue. TOON/AST experiments remain optional evaluations.
 
 Execution: inline, preserving this checkout and user configuration. This audit itself does not publish a release or bump versions; GitHub Releases remain available through the normal process. Baseline: c07a8b6; 451 tests passed, 2 ignored; fmt/Clippy/rustdoc and cargo-deny passed, but those tests missed the defects below.

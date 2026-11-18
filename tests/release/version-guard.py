@@ -37,7 +37,7 @@ class VersionGuardTests(unittest.TestCase):
             evaluation_lock = root / "tools/pack-evaluation/Cargo.lock"
             evaluation_lock.parent.mkdir(parents=True)
             evaluation_lock.write_text('[[package]]\nname = "kedvio"\nversion = "0.1.0"\n')
-            self.assertNotEqual(check().returncode, 0)
+            self.assertEqual(check().returncode, 0)
             evaluation_lock.write_text(lock.read_text())
             self.assertEqual(check().returncode, 0)
             binary.write_text('#!/bin/sh\nprintf "kedvio 0.1.0\\n"\n')

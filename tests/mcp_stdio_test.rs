@@ -647,3 +647,26 @@ fn workspace_grants_never_substitute_for_exact_artifact_grants() {
     assert!(!text(&packed).contains(&artifact.id));
     server.exit();
 }
+
+#[test]
+fn source_expressions_are_not_reinterpreted_as_configuration_secrets() {
+    let (_temp, root, state) = fixture();
+    let source = "def auth(password: bytes | str) -> str:\n    password = str(password)\n    return password\n";
+    std::fs::write(root.join("auth.py"), source).unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    let packed = server.call("kedvio_pack", json!({"format":"json"}));
+    assert_ne!(packed["result"]["isError"], true, "{packed}");
+    let files: Value = serde_json::from_str(text(&packed)).unwrap();
+    assert_eq!(files[0]["content"], source);
+    for (name, arguments) in [
+        ("kedvio_outline", json!({"path":"auth.py"})),
+        ("kedvio_map", json!({})),
+    ] {
+        let response = server.call(name, arguments);
+        assert_ne!(response["result"]["isError"], true, "{response}");
+        assert!(text(&response).contains("password"));
+        assert!(!text(&response).contains("REDACTED_SECRET"));
+    }
+    server.exit();
+}

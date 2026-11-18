@@ -48,7 +48,13 @@ pre-push:
   commands:
     # Fast test suite check before push reaches CI
     test:
-      run: cargo test --all-features
+      run: |
+        # Hooks export repository overrides; fixture Git commands need their own checkout.
+        git_local_vars=$(git rev-parse --local-env-vars) || exit 1
+        for git_var in $git_local_vars; do
+          unset "$git_var"
+        done
+        cargo test --all-features
 
     # Ensure branch naming follows git-hygiene standards
     branch-name:

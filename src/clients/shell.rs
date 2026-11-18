@@ -155,35 +155,42 @@ impl ShellManager {
     }
 
     fn ensure_in_profile(&self, target: &Path, export_line: &str) -> Result<(), KedvioError> {
-        if !target.exists() {
-            if let Some(parent) = target.parent() {
-                if !parent.exists() {
-                    fs::create_dir_all(parent)?;
-                }
+        for _ in 0..2 {
+            if target
+                .symlink_metadata()
+                .is_ok_and(|meta| meta.file_type().is_symlink())
+            {
+                return Err(KedvioError::ConfigRace {
+                    client: "shell".into(),
+                });
             }
-            let content = format!("{MANAGED_BLOCK_BEGIN}\n{export_line}\n{MANAGED_BLOCK_END}\n");
-            fs::write(target, content)?;
-            return Ok(());
-        }
-
-        let bytes = fs::read(target)?;
-        let content = match std::str::from_utf8(&bytes) {
-            Ok(s) => s,
-            Err(_) => {
-                warn!(
-                    path = %target.display(),
-                    "Skipping shell profile with non-UTF-8 encoding"
-                );
+            let before = match fs::read(target) {
+                Ok(bytes) => Some(bytes),
+                Err(error) if error.kind() == ErrorKind::NotFound => None,
+                Err(error) => return Err(error.into()),
+            };
+            let content = match before.as_deref().map(std::str::from_utf8).transpose() {
+                Ok(value) => value.unwrap_or(""),
+                Err(_) => {
+                    warn!("Skipping shell profile with non-UTF-8 encoding");
+                    return Ok(());
+                }
+            };
+            let after = insert_or_update_block(content, export_line);
+            if before.as_deref() == Some(after.as_bytes()) {
                 return Ok(());
             }
-        };
-
-        let new_content = insert_or_update_block(content, export_line);
-        if new_content != content {
-            fs::write(target, new_content)?;
+            if fs::read(target).ok() != before {
+                continue;
+            }
+            crate::config::atomic_write(target, after.as_bytes())?;
+            if fs::read(target)? == after.as_bytes() {
+                return Ok(());
+            }
         }
-
-        Ok(())
+        Err(KedvioError::ConfigRace {
+            client: "shell".into(),
+        })
     }
 
     fn remove_from_profile(&self, target: &Path, path_substr: &str) -> Result<(), KedvioError> {

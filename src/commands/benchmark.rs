@@ -76,6 +76,100 @@ pub fn run() -> Result<(), KedvioError> {
     Ok(())
 }
 
+/// Returns machine-readable offline measurements using the ordinary benchmark fixtures.
+///
+/// # Errors
+/// Returns a controlled error if its private temporary workspace cannot be created.
+pub fn structured() -> Result<serde_json::Value, KedvioError> {
+    use serde_json::json;
+    fn row(name: &str, samples: usize, result: Result<Summary, String>) -> serde_json::Value {
+        match result {
+            Ok(summary) => {
+                json!({"name": name, "samples": samples, "p50_ms": summary.p50.as_secs_f64() * 1000.0, "p95_ms": summary.p95.as_secs_f64() * 1000.0, "unavailable": null})
+            }
+            Err(_) => {
+                json!({"name": name, "samples": 0, "p50_ms": null, "p95_ms": null, "unavailable": "The required local benchmark dependency or operation was unavailable"})
+            }
+        }
+    }
+    let workspace = TemporaryWorkspace::create()?;
+    fs::create_dir(workspace.root.join("home"))?;
+    let executable = std::env::current_exe()?;
+    let mut rows = Vec::new();
+    for name in ["status", "plan"] {
+        rows.push(row(
+            name,
+            COMMAND_SAMPLES,
+            measure(COMMAND_SAMPLES, || {
+                measure_subcommand_scoped(&executable, name, Some(&workspace.root))
+            }),
+        ));
+    }
+    match benchmark_hook() {
+        Ok(hook) => {
+            rows.push(row("non_document_hook_total", HOOK_SAMPLES, Ok(hook.total)));
+            rows.push(row(
+                "non_document_hook_added_over_control",
+                HOOK_SAMPLES,
+                Ok(hook.overhead),
+            ));
+        }
+        Err(error) => rows.push(row("non_document_hook", 0, Err(error))),
+    }
+    let enabled = KedvioPaths::from_root(workspace.root.join("enabled"));
+    fs::create_dir(&enabled.root)?;
+    fs::write(&enabled.optimizer_enabled, b"enabled\n")?;
+    for (name, input) in synthetic_shell_outputs() {
+        rows.push(row(
+            &format!("fold:{name}"),
+            HOOK_SAMPLES,
+            measure(HOOK_SAMPLES, || {
+                let start = Instant::now();
+                let _ = crate::optimizer::fold_repeated_lines(&input);
+                Ok(start.elapsed())
+            }),
+        ));
+        let payload = serde_json::to_vec(
+            &json!({"tool_name": "Bash", "tool_response": {"stdout": input, "stderr": "", "interrupted": false, "isImage": false}}),
+        )?;
+        rows.push(row(
+            &format!("optimizer:{name}"),
+            HOOK_SAMPLES,
+            measure(HOOK_SAMPLES, || {
+                measure_optimizer_hook_once(&enabled, &payload)
+            }),
+        ));
+        rows.push(row(
+            &format!("spawned_optimizer:{name}"),
+            SPAWNED_HOOK_SAMPLES,
+            measure(SPAWNED_HOOK_SAMPLES, || {
+                measure_spawned_optimizer_hook_once(&executable, &enabled.root, &payload)
+            }),
+        ));
+    }
+    match ledger_samples() {
+        Ok(samples) => {
+            for sample in samples {
+                for (name, summary) in [
+                    ("append", sample.append),
+                    ("read", sample.read),
+                    ("prune", sample.prune),
+                ] {
+                    rows.push(row(
+                        &format!("ledger:{}:{name}", sample.event_count),
+                        LEDGER_SAMPLES,
+                        Ok(summary),
+                    ));
+                }
+            }
+        }
+        Err(error) => rows.push(row("ledger", 0, Err(error.to_string()))),
+    }
+    Ok(
+        json!({"schema": 1, "synthetic": true, "provider_requests": false, "rows": rows, "warnings": ["Local synthetic measurements are not client scheduling latency or provider savings"]}),
+    )
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Summary {
     p50: Duration,
@@ -122,8 +216,20 @@ fn milliseconds(duration: Duration) -> String {
 }
 
 fn measure_subcommand(executable: &Path, name: &str) -> Result<Duration, String> {
+    measure_subcommand_scoped(executable, name, None)
+}
+fn measure_subcommand_scoped(
+    executable: &Path,
+    name: &str,
+    scope: Option<&Path>,
+) -> Result<Duration, String> {
     let started = Instant::now();
     let mut command = Command::new(executable);
+    if let Some(scope) = scope {
+        command
+            .env("HOME", scope.join("home"))
+            .env("KEDVIO_ROOT", scope.join("state"));
+    }
     command
         .arg(name)
         .stdout(Stdio::null())
@@ -484,9 +590,38 @@ fn run_hook_script(script: &Path, payload: &[u8]) -> Result<Duration, String> {
     Ok(started.elapsed())
 }
 
+struct LedgerSample {
+    event_count: usize,
+    ledger_bytes: usize,
+    append: Summary,
+    read: Summary,
+    prune: Summary,
+}
 fn benchmark_ledger() -> Result<(), KedvioError> {
-    let workspace = TemporaryWorkspace::create()?;
     println!("metrics ledger (append/read/prune):");
+    for sample in ledger_samples()? {
+        let LedgerSample {
+            event_count,
+            ledger_bytes,
+            append,
+            read,
+            prune,
+        } = sample;
+        println!(
+            "  {event_count} events ({ledger_bytes} bytes): append p50/p95={}/{} ms, read={}/{} ms, prune={}/{} ms",
+            milliseconds(append.p50),
+            milliseconds(append.p95),
+            milliseconds(read.p50),
+            milliseconds(read.p95),
+            milliseconds(prune.p50),
+            milliseconds(prune.p95)
+        );
+    }
+    Ok(())
+}
+fn ledger_samples() -> Result<Vec<LedgerSample>, KedvioError> {
+    let workspace = TemporaryWorkspace::create()?;
+    let mut results = Vec::new();
     for event_count in [100, 1_000, 10_000] {
         let mut append = Vec::with_capacity(LEDGER_SAMPLES);
         let mut read = Vec::with_capacity(LEDGER_SAMPLES);
@@ -523,17 +658,15 @@ fn benchmark_ledger() -> Result<(), KedvioError> {
         let append = summarize(&mut append);
         let read = summarize(&mut read);
         let prune = summarize(&mut prune);
-        println!(
-            "  {event_count} events ({ledger_bytes} bytes): append p50/p95={}/{} ms, read={}/{} ms, prune={}/{} ms",
-            milliseconds(append.p50),
-            milliseconds(append.p95),
-            milliseconds(read.p50),
-            milliseconds(read.p95),
-            milliseconds(prune.p50),
-            milliseconds(prune.p95)
-        );
+        results.push(LedgerSample {
+            event_count,
+            ledger_bytes,
+            append,
+            read,
+            prune,
+        });
     }
-    Ok(())
+    Ok(results)
 }
 
 fn summarize(samples: &mut [Duration]) -> Summary {

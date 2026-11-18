@@ -42,14 +42,14 @@ if git diff --quiet; then
 fi
 git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-git add -- Cargo.toml Cargo.lock tools/pack-evaluation/Cargo.lock
+git add -- Cargo.toml Cargo.lock
 git -c core.hooksPath=/dev/null commit -m "chore(release): prepare $tag"
 git -c core.hooksPath=/dev/null push origin "HEAD:refs/heads/$branch"
 
 body="$(mktemp)"
 trap 'rm -f "$body"' EXIT
 {
-  echo "Prepare $tag by aligning the manifest and both lockfiles without changing dependencies."
+  echo "Prepare $tag by aligning the manifest and product lockfile without changing dependencies."
   echo
   echo "Review and merge this PR before running Release with mode=create and version=$version."
   echo "Confirm required checks pass before merging. Preparation does not publish or enable public distribution."

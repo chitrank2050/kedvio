@@ -12,6 +12,7 @@ pub mod dashboard;
 pub mod download;
 pub mod health;
 pub mod integrations;
+pub mod management;
 pub mod metrics;
 pub mod optimizer;
 pub mod platform;

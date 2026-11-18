@@ -1,5 +1,7 @@
 # Pack evaluation closure decisions
 
+Historical experiment: reproduce the archived probe from Git revision `6e165d0`. The current CLI/release pipeline does not depend on that research crate; recorded results retain their original scope.
+
 Status: **initial evaluation closed; no new production representation adopted**. Date: 2026-10-20. Source baseline: ad6c5e4. This is the explicit v0.3 decision closure requested before v0.4 work, not a declaration that all future parser/codec qualification has passed. Maintainer review/merge accepts this record; no v0.4 implementation, tag or release is part of this change.
 
 ## Decisions
@@ -42,7 +44,7 @@ Not completed or claimed: blind/representative repository accuracy, nested/signa
 - [TOON fidelity and token results](toon-results.md)
 - [Per-case raw results](results.json) and [resource observations](resources.json)
 - [Evaluation plan](../../plans/pack-compaction-evaluation.md)
-- [Reproduction tooling](../../../tools/pack-evaluation/README.md)
+- Reproduction tooling: `git show 6e165d0:tools/pack-evaluation/README.md`
 
 ## Verification
 

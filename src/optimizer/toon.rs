@@ -19,6 +19,32 @@ pub struct ToonResult {
     pub toon_bytes: usize,
 }
 
+/// Emits a bounded validated scalar table for the managed OpenCode plugin.
+/// Invalid, oversized or unsupported input emits nothing and retains original client output.
+pub(crate) fn encode_stdin() {
+    use std::io::{Read, Write};
+    let mut input = Vec::new();
+    if std::io::stdin()
+        .take((super::MAX_HOOK_PAYLOAD_BYTES + 1) as u64)
+        .read_to_end(&mut input)
+        .is_err()
+        || input.len() > super::MAX_HOOK_PAYLOAD_BYTES
+    {
+        return;
+    }
+    let Ok(input) = std::str::from_utf8(&input) else {
+        return;
+    };
+    let Some(result) = try_encode_toon(input) else {
+        return;
+    };
+    let encoded =
+        serde_json::json!({"formatted": result.formatted, "record_count": result.record_count});
+    if let Ok(bytes) = serde_json::to_vec(&encoded) {
+        let _ = std::io::stdout().lock().write_all(&bytes);
+    }
+}
+
 /// Attempts to parse and encode arbitrary text as TOON tabular format.
 ///
 /// Returns `Some(ToonResult)` only if:

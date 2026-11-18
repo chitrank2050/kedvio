@@ -73,6 +73,8 @@ fn setup_with_all_flags_parses() {
     );
     match command {
         Command::Setup {
+            tools,
+            preset,
             client,
             compact,
             dry_run,
@@ -80,6 +82,8 @@ fn setup_with_all_flags_parses() {
             json,
         } => {
             assert_eq!(client.as_deref(), Some("codex"));
+            assert!(tools.is_empty());
+            assert!(preset.is_none());
             assert!(!compact);
             assert!(dry_run);
             assert!(yes);
@@ -94,6 +98,8 @@ fn setup_defaults_to_no_flags() {
     let command = expect_sub("setup", parse_sub(&["kedvio", "setup"]));
     match command {
         Command::Setup {
+            tools,
+            preset,
             client,
             compact,
             dry_run,
@@ -101,6 +107,8 @@ fn setup_defaults_to_no_flags() {
             json,
         } => {
             assert!(client.is_none());
+            assert!(tools.is_empty());
+            assert!(preset.is_none());
             assert!(!compact);
             assert!(!dry_run);
             assert!(!yes);
