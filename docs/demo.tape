@@ -1,4 +1,4 @@
-# Run from the repository root after cargo build --release.
+# Run from the repository root with the current Kedvio release on PATH.
 # Rendering reads a committed sample workspace and changes no client settings.
 Output assets/demo.gif
 Require kedvio
@@ -13,9 +13,6 @@ Hide
 Type "export PS1='$ '; clear"
 Enter
 Show
-Type "kedvio --version"
-Enter
-Sleep 1s
 Type "kedvio map docs/demo-workspace --max-tokens 300"
 Enter
 Sleep 4s

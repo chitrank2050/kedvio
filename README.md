@@ -36,10 +36,37 @@
 
 ---
 
-**Kedvio** is a context optimization control plane for AI coding agents, with a minimal zero-daemon local core and explicit opt-in integrations, optimization and measurement. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/content/reference/mcp-server.md) consumes memory while its client session is attached. The [v0.4.0 release contract](PLAN.md) defines the approved delivery scope and remaining implementation.
+**Kedvio** is a context optimization control plane for AI coding agents, with a minimal zero-daemon local core and explicit opt-in integrations, optimization and measurement. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/content/reference/mcp-server.md) consumes memory while its client session is attached.
 
 > [!IMPORTANT]
 > **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no Kedvio background process after ordinary core commands. Separately selected Codebase Memory is a third-party exception: its local daemon is disclosed before apply and it is excluded from the recommended bundle. The optional Kedvio stdio MCP session remains attached to its client and uses memory while active.
+
+---
+
+## Quickstart
+
+### Install on Apple Silicon
+
+Install the latest stable release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+```
+
+The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed.
+
+### Try the core CLI
+
+Run these from a repository you want to inspect:
+
+```sh
+kedvio map . --max-tokens 500
+kedvio pack . --format json --max-tokens 12000
+```
+
+### Add integrations if you need them
+
+Run `kedvio setup` to select tools and clients. Nothing is preselected. Run `kedvio doctor` to check the resulting configuration. Output optimization has its own opt-in; see the [full quickstart](docs/content/getting-started/quickstart.md) for setup and verification.
 
 ---
 
@@ -52,7 +79,7 @@
 | **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                                       |
 | **Hook Latency**         | Warm Mac core acceptance: p95 ≤10ms passthrough, ≤50ms durable transformation; fixed fixtures |
 | **Configuration Engine** | Format-preserving JSON and TOML (comments and custom keys retained)                           |
-| **Telemetry & Privacy**  | **Zero external telemetry.** Metrics stay on disk as local aggregate byte counters.           |
+| **Telemetry & Privacy**  | Kedvio metrics are opt-in local aggregates. Transcript accounting is a separate opt-in.       |
 
 ---
 
@@ -95,49 +122,6 @@ Kedvio keeps ordinary commands transient and provider connections direct. Its op
 ## Measurement evidence
 
 The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) records installed recovery, client mechanisms, public-source comparisons and the approved warm Mac latency scope. The earlier [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
-
----
-
-## Quickstart
-
-### 1. Install
-
-Public registry distribution is on hold. From an authorized source checkout:
-
-```bash
-cargo install --path . --locked
-```
-
-_Existing GitHub release installation:_
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
-```
-
-### 2. Configure Your Agents
-
-```bash
-# Select tools and clients interactively (nothing preselected)
-kedvio setup
-
-# Or choose integrations explicitly for unattended setup
-kedvio setup --tools context7,rtk --client codex --yes --json
-
-# Validate configurations, runtimes, and format-preserving configs
-kedvio doctor
-```
-
-### 3. Enable Context Optimization
-
-```bash
-# Enable optimization across your active clients
-kedvio optimize enable --client claude
-kedvio optimize enable --client codex
-kedvio optimize enable --client opencode
-
-# Verify status across all clients
-kedvio optimize status
-```
 
 ---
 
@@ -291,27 +275,11 @@ Explicitly opted-in Codex and Claude transcript accounting is available through 
 
 ## Documentation
 
-Explore the complete Diátaxis documentation site in [`docs/`](docs/README.md):
-
-- [Master Documentation Hub](docs/README.md)
-- [Quickstart Guide](docs/content/getting-started/quickstart.md)
-- [CLI Reference Manual](docs/content/reference/cli.md)
-- [Directory Layout Reference](docs/content/reference/directory-structure.md)
-- Core Concepts:
-  - [Zero-Daemon Architecture](docs/content/concepts/zero-daemon-architecture.md)
-  - [Prompt Cache Alignment](docs/content/concepts/prompt-caching.md)
-  - [Storage & Privacy](docs/content/concepts/storage-and-privacy.md)
-- Feature Guides:
-  - [Context & Token Optimization](docs/content/guides/token-optimization.md)
-  - [Interactive TUI Dashboard](docs/content/guides/dashboard.md)
-  - [Lexical Symbol Outlines](docs/content/guides/symbol-outlines.md)
-  - [Adaptive Failure Learning](docs/content/guides/adaptive-learning.md)
-- Client Guides:
-  - [OpenAI Codex Setup](docs/content/clients/codex.md)
-  - [Claude Code Integration](docs/content/clients/claude-code.md)
-  - [OpenCode & Local Models](docs/content/clients/opencode.md)
-- Managed Addons:
-  - [Overview](docs/content/addons/overview.md) • [RTK](docs/content/addons/rtk.md) • [Serena](docs/content/addons/serena.md) • [Context7](docs/content/addons/context7.md) • [Codebase Memory](docs/content/addons/codebase-memory.md) • [MarkItDown](docs/content/addons/markitdown.md) • [Ponytail](docs/content/addons/ponytail.md)
+- [User documentation](docs/content/index.md)
+- [CLI reference](docs/content/reference/cli.md)
+- [Managed integrations](docs/content/addons/overview.md)
+- [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
+- [Maintainer runbook](docs/release/maintainer-runbook.md)
 
 ---
 

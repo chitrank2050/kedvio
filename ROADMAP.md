@@ -22,3 +22,7 @@ Cursor, Devin, legacy Windsurf and Claude Desktop retain existing configuration/
 ## New feature proposals
 
 Additional semantic navigation, parser/codec replacements, exact runtime tokenization, model compression or new account/provider integrations require a demonstrated product need and an explicit new scope. No adoption version or unfinished v0.4.0 promise is assigned here. Existing experiments remain historical evidence.
+
+### Codebase Memory on demand
+
+Evaluate one workflow first: find callers across files using a local graph query. Keep Kedvio's built-in outline, map and pack as the default. Use a one-shot upstream command only after verifying first and repeated queries, index location and retention, and process exit without a detached daemon in a fresh home. Compare the result with Kedvio map on the same fixture to check whether the graph adds useful relationships. Keep daemon-backed MCP registration a separate explicit choice. Reuse a single qualified binary if both modes work.

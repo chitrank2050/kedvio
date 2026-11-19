@@ -10,19 +10,17 @@ This walkthrough takes you from zero to running Kedvio with your AI coding agent
 
 ## 1. Installation
 
-### Release installer
+### Install the latest release
 
-Public distribution remains on hold. For an authorized checkout or an accessible GitHub release, use the maintained installer; private assets require authentication. This command is not a promise that anonymous installation is available:
+Run this on Apple Silicon:
 
-```bash
+```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script verifies SHA-256 archive checksums and installs `kedvio` to `~/.local/bin`. Add this directory to your `$PATH` if it isn't already there:
+The installer resolves the latest stable release, verifies its checksum, and installs to `$HOME/.local/bin`. For a reproducible install, set `KEDVIO_VERSION` to the release tag when invoking the script.
 
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
+Run `kedvio --version` after installation. If the command is not found, add `$HOME/.local/bin` to your `PATH`.
 
 ### Compiling from Source
 
@@ -31,7 +29,7 @@ If you prefer building from source using Rust:
 ```bash
 git clone https://github.com/chitrank2050/kedvio.git
 cd kedvio
-cargo install --path .
+cargo install --path . --locked
 ```
 
 ---
