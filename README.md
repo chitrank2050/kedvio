@@ -38,10 +38,37 @@
 
 **Kedvio** helps Claude Code, Codex, and OpenCode work with smaller, more useful context on macOS Apple Silicon. Use lexical symbol outlines, structural repository maps, and budgeted workspace packs immediately. Enable tool integrations, reversible output optimization, or local measurement when you need them.
 
-Get the [latest stable release](https://github.com/chitrank2050/kedvio/releases/latest) on GitHub. Sign in with repository access while Kedvio is private. The [v0.4.0 release record](docs/evaluations/cli-gap-closure/acceptance.md) documents the configurations and artifact checks for that release.
-
 > [!IMPORTANT]
 > Ordinary Kedvio commands exit when their work finishes. Kedvio's optional stdio MCP server runs while its client session is attached. [Codebase Memory](docs/content/addons/codebase-memory.md) is a separate, explicit selection outside the recommended bundle and starts its own local daemon.
+
+---
+
+## Quickstart
+
+### Install on Apple Silicon
+
+Once the repository is public, install the latest stable release with:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+```
+
+The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed.
+
+While the repository is private, use the [signed-in download and checksum steps](docs/content/getting-started/quickstart.md#1-installation). That path also uses the latest stable release.
+
+### Try the core CLI
+
+Run these from a repository you want to inspect:
+
+```sh
+kedvio map . --max-tokens 500
+kedvio pack . --format json --max-tokens 12000
+```
+
+### Add integrations if you need them
+
+Run `kedvio setup` to select tools and clients. Nothing is preselected. Run `kedvio doctor` to check the resulting configuration. Output optimization has its own opt-in; see the [full quickstart](docs/content/getting-started/quickstart.md) for setup and verification.
 
 ---
 
@@ -97,43 +124,6 @@ Kedvio keeps ordinary commands transient and provider connections direct. Its op
 ## Measurement evidence
 
 The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) records installed recovery, client mechanisms, public-source comparisons and the approved warm Mac latency scope. The earlier [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
-
----
-
-## Quickstart
-
-### 1. Install
-
-Follow the [installation guide](docs/content/getting-started/quickstart.md#1-installation) to download and verify the latest Apple Silicon release. You can also build from an authorized source checkout:
-
-```bash
-cargo install --path . --locked
-```
-
-### 2. Configure Your Agents
-
-```bash
-# Select tools and clients interactively (nothing preselected)
-kedvio setup
-
-# Or choose integrations explicitly for unattended setup
-kedvio setup --tools context7,rtk --client codex --yes --json
-
-# Validate configurations, runtimes, and format-preserving configs
-kedvio doctor
-```
-
-### 3. Enable Context Optimization
-
-```bash
-# Enable optimization across your active clients
-kedvio optimize enable --client claude
-kedvio optimize enable --client codex
-kedvio optimize enable --client opencode
-
-# Verify status across all clients
-kedvio optimize status
-```
 
 ---
 
