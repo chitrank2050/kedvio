@@ -17,7 +17,7 @@
 - [ARCHITECTURE.md](../../ARCHITECTURE.md)
 - [SECURITY.md](../../SECURITY.md)
 - [ROADMAP.md](../../ROADMAP.md)
-- [docs/troubleshooting.md](../troubleshooting.md)
+- [docs/troubleshooting.md](../content/troubleshooting.md)
 
 ---
 
