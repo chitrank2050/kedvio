@@ -117,7 +117,10 @@ pub(super) fn disable_locked(
             match client {
                 "codex" => {
                     CodexAdapter::new(home.to_path_buf(), paths.receipts.clone())
-                        .remove_managed_instructions()?;
+                        .remove_tool_instructions(
+                            "optimizer",
+                            crate::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS,
+                        )?;
                 }
                 "opencode" => {
                     OpenCodeAdapter::new(home.to_path_buf(), paths.receipts.clone())
