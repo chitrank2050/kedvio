@@ -72,11 +72,11 @@ pub enum McpAction {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         client: Option<String>,
     },
-    /// Minify and compact registered MCP tool schemas to save context tokens.
+    /// Compact tool metadata embedded directly in JSON or JSONC configuration.
     Compact {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         client: Option<String>,
-        /// Aggressive minification (strips tool descriptions as well as parameter descriptions).
+        /// Also remove embedded tool descriptions, in addition to parameter descriptions.
         aggressive: bool,
     },
     /// Restore original uncompacted MCP tool schemas from backup.
@@ -494,6 +494,7 @@ fn disable_mcp_server(
         ],
     };
 
+    let mut retained = Vec::new();
     for client_id in &clients_to_update {
         match client_id.as_str() {
             "opencode" => {
@@ -515,7 +516,11 @@ fn disable_mcp_server(
             "claude" => {
                 if adapters.claude.read_mcp_entry(tool_id)?.is_some() {
                     adapters.claude.remove_mcp_entry(tool_id)?;
-                    println!("  ✓ Disabled {} for Claude Code", tool_entry.name);
+                    if adapters.claude.read_mcp_entry(tool_id)?.is_none() {
+                        println!("  ✓ Disabled {} for Claude Code", tool_entry.name);
+                    } else {
+                        retained.push("Claude Code");
+                    }
                 } else {
                     println!("  • {} is not active for Claude Code", tool_entry.name);
                 }
@@ -523,7 +528,11 @@ fn disable_mcp_server(
             "codex" => {
                 if adapters.codex.read_mcp_entry(tool_id)?.is_some() {
                     adapters.codex.remove_mcp_entry(tool_id)?;
-                    println!("  ✓ Disabled {} for Codex CLI", tool_entry.name);
+                    if adapters.codex.read_mcp_entry(tool_id)?.is_none() {
+                        println!("  ✓ Disabled {} for Codex CLI", tool_entry.name);
+                    } else {
+                        retained.push("Codex CLI");
+                    }
                 } else {
                     println!("  • {} is not active for Codex CLI", tool_entry.name);
                 }
@@ -532,7 +541,15 @@ fn disable_mcp_server(
         }
     }
 
-    Ok(())
+    if retained.is_empty() {
+        Ok(())
+    } else {
+        Err(KedvioError::Other(format!(
+            "{} is still configured for {}; Kedvio preserved entries it could not verify as managed",
+            tool_entry.name,
+            retained.join(", ")
+        )))
+    }
 }
 
 /// Compacts explicitly embedded tool metadata without claiming model-context savings.
@@ -587,11 +604,27 @@ fn configuration_compaction(
                 });
             }
         };
+        if compact.is_some() && client == "codex" {
+            println!(
+                "  {}: skipped; TOML configuration is not supported",
+                adapter.name()
+            );
+            continue;
+        }
         let saved = adapter.compact_configuration(&paths.receipts, compact)?;
-        println!(
-            "  {}: {saved} configuration bytes removed; model-context savings unverified",
-            adapter.name()
-        );
+        if compact.is_none() {
+            println!("  {}: restore check complete", adapter.name());
+        } else if saved == 0 {
+            println!(
+                "  {}: config unchanged; no embedded tool metadata could be reduced",
+                adapter.name()
+            );
+        } else {
+            println!(
+                "  {}: {saved} configuration bytes removed; model-context savings unverified",
+                adapter.name()
+            );
+        }
     }
     Ok(())
 }

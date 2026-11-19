@@ -721,12 +721,12 @@ pub enum McpCommand {
         #[arg(short, long)]
         client: Option<String>,
     },
-    /// Minify and compact registered MCP tool schemas to save context tokens.
+    /// Compact tool metadata embedded directly in JSON or JSONC configuration.
     Compact {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
-        /// Aggressive minification (strips tool descriptions as well as parameter descriptions).
+        /// Also remove embedded tool descriptions, in addition to parameter descriptions.
         #[arg(long)]
         aggressive: bool,
     },

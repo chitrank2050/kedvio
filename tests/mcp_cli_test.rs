@@ -185,3 +185,29 @@ fn mcp_list_runs_without_error() {
     let json_result = run_with_adapters(&paths, McpAction::List { json: true }, &adapters);
     assert!(json_result.is_ok());
 }
+
+#[test]
+fn mcp_disable_reports_preserved_codex_entry_as_failure() {
+    let temp = TempDir::new().unwrap();
+    let (paths, adapters) = setup_test_env(&temp);
+    adapters
+        .codex
+        .write_mcp_entry("serena", &make_test_entry("serena"))
+        .unwrap();
+    let cfg = adapters.codex.managed_files().remove(0);
+    let edited = fs::read_to_string(&cfg)
+        .unwrap()
+        .replace("/path/to/serena", "/custom/serena");
+    fs::write(&cfg, &edited).unwrap();
+
+    let result = run_with_adapters(
+        &paths,
+        McpAction::Disable {
+            tool: "serena".into(),
+            client: Some("codex".into()),
+        },
+        &adapters,
+    );
+    assert!(result.unwrap_err().to_string().contains("still configured"));
+    assert_eq!(fs::read_to_string(cfg).unwrap(), edited);
+}
