@@ -31,13 +31,13 @@ kedvio savings --watch
 
 ## Keyboard Navigation
 
-| Key              | Action                                                                           |
-| :--------------- | :------------------------------------------------------------------------------- |
-| `q` or `Esc`     | Exit dashboard immediately (returns to the shell)                                |
-| `Tab` or `1`-`3` | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
-| `r` or `R`       | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
-| `x` or `Shift+R` | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
-| `↑` / `↓`        | Scroll through table rows and event logs                                         |
+| Key                                  | Action                                                                           |
+| :----------------------------------- | :------------------------------------------------------------------------------- |
+| `q` or `Esc`                         | Exit dashboard immediately (returns to the shell)                                |
+| `Tab` or `1`-`3`                     | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
+| `r`                                  | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
+| `x` or `Shift+R`                     | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
+| `↑` / `↓`, `j` / `k`, or mouse wheel | Scroll within Tools Breakdown or Live Activity                                   |
 
 ---
 

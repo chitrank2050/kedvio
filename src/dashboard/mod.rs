@@ -9,7 +9,9 @@ use std::io::stdout;
 use std::time::{Duration, Instant};
 
 use crossterm::cursor::{Hide, Show};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -27,8 +29,9 @@ struct TerminalGuard;
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = disable_raw_mode();
+        let _ = execute!(stdout(), DisableMouseCapture);
         let _ = execute!(stdout(), LeaveAlternateScreen, Show);
+        let _ = disable_raw_mode();
     }
 }
 
@@ -54,12 +57,10 @@ pub fn run_with_rtk(
 ) -> Result<(), KedvioError> {
     // 1. Enter terminal raw mode and switch to alternate screen
     enable_raw_mode().map_err(|e| KedvioError::Other(format!("failed to enable raw mode: {e}")))?;
-    let mut stdout = stdout();
-    execute!(stdout, EnterAlternateScreen, Hide)
-        .map_err(|e| KedvioError::Other(format!("failed to enter alternate screen: {e}")))?;
-
-    // Guard will automatically restore the terminal if any error or panic occurs
     let _guard = TerminalGuard;
+    let mut stdout = stdout();
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture, Hide)
+        .map_err(|e| KedvioError::Other(format!("failed to enter alternate screen: {e}")))?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)
@@ -83,9 +84,18 @@ pub fn run_with_rtk(
         if event::poll(poll_timeout)
             .map_err(|e| KedvioError::Other(format!("event poll error: {e}")))?
         {
-            if let Event::Key(key) =
-                event::read().map_err(|e| KedvioError::Other(format!("event read error: {e}")))?
+            let input =
+                event::read().map_err(|e| KedvioError::Other(format!("event read error: {e}")))?;
+            if let Event::Mouse(mouse) = input
+                && !state.confirming_reset
             {
+                match mouse.kind {
+                    MouseEventKind::ScrollDown => state.next_row(),
+                    MouseEventKind::ScrollUp => state.prev_row(),
+                    _ => {}
+                }
+            }
+            if let Event::Key(key) = input {
                 if key.kind == KeyEventKind::Press {
                     if state.confirming_reset {
                         match key.code {
@@ -117,9 +127,9 @@ pub fn run_with_rtk(
                             }
                             KeyCode::Tab => state.next_tab(),
                             KeyCode::BackTab => state.prev_tab(),
-                            KeyCode::Char('1') => state.active_tab = 0,
-                            KeyCode::Char('2') => state.active_tab = 1,
-                            KeyCode::Char('3') => state.active_tab = 2,
+                            KeyCode::Char('1') => state.select_tab(0),
+                            KeyCode::Char('2') => state.select_tab(1),
+                            KeyCode::Char('3') => state.select_tab(2),
                             KeyCode::Down | KeyCode::Char('j') => state.next_row(),
                             KeyCode::Up | KeyCode::Char('k') => state.prev_row(),
                             KeyCode::Char('r')

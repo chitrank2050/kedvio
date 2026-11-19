@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use crate::commands::savings::{
     DEFAULT_COST_PER_MILLION, RtkSummaryStatus, SavingsReport, load_rtk_summary,
@@ -286,9 +285,13 @@ impl DashboardState {
                 }
                 self.recent_events = all_events;
 
-                let now_str = OffsetDateTime::now_utc()
-                    .format(&Rfc3339)
-                    .unwrap_or_else(|_| "now".to_string());
+                let now = OffsetDateTime::now_utc();
+                let now_str = format!(
+                    "{:02}:{:02}:{:02} UTC",
+                    now.hour(),
+                    now.minute(),
+                    now.second()
+                );
                 let total_event_count = ledger.events.len()
                     + self.report.rtk_summary.total_commands.unwrap_or(0) as usize;
                 self.status_message = format!("Updated: {now_str} (Events: {total_event_count})");
@@ -299,20 +302,22 @@ impl DashboardState {
         }
     }
 
+    /// Selects a tab and resets the row selection when switching views.
+    pub(super) fn select_tab(&mut self, tab: usize) {
+        if self.active_tab != tab {
+            self.active_tab = tab;
+            self.selected_index = 0;
+        }
+    }
+
     /// Selects the next navigation tab.
     pub fn next_tab(&mut self) {
-        self.active_tab = (self.active_tab + 1) % 3;
-        self.selected_index = 0;
+        self.select_tab((self.active_tab + 1) % 3);
     }
 
     /// Selects the previous navigation tab.
     pub fn prev_tab(&mut self) {
-        if self.active_tab == 0 {
-            self.active_tab = 2;
-        } else {
-            self.active_tab -= 1;
-        }
-        self.selected_index = 0;
+        self.select_tab((self.active_tab + 2) % 3);
     }
 
     /// Advances table row selection downwards.

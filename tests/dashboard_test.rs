@@ -96,7 +96,7 @@ fn test_dashboard_headless_render_overview_tab() {
     let rendered_text: String = buffer.content().iter().map(|c| c.symbol()).collect();
 
     assert!(rendered_text.contains("KEDVIO"));
-    assert!(rendered_text.contains("CONTEXT POWERHOUSE"));
+    assert!(rendered_text.contains("Context dashboard"));
     assert!(rendered_text.contains("TOKENS SAVED"));
     assert!(rendered_text.contains("COST SAVED"));
     assert!(rendered_text.contains("CONTEXT REDUCTION"));
@@ -292,4 +292,31 @@ fn cache_gauges_read_snapshots_without_scanning_sources() {
     assert!(text.contains("33.3% best effort"));
     assert!(text.contains("USD unavailable"));
     assert!(!text.contains("dashboard-private"));
+}
+
+#[test]
+fn dashboard_activity_keeps_selected_row_visible_in_short_view() {
+    let mut state = DashboardState::mock_sample();
+    state.active_tab = 2;
+    let template = state.recent_events[0].clone();
+    state.recent_events = (0..20)
+        .map(|index| {
+            let mut event = template.clone();
+            event.tool = Some(format!("event-{index:02}"));
+            event
+        })
+        .collect();
+    state.selected_index = 19;
+
+    let mut terminal = Terminal::new(TestBackend::new(130, 16)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("event-19"));
+    assert!(!text.contains("event-00"));
 }

@@ -5,7 +5,7 @@ use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, BorderType, Borders, Cell, Clear, Gauge, Paragraph, Row, Table, Tabs,
+    Block, BorderType, Borders, Cell, Clear, Gauge, Paragraph, Row, Table, TableState, Tabs,
 };
 
 use super::state::DashboardState;
@@ -27,7 +27,7 @@ pub fn draw(frame: &mut Frame, state: &DashboardState) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(3), // Header banner
+            Constraint::Length(4), // Header and current data status
             Constraint::Length(3), // Navigation tabs
             Constraint::Min(12),   // Main content view
             Constraint::Length(1), // Footer status / shortcuts
@@ -57,58 +57,23 @@ fn render_header(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(COLOR_BORDER));
 
-    let title_line = Line::from(vec![
+    let title = Line::from(vec![
         Span::styled(
-            "⚡ KEDVIO ",
+            " KEDVIO ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(
-            "CONTEXT POWERHOUSE",
-            Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            " │ Zero-Daemon • Offline Privacy",
-            Style::default().fg(COLOR_MUTED),
-        ),
+        Span::styled(" / Context dashboard", Style::default().fg(COLOR_TEXT)),
     ]);
-
-    let mut right_spans = Vec::new();
-    if let Some(flash) = state.flash() {
-        right_spans.push(Span::styled(
-            format!("{flash}  "),
-            Style::default()
-                .fg(Color::Rgb(250, 204, 21))
-                .add_modifier(Modifier::BOLD),
-        ));
-    }
-    right_spans.push(Span::styled("Status: ", Style::default().fg(COLOR_MUTED)));
-    right_spans.push(Span::styled(
-        &state.status_message,
-        Style::default()
-            .fg(COLOR_EMERALD)
-            .add_modifier(Modifier::BOLD),
-    ));
-
-    let right_status = Line::from(right_spans);
-
-    let paragraph = Paragraph::new(title_line)
-        .block(header_block)
-        .alignment(Alignment::Left);
-
-    frame.render_widget(paragraph, area);
-
-    // Overlay right-aligned status
-    let right_width = 80.min(area.width.saturating_sub(38));
-    if right_width > 15 {
-        let right_area = Rect {
-            x: area.x + area.width.saturating_sub(right_width + 2),
-            y: area.y + 1,
-            width: right_width,
-            height: 1,
-        };
-        let right_p = Paragraph::new(right_status).alignment(Alignment::Right);
-        frame.render_widget(right_p, right_area);
-    }
+    let (status, color) = state
+        .flash()
+        .map_or((state.status_message.as_str(), COLOR_MUTED), |message| {
+            (message, COLOR_AMBER)
+        });
+    let status = Line::from(Span::styled(status, Style::default().fg(color)));
+    frame.render_widget(
+        Paragraph::new(vec![title, status]).block(header_block),
+        area,
+    );
 }
 
 /// Renders top navigation tabs.
@@ -493,6 +458,19 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
     frame.render_widget(table, area);
 }
 
+fn table_viewport(area: Rect, index: usize, count: usize) -> TableState {
+    if count == 0 {
+        return TableState::default();
+    }
+    let selected = index.min(count - 1);
+    // Borders and the header (including its bottom margin) occupy four rows.
+    let page = usize::from(area.height.saturating_sub(4)).max(1);
+    let offset = selected / page * page;
+    TableState::default()
+        .with_offset(offset)
+        .with_selected(Some(selected))
+}
+
 /// Renders Tab 1: Detailed Tools Breakdown.
 fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     let block = Block::default()
@@ -520,7 +498,10 @@ fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     let header = Row::new(header_cells).height(1).bottom_margin(1);
 
     let rows = state.tools.iter().enumerate().map(|(idx, tool)| {
-        let is_selected = idx == state.selected_index;
+        let is_selected = idx
+            == state
+                .selected_index
+                .min(state.tools.len().saturating_sub(1));
         let base_style = if is_selected {
             Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
         } else {
@@ -562,7 +543,8 @@ fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
 
     let table = Table::new(rows, widths).header(header).block(block);
 
-    frame.render_widget(table, area);
+    let mut selection = table_viewport(area, state.selected_index, state.tools.len());
+    frame.render_stateful_widget(table, area, &mut selection);
 }
 
 /// Renders Tab 2: Full Live Activity Stream.
@@ -594,7 +576,10 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     let header = Row::new(header_cells).height(1).bottom_margin(1);
 
     let rows = state.recent_events.iter().enumerate().map(|(idx, event)| {
-        let is_selected = idx == state.selected_index;
+        let is_selected = idx
+            == state
+                .selected_index
+                .min(state.recent_events.len().saturating_sub(1));
         let base_style = if is_selected {
             Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
         } else {
@@ -650,7 +635,8 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
 
     let table = Table::new(rows, widths).header(header).block(block);
 
-    frame.render_widget(table, area);
+    let mut selection = table_viewport(area, state.selected_index, state.recent_events.len());
+    frame.render_stateful_widget(table, area, &mut selection);
 }
 
 /// Helper to allocate a centered rectangle for popup dialogs.
@@ -779,7 +765,7 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
             " [↑ / ↓] ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
         ),
-        Span::styled("Select Row  ", Style::default().fg(COLOR_MUTED)),
+        Span::styled("Scroll  ", Style::default().fg(COLOR_MUTED)),
         Span::styled(
             " [1-3] ",
             Style::default().fg(COLOR_CYAN).add_modifier(Modifier::BOLD),
