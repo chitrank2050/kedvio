@@ -60,15 +60,7 @@ Implementation tests use invented temporary logs only. They cover replay/copies/
 
 ## Repeat local acceptance
 
-Create a clean candidate installation and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
-
-```sh
-install_prefix=$(mktemp -d /private/tmp/kedvio-acceptance-install.XXXXXX)
-cargo install --path . --locked --root "$install_prefix"
-python3 tools/transcript-acceptance/run.py --kedvio "$install_prefix/bin/kedvio" --clean-install-prefix "$install_prefix" --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
-```
-
-The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. It also checks client-separated cache shares, explicitly reported write counts, explicit pricing assumptions, and disabled cache reporting without source access. Ordinary savings and outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
+The repository’s transcript acceptance harness checks serialization and local accounting with synthetic provider responses. Its pinned-client procedure and results are maintained with the engineering evidence.
 
 ## Cache reports
 

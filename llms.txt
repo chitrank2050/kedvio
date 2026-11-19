@@ -1,46 +1,18 @@
 # Kedvio
 
-> Zero-daemon context optimization control plane for AI coding agents on macOS Apple Silicon.
+> Local context tools and opt-in coding-agent integrations for macOS Apple Silicon.
 
-Kedvio manages tools, registers transient hooks, and optimizes context windows for Claude Code, Codex, and OpenCode on Apple Silicon. It trims tool definitions, compacts outputs into TOON tables, provides AST code outlines, and tracks savings—with zero background daemons, zero resident memory, and zero proxy latency.
-
-## Architecture
-
-- Control plane only: Kedvio executes commands, aligns configs, and exits. Agents talk directly to LLMs over HTTPS; tools communicate over standard I/O.
-- Transient hooks: Claude Code and OpenCode hooks run in sub-5ms native code. They fold repetitive terminal logs, compact JSON into TOON tabular format, and fail open automatically on any error.
-- Context optimization:
-  - `kedvio outline <path>`: Generates AST skeletons with exact line spans (`L<start>-L<end>`) so agents can read code surgically instead of loading full files.
-  - `kedvio mcp compact`: Minifies JSON schemas for registered MCP tools, saving 5k-10k base prompt tokens.
-  - `kedvio learn`: Analyzes git history and compiler errors to generate surgical rules in `AGENTS.md`.
-  - `kedvio expand <id>`: Recovers full original tool outputs saved in `~/.local/state/kedvio/artifacts/`.
-  - `kedvio dashboard`: Real-time interactive TUI monitor for token savings and compression ratios (0 resident RAM).
-- Local & private: Zero telemetry. Only aggregate byte counters are stored locally on disk.
-
-## Common commands
-
-- `kedvio setup`: Detects installed agents and sets up tools.
-- `kedvio doctor`: Validates binaries, checksums, and configuration drift.
-- `kedvio dashboard`: Launches interactive terminal telemetry dashboard.
-- `kedvio outline <path> [--types-only] [--json]`: Extracts symbol outline with line numbers.
-- `kedvio learn [--commits 20] [--dry-run]`: Synthesizes workspace rules from git failures.
-- `kedvio expand <id> [--head N]`: Retrieves original output from a folded breadcrumb.
-- `kedvio mcp compact`: Minifies registered MCP schemas.
-- `kedvio mcp list`: Shows configured MCP servers and their active status.
-- `kedvio mcp disable <tool> [--client <client>]`: Disables an MCP server to save prompt tokens.
-- `kedvio mcp enable <tool> [--client <client>]`: Re-enables an MCP server.
-- `kedvio savings [--watch] [--include-rtk]`: Prints local token and byte savings.
-- `kedvio optimize enable --client <claude|opencode>`: Enables transient output repetition folding.
+- `kedvio outline` shows lexical declarations and approximate line ranges.
+- `kedvio map` provides conservative structural navigation.
+- `kedvio pack` selects repository context within an approximate token budget.
+- `kedvio setup` installs selected integrations. Unattended changes require explicit confirmation.
+- Output optimization, aggregate metrics, transcript accounting and the stdio MCP interface have separate opt-ins. Reversible output transformations retain original output locally.
+- Ordinary Kedvio commands exit after use. Codebase Memory is separately selected and starts its own local daemon.
 
 ## Documentation
 
-- [Quickstart](docs/getting-started/quickstart.md): Install and initial configuration.
-- [CLI Reference](docs/reference/cli.md): Commands, flags, options, and environment variables.
-- [Claude Code Guide](docs/clients/claude-code.md): Hook setup, TOON compacting, and output folding.
-- [OpenCode Guide](docs/clients/opencode.md): Local model tuning, outline navigation, and plugins.
-- [Codex Guide](docs/clients/codex.md): Workspace instructions and deterministic cache alignment.
-- [Addons Guide](docs/addons/overview.md): Toggling MCP servers and schema minification.
-- [RTK Guide](docs/addons/rtk.md): Shell output compression.
-- [Serena Guide](docs/addons/serena.md): Deep code navigation vs. lightweight outline.
-- [Troubleshooting](docs/troubleshooting.md): Diagnosis and recovery.
-- [Architecture](ARCHITECTURE.md): Design decisions, module structure, and invariants.
-- [Security Model](SECURITY.md): Threat boundaries and local-only guarantees.
+- [Quickstart](docs/content/getting-started/quickstart.md)
+- [CLI reference](docs/content/reference/cli.md)
+- [Managed integrations](docs/content/addons/overview.md)
+- [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
+- [Troubleshooting](docs/content/troubleshooting.md)

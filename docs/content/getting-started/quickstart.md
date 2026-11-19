@@ -12,17 +12,19 @@ This walkthrough takes you from zero to running Kedvio with your AI coding agent
 
 ### Release installer
 
-Public distribution remains on hold. For an authorized checkout or an accessible GitHub release, use the maintained installer; private assets require authentication. This command is not a promise that anonymous installation is available:
+Download v0.4.0 with GitHub CLI authenticated as a user with access to the private repository. Run these commands from an empty download directory:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+gh release download v0.4.0 --repo chitrank2050/kedvio \
+  --pattern 'kedvio-aarch64-apple-darwin.tar.gz*'
+shasum -a 256 --check kedvio-aarch64-apple-darwin.tar.gz.sha256 &&
+  tar -xzf kedvio-aarch64-apple-darwin.tar.gz &&
+  mkdir -p "$HOME/.local/bin" &&
+  install -m 0755 kedvio "$HOME/.local/bin/kedvio" &&
+  "$HOME/.local/bin/kedvio" --version
 ```
 
-The script verifies SHA-256 archive checksums and installs `kedvio` to `~/.local/bin`. Add this directory to your `$PATH` if it isn't already there:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-```
+Add `$HOME/.local/bin` to your `PATH` if needed. The installed binary should report `kedvio 0.4.0`.
 
 ### Compiling from Source
 
@@ -31,7 +33,7 @@ If you prefer building from source using Rust:
 ```bash
 git clone https://github.com/chitrank2050/kedvio.git
 cd kedvio
-cargo install --path .
+cargo install --path . --locked
 ```
 
 ---
