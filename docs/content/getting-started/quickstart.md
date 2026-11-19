@@ -12,7 +12,7 @@ This walkthrough takes you from zero to running Kedvio with your AI coding agent
 
 ### Install the latest release
 
-Once the repository is public, run this on Apple Silicon:
+Run this on Apple Silicon:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
@@ -20,21 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/in
 
 The installer resolves the latest stable release, verifies its checksum, and installs to `$HOME/.local/bin`. For a reproducible install, set `KEDVIO_VERSION` to the release tag when invoking the script.
 
-### Install while the repository is private
-
-Open the [latest stable release](https://github.com/chitrank2050/kedvio/releases/latest). While the repository is private, sign in with a GitHub account that has access. Download `kedvio-aarch64-apple-darwin.tar.gz` and its matching `.sha256` file from that same release into an empty directory.
-
-From that directory, verify the checksum and install:
-
-```bash
-shasum -a 256 --check kedvio-aarch64-apple-darwin.tar.gz.sha256 &&
-  tar -xzf kedvio-aarch64-apple-darwin.tar.gz &&
-  mkdir -p "$HOME/.local/bin" &&
-  install -m 0755 kedvio "$HOME/.local/bin/kedvio" &&
-  "$HOME/.local/bin/kedvio" --version
-```
-
-Add `$HOME/.local/bin` to your `PATH` if needed. Compare the version printed by the installed binary with the release tag.
+Run `kedvio --version` after installation. If the command is not found, add `$HOME/.local/bin` to your `PATH`.
 
 ### Compiling from Source
 

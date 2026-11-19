@@ -47,15 +47,13 @@
 
 ### Install on Apple Silicon
 
-Once the repository is public, install the latest stable release with:
+Install the latest stable release:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
 The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed.
-
-While the repository is private, use the [signed-in download and checksum steps](docs/content/getting-started/quickstart.md#1-installation). That path also uses the latest stable release.
 
 ### Try the core CLI
 
