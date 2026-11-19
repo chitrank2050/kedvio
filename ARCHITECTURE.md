@@ -268,14 +268,6 @@ V4 elevates Kedvio from an agent configuration and hook manager into the complet
   - Extracts `cache_read_input_tokens`, `cache_creation_input_tokens`, and standard input tokens.
   - Visualizes cache hit efficiency and gross dollar savings in `kedvio dashboard` and `kedvio savings --cache`.
 
-### 5. Ambient macOS Menu-Bar Companion (`kedvio-bar`)
-
-- **Objective:** Provide casual visibility matching Extra Headroom while preserving the zero-daemon architecture.
-- **Implementation:**
-  - Decoupled native Swift/SwiftUI menu bar application (`apps/kedvio-bar/`).
-  - Uses `FSEventStream` to observe `~/.local/state/kedvio/metrics.jsonl` in read-only mode.
-  - Zero resident daemon, zero network listening, sandboxed local file watcher.
-
 ---
 
 ## State and transactions
