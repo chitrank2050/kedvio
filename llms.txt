@@ -2,12 +2,25 @@
 
 > Local context tools and opt-in coding-agent integrations for macOS Apple Silicon.
 
-- `kedvio outline` shows lexical declarations and approximate line ranges.
-- `kedvio map` provides conservative structural navigation.
-- `kedvio pack` selects repository context within an approximate token budget.
-- `kedvio setup` installs selected integrations. Unattended changes require explicit confirmation.
-- Output optimization, aggregate metrics, transcript accounting and the stdio MCP interface have separate opt-ins. Reversible output transformations retain original output locally.
-- Ordinary Kedvio commands exit after use. Codebase Memory is separately selected and starts its own local daemon.
+## Core commands
+
+- `kedvio outline <path>`: Show lexical declarations and approximate line ranges.
+- `kedvio map [dir]`: Navigate repository structure and local relationships.
+- `kedvio pack [dir]`: Select repository context within an approximate token budget.
+
+## Setup and maintenance
+
+- `kedvio plan` previews setup; `kedvio setup` installs explicitly selected integrations.
+- `kedvio doctor` checks health; `kedvio repair` repairs supported managed state.
+- `kedvio update`, `kedvio rollback`, and `kedvio uninstall` manage installed tooling.
+
+## Opt-in workflows
+
+- `kedvio optimize` configures output optimization; `kedvio expand <id>` retrieves a locally retained original.
+- `kedvio metrics`, `kedvio savings`, and `kedvio dashboard` control or report local measurement. Transcript accounting requires separate consent.
+- `kedvio mcp` manages client integrations; `kedvio serve --mcp --root <dir>` starts the session-scoped stdio server.
+
+Ordinary Kedvio commands exit after use. Codebase Memory is separately selected and starts its own local daemon.
 
 ## Documentation
 

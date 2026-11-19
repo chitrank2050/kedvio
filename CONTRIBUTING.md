@@ -42,7 +42,7 @@ When running verbose CLI commands, you can optionally prefix them with `rtk` if 
 
 ## Content formatting
 
-Run `sh scripts/format/content.sh --write` to fix Markdown layout and compact JSONL records, then `sh scripts/format/content.sh --check` to check Markdown formatting/lint and JSONL formatting. Lefthook checks staged Markdown/JSONL without rewriting files; the dedicated `Content Formatting` workflow runs on PRs and main pushes, including private repositories and documentation-only changes.
+Run `sh scripts/format/content.sh --write` to fix Markdown layout and compact JSONL records, then `sh scripts/format/content.sh --check` to check Markdown formatting/lint and JSONL formatting. Lefthook checks staged Markdown/JSONL without rewriting files; the dedicated `Content Formatting` workflow runs on PRs and main pushes, including documentation-only changes.
 
 Markdown uses `npx --yes prettier@latest` and `npx --yes markdownlint-cli@latest`. These intentionally follow the publishers' latest stable tags rather than pinned versions; upstream releases may change formatting or lint results. Packages are cached by npm, not installed as project dependencies. Prose wrapping is preserved and embedded code formatting is disabled. `CHANGELOG.md` remains pipeline-owned; completed plan archives, byte-sensitive test fixtures and the installed skill template are excluded explicitly in the ignore files.
 
