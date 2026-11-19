@@ -10,9 +10,9 @@ This walkthrough takes you from zero to running Kedvio with your AI coding agent
 
 ## 1. Installation
 
-### Release installer
+### Install the latest release
 
-Open the [v0.4.0 release](https://github.com/chitrank2050/kedvio/releases/tag/v0.4.0) while signed in to GitHub with repository access. Download `kedvio-aarch64-apple-darwin.tar.gz` and its matching `.sha256` file into the same directory.
+Open the [latest stable release](https://github.com/chitrank2050/kedvio/releases/latest). While the repository is private, sign in with a GitHub account that has access. Download `kedvio-aarch64-apple-darwin.tar.gz` and its matching `.sha256` file from that same release into an empty directory.
 
 From that directory, verify the checksum and install:
 
@@ -24,7 +24,7 @@ shasum -a 256 --check kedvio-aarch64-apple-darwin.tar.gz.sha256 &&
   "$HOME/.local/bin/kedvio" --version
 ```
 
-Add `$HOME/.local/bin` to your `PATH` if needed. The installed binary should report `kedvio 0.4.0`.
+Add `$HOME/.local/bin` to your `PATH` if needed. Compare the version printed by the installed binary with the release tag.
 
 ### Compiling from Source
 

@@ -38,7 +38,7 @@
 
 **Kedvio** helps Claude Code, Codex, and OpenCode work with smaller, more useful context on macOS Apple Silicon. Use lexical symbol outlines, structural repository maps, and budgeted workspace packs immediately. Enable tool integrations, reversible output optimization, or local measurement when you need them.
 
-The [private v0.4.0 GitHub release](https://github.com/chitrank2050/kedvio/releases/tag/v0.4.0) is published and verified. See the [release record](docs/evaluations/cli-gap-closure/acceptance.md) for the tested configurations and artifact checks.
+Get the [latest stable release](https://github.com/chitrank2050/kedvio/releases/latest) on GitHub. Sign in with repository access while Kedvio is private. The [v0.4.0 release record](docs/evaluations/cli-gap-closure/acceptance.md) documents the configurations and artifact checks for that release.
 
 > [!IMPORTANT]
 > Ordinary Kedvio commands exit when their work finishes. Kedvio's optional stdio MCP server runs while its client session is attached. [Codebase Memory](docs/content/addons/codebase-memory.md) is a separate, explicit selection outside the recommended bundle and starts its own local daemon.
@@ -104,7 +104,7 @@ The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) reco
 
 ### 1. Install
 
-Follow the [installation guide](docs/content/getting-started/quickstart.md#1-installation) to download and verify the private Apple Silicon release with an authorized GitHub account. You can also build from an authorized source checkout:
+Follow the [installation guide](docs/content/getting-started/quickstart.md#1-installation) to download and verify the latest Apple Silicon release. You can also build from an authorized source checkout:
 
 ```bash
 cargo install --path . --locked
