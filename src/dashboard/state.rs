@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 
 use crate::commands::savings::{
     DEFAULT_COST_PER_MILLION, RtkSummaryStatus, SavingsReport, load_rtk_summary,
@@ -48,6 +47,7 @@ pub struct DashboardState {
     pub active_tab: usize,
     /// Selected index for table navigation.
     pub selected_index: usize,
+    tool_filter: Option<String>,
     /// Custom pricing per million tokens used for cost calculations.
     pub cost_per_million: f64,
     /// Total ticks or refresh cycles elapsed.
@@ -123,6 +123,7 @@ impl DashboardState {
             status_message: "Initializing dashboard...".to_string(),
             active_tab: 0,
             selected_index: 0,
+            tool_filter: None,
             cost_per_million,
             tick_count: 0,
             ledger_path: ledger_path.to_path_buf(),
@@ -191,6 +192,7 @@ impl DashboardState {
             status_message: "Mock Telemetry Loaded".to_string(),
             active_tab: 0,
             selected_index: 0,
+            tool_filter: None,
             cost_per_million: DEFAULT_COST_PER_MILLION,
             tick_count: 1,
             ledger_path: std::path::PathBuf::from("/mock/metrics.jsonl"),
@@ -215,7 +217,7 @@ impl DashboardState {
             crate::commands::savings::RtkSummary::default()
         };
 
-        match MetricsLedger::load_snapshot(&self.ledger_path) {
+        match MetricsLedger::dashboard_snapshot(&self.ledger_path) {
             Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
                 self.report = SavingsReport::from_events(&[])
                     .with_rtk_summary(rtk_summary)
@@ -280,15 +282,18 @@ impl DashboardState {
                 // Only Kedvio aggregate events belong in the activity feed.
                 let mut all_events = ledger.events.clone();
                 all_events.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
-                all_events.retain(|e| e.input_bytes > e.output_bytes || e.failed_open);
                 if all_events.len() > 50 {
                     all_events.truncate(50);
                 }
                 self.recent_events = all_events;
 
-                let now_str = OffsetDateTime::now_utc()
-                    .format(&Rfc3339)
-                    .unwrap_or_else(|_| "now".to_string());
+                let now = OffsetDateTime::now_utc();
+                let now_str = format!(
+                    "{:02}:{:02}:{:02} UTC",
+                    now.hour(),
+                    now.minute(),
+                    now.second()
+                );
                 let total_event_count = ledger.events.len()
                     + self.report.rtk_summary.total_commands.unwrap_or(0) as usize;
                 self.status_message = format!("Updated: {now_str} (Events: {total_event_count})");
@@ -299,27 +304,63 @@ impl DashboardState {
         }
     }
 
+    /// Selects a tab and resets the row selection when switching views.
+    pub(super) fn select_tab(&mut self, tab: usize) {
+        if self.active_tab != tab {
+            self.active_tab = tab;
+            self.selected_index = 0;
+        }
+    }
+
     /// Selects the next navigation tab.
     pub fn next_tab(&mut self) {
-        self.active_tab = (self.active_tab + 1) % 3;
-        self.selected_index = 0;
+        self.select_tab((self.active_tab + 1) % 3);
     }
 
     /// Selects the previous navigation tab.
     pub fn prev_tab(&mut self) {
+        self.select_tab((self.active_tab + 2) % 3);
+    }
+
+    /// The tool selected for the Tools and Activity tables.
+    pub(super) fn tool_filter(&self) -> Option<&str> {
+        self.tool_filter.as_deref()
+    }
+
+    pub(super) fn visible_tools(&self) -> impl Iterator<Item = &DashboardToolMetrics> {
+        self.tools
+            .iter()
+            .filter(|tool| self.tool_filter().is_none_or(|name| name == tool.name))
+    }
+
+    pub(super) fn visible_events(&self) -> impl Iterator<Item = &MetricEvent> {
+        self.recent_events.iter().filter(|event| {
+            self.tool_filter()
+                .is_none_or(|name| name == event.tool.as_deref().unwrap_or(&event.source))
+        })
+    }
+
+    pub(super) fn cycle_tool_filter(&mut self) {
         if self.active_tab == 0 {
-            self.active_tab = 2;
-        } else {
-            self.active_tab -= 1;
+            return;
         }
+        let next = match self.tool_filter() {
+            None => self.tools.first(),
+            Some(name) => self
+                .tools
+                .iter()
+                .position(|tool| tool.name == name)
+                .and_then(|index| self.tools.get(index + 1)),
+        };
+        self.tool_filter = next.map(|tool| tool.name.clone());
         self.selected_index = 0;
     }
 
     /// Advances table row selection downwards.
     pub fn next_row(&mut self) {
         let max_len = match self.active_tab {
-            1 => self.tools.len(),
-            2 => self.recent_events.len(),
+            1 => self.visible_tools().count(),
+            2 => self.visible_events().count(),
             _ => 0,
         };
         if max_len > 0 {
@@ -330,8 +371,8 @@ impl DashboardState {
     /// Moves table row selection upwards.
     pub fn prev_row(&mut self) {
         let max_len = match self.active_tab {
-            1 => self.tools.len(),
-            2 => self.recent_events.len(),
+            1 => self.visible_tools().count(),
+            2 => self.visible_events().count(),
             _ => 0,
         };
         if max_len > 0 {

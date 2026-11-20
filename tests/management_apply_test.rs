@@ -170,3 +170,61 @@ fn cli_registrations_bind_the_selected_engine_and_custom_root() {
         serde_json::to_string(binary).unwrap()
     )));
 }
+
+#[test]
+fn codex_optimizer_preserves_setup_guidance_and_user_text() {
+    use kedvio::clients::ClientAdapter;
+    use kedvio::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS;
+
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    let adapter = CodexAdapter::new(home.clone(), paths.receipts.clone());
+    let file = home.join(".codex/AGENTS.md");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "# Local guidance\n\nKeep my notes.\n").unwrap();
+    adapter
+        .write_managed_instructions(CODEX_OPTIMIZER_INSTRUCTIONS)
+        .unwrap();
+    adapter
+        .write_tool_instructions("rtk", "RTK fixture")
+        .unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "MarkItDown fixture")
+        .unwrap();
+    let before = std::fs::read_to_string(&file).unwrap();
+
+    let run = |action| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["optimize", action, "--client", "codex"])
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .output()
+            .unwrap()
+    };
+    assert_eq!(
+        inspect(&paths, &home).unwrap().integrations[1].status,
+        ConfigurationStatus::NotConfigured
+    );
+    let enabled = run("enable");
+    assert!(enabled.status.success(), "{:?}", enabled);
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.contains("BEGIN KEDVIO TOOL optimizer"));
+    assert!(after.contains("RTK fixture") && after.contains("MarkItDown fixture"));
+    assert!(run("enable").status.success());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+
+    let customized = after.replace(
+        &format!("<!-- BEGIN KEDVIO TOOL optimizer -->\n{CODEX_OPTIMIZER_INSTRUCTIONS}"),
+        "<!-- BEGIN KEDVIO TOOL optimizer -->\nMy custom optimizer guidance",
+    );
+    assert_ne!(customized, after);
+    std::fs::write(&file, &customized).unwrap();
+    assert!(!run("disable").status.success());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), customized);
+
+    std::fs::write(&file, &after).unwrap();
+    let disabled = run("disable");
+    assert!(disabled.status.success(), "{:?}", disabled);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+}

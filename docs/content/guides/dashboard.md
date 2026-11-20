@@ -23,23 +23,29 @@ kedvio savings --watch
 ## Key Features
 
 1. **Live Stat Cards**: Displays estimated tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
-2. **Separate RTK Opt-In**: The default dashboard reads local Kedvio aggregates. `kedvio savings --watch --include-rtk` additionally requests a bounded aggregate RTK summary; no raw command history or shared `/tmp` database is imported.
+2. **Installed tools**: `kedvio dashboard` shows local Kedvio aggregates and a bounded summary from the installed RTK tool; no raw command history or shared `/tmp` database is imported.
 3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
-4. **Recent Activity Feed**: Real-time log of recent optimization events with timestamps and byte deltas.
+4. **Recent Activity Feed**: Recent recorded events with timestamps and byte deltas, including commands that saved zero bytes.
 
 ---
 
 ## Keyboard Navigation
 
-| Key              | Action                                                                           |
-| :--------------- | :------------------------------------------------------------------------------- |
-| `q` or `Esc`     | Exit dashboard immediately (returns to the shell)                                |
-| `Tab` or `1`-`3` | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
-| `r` or `R`       | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
-| `x` or `Shift+R` | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
-| `↑` / `↓`        | Scroll through table rows and event logs                                         |
+| Key                                  | Action                                                                           |
+| :----------------------------------- | :------------------------------------------------------------------------------- |
+| `q` or `Esc`                         | Exit dashboard immediately (returns to the shell)                                |
+| `Tab` or `1`-`3`                     | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
+| `r`                                  | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
+| `x` or `Shift+R`                     | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
+| `↑` / `↓`, `j` / `k`, or mouse wheel | Scroll within Tools Breakdown or Live Activity                                   |
 
 ---
+
+## Verify recording in a restricted session
+
+Run `kedvio metrics status` in the session where you use Kedvio. On macOS, open `kedvio dashboard` in your terminal to save staged aggregate events and RTK totals to durable local storage. A purge before the dashboard reads them can discard newly staged activity.
+
+Press **Tab** to open Tools or Activity, then **f** to cycle through tools and back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
 
 ## Customizing Cost Rates
 

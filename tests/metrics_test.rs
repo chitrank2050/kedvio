@@ -546,3 +546,47 @@ fn recording_after_partial_jsonl_preserves_the_committed_file() {
         assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn read_only_recording_lock_preserves_consent_and_visible_history() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("metrics.jsonl");
+    let lock = path.with_extension("lock");
+    MetricsLedger::set_recording_enabled(&path, &lock, true).unwrap();
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-01T00:00:00Z")).unwrap());
+    assert_eq!(MetricsLedger::load_snapshot(&path).unwrap().events.len(), 1);
+    std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            MetricsLedger::dashboard_snapshot(&path)
+                .unwrap()
+                .events
+                .len(),
+            1
+        );
+        assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+    }
+    MetricsLedger::set_recording_enabled(&path, &lock, false).unwrap();
+    assert!(
+        !MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-02T00:00:00Z")).unwrap()
+    );
+    MetricsLedger::set_recording_enabled(&path, &lock, true).unwrap();
+    MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-03T00:00:00Z")).unwrap();
+    assert_eq!(MetricsLedger::load_snapshot(&path).unwrap().events.len(), 2);
+    assert_eq!(
+        MetricsLedger::default()
+            .prune_before(&path, "2026-09-02T00:00:00Z")
+            .unwrap(),
+        1
+    );
+    MetricsLedger::reset(&path).unwrap();
+    assert!(
+        MetricsLedger::load_snapshot(&path)
+            .unwrap()
+            .events
+            .is_empty()
+    );
+}

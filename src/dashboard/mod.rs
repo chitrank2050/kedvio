@@ -9,7 +9,9 @@ use std::io::stdout;
 use std::time::{Duration, Instant};
 
 use crossterm::cursor::{Hide, Show};
-use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, MouseEventKind,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -27,8 +29,9 @@ struct TerminalGuard;
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = disable_raw_mode();
+        let _ = execute!(stdout(), DisableMouseCapture);
         let _ = execute!(stdout(), LeaveAlternateScreen, Show);
+        let _ = disable_raw_mode();
     }
 }
 
@@ -40,7 +43,7 @@ pub fn run(
     interval_ms: u64,
     cost_per_million: f64,
 ) -> Result<(), KedvioError> {
-    run_with_rtk(paths, interval_ms, cost_per_million, false)
+    run_with_rtk(paths, interval_ms, cost_per_million, true)
 }
 
 /// Runs the dashboard with a separately requested aggregate RTK summary.
@@ -54,12 +57,10 @@ pub fn run_with_rtk(
 ) -> Result<(), KedvioError> {
     // 1. Enter terminal raw mode and switch to alternate screen
     enable_raw_mode().map_err(|e| KedvioError::Other(format!("failed to enable raw mode: {e}")))?;
-    let mut stdout = stdout();
-    execute!(stdout, EnterAlternateScreen, Hide)
-        .map_err(|e| KedvioError::Other(format!("failed to enter alternate screen: {e}")))?;
-
-    // Guard will automatically restore the terminal if any error or panic occurs
     let _guard = TerminalGuard;
+    let mut stdout = stdout();
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture, Hide)
+        .map_err(|e| KedvioError::Other(format!("failed to enter alternate screen: {e}")))?;
 
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)
@@ -83,9 +84,18 @@ pub fn run_with_rtk(
         if event::poll(poll_timeout)
             .map_err(|e| KedvioError::Other(format!("event poll error: {e}")))?
         {
-            if let Event::Key(key) =
-                event::read().map_err(|e| KedvioError::Other(format!("event read error: {e}")))?
+            let input =
+                event::read().map_err(|e| KedvioError::Other(format!("event read error: {e}")))?;
+            if let Event::Mouse(mouse) = input
+                && !state.confirming_reset
             {
+                match mouse.kind {
+                    MouseEventKind::ScrollDown => state.next_row(),
+                    MouseEventKind::ScrollUp => state.prev_row(),
+                    _ => {}
+                }
+            }
+            if let Event::Key(key) = input {
                 if key.kind == KeyEventKind::Press {
                     if state.confirming_reset {
                         match key.code {
@@ -116,10 +126,11 @@ pub fn run_with_rtk(
                                 break;
                             }
                             KeyCode::Tab => state.next_tab(),
+                            KeyCode::Char('f') => state.cycle_tool_filter(),
                             KeyCode::BackTab => state.prev_tab(),
-                            KeyCode::Char('1') => state.active_tab = 0,
-                            KeyCode::Char('2') => state.active_tab = 1,
-                            KeyCode::Char('3') => state.active_tab = 2,
+                            KeyCode::Char('1') => state.select_tab(0),
+                            KeyCode::Char('2') => state.select_tab(1),
+                            KeyCode::Char('3') => state.select_tab(2),
                             KeyCode::Down | KeyCode::Char('j') => state.next_row(),
                             KeyCode::Up | KeyCode::Char('k') => state.prev_row(),
                             KeyCode::Char('r')
@@ -156,7 +167,9 @@ pub fn run_with_rtk(
 }
 
 fn initial_state(paths: &KedvioPaths, cost_per_million: f64, include_rtk: bool) -> DashboardState {
-    let rtk_path = include_rtk.then(|| paths.tools.join("rtk/current/rtk"));
+    let rtk_path = include_rtk
+        .then(|| paths.tools.join("rtk/current/rtk"))
+        .filter(|path| path.is_file());
     DashboardState::new_with_rtk(&paths.metrics, rtk_path, cost_per_million)
 }
 
@@ -167,7 +180,7 @@ mod consent_tests {
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
-    fn dashboard_default_does_not_invoke_rtk() {
+    fn local_only_watch_does_not_invoke_rtk() {
         let dir = tempfile::tempdir().unwrap();
         let paths = KedvioPaths::from_root(dir.path().join("state"));
         let rtk = paths.tools.join("rtk/current/rtk");
@@ -176,10 +189,7 @@ mod consent_tests {
         std::fs::write(&rtk, format!("#!/bin/sh\nprintf called > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":100,\"total_output\":20,\"total_saved\":80,\"avg_savings_pct\":80}}}}'\n", called.display())).unwrap();
         std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
         let _ = initial_state(&paths, 3.0, false);
-        assert!(
-            !called.exists(),
-            "default dashboard queried RTK without opt-in"
-        );
+        assert!(!called.exists(), "local-only watch queried RTK");
     }
 
     #[test]

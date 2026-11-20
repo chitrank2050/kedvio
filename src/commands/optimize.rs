@@ -146,9 +146,15 @@ fn enable_codex(paths: &KedvioPaths) -> Result<(), KedvioError> {
 
 /// Enables the optimizer instructions for Codex using the specified adapter.
 pub fn enable_codex_with(paths: &KedvioPaths, adapter: &CodexAdapter) -> Result<(), KedvioError> {
-    adapter.write_managed_instructions(CODEX_OPTIMIZER_INSTRUCTIONS)?;
+    let was_enabled = adapter.read_managed_instructions().is_some_and(|body| {
+        crate::clients::instructions::tool_instructions(&body, "optimizer", None).is_some()
+            || body.trim() == CODEX_OPTIMIZER_INSTRUCTIONS.trim()
+    });
+    adapter.write_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)?;
     if let Err(error) = crate::config::atomic_write(&paths.optimizer_enabled, b"enabled\n") {
-        let _ = adapter.remove_managed_instructions();
+        if !was_enabled {
+            let _ = adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS);
+        }
         return Err(error.into());
     }
     Ok(())
@@ -171,7 +177,7 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     let _ = opencode_adapter.remove_plugin(&opencode_addon);
     let codex_adapter =
         CodexAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    let _ = codex_adapter.remove_managed_instructions();
+    let _ = codex_adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS);
     Ok(())
 }
 
@@ -356,7 +362,7 @@ mod tests {
         assert!(instructions.unwrap().contains("outline"));
 
         adapter
-            .remove_managed_instructions()
+            .remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
             .expect("remove instructions");
         assert!(adapter.read_managed_instructions().is_none());
     }

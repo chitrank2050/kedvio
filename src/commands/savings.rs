@@ -108,7 +108,7 @@ struct RtkGainOutput {
     summary: RtkGainValues,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Deserialize, Serialize)]
 struct RtkGainValues {
     total_commands: u64,
     total_input: u64,
@@ -124,12 +124,23 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
             ..RtkSummary::default()
         };
     };
-    let Ok(gain) = serde_json::from_slice::<RtkGainOutput>(&output) else {
+    let Ok(mut gain) = serde_json::from_slice::<RtkGainOutput>(&output) else {
         return RtkSummary {
             status: RtkSummaryStatus::Unavailable,
             ..RtkSummary::default()
         };
     };
+    if let Some(checkpoint) = rtk_checkpoint(binary) {
+        match retained_sandbox_summary(binary, &checkpoint) {
+            Ok(extra) => gain.summary.add(&extra),
+            Err(_) => {
+                return RtkSummary {
+                    status: RtkSummaryStatus::Unavailable,
+                    ..Default::default()
+                };
+            }
+        }
+    }
     let estimated_usd_saved =
         Some((gain.summary.total_saved as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
     RtkSummary {
@@ -144,15 +155,162 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
 }
 
 pub(crate) fn reset_rtk_statistics(binary: &Path) -> bool {
-    run_rtk_command(binary, &["gain", "--reset", "--yes"]).is_some()
+    let args = ["gain", "--reset", "--yes"];
+    let checkpoint = rtk_checkpoint(binary);
+    let _lock = if let Some(path) = &checkpoint {
+        match crate::state::lock::StateLock::acquire(&path.with_extension("lock")) {
+            Ok(lock) => Some(lock),
+            Err(_) => return false,
+        }
+    } else {
+        None
+    };
+    run_rtk_command(binary, &args, None).is_some()
+        && sandbox_rtk_database(binary)
+            .is_none_or(|database| run_rtk_command(binary, &args, Some(&database)).is_some())
+        && checkpoint.is_none_or(|path| match std::fs::remove_file(path) {
+            Ok(()) => true,
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        })
+}
+
+impl RtkGainValues {
+    fn add(&mut self, other: &Self) {
+        self.total_commands = self.total_commands.saturating_add(other.total_commands);
+        self.total_input = self.total_input.saturating_add(other.total_input);
+        self.total_output = self.total_output.saturating_add(other.total_output);
+        self.total_saved = self.total_saved.saturating_add(other.total_saved);
+        self.avg_savings_pct = if self.total_input == 0 {
+            0.0
+        } else {
+            self.total_saved as f64 * 100.0 / self.total_input as f64
+        };
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct SandboxRtkCheckpoint {
+    generation: String,
+    previous: RtkGainValues,
+    current: RtkGainValues,
+}
+
+impl SandboxRtkCheckpoint {
+    fn observe(&mut self, generation: String, summary: RtkGainValues) {
+        if self.generation != generation || summary.total_commands < self.current.total_commands {
+            self.previous.add(&self.current);
+        }
+        self.generation = generation;
+        self.current = summary;
+    }
+    fn total(&self) -> RtkGainValues {
+        let mut result = self.previous.clone();
+        result.add(&self.current);
+        result
+    }
+}
+
+fn rtk_checkpoint(binary: &Path) -> Option<std::path::PathBuf> {
+    if !cfg!(target_os = "macos")
+        || ["RTK_DB_PATH", "KEDVIO_ROOT", "XDG_DATA_HOME"]
+            .iter()
+            .any(|k| std::env::var_os(k).is_some())
+    {
+        return None;
+    }
+    let paths = KedvioPaths::new().ok()?;
+    (binary == paths.tools.join("rtk/current/rtk"))
+        .then(|| paths.root.join("rtk-sandbox-totals.json"))
+}
+
+fn retained_sandbox_summary(binary: &Path, checkpoint: &Path) -> std::io::Result<RtkGainValues> {
+    use std::io::{Error, ErrorKind};
+    if !checkpoint.exists() && sandbox_rtk_database(binary).is_none() {
+        return Ok(Default::default());
+    }
+    // A reader and an explicit reset serialize before querying RTK or updating its checkpoint.
+    let _lock = crate::state::lock::StateLock::acquire(&checkpoint.with_extension("lock"))?;
+    let mut state: SandboxRtkCheckpoint = match std::fs::read(checkpoint) {
+        Ok(data) => serde_json::from_slice(&data)?,
+        Err(e) if e.kind() == ErrorKind::NotFound => Default::default(),
+        Err(e) => return Err(e),
+    };
+    if let Some(database) = sandbox_rtk_database(binary) {
+        let generation_of = || -> std::io::Result<String> {
+            let meta = database.metadata()?;
+            #[cfg(unix)]
+            let inode = std::os::unix::fs::MetadataExt::ino(&meta);
+            #[cfg(not(unix))]
+            let inode = 0;
+            Ok(format!(
+                "{}-{inode}",
+                meta.created()?
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(Error::other)?
+                    .as_nanos()
+            ))
+        };
+        let generation = generation_of()?;
+        let output = run_rtk_command(binary, &["gain", "--format", "json"], Some(&database))
+            .ok_or_else(|| Error::other("RTK sandbox summary unavailable"))?;
+        if generation != generation_of()? {
+            return Err(Error::other("RTK database changed during snapshot"));
+        }
+        let summary = serde_json::from_slice::<RtkGainOutput>(&output)?.summary;
+        if generation != state.generation || summary != state.current {
+            state.observe(generation, summary);
+            crate::config::atomic_write(checkpoint, &serde_json::to_vec(&state)?)?;
+        }
+    }
+    Ok(state.total())
 }
 
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
-    run_rtk_command(binary, &["gain", "--format", "json"])
+    run_rtk_command(binary, &["gain", "--format", "json"], None)
 }
 
-fn run_rtk_command(binary: &Path, args: &[&str]) -> Option<Vec<u8>> {
+#[cfg(target_os = "macos")]
+fn sandbox_rtk_database(binary: &Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    if ["RTK_DB_PATH", "KEDVIO_ROOT", "XDG_DATA_HOME"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some())
+        || binary != KedvioPaths::new().ok()?.tools.join("rtk/current/rtk")
+    {
+        return None;
+    }
+    let output = Command::new("/usr/bin/getconf")
+        .arg("DARWIN_USER_TEMP_DIR")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let root = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end());
+    let dir = root.join("kedvio-rtk");
+    for path in [root, &dir] {
+        let meta = std::fs::symlink_metadata(path).ok()?;
+        if !meta.is_dir()
+            || meta.mode() & 0o777 != 0o700
+            || meta.uid() != rustix::process::getuid().as_raw()
+        {
+            return None;
+        }
+    }
+    let db = dir.join("history.db");
+    std::fs::symlink_metadata(&db).ok()?.is_file().then_some(db)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sandbox_rtk_database(_: &Path) -> Option<std::path::PathBuf> {
+    None
+}
+
+fn run_rtk_command(binary: &Path, args: &[&str], database: Option<&Path>) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
+    if let Some(database) = database {
+        command.env("RTK_DB_PATH", database);
+    }
     command
         .args(args)
         .stdout(Stdio::piped())
@@ -697,4 +855,26 @@ fn aggregate_optional_counts(values: impl Iterator<Item = Option<u64>>) -> Optio
         .inspect(|_| measured = true)
         .fold(0_u64, u64::saturating_add);
     measured.then_some(total)
+}
+
+#[cfg(test)]
+mod sandbox_checkpoint_tests {
+    use super::*;
+    #[test]
+    fn repeated_reads_and_recreated_database_preserve_totals_once() -> serde_json::Result<()> {
+        let mut checkpoint = SandboxRtkCheckpoint::default();
+        for (generation, count) in [("one", 2), ("one", 2), ("one", 4), ("two", 1), ("two", 3)] {
+            checkpoint.observe(
+                generation.into(),
+                RtkGainValues {
+                    total_commands: count,
+                    ..Default::default()
+                },
+            );
+        }
+        let saved = serde_json::to_vec(&checkpoint)?;
+        let restored: SandboxRtkCheckpoint = serde_json::from_slice(&saved)?;
+        assert_eq!(restored.total().total_commands, 7);
+        Ok(())
+    }
 }

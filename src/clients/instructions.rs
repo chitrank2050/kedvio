@@ -236,7 +236,9 @@ pub fn update_tool_instructions(
             return Ok(body.to_string());
         }
         result.replace_range(start..stop + end.len(), "");
-    } else if legacy_remainder(body).trim() == expected.trim() {
+    } else if legacy_remainder(body).trim() == expected.trim()
+        && (tool != "optimizer" || !body.contains("<!-- BEGIN KEDVIO TOOL "))
+    {
         // Remove only the exact legacy tool text, keeping other named sections.
         if let Some(start) = legacy_remainder(body).find(expected.trim()) {
             result.replace_range(start..start + expected.trim().len(), "");

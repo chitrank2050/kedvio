@@ -123,20 +123,39 @@ fn guidance(home: &Path) -> (ConfigurationStatus, &'static str) {
     let Ok(text) = std::str::from_utf8(&bytes) else {
         return (Unavailable, "Guidance encoding is unavailable");
     };
-    match crate::clients::instructions::read_managed_instructions(text) {
-        Some(body)
-            if body.trim() == crate::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS.trim() =>
-        {
-            (
-                Configured,
-                "Managed guidance matches; agent use is not observed",
-            )
-        }
-        Some(_) => (Drifted, "Managed guidance differs; user content preserved"),
-        None if text.contains(crate::clients::instructions::MANAGED_BEGIN_PREFIX) => {
+    use crate::clients::instructions::{
+        MANAGED_BEGIN_PREFIX, MANAGED_END_PREFIX, read_managed_instructions, tool_instructions,
+        update_tool_instructions,
+    };
+    use crate::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS as EXPECTED;
+
+    if text.matches(MANAGED_BEGIN_PREFIX).count() > 1
+        || text.matches(MANAGED_END_PREFIX).count() > 1
+    {
+        return (Drifted, "Managed guidance blocks are ambiguous");
+    }
+    let Some(body) = read_managed_instructions(text) else {
+        return if text.contains(MANAGED_BEGIN_PREFIX) || text.contains(MANAGED_END_PREFIX) {
             (Drifted, "Managed guidance block is incomplete")
-        }
-        None => (NotConfigured, "No managed guidance found"),
+        } else {
+            (NotConfigured, "No managed guidance found")
+        };
+    };
+    if update_tool_instructions(&body, "optimizer", EXPECTED, true).is_err() {
+        return (
+            Drifted,
+            "Optimizer guidance differs; user content preserved",
+        );
+    }
+    if tool_instructions(&body, "optimizer", None).is_some() || body.trim() == EXPECTED.trim() {
+        (
+            Configured,
+            "Managed guidance matches; agent use is not observed",
+        )
+    } else if body.trim().is_empty() || body.contains("<!-- BEGIN KEDVIO TOOL ") {
+        (NotConfigured, "No optimizer guidance found")
+    } else {
+        (Drifted, "Managed guidance differs; user content preserved")
     }
 }
 

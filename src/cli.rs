@@ -274,6 +274,9 @@ pub enum Command {
     },
     /// Launch the interactive terminal dashboard for live context savings telemetry.
     Dashboard {
+        /// Compatibility flag. Dashboard includes installed RTK automatically.
+        #[arg(long, hide = true)]
+        include_rtk: bool,
         /// Polling interval in milliseconds for live watch mode (default: 1000).
         #[arg(long, default_value = "1000")]
         interval_ms: u64,
@@ -721,12 +724,12 @@ pub enum McpCommand {
         #[arg(short, long)]
         client: Option<String>,
     },
-    /// Minify and compact registered MCP tool schemas to save context tokens.
+    /// Compact tool metadata embedded directly in JSON or JSONC configuration.
     Compact {
         /// Target a specific client (e.g. `claude`, `codex`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
-        /// Aggressive minification (strips tool descriptions as well as parameter descriptions).
+        /// Also remove embedded tool descriptions, in addition to parameter descriptions.
         #[arg(long)]
         aggressive: bool,
     },
@@ -1056,6 +1059,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             ExitCode::SUCCESS
         }
         Command::Dashboard {
+            include_rtk: _,
             interval_ms,
             cost_per_million,
         } => {
