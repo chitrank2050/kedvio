@@ -23,7 +23,7 @@ kedvio savings --watch
 ## Key Features
 
 1. **Live Stat Cards**: Displays estimated tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
-2. **Separate RTK Opt-In**: The default dashboard reads local Kedvio aggregates. `kedvio savings --watch --include-rtk` additionally requests a bounded aggregate RTK summary; no raw command history or shared `/tmp` database is imported.
+2. **Separate RTK Opt-In**: The default dashboard reads local Kedvio aggregates. `kedvio dashboard --include-rtk` additionally requests a bounded aggregate RTK summary; no raw command history or shared `/tmp` database is imported.
 3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
 4. **Recent Activity Feed**: Recent recorded events with timestamps and byte deltas, including commands that saved zero bytes.
 

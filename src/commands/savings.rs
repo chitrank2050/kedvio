@@ -124,12 +124,43 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
             ..RtkSummary::default()
         };
     };
-    let Ok(gain) = serde_json::from_slice::<RtkGainOutput>(&output) else {
+    let Ok(mut gain) = serde_json::from_slice::<RtkGainOutput>(&output) else {
         return RtkSummary {
             status: RtkSummaryStatus::Unavailable,
             ..RtkSummary::default()
         };
     };
+    if let Some(database) = sandbox_rtk_database(binary) {
+        let Some(extra) = run_rtk_command(binary, &["gain", "--format", "json"], Some(&database))
+            .and_then(|bytes| serde_json::from_slice::<RtkGainOutput>(&bytes).ok())
+        else {
+            return RtkSummary {
+                status: RtkSummaryStatus::Unavailable,
+                ..RtkSummary::default()
+            };
+        };
+        gain.summary.total_commands = gain
+            .summary
+            .total_commands
+            .saturating_add(extra.summary.total_commands);
+        gain.summary.total_input = gain
+            .summary
+            .total_input
+            .saturating_add(extra.summary.total_input);
+        gain.summary.total_output = gain
+            .summary
+            .total_output
+            .saturating_add(extra.summary.total_output);
+        gain.summary.total_saved = gain
+            .summary
+            .total_saved
+            .saturating_add(extra.summary.total_saved);
+        gain.summary.avg_savings_pct = if gain.summary.total_input == 0 {
+            0.0
+        } else {
+            gain.summary.total_saved as f64 * 100.0 / gain.summary.total_input as f64
+        };
+    }
     let estimated_usd_saved =
         Some((gain.summary.total_saved as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
     RtkSummary {
@@ -144,15 +175,58 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
 }
 
 pub(crate) fn reset_rtk_statistics(binary: &Path) -> bool {
-    run_rtk_command(binary, &["gain", "--reset", "--yes"]).is_some()
+    let args = ["gain", "--reset", "--yes"];
+    run_rtk_command(binary, &args, None).is_some()
+        && sandbox_rtk_database(binary)
+            .is_none_or(|database| run_rtk_command(binary, &args, Some(&database)).is_some())
 }
 
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
-    run_rtk_command(binary, &["gain", "--format", "json"])
+    run_rtk_command(binary, &["gain", "--format", "json"], None)
 }
 
-fn run_rtk_command(binary: &Path, args: &[&str]) -> Option<Vec<u8>> {
+#[cfg(target_os = "macos")]
+fn sandbox_rtk_database(binary: &Path) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt;
+    if ["RTK_DB_PATH", "KEDVIO_ROOT", "XDG_DATA_HOME"]
+        .iter()
+        .any(|key| std::env::var_os(key).is_some())
+        || binary != KedvioPaths::new().ok()?.tools.join("rtk/current/rtk")
+    {
+        return None;
+    }
+    let output = Command::new("/usr/bin/getconf")
+        .arg("DARWIN_USER_TEMP_DIR")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let root = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end());
+    let dir = root.join("kedvio-rtk");
+    for path in [root, &dir] {
+        let meta = std::fs::symlink_metadata(path).ok()?;
+        if !meta.is_dir()
+            || meta.mode() & 0o777 != 0o700
+            || meta.uid() != rustix::process::getuid().as_raw()
+        {
+            return None;
+        }
+    }
+    let db = dir.join("history.db");
+    std::fs::symlink_metadata(&db).ok()?.is_file().then_some(db)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sandbox_rtk_database(_: &Path) -> Option<std::path::PathBuf> {
+    None
+}
+
+fn run_rtk_command(binary: &Path, args: &[&str], database: Option<&Path>) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
+    if let Some(database) = database {
+        command.env("RTK_DB_PATH", database);
+    }
     command
         .args(args)
         .stdout(Stdio::piped())

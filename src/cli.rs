@@ -274,6 +274,9 @@ pub enum Command {
     },
     /// Launch the interactive terminal dashboard for live context savings telemetry.
     Dashboard {
+        /// Include the installed RTK tool’s global aggregate statistics.
+        #[arg(long)]
+        include_rtk: bool,
         /// Polling interval in milliseconds for live watch mode (default: 1000).
         #[arg(long, default_value = "1000")]
         interval_ms: u64,
@@ -1056,10 +1059,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             ExitCode::SUCCESS
         }
         Command::Dashboard {
+            include_rtk,
             interval_ms,
             cost_per_million,
         } => {
-            if let Err(e) = crate::dashboard::run(paths, interval_ms, cost_per_million) {
+            if let Err(e) =
+                crate::dashboard::run_with_rtk(paths, interval_ms, cost_per_million, include_rtk)
+            {
                 eprintln!("Error running dashboard: {e}");
                 return ExitCode::FAILURE;
             }

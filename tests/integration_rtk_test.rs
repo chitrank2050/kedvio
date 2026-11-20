@@ -588,6 +588,32 @@ fn wrapper_does_not_inject_a_shared_history_database() {
         .unwrap();
     assert!(output.status.success());
     assert_eq!(output.stdout, b"unset");
+    #[cfg(target_os = "macos")]
+    {
+        let home = temp.path().join("codex-home");
+        let root = home.join("Library/Application Support/Kedvio");
+        fs::create_dir_all(&root).unwrap();
+        let run = || {
+            Command::new(&wrapper)
+                .arg("git")
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .env("TMPDIR", temp.path())
+                .env("CODEX_THREAD_ID", "fixture")
+                .env("HOME", &home)
+                .output()
+                .unwrap()
+        };
+        assert_eq!(run().stdout, b"unset");
+        fs::write(root.join("metrics.enabled"), "enabled\n").unwrap();
+        let result = run();
+        assert!(result.status.success());
+        assert!(
+            std::str::from_utf8(&result.stdout)
+                .unwrap()
+                .ends_with("/kedvio-rtk/history.db")
+        );
+    }
     let private = temp.path().join("explicit-private.db");
     let output = Command::new(&wrapper)
         .arg("gain")

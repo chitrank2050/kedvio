@@ -259,6 +259,27 @@ case "$1" in
         ;;
 esac
 
+# Codex shell commands may read the installed opt-in marker while SQLite
+# cannot create its journal in Application Support. Darwin supplies a
+# private per-user temp directory shared with the ordinary dashboard.
+if [ -n "${CODEX_THREAD_ID:-}" ] && [ -z "${RTK_DB_PATH+x}" ] &&
+   [ -z "${KEDVIO_ROOT+x}" ] && [ -z "${XDG_DATA_HOME+x}" ] &&
+   [ "$1" != gain ] && [ "$1" != init ] &&
+   [ -f "$HOME/Library/Application Support/Kedvio/metrics.enabled" ] &&
+   [ ! -w "$HOME/Library/Application Support/rtk" ]; then
+    user_tmp=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR 2>/dev/null) || user_tmp=
+    if [ -n "$user_tmp" ] && [ ! -L "${user_tmp%/}" ] &&
+       [ "$(/usr/bin/stat -f '%u:%Lp' "${user_tmp%/}" 2>/dev/null)" = "$(/usr/bin/id -u):700" ]; then
+        private_dir="${user_tmp%/}/kedvio-rtk"
+        (umask 077 && mkdir "$private_dir") 2>/dev/null || :
+        if [ ! -L "$private_dir" ] &&
+           [ "$(/usr/bin/stat -f '%u:%Lp' "$private_dir" 2>/dev/null)" = "$(/usr/bin/id -u):700" ] &&
+           [ ! -L "$private_dir/history.db" ]; then
+            export RTK_DB_PATH="$private_dir/history.db"
+        fi
+    fi
+fi
+
 # Auto-route package manager tool executions to RTK native filters:
 # e.g., "rtk pnpm exec vitest ..." -> "rtk-bin vitest ..."
 # e.g., "rtk npx vitest ..." -> "rtk-bin vitest ..."

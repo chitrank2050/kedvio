@@ -113,7 +113,16 @@ impl MetricsLedger {
     /// May create the ledger's lock file, but leaves all ledger contents unchanged.
     pub fn load_snapshot(path: &Path) -> Result<Self, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
-        Self::read_single_file(path, false)
+        let mut ledger = Self::read_single_file(path, false)?;
+        if let Some(pending) = pending_path(path, false)?.filter(|p| p.is_file()) {
+            ledger
+                .events
+                .extend(Self::read_single_file(&pending, false)?.events);
+            ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+            let excess = ledger.events.len().saturating_sub(MAX_METRIC_EVENTS);
+            ledger.events.drain(..excess);
+        }
+        Ok(ledger)
     }
 
     /// Reads a combined snapshot of two explicitly selected ledgers.
@@ -375,6 +384,14 @@ impl MetricsLedger {
         if !recording_setting_path(path).is_file() {
             return Ok(false);
         }
+        if let Err(error) = std::fs::OpenOptions::new().write(true).open(lock_path) {
+            if error.kind() != io::ErrorKind::PermissionDenied {
+                return Err(error);
+            }
+            let pending = pending_path(path, true)?.ok_or(error)?;
+            Self::default().append(&pending, event)?;
+            return Ok(true);
+        }
         let mut current = if path.exists() {
             Self::load(path)?
         } else {
@@ -411,7 +428,7 @@ impl MetricsLedger {
     }
 
     /// Records an event best-effort when metrics recording is enabled.
-    /// An unwritable state directory drops the observation without affecting the caller.
+    /// macOS can stage aggregate events in private temporary storage when the state is read-only.
     /// No shared temporary fallback is written.
     pub fn record_best_effort_if_enabled(path: &Path, lock_path: &Path, event: MetricEvent) {
         if let Err(error) = Self::record_if_enabled(path, lock_path, event) {
@@ -433,8 +450,9 @@ impl MetricsLedger {
     pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         let cutoff = normalize_timestamp(cutoff)?;
+        let staged_removed = edit_pending(path, Some(&cutoff))?;
         if !path.exists() {
-            return Ok(0);
+            return Ok(staged_removed);
         }
         let mut current = Self::load(path)?;
         validate_append_boundary(path)?;
@@ -444,7 +462,7 @@ impl MetricsLedger {
             .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
         current.save(path)?;
         *self = current;
-        Ok(before - self.events.len())
+        Ok(staged_removed + before - self.events.len())
     }
 
     /// Resets or prunes the active ledger after a caller's under-lock precondition check.
@@ -467,12 +485,15 @@ impl MetricsLedger {
         }
         // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
         current.save(path)?;
-        Ok(before - current.events.len())
+        Ok(before - current.events.len() + edit_pending(path, cutoff)?)
     }
 
     /// Deletes the ledger if present.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
+        if let Some(pending) = pending_path(path, false)?.filter(|p| p.exists()) {
+            std::fs::remove_file(pending)?;
+        }
         let _ = std::fs::remove_file(path.with_extension("json"));
         match std::fs::remove_file(path) {
             Ok(()) => Ok(()),
@@ -533,6 +554,57 @@ fn invalid_data(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
+// The canonical lock serializes every staging writer and reader.
+fn edit_pending(path: &Path, cutoff: Option<&str>) -> io::Result<usize> {
+    let Some(staged) = pending_path(path, false)?.filter(|p| p.is_file()) else {
+        return Ok(0);
+    };
+    let mut ledger = MetricsLedger::read_single_file(&staged, false)?;
+    let before = ledger.events.len();
+    if let Some(cutoff) = cutoff {
+        let cutoff = normalize_timestamp(cutoff)?;
+        ledger.events.retain(|e| e.timestamp >= cutoff);
+        ledger.save(&staged)?;
+    } else {
+        std::fs::remove_file(staged)?;
+        return Ok(before);
+    }
+    Ok(before - ledger.events.len())
+}
+
+// Darwin provides a private temporary directory per login user. Reject shared
+// or redirected directories that do not provide the same ownership guarantee.
+#[cfg(target_os = "macos")]
+fn pending_path(path: &Path, create: bool) -> io::Result<Option<std::path::PathBuf>> {
+    use sha2::{Digest, Sha256};
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let base = std::env::temp_dir().canonicalize()?;
+    let private = |p: &Path| -> io::Result<bool> {
+        let m = p.symlink_metadata()?;
+        Ok(m.is_dir() && m.uid() == rustix::process::geteuid().as_raw() && m.mode() & 0o077 == 0)
+    };
+    if !private(&base)? {
+        return Ok(None);
+    }
+    let dir = base.join("kedvio-metrics");
+    if create {
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+            _ => {}
+        }
+    }
+    if !dir.exists() || !private(&dir)? {
+        return Ok(None);
+    }
+    let hash = hex::encode(Sha256::digest(path.as_os_str().as_encoded_bytes()));
+    Ok(Some(dir.join(format!("{hash}.jsonl"))))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pending_path(_: &Path, _: bool) -> io::Result<Option<std::path::PathBuf>> {
+    Ok(None)
+}
+
 fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock> {
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
     let lock = loop {
@@ -546,6 +618,21 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
                     ));
                 }
                 std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            #[cfg(target_os = "macos")]
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                let lock_path = path.with_extension("lock");
+                let file = std::fs::File::open(&lock_path)?;
+                match crate::state::lock::StateLock::acquire_open_file(file, lock_path) {
+                    Ok(lock) => break lock,
+                    Err(e)
+                        if e.kind() == io::ErrorKind::WouldBlock
+                            && std::time::Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(5))
+                    }
+                    Err(e) => return Err(e),
+                }
             }
             Err(error) => return Err(error),
         }
