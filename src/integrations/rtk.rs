@@ -194,7 +194,13 @@ CMD=$(printf '%s' "$INPUT" | jq -er 'select(.tool_name == "Bash") | .tool_input.
 [ -n "$CMD" ] || exit 0
 RTK_BIN=${{KEDVIO_RTK_BIN:-{bin_path}}}
 [ -x "$RTK_BIN" ] || exit 0
-REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || exit 0
+# RTK returns 3 for valid rewrites that must retain native client approval.
+REWRITE_STATUS=0
+REWRITTEN=$("$RTK_BIN" rewrite "$CMD" 2>/dev/null) || REWRITE_STATUS=$?
+case "$REWRITE_STATUS" in
+  0|3) ;;
+  *) exit 0 ;;
+esac
 [ -n "$REWRITTEN" ] && [ "$REWRITTEN" != "$CMD" ] || exit 0
 
 ORIG_BYTES=$(printf '%s' "$CMD" | wc -c 2>/dev/null | tr -d ' ' || echo 0)

@@ -415,6 +415,50 @@ fn rtk_hook_script_fast_path_and_fail_open() {
 }
 
 #[test]
+fn rtk_hook_preserves_native_approval_for_status_three_rewrites() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let integration = RtkIntegration::new(paths, shell_manager);
+    let hook = temp.path().join("rtk-hook.sh");
+    fs::write(&hook, integration.generate_hook_script()).unwrap();
+    let binary = temp.path().join("rtk-fixture");
+    fs::write(&binary, "").unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    let payload = serde_json::json!({
+        "tool_name": "Bash",
+        "tool_input": {
+            "command": "git status",
+            "description": "Check working tree"
+        }
+    });
+    for code in [0, 1, 2, 3, 17] {
+        fs::write(
+            &binary,
+            format!("#!/bin/sh\nprintf '%s' 'rtk git status'\nexit {code}\n"),
+        )
+        .unwrap();
+        let output = execute_rtk_hook_with_json(&hook, &payload, &binary);
+        assert!(output.status.success(), "rewrite status {code}");
+        if matches!(code, 0 | 3) {
+            let response: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                response["hookSpecificOutput"],
+                serde_json::json!({
+                    "hookEventName": "PreToolUse",
+                    "updatedInput": {
+                        "command": "rtk git status",
+                        "description": "Check working tree"
+                    }
+                }),
+                "rewrite status {code}"
+            );
+        } else {
+            assert!(output.stdout.is_empty(), "rewrite status {code}");
+        }
+    }
+}
+
+#[test]
 fn rtk_hook_fails_open_when_binary_is_unavailable_or_fails() {
     let temp = TempDir::new().unwrap();
     let (paths, shell_manager) = setup_env(&temp);
