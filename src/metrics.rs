@@ -415,7 +415,10 @@ impl MetricsLedger {
     /// No shared temporary fallback is written.
     pub fn record_best_effort_if_enabled(path: &Path, lock_path: &Path, event: MetricEvent) {
         if let Err(error) = Self::record_if_enabled(path, lock_path, event) {
-            tracing::debug!(error = %error, path = %path.display(), "metrics recording failed open");
+            tracing::warn!(
+                kind = ?error.kind(),
+                "Command completed, but Kedvio could not check or write local metrics; run `kedvio metrics status` in this environment"
+            );
         }
     }
 

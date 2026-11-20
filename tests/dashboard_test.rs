@@ -101,7 +101,7 @@ fn test_dashboard_headless_render_overview_tab() {
     assert!(rendered_text.contains("COST SAVED"));
     assert!(rendered_text.contains("CONTEXT REDUCTION"));
     assert!(rendered_text.contains("OPTIMIZATION EVENTS"));
-    assert!(rendered_text.contains("Recent Optimization Activity"));
+    assert!(rendered_text.contains("Recent Recorded Activity"));
     assert!(rendered_text.contains("[q / Esc]"));
 }
 
@@ -177,7 +177,7 @@ fn test_dashboard_headless_render_activity_tab() {
     let buffer = terminal.backend().buffer();
     let rendered_text: String = buffer.content().iter().map(|c| c.symbol()).collect();
 
-    assert!(rendered_text.contains("Full Optimization Event Ledger"));
+    assert!(rendered_text.contains("Recent Recorded Events"));
     assert!(rendered_text.contains("Timestamp (UTC)"));
     assert!(rendered_text.contains("Client"));
     assert!(rendered_text.contains("Source"));
@@ -319,4 +319,20 @@ fn dashboard_activity_keeps_selected_row_visible_in_short_view() {
         .collect();
     assert!(text.contains("event-19"));
     assert!(!text.contains("event-00"));
+}
+
+#[test]
+fn dashboard_shows_recorded_outline_even_without_savings() {
+    let temp = TempDir::new().unwrap();
+    let ledger_path = temp.path().join("metrics.jsonl");
+    let lock = temp.path().join("metrics.lock");
+    let mut event = DashboardState::mock_sample().recent_events.remove(0);
+    event.source = "outline".into();
+    event.output_bytes = event.input_bytes + 10;
+    kedvio::metrics::MetricsLedger::set_recording_enabled(&ledger_path, &lock, true).unwrap();
+    kedvio::metrics::MetricsLedger::record_if_enabled(&ledger_path, &lock, event).unwrap();
+
+    let state = DashboardState::new(&ledger_path, 3.0);
+    assert_eq!(state.recent_events.len(), 1);
+    assert_eq!(state.recent_events[0].source, "outline");
 }

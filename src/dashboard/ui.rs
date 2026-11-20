@@ -384,7 +384,7 @@ fn render_recent_table(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(COLOR_BORDER))
-        .title(" Recent Optimization Activity ");
+        .title(" Recent Recorded Activity ");
 
     let header_cells = [
         "Time (UTC)",
@@ -553,7 +553,7 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(COLOR_BORDER_ACTIVE))
-        .title(" Full Optimization Event Ledger (Reverse Chronological) ");
+        .title(" Recent Recorded Events (Newest First) ");
 
     let header_cells = [
         "Timestamp (UTC)",
