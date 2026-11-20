@@ -23,7 +23,7 @@ kedvio savings --watch
 ## Key Features
 
 1. **Live Stat Cards**: Displays estimated tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
-2. **Separate RTK Opt-In**: The default dashboard reads local Kedvio aggregates. `kedvio dashboard --include-rtk` additionally requests a bounded aggregate RTK summary; no raw command history or shared `/tmp` database is imported.
+2. **Installed tools**: `kedvio dashboard` shows local Kedvio aggregates and a bounded summary from the installed RTK tool; no raw command history or shared `/tmp` database is imported.
 3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
 4. **Recent Activity Feed**: Recent recorded events with timestamps and byte deltas, including commands that saved zero bytes.
 
@@ -43,9 +43,9 @@ kedvio savings --watch
 
 ## Verify recording in a restricted session
 
-Run `kedvio metrics status` in the same environment that will run Kedvio commands. If access to the normal state directory is denied, use an explicit private, writable state directory for a smoke test. Set `KEDVIO_ROOT` to the same directory for the test session and its dashboard, enable recording there, then compare the stored event count before and after an outline. This creates a separate ledger; it does not import or merge data into your normal dashboard.
+Run `kedvio metrics status` in the session where you use Kedvio. On macOS, open `kedvio dashboard` in your terminal to save staged aggregate events and RTK totals to durable local storage. A purge before the dashboard reads them can discard newly staged activity.
 
-For RTK, `kedvio savings --include-rtk` reads RTK’s separate aggregate summary. A registered MCP server or plugin does not by itself create a Kedvio metrics event.
+Press **Tab** to open Tools or Activity, then **f** to cycle through tools and back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
 
 ## Customizing Cost Rates
 

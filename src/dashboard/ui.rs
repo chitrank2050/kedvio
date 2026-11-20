@@ -477,7 +477,10 @@ fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(COLOR_BORDER_ACTIVE))
-        .title(" Per-Tool Context Optimization Telemetry ");
+        .title(format!(
+            " Per-Tool Context Optimization Telemetry | [f] Filter: {} ",
+            state.tool_filter().unwrap_or("All")
+        ));
 
     let header_cells = [
         "Tool / Engine",
@@ -497,11 +500,9 @@ fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     });
     let header = Row::new(header_cells).height(1).bottom_margin(1);
 
-    let rows = state.tools.iter().enumerate().map(|(idx, tool)| {
-        let is_selected = idx
-            == state
-                .selected_index
-                .min(state.tools.len().saturating_sub(1));
+    let count = state.visible_tools().count();
+    let rows = state.visible_tools().enumerate().map(|(idx, tool)| {
+        let is_selected = idx == state.selected_index.min(count.saturating_sub(1));
         let base_style = if is_selected {
             Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
         } else {
@@ -543,7 +544,7 @@ fn render_tools_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
 
     let table = Table::new(rows, widths).header(header).block(block);
 
-    let mut selection = table_viewport(area, state.selected_index, state.tools.len());
+    let mut selection = table_viewport(area, state.selected_index, count);
     frame.render_stateful_widget(table, area, &mut selection);
 }
 
@@ -553,7 +554,10 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(COLOR_BORDER_ACTIVE))
-        .title(" Recent Recorded Events (Newest First) ");
+        .title(format!(
+            " Recent Recorded Events (Newest First) | [f] Filter: {} ",
+            state.tool_filter().unwrap_or("All")
+        ));
 
     let header_cells = [
         "Timestamp (UTC)",
@@ -575,11 +579,9 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
     });
     let header = Row::new(header_cells).height(1).bottom_margin(1);
 
-    let rows = state.recent_events.iter().enumerate().map(|(idx, event)| {
-        let is_selected = idx
-            == state
-                .selected_index
-                .min(state.recent_events.len().saturating_sub(1));
+    let count = state.visible_events().count();
+    let rows = state.visible_events().enumerate().map(|(idx, event)| {
+        let is_selected = idx == state.selected_index.min(count.saturating_sub(1));
         let base_style = if is_selected {
             Style::default().bg(Color::Rgb(31, 41, 55)).fg(COLOR_TEXT)
         } else {
@@ -635,7 +637,7 @@ fn render_activity_tab(frame: &mut Frame, area: Rect, state: &DashboardState) {
 
     let table = Table::new(rows, widths).header(header).block(block);
 
-    let mut selection = table_viewport(area, state.selected_index, state.recent_events.len());
+    let mut selection = table_viewport(area, state.selected_index, count);
     frame.render_stateful_widget(table, area, &mut selection);
 }
 

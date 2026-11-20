@@ -15,7 +15,7 @@ slug: "addons/rtk"
    - **Claude Code:** A native `PreToolUse` hook intercepts matching verbose shell commands and prefixes them with `rtk` (e.g. `cargo test` is executed as `rtk cargo test`).
    - **Codex & OpenCode:** Kedvio-managed client instructions recommend the `rtk` prefix. Fresh setup also initializes native RTK guidance or the OpenCode plugin when it would not overwrite an existing file.
 3. **Bounded Hook Fallback:** The Claude rewrite hook leaves unsupported commands unchanged and declines rewriting when its RTK probe fails. This does not guarantee that every later filtered command execution succeeds or has sub-millisecond latency.
-4. **Separate Aggregate Reporting:** `kedvio savings --include-rtk` explicitly requests RTK aggregate estimates; `kedvio dashboard --include-rtk` does so in the terminal dashboard. Ordinary dashboard use reads local Kedvio metrics. Command rewrite length is not output savings, and Kedvio does not import raw RTK history.
+4. **Separate Aggregate Reporting:** `kedvio savings --include-rtk` explicitly requests RTK aggregate estimates; `kedvio dashboard` does so in the terminal dashboard. Command rewrite length is not output savings, and Kedvio does not import raw RTK history.
 
 ## Diagnostic limits
 

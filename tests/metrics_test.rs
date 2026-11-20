@@ -559,6 +559,16 @@ fn read_only_recording_lock_preserves_consent_and_visible_history() {
     assert!(MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-01T00:00:00Z")).unwrap());
     assert_eq!(MetricsLedger::load_snapshot(&path).unwrap().events.len(), 1);
     std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            MetricsLedger::dashboard_snapshot(&path)
+                .unwrap()
+                .events
+                .len(),
+            1
+        );
+        assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+    }
     MetricsLedger::set_recording_enabled(&path, &lock, false).unwrap();
     assert!(
         !MetricsLedger::record_if_enabled(&path, &lock, event("2026-09-02T00:00:00Z")).unwrap()

@@ -37,7 +37,7 @@ Kedvio does not upload its local aggregate metrics as product analytics. Downloa
 
 ### 2. Zero-Trust Metrics Ledger
 
-On macOS, when a sandbox blocks writes to the normal ledger, Kedvio can stage opted-in aggregate events in the user's private temporary directory. The dashboard and savings report include those events. Reset and prune apply to staged events too. macOS can purge temporary storage. In Codex, the managed RTK wrapper can also use a private temporary RTK database. RTK controls its own command history there. Use `kedvio dashboard --include-rtk` to view its totals and `kedvio metrics reset --all` to reset both tools’ counters.
+On macOS, when a sandbox blocks writes to the normal ledger, Kedvio can stage opted-in aggregate events in the user's private temporary directory. The dashboard and savings report include those events. Reset and prune apply to staged events too. A writable dashboard moves staged events into the regular ledger and saves the latest sandbox RTK totals. macOS can purge activity that the dashboard has not yet saved. In Codex, the managed RTK wrapper can also use a private temporary RTK database. RTK controls its own command history there. Use `kedvio dashboard` to view its totals and `kedvio metrics reset --all` to reset both tools’ counters.
 
 When metrics recording is enabled (`kedvio metrics enable`), Kedvio logs only aggregate numeric measurements:
 

@@ -113,16 +113,75 @@ impl MetricsLedger {
     /// May create the ledger's lock file, but leaves all ledger contents unchanged.
     pub fn load_snapshot(path: &Path) -> Result<Self, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
+        Self::snapshot_locked(path, false)
+    }
+
+    /// Promotes private staging into the durable ledger when the dashboard has write access.
+    pub fn dashboard_snapshot(path: &Path) -> io::Result<Self> {
+        let _lock = acquire_metrics_lock(path)?;
+        let writable = std::fs::OpenOptions::new()
+            .write(true)
+            .open(path.with_extension("lock"))
+            .is_ok();
+        Self::snapshot_locked(path, writable)
+    }
+
+    fn snapshot_locked(path: &Path, persist: bool) -> io::Result<Self> {
         let mut ledger = Self::read_single_file(path, false)?;
-        if let Some(pending) = pending_path(path, false)?.filter(|p| p.is_file()) {
-            ledger
-                .events
-                .extend(Self::read_single_file(&pending, false)?.events);
-            ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-            let excess = ledger.events.len().saturating_sub(MAX_METRIC_EVENTS);
-            ledger.events.drain(..excess);
+        let Some(pending) = pending_path(path, false)? else {
+            return Ok(ledger);
+        };
+        let batch = pending.with_extension("batch");
+        // A sealed batch survives a restart between the durable save and unlink.
+        // Its random ID is committed atomically with its events.
+        for _ in 0..2 {
+            if !batch.exists() && persist && pending.is_file() {
+                let mut staged = Self::read_single_file(&pending, false)?;
+                let mut nonce = [0u8; 16];
+                getrandom::fill(&mut nonce).map_err(|e| io::Error::other(e.to_string()))?;
+                staged
+                    .extra
+                    .insert("staging_batch".into(), hex::encode(nonce).into());
+                staged.save(&pending)?;
+                std::fs::rename(&pending, &batch)?;
+            }
+            if !batch.is_file() {
+                break;
+            }
+            let staged = Self::read_single_file(&batch, false)?;
+            let id = staged
+                .extra
+                .get("staging_batch")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| invalid_data("missing staging batch ID"))?;
+            if ledger
+                .extra
+                .get("last_staging_batch")
+                .and_then(|v| v.as_str())
+                != Some(id)
+            {
+                ledger.extra.insert("last_staging_batch".into(), id.into());
+                ledger.merge_events(staged.events);
+                if persist {
+                    ledger.save(path)?;
+                }
+            }
+            if !persist {
+                break;
+            }
+            std::fs::remove_file(&batch)?;
+        }
+        if pending.is_file() {
+            ledger.merge_events(Self::read_single_file(&pending, false)?.events);
         }
         Ok(ledger)
+    }
+
+    fn merge_events(&mut self, events: Vec<MetricEvent>) {
+        self.events.extend(events);
+        self.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        let excess = self.events.len().saturating_sub(MAX_METRIC_EVENTS);
+        self.events.drain(..excess);
     }
 
     /// Reads a combined snapshot of two explicitly selected ledgers.
@@ -450,6 +509,7 @@ impl MetricsLedger {
     pub fn prune_before(&mut self, path: &Path, cutoff: &str) -> Result<usize, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         let cutoff = normalize_timestamp(cutoff)?;
+        Self::snapshot_locked(path, true)?;
         let staged_removed = edit_pending(path, Some(&cutoff))?;
         if !path.exists() {
             return Ok(staged_removed);
@@ -473,7 +533,7 @@ impl MetricsLedger {
     ) -> Result<usize, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         check()?;
-        let mut current = Self::read_single_file(path, false)?;
+        let mut current = Self::snapshot_locked(path, true)?;
         let before = current.events.len();
         if let Some(cutoff) = cutoff {
             let cutoff = normalize_timestamp(cutoff)?;
@@ -491,8 +551,12 @@ impl MetricsLedger {
     /// Deletes the ledger if present.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
-        if let Some(pending) = pending_path(path, false)?.filter(|p| p.exists()) {
-            std::fs::remove_file(pending)?;
+        if let Some(pending) = pending_path(path, false)? {
+            for file in [pending.with_extension("batch"), pending] {
+                if file.exists() {
+                    std::fs::remove_file(file)?;
+                }
+            }
         }
         let _ = std::fs::remove_file(path.with_extension("json"));
         match std::fs::remove_file(path) {
