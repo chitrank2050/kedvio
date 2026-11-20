@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.88"
 description = "Context optimization control plane with a zero-daemon core for AI coding agents"
 repository = "https://github.com/chitrank2050/kedvio"
-homepage = "https://github.com/chitrank2050/kedvio"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 keywords = ["mcp", "claude", "codex", "developer-tools", "agent-tools"]
