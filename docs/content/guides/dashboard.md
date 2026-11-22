@@ -43,7 +43,7 @@ kedvio savings --watch
 
 ## Verify recording in a restricted session
 
-Run `kedvio metrics status` in the session where you use Kedvio. On macOS, open `kedvio dashboard` in your terminal to save staged aggregate events and RTK totals to durable local storage. A purge before the dashboard reads them can discard newly staged activity.
+Run `kedvio metrics status` in the session where you use Kedvio. On macOS, `kedvio dashboard` saves staged aggregate events and RTK totals when it has write access. In a regular terminal, `kedvio savings --include-rtk` also saves both, and `kedvio metrics status` saves Kedvio events. Newly staged activity can be lost if macOS purges it before one of these commands saves it.
 
 Press **Tab** to open Tools or Activity, then **f** to cycle through tools and back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
 

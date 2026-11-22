@@ -366,7 +366,7 @@ fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
 }
 
 fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLedger) {
-    match MetricsLedger::load_snapshot(path) {
+    match MetricsLedger::checkpoint_snapshot(path) {
         Ok(ledger) if ledger.events.is_empty() && !path.exists() => {
             (SavingsLedgerStatus::Missing, ledger)
         }

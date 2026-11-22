@@ -217,7 +217,7 @@ impl DashboardState {
             crate::commands::savings::RtkSummary::default()
         };
 
-        match MetricsLedger::dashboard_snapshot(&self.ledger_path) {
+        match MetricsLedger::checkpoint_snapshot(&self.ledger_path) {
             Ok(ledger) if ledger.events.is_empty() && !self.ledger_path.exists() => {
                 self.report = SavingsReport::from_events(&[])
                     .with_rtk_summary(rtk_summary)

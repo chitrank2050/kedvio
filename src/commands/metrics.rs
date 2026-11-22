@@ -31,7 +31,7 @@ pub fn manage_with_interactive(
 
         crate::cli::MetricsCommand::Status => {
             let enabled = MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)?;
-            let ledger = MetricsLedger::load_snapshot(&paths.metrics)?;
+            let ledger = MetricsLedger::checkpoint_snapshot(&paths.metrics)?;
             println!(
                 "Metrics recording: {}",
                 if enabled { "enabled" } else { "disabled" }

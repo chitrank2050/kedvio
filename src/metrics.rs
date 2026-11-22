@@ -116,8 +116,8 @@ impl MetricsLedger {
         Self::snapshot_locked(path, false)
     }
 
-    /// Promotes private staging into the durable ledger when the dashboard has write access.
-    pub fn dashboard_snapshot(path: &Path) -> io::Result<Self> {
+    /// Promotes private staging into the durable ledger when the caller has write access.
+    pub fn checkpoint_snapshot(path: &Path) -> io::Result<Self> {
         let _lock = acquire_metrics_lock(path)?;
         let writable = std::fs::OpenOptions::new()
             .write(true)
