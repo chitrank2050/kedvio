@@ -90,7 +90,7 @@ Running agentic coding tools (like Claude Code, Codex, or OpenCode with local mo
 1. **Tool Context:** Advertised MCP tools can consume context. Disabling unused servers changes tool availability; editing registration-file whitespace does not establish a reduction in advertised schemas.
 2. **Noisy Tool Outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
 
-Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session. See the [v0.4.0 release contract](PLAN.md) for product boundaries, qualification and release requirements. Earlier competitive reports retain their original dated scope.
+Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session. See the [CLI release contract](PLAN.md) for product boundaries, qualification and release requirements. Earlier competitive reports retain their original dated scope.
 
 ---
 

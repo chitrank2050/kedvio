@@ -561,7 +561,7 @@ fn read_only_recording_lock_preserves_consent_and_visible_history() {
     std::fs::set_permissions(&lock, std::fs::Permissions::from_mode(0o600)).unwrap();
     for _ in 0..2 {
         assert_eq!(
-            MetricsLedger::dashboard_snapshot(&path)
+            MetricsLedger::checkpoint_snapshot(&path)
                 .unwrap()
                 .events
                 .len(),
