@@ -275,15 +275,17 @@ fn plan_parses() {
         parse_sub(&["kedvio", "plan"]),
         Ok(Command::Plan {
             client: None,
-            json: false
-        })
+            json: false,
+            ref preset
+        }) if preset == "recommended"
     ));
     assert!(matches!(
-        parse_sub(&["kedvio", "plan", "--client", "codex", "--json"]),
+        parse_sub(&["kedvio", "plan", "--preset", "conservative", "--client", "codex", "--json"]),
         Ok(Command::Plan {
             client: Some(ref c),
-            json: true
-        }) if c == "codex"
+            json: true,
+            ref preset
+        }) if c == "codex" && preset == "conservative"
     ));
 }
 

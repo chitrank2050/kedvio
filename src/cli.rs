@@ -47,8 +47,8 @@ pub enum Command {
         /// Exact catalogue tool IDs; repeat or separate with commas.
         #[arg(long, value_delimiter = ',', conflicts_with = "preset")]
         tools: Vec<String>,
-        /// Explicit recommended catalogue bundle compatible with the target client.
-        #[arg(long, value_parser = ["recommended"], conflicts_with = "tools")]
+        /// Catalogue preset for compatible clients.
+        #[arg(long, value_parser = ["recommended", "full", "conservative"], conflicts_with = "tools")]
         preset: Option<String>,
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
@@ -334,8 +334,11 @@ pub enum Command {
     Clients,
     /// List available tools in the catalog.
     Tools,
-    /// Preview the recommended catalogue bundle without installing or selecting it.
+    /// Preview a catalogue preset without changing configuration.
     Plan {
+        /// Catalogue preset to preview.
+        #[arg(long, default_value = "recommended", value_parser = ["recommended", "full", "conservative"])]
+        preset: String,
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
         client: Option<String>,
@@ -556,7 +559,7 @@ pub struct ManagementPlanArgs {
     /// Exact catalogue tools for setup-client; repeat or separate with commas.
     #[arg(long, value_delimiter = ',', conflicts_with = "preset")]
     pub tools: Vec<String>,
-    /// Explicit recommended bundle for setup-client.
+    /// Recommended bundle for reviewed setup-client.
     #[arg(long, value_parser = ["recommended"], conflicts_with = "tools")]
     pub preset: Option<String>,
     /// Explicit clients for tool lifecycle actions; repeat to select multiple.
@@ -936,8 +939,14 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Plan { client, json } => {
-            if let Err(e) = crate::commands::plan::run(paths, client.as_deref(), json) {
+        Command::Plan {
+            client,
+            json,
+            preset,
+        } => {
+            if let Err(e) =
+                crate::commands::plan::run_for_preset(paths, client.as_deref(), &preset, json)
+            {
                 eprintln!("Error generating plan: {e}");
                 return ExitCode::FAILURE;
             }

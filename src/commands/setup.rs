@@ -94,7 +94,7 @@ fn build_setup_plan(
     selected_clients: Option<&[String]>,
     target_client: Option<&str>,
     tools: &[String],
-    recommended: bool,
+    preset: Option<&str>,
 ) -> Result<SetupPlan, KedvioError> {
     let Some(selected_clients) = selected_clients else {
         return build_plan_for_tools(paths, None, target_client, tools);
@@ -106,8 +106,8 @@ fn build_setup_plan(
         tool_steps: Vec::new(),
     };
     for client in selected_clients {
-        let client_tools = if recommended {
-            resolve_tools(&[], Some("recommended"), Some(client))?
+        let client_tools = if preset.is_some() {
+            resolve_tools(&[], preset, Some(client))?
         } else {
             tools.to_vec()
         };
@@ -194,7 +194,8 @@ mod tests {
         let paths = KedvioPaths::from_root(temp.path().join("kedvio"));
         let selected = vec!["claude".to_string(), "codex".to_string()];
         let tools = resolve_tools(&[], Some("recommended"), None).unwrap();
-        let plan = build_setup_plan(&paths, Some(&selected), None, &tools, true).unwrap();
+        let plan =
+            build_setup_plan(&paths, Some(&selected), None, &tools, Some("recommended")).unwrap();
 
         let mut tool_names: Vec<_> = plan
             .tool_steps
@@ -288,13 +289,15 @@ pub async fn run(
     let shell_manager = ShellManager::from_paths(paths)?;
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
-    let selected_clients = if should_prompt_for_clients(
-        client,
-        dry_run,
-        yes,
-        json,
-        io::stdin().is_terminal() && io::stdout().is_terminal(),
-    ) && !build_plan_for_tools(paths, None, client, &tools)?.is_empty()
+    let selected_clients = if preset.is_none()
+        && should_prompt_for_clients(
+            client,
+            dry_run,
+            yes,
+            json,
+            io::stdin().is_terminal() && io::stdout().is_terminal(),
+        )
+        && !build_plan_for_tools(paths, None, client, &tools)?.is_empty()
     {
         let detected = crate::clients::detection::unprobed_cli_clients();
         match select_clients(&detected)? {
@@ -314,7 +317,7 @@ pub async fn run(
         client,
         selected_clients.as_deref(),
         &tools,
-        preset.is_some(),
+        preset,
         true,
         dry_run,
         yes,
@@ -351,7 +354,7 @@ pub async fn run_with_adapters(
         target_client,
         None,
         tools,
-        false,
+        None,
         false,
         dry_run,
         yes,
@@ -369,7 +372,7 @@ async fn run_with_adapters_selected(
     target_client: Option<&str>,
     selected_clients: Option<&[String]>,
     tools: &[String],
-    recommended: bool,
+    preset: Option<&str>,
     probe_versions: bool,
     dry_run: bool,
     yes: bool,
@@ -378,9 +381,18 @@ async fn run_with_adapters_selected(
 ) -> Result<(), KedvioError> {
     if let Some(target) = target_client {
         crate::clients::validate_client_id(target)?;
+        if matches!(preset, Some("full" | "conservative"))
+            && !adapters
+                .iter()
+                .any(|adapter| crate::clients::matches_client(adapter.id(), target))
+        {
+            return Err(KedvioError::Other(format!(
+                "Preset setup does not support client {target}"
+            )));
+        }
     }
 
-    let mut plan = build_setup_plan(paths, selected_clients, target_client, tools, recommended)?;
+    let mut plan = build_setup_plan(paths, selected_clients, target_client, tools, preset)?;
     if tools.iter().any(|tool| tool == "codebase-memory") {
         eprintln!("{}", crate::commands::plan::CODEBASE_MEMORY_NOTICE);
     }
@@ -402,6 +414,14 @@ async fn run_with_adapters_selected(
             .collect(),
         (None, None) => adapters.to_vec(),
     };
+
+    crate::commands::plan::describe_preset(preset);
+    if json && !dry_run && matches!(preset, Some("full" | "conservative")) {
+        return Err(KedvioError::Other(
+            "Apply this preset without --json; use --json --dry-run for a structured preview"
+                .into(),
+        ));
+    }
 
     if dry_run {
         if json {
@@ -459,6 +479,8 @@ async fn run_with_adapters_selected(
         if compact {
             compact_selected_configurations(paths, &target_adapters, json)?;
         }
+        drop(_lock);
+        apply_preset_settings(paths, preset, target_client)?;
         if json {
             let result = SetupResult {
                 plan,
@@ -554,6 +576,9 @@ async fn run_with_adapters_selected(
         compact_selected_configurations(paths, &target_adapters, json)?;
     }
     let elapsed = start_time.elapsed().as_secs_f64();
+
+    drop(_lock);
+    apply_preset_settings(paths, preset, target_client)?;
 
     if json {
         let result = SetupResult {
@@ -889,3 +914,38 @@ pub(crate) async fn install_tool_step(
 #[cfg(test)]
 #[path = "setup_receipt_tests.rs"]
 mod receipt_preservation_tests;
+
+fn apply_preset_settings(
+    paths: &KedvioPaths,
+    preset: Option<&str>,
+    client: Option<&str>,
+) -> Result<(), KedvioError> {
+    use crate::commands::mcp::{self, McpAction};
+    if !matches!(preset, Some("full" | "conservative")) {
+        return Ok(());
+    }
+    for tool in ["codebase-memory", "context7", "serena"] {
+        let tool = tool.to_string();
+        let client = client.map(str::to_owned);
+        let action = if preset == Some("full") || tool == "codebase-memory" {
+            McpAction::Enable { tool, client }
+        } else {
+            McpAction::Disable { tool, client }
+        };
+        mcp::run(paths, action)?;
+    }
+    if preset == Some("conservative") {
+        if client.is_none_or(|id| crate::clients::matches_client("codex", id)) {
+            let home = directories::BaseDirs::new().ok_or_else(|| {
+                KedvioError::Other("could not resolve user home directory".into())
+            })?;
+            crate::management::optimizer::enable_client(paths, home.home_dir(), "codex")?;
+        }
+        crate::metrics::MetricsLedger::set_recording_enabled(
+            &paths.metrics,
+            &paths.metrics_lock,
+            true,
+        )?;
+    }
+    Ok(())
+}

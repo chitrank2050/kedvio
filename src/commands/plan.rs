@@ -40,7 +40,7 @@ pub fn resolve_tools(
     }
     if tools.is_empty() && preset.is_none() {
         return Err(KedvioError::Other(
-            "Select tools with --tools <id,...> or --preset recommended".into(),
+            "Select tools with --tools <id,...> or --preset <recommended|full|conservative>".into(),
         ));
     }
     if !tools.is_empty() && preset.is_some() {
@@ -48,10 +48,8 @@ pub fn resolve_tools(
             "--tools and --preset are mutually exclusive".into(),
         ));
     }
-    if preset.is_some_and(|value| value != "recommended") {
-        return Err(KedvioError::Other(
-            "Unknown preset; use --preset recommended".into(),
-        ));
+    if preset.is_some_and(|value| !["recommended", "full", "conservative"].contains(&value)) {
+        return Err(KedvioError::Other("Unknown setup preset".into()));
     }
     let catalog = load_catalog().map_err(|error| KedvioError::Other(error.to_string()))?;
     for id in tools {
@@ -77,7 +75,7 @@ pub fn resolve_tools(
         .iter()
         .filter(|id| {
             if preset.is_some() {
-                RECOMMENDED_TOOLS.contains(id)
+                (preset != Some("recommended") || RECOMMENDED_TOOLS.contains(id))
                     && target_client.is_none_or(|client| {
                         catalog.tools.get(**id).is_some_and(|entry| {
                             entry
@@ -358,7 +356,19 @@ pub fn print_plan(plan: &SetupPlan) {
 ///
 /// Returns [`KedvioError`] if plan construction fails.
 pub fn run(paths: &KedvioPaths, client: Option<&str>, json: bool) -> Result<(), KedvioError> {
-    let plan = build_plan(paths, None, client)?;
+    run_for_preset(paths, client, "recommended", json)
+}
+
+/// Renders a read-only preview for the selected preset.
+pub fn run_for_preset(
+    paths: &KedvioPaths,
+    client: Option<&str>,
+    preset: &str,
+    json: bool,
+) -> Result<(), KedvioError> {
+    let tools = resolve_tools(&[], Some(preset), client)?;
+    let plan = build_plan_for_tools(paths, None, client, &tools)?;
+    describe_preset(Some(preset));
 
     if json {
         let json_output = serde_json::to_string_pretty(&plan)
@@ -369,7 +379,21 @@ pub fn run(paths: &KedvioPaths, client: Option<&str>, json: bool) -> Result<(), 
 
     print_plan(&plan);
     println!(
-        "\nPreview only. Install explicitly with setup --tools <id,...> or --preset recommended."
+        "\nPreview only. Install explicitly with setup --tools <id,...> or --preset <recommended|full|conservative>."
     );
     Ok(())
+}
+
+pub(crate) fn describe_preset(preset: Option<&str>) {
+    match preset {
+        Some("full") => eprintln!(
+            "Full: enable all compatible catalogue tools, including Context7 and Serena. {}",
+            CODEBASE_MEMORY_NOTICE
+        ),
+        Some("conservative") => eprintln!(
+            "Conservative: keep only Codebase Memory active among catalogue MCP servers, enable Codex optimizer guidance when targeted, and enable local aggregate metrics. {}",
+            CODEBASE_MEMORY_NOTICE
+        ),
+        _ => {}
+    }
 }

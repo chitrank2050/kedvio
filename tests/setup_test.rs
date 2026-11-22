@@ -293,3 +293,18 @@ fn codebase_memory_requires_explicit_selection_and_discloses_daemon_in_preview()
         "preview must not install or create state"
     );
 }
+
+#[test]
+fn additional_presets_include_codebase_memory_and_respect_client_compatibility() {
+    for preset in ["full", "conservative"] {
+        let tools = plan::resolve_tools(&[], Some(preset), None).unwrap();
+        assert_eq!(tools.len(), 6);
+        assert!(tools.iter().any(|tool| tool == "codebase-memory"));
+
+        let tools = plan::resolve_tools(&[], Some(preset), Some("opencode")).unwrap();
+        assert!(tools.iter().any(|tool| tool == "codebase-memory"));
+        assert!(!tools.iter().any(|tool| tool == "ponytail"));
+    }
+    let tools = plan::resolve_tools(&[], Some("recommended"), None).unwrap();
+    assert!(!tools.iter().any(|tool| tool == "codebase-memory"));
+}
