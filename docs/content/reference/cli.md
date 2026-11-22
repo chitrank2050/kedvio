@@ -109,12 +109,7 @@ Launches an interactive terminal dashboard (TUI) displaying live token savings, 
 - `--interval-ms <MS>`: Polling interval in milliseconds for live watch mode (default: `1000`).
 - `--cost-per-million <USD>`: Pricing per million input tokens used for cost calculations (default: `$3.00`).
 
-Keybindings in dashboard:
-
-- `q` / `Esc`: Exit dashboard cleanly (0 resident RAM).
-- `Tab` / `1-3`: Switch between Overview, Tools Breakdown, and Live Activity tabs.
-- `r`: Force instant metrics refresh.
-- `↑` / `↓`: Scroll through table rows.
+See the [dashboard guide](../guides/dashboard.md#keyboard-navigation) for controls, tool filters, and reset behavior.
 
 ```bash
 kedvio dashboard

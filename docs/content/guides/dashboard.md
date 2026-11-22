@@ -36,6 +36,7 @@ kedvio savings --watch
 | `q` or `Esc`                         | Exit dashboard immediately (returns to the shell)                                |
 | `Tab` or `1`-`3`                     | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
 | `r`                                  | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
+| `f`                                  | Cycle the tool filter in Tools Breakdown or Live Activity.                       |
 | `x` or `Shift+R`                     | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
 | `↑` / `↓`, `j` / `k`, or mouse wheel | Scroll within Tools Breakdown or Live Activity                                   |
 
@@ -45,7 +46,7 @@ kedvio savings --watch
 
 Run `kedvio metrics status` in the session where you use Kedvio. On macOS, `kedvio dashboard` saves staged aggregate events and RTK totals when it has write access. In a regular terminal, `kedvio savings --include-rtk` also saves both, and `kedvio metrics status` saves Kedvio events. Newly staged activity can be lost if macOS purges it before one of these commands saves it.
 
-Press **Tab** to open Tools or Activity, then **f** to cycle through tools and back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
+The tool filter cycles back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
 
 ## Customizing Cost Rates
 

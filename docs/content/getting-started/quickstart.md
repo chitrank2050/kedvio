@@ -56,22 +56,27 @@ The setup wizard asks which tools and agents (Claude Code, OpenAI Codex CLI, Ope
 2. Formats client configuration files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`) while retaining custom user settings and comments.
 3. Maintains supported managed instruction blocks while preserving user-authored content outside them.
 
-### Non-Interactive / CI Setup
+### Choose a preset
 
-To run setup non-interactively in automation or container pipelines:
+Preview a preset, then apply the same selection:
 
 ```bash
-# Preview an explicit selection without creating state or changing configuration
-kedvio setup --tools context7,rtk --client opencode --dry-run --json
-
-# Apply setup non-interactively
-kedvio setup --tools context7,rtk --client opencode --yes --json
-
-# Select the full compatible bundle explicitly
-kedvio setup --preset recommended --client claude --yes
+kedvio plan --preset recommended
+kedvio setup --preset recommended
 ```
 
-`--json` controls output only. Unattended setup requires `--yes` and an explicit tool selection or named bundle. An upgrade does not remove existing tools you did not select.
+- **Recommended** installs the standard bundle and excludes Codebase Memory.
+- **Full** enables every compatible catalogue tool, including Codebase Memory and its third-party detached daemon.
+- **Conservative** installs the catalogue, leaves Codebase Memory as the only active catalogue MCP server, enables Codex steering when targeted, and turns on local aggregate metrics.
+
+Presets target Claude Code, Codex and OpenCode by default. Add `--client opencode` to both commands to target OpenCode only. Transcript ingestion requires separate consent. See the [setup reference](../reference/cli.md#kedvio-setup) for flags and configuration details.
+
+For automation, use `--yes` with a preset or explicit tool list. Add `--dry-run` to preview an exact tool selection:
+
+```bash
+kedvio setup --tools context7,rtk --client opencode --dry-run --json
+kedvio setup --tools context7,rtk --client opencode --yes --json
+```
 
 ---
 
