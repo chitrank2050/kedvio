@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["cargo", "github-actions"],
+  "timezone": "Asia/Kolkata",
+  "schedule": ["* 0-5 * * 1"],
+  "dependencyDashboard": true,
+  "automerge": false,
+  "prConcurrentLimit": 4,
+  "packageRules": [
+    {
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Cargo minor and patch updates"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "GitHub Actions maintenance"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": [
+        "actions/attest-build-provenance",
+        "actions/checkout",
+        "actions/create-github-app-token",
+        "actions/upload-artifact",
+        "actions-rust-lang/setup-rust-toolchain",
+        "orhun/git-cliff-action",
+        "step-security/harden-runner"
+      ],
+      "groupName": null,
+      "groupSlug": null
+    }
+  ]
+}
