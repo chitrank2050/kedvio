@@ -265,7 +265,7 @@ fn clients_parses() {
 fn tools_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "tools"]),
-        Ok(Command::Tools)
+        Ok(Command::Tools { json: false })
     ));
 }
 

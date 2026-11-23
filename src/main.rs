@@ -54,6 +54,7 @@ fn main() -> ExitCode {
                 | cli::Command::Inspect { .. }
                 | cli::Command::Setup { .. }
                 | cli::Command::Plan { .. }
+                | cli::Command::Tools { .. }
                 | cli::Command::Optimize {
                     command: cli::OptimizeCommand::Status
                 }

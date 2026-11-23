@@ -13,6 +13,10 @@ pub struct ToolReport {
     pub id: String,
     /// Tool display name.
     pub name: String,
+    /// Short description from the embedded catalogue.
+    pub description: String,
+    /// Version selected by the managed current link, if present.
+    pub active_version: Option<String>,
     /// Pinned version.
     pub version: String,
     /// Tool runtime kind (e.g. `python`, `node`, `native`, `plugin`).
@@ -27,22 +31,30 @@ pub struct ToolReport {
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError`] if catalog loading fails.
-pub fn run(_paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
+/// Returns [`KedvioError`] if the catalogue, tool version links, or JSON output cannot be read or produced.
+pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
 
     let mut reports: Vec<ToolReport> = catalog
         .tools
         .values()
-        .map(|entry| ToolReport {
-            id: entry.id.clone(),
-            name: entry.name.clone(),
-            version: entry.version.clone(),
-            kind: entry.r#type.to_string(),
-            install_strategy: entry.install_strategy.clone(),
-            supported_clients: entry.supported_clients.clone(),
+        .map(|entry| {
+            Ok(ToolReport {
+                id: entry.id.clone(),
+                name: entry.name.clone(),
+                description: entry.description.clone(),
+                active_version: if json {
+                    super::rollback::current_version(paths, &entry.id)?
+                } else {
+                    None
+                },
+                version: entry.version.clone(),
+                kind: entry.r#type.to_string(),
+                install_strategy: entry.install_strategy.clone(),
+                supported_clients: entry.supported_clients.clone(),
+            })
         })
-        .collect();
+        .collect::<Result<_, KedvioError>>()?;
 
     reports.sort_by(|a, b| a.id.cmp(&b.id));
 

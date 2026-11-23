@@ -84,10 +84,11 @@ kedvio clients
 
 ### `kedvio tools`
 
-Lists all tools available in the catalog along with their pinned versions.
+Lists catalogue tools and pinned versions. Use `--json` for descriptions, client support, and the version selected by each managed installation (or `null` if no version is selected). This works offline and does not check upstream releases or verify installation health.
 
 ```bash
 kedvio tools
+kedvio tools --json
 ```
 
 ### `kedvio plan`

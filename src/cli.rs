@@ -333,7 +333,11 @@ pub enum Command {
     /// List detected AI coding clients.
     Clients,
     /// List available tools in the catalog.
-    Tools,
+    Tools {
+        /// Emit machine-readable catalogue inventory.
+        #[arg(long)]
+        json: bool,
+    },
     /// Preview a catalogue preset without changing configuration.
     Plan {
         /// Catalogue preset to preview.
@@ -973,8 +977,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Tools => {
-            if let Err(e) = crate::commands::tools::run(paths, false) {
+        Command::Tools { json } => {
+            if let Err(e) = crate::commands::tools::run(paths, json) {
                 eprintln!("Error listing tools: {e}");
                 return ExitCode::FAILURE;
             }

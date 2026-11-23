@@ -26,6 +26,8 @@ pub struct ToolEntry {
     pub id: String,
     /// Human-readable tool name.
     pub name: String,
+    /// Short, user-facing explanation of what the tool does.
+    pub description: String,
     /// Exact pinned version (e.g. `1.2.3`).
     pub version: String,
     /// Tool type tag (`python`, `node`, `native`, `plugin`).

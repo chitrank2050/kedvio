@@ -7,6 +7,7 @@ schema_version = 1
 [tools.markitdown]
 id = "markitdown"
 name = "MarkItDown"
+description = "Converts documents to Markdown."
 version = "0.1.2"
 type = "python"
 isolated = true
@@ -21,6 +22,7 @@ install_strategy = "pip_install_isolated_venv"
 [tools.context7]
 id = "context7"
 name = "Context7"
+description = "Retrieves library documentation and examples."
 version = "4.0.6"
 type = "node"
 npm_package = "@upstash/context7-mcp"
@@ -40,6 +42,7 @@ args = ["{tool_dir}/node_modules/@upstash/context7-mcp/dist/index.js"]
 [tools.serena]
 id = "serena"
 name = "Serena"
+description = "Provides semantic code navigation and editing tools."
 version = "1.7.0"
 type = "python"
 # MANDATORY — LSP deps must not collide with MarkItDown.
@@ -66,6 +69,7 @@ opencode = "opencode"
 # Separate explicit opt-in: detached per-user local coordination daemon; excluded from recommended.
 id = "codebase-memory"
 name = "Codebase Memory"
+description = "Indexes code relationships using a third-party local daemon."
 version = "0.10.8"
 type = "native"
 runtime = "none"
@@ -89,6 +93,7 @@ aarch64-apple-darwin = "https://github.com/DeusData/codebase-memory-mcp/releases
 [tools.ponytail]
 id = "ponytail"
 name = "Ponytail"
+description = "Guides agents toward simpler code."
 type = "plugin"
 # Native marketplace v1.0.0 must resolve to 95ba2bafcb1fcff082ea9b330c73d930090b5a9f.
 version = "1.0.0"
@@ -104,6 +109,7 @@ install_strategy = "marketplace_plugin_install"
 [tools.rtk]
 id = "rtk"
 name = "RTK (Rust Token Killer)"
+description = "Filters verbose shell command output."
 version = "0.49.0"
 type = "native"
 runtime = "none"
