@@ -89,6 +89,7 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
                 "prune-artifacts",
                 "install-tool",
                 "update-tool",
+                "update-all",
                 "repair-tool",
                 "rollback-tool",
                 "remove-tool",

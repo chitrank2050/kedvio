@@ -12,7 +12,8 @@
 
 - `kedvio plan` previews setup; `kedvio setup` installs explicitly selected integrations.
 - `kedvio doctor` checks health; `kedvio repair` repairs supported managed state.
-- `kedvio update`, `kedvio rollback`, and `kedvio uninstall` manage installed tooling.
+- `kedvio tools` lists the embedded catalogue; builds with `kedvio tools --json` also report the active managed version.
+- `kedvio update`, `kedvio rollback`, and `kedvio uninstall` manage installed tooling. `kedvio update --check` checks for a CLI release.
 
 ## Opt-in workflows
 
@@ -27,5 +28,6 @@ Ordinary Kedvio commands exit after use. Codebase Memory is separately selected 
 - [Quickstart](docs/content/getting-started/quickstart.md)
 - [CLI reference](docs/content/reference/cli.md)
 - [Managed integrations](docs/content/addons/overview.md)
+- [Reviewed management commands](docs/content/reference/management.md)
 - [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
 - [Troubleshooting](docs/content/troubleshooting.md)

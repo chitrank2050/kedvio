@@ -4,7 +4,7 @@ description: "Storage Layout & Privacy Guarantees usage, behavior and limits for
 slug: "concepts/storage-and-privacy"
 ---
 
-Kedvio separates ordinary installation state and configuration backups from opt-in aggregate metrics, output optimization and per-client transcript ingestion. Setup does not enable content collection. Separately selected Codebase Memory maintains its own code index and daemon state; those are not Kedvio aggregate metrics. It is excluded from the recommended bundle, and its detached local daemon is disclosed before apply. Disabling its client registration does not promise deletion of upstream state or immediate daemon shutdown. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
+Kedvio separates ordinary installation state and configuration backups from opt-in aggregate metrics, output optimization and per-client transcript ingestion. Setup does not enable transcript ingestion or output artifact collection. The explicitly selected conservative preset enables local aggregate metrics. Separately selected Codebase Memory maintains its own code index and daemon state; those are not Kedvio aggregate metrics. It is excluded from the recommended bundle, and its detached local daemon is disclosed before apply. Disabling its client registration does not promise deletion of upstream state or immediate daemon shutdown. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
 
 ---
 
@@ -20,12 +20,12 @@ On macOS, Kedvio adheres to the platform standard application support directory 
 ├── backups/             # Pre-modification backups for instant rollback
 ├── cache/               # Verified download archives (keyed by SHA-256)
 ├── artifacts/           # Local breadcrumb store for folded tool outputs
-├── metrics.jsonl        # Local append-only token savings ledger
+├── metrics.jsonl        # Local bounded aggregate savings ledger
 ├── metrics.lock         # Process exclusivity lock for atomic writes
 └── optimizer.enabled    # Opt-in marker for experimental output optimization
 ```
 
-_(On Linux or custom environments, the root defaults to `~/.local/state/kedvio` or can be overridden via `KEDVIO_ROOT`.)_
+Set `KEDVIO_ROOT` to select a different data directory.
 
 ---
 

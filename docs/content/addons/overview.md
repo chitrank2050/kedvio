@@ -34,4 +34,4 @@ Restore refuses configuration drift, incomplete receipts and unowned legacy back
 - [Context7](context7.md): external documentation retrieval.
 - [Codebase Memory](codebase-memory.md): indexed symbol and relationship queries.
 - [MarkItDown](markitdown.md): document conversion.
-- [Ponytail](ponytail.md): syntax and style checks.
+- [Ponytail](ponytail.md): guidance for smaller, simpler code changes.

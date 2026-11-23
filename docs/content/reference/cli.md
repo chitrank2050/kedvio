@@ -275,7 +275,7 @@ kedvio savings --client claude --json
 
 ### `kedvio metrics`
 
-Manages the local aggregate savings ledger (`~/.local/state/kedvio/metrics.jsonl`). Recording is best-effort; an unwritable state directory skips the observation. No shared `/tmp` fallback is written, imported or reset. Existing legacy shared files are left untouched.
+Manages the local aggregate savings ledger (`metrics.jsonl` in the [Kedvio data directory](directory-structure.md)). Recording is best effort. On macOS, Kedvio can [stage events in private temporary storage](../concepts/storage-and-privacy.md) when the ledger is unwritable. If neither location is writable, Kedvio skips the observation. Legacy shared `/tmp` files are left untouched.
 
 - `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.
@@ -318,7 +318,9 @@ kedvio benchmark
 Updates installed tools and runtimes to newly pinned catalog versions.
 
 - `[TOOL]`: Target a specific tool for update (default: all).
-- `-c`, `--check`: Check for available catalog updates without installing.
+- `-c`, `--check`: Check for a newer **Kedvio CLI release**, without installing. This does not check individual tools; a tool argument does not scope this release check.
+
+For an explicit preview and per-tool results, see [reviewed tool updates](management.md#update-installed-tools). That interface requires a build advertising the corresponding management action.
 
 ```bash
 # Update all installed tools

@@ -124,6 +124,8 @@ pub enum ManagementRequest {
         #[serde(default)]
         client_executable: Option<PathBuf>,
     },
+    /// Update all eligible owned tools to embedded catalogue pins.
+    UpdateAll,
     /// Update one owned tool to its embedded catalog version.
     UpdateTool {
         /// Exact embedded catalog identifier.
@@ -238,6 +240,7 @@ impl ManagementRequest {
             | Self::SetOutputRecording { .. }
             | Self::RemoveAllManaged { .. }
             | Self::InstallTool { .. }
+            | Self::UpdateAll
             | Self::UpdateTool { .. }
             | Self::RepairTool { .. }
             | Self::RollbackTool { .. }
@@ -277,6 +280,9 @@ pub struct PlanPreview {
     pub executable: PathBuf,
     /// Sanitized proposed effects.
     pub effects: Vec<Effect>,
+    /// Reviewed tool rows for a batch update.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<super::update_all::UpdateRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -298,6 +304,8 @@ pub(super) struct Record {
     pub issued: u64,
     pub expires: u64,
     pub fingerprints: Vec<Fingerprint>,
+    #[serde(default)]
+    pub batch: Vec<super::update_all::Item>,
 }
 
 /// Plans one change without modifying client configuration or enabling collection.
@@ -371,10 +379,18 @@ fn plan_inner(
         issued: now,
         expires: now + 900,
         fingerprints: vec![],
+        batch: vec![],
     };
     let mut record = record;
-    record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
-    let effects = if let ManagementRequest::ApplyLearnedRules {
+    let mut batch_effects = vec![];
+    if matches!(record.request, ManagementRequest::UpdateAll) {
+        (record.batch, batch_effects) = super::update_all::review(paths, &record.home)?;
+    } else {
+        record.fingerprints = fingerprints_for(paths, &record.home, &record.request)?;
+    }
+    let effects = if matches!(record.request, ManagementRequest::UpdateAll) {
+        batch_effects
+    } else if let ManagementRequest::ApplyLearnedRules {
         snapshot_id,
         rule_ids,
     } = &record.request
@@ -444,6 +460,7 @@ fn plan_inner(
         request: record.request,
         executable: record.engine,
         effects,
+        tools: record.batch.into_iter().map(|item| item.row).collect(),
     })
 }
 

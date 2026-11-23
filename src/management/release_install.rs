@@ -108,6 +108,7 @@ fn prepare_with(
                     Some("prepare".into())
                 },
                 committed: vec![],
+                tools: vec![],
                 message: Some(
                     if cancelled {
                         "Cancelled before download"

@@ -4,7 +4,7 @@ description: "Kedvio CLI setup, context workflows, recovery and reporting."
 slug: "/"
 ---
 
-Kedvio manages coding-agent integrations and provides focused workspace context, lexical outlines, bounded output transformations and local reporting. Start with setup and recovery; use the feature guides when you need them.
+Kedvio manages coding-agent integrations and provides focused workspace context, lexical outlines, bounded output transformations and local reporting. Start with the quickstart to install Kedvio and try its core commands. Add client integrations or local reporting only when you need them.
 
 ## Getting started
 

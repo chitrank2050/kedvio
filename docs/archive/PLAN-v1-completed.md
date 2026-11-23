@@ -8,7 +8,7 @@
 
 **Tech Stack:** Rust (stable), clap, serde/serde_json, toml/toml_edit, reqwest/rustls, sha2, semver, directories, fs2, tracing, thiserror, indicatif
 
-**Spec:** This file is the spec. See also [ARCHITECTURE.md](ARCHITECTURE.md) and [SECURITY.md](SECURITY.md).
+**Spec:** This file is the spec. See also [ARCHITECTURE.md](../../ARCHITECTURE.md) and [SECURITY.md](../../SECURITY.md).
 
 ## Global Constraints
 

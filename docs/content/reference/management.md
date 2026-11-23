@@ -46,6 +46,19 @@ Additional advertised actions share the same plan/apply boundary:
 
 Inspection exposes MCP configuration separately from optimizer mechanisms, along with bounded authenticated recent operation results. Neither configuration nor completed setup proves live invocation or authentication. A typed failure renders a controlled JSON error with `--json`; diagnostic logs use stderr. Interrupted or partial operations retain committed step IDs and backup evidence rather than claiming rollback.
 
+### Update installed tools
+
+Use `kedvio manage query --kind tools --json` for inventory. If `kedvio inspect --json` advertises `update-all` in `management_actions`, review and apply a batch:
+
+```sh
+kedvio manage plan --action update-all --json
+kedvio manage apply --id <reviewed-id> --json
+```
+
+The preview's `tools` array lists exact catalogue pins and marks each tool `ready` or `skipped` with a reason. Only managed, already installed tools with a newer embedded pin and intact existing registrations qualify. Missing tools, disabled integrations, and client-owned plugins are skipped. Planning records a private, expiring review; it does not download or install tools.
+
+Apply reports per-tool `updated`, `skipped`, or `failed` results. Changes after review can cause a skip. This includes shared client files changed by an earlier tool in the batch; review again to update any remaining tools. An earlier successful update is not rolled back when another tool fails. Read `manage operation --id <reviewed-id> --json` for the persisted result. Use `update-tool` for a review with explicitly selected clients.
+
 ## Measurement and artifact contracts
 
 Passive reports use `kedvio manage query --kind measurement-settings|storage --json`. Their schema-1 envelope binds `kind`, `executable`, `root` and `data`. These queries neither create state/locks nor open transcript sources. Measurement settings retain independent output, Claude and Codex consent, history and aggregate coverage. A source path is remembered only after an explicit source action, in authenticated private management preferences bound to the selected home and consent; legacy source paths are not inferred.
@@ -55,7 +68,7 @@ All mutations use the same fifteen-minute plan/apply boundary:
 - `set-output-recording --enabled true|false` changes only future local output recording. It preserves existing observations and independent transcript consent.
 - `enable-transcript-accounting --client claude|codex --source-root /absolute/source --history existing|new` grants separate provider consent. Existing history adds no counts until explicit refresh. New history performs bounded baselining of existing source files and usage identities, then counts only subsequent eligible observations.
 - `refresh-transcript-accounting --client claude|codex --source-root /absolute/source` reads one bounded slice from the previously consented root. Disabled consent refuses refresh before probing that source. `disable-transcript-accounting --client CLIENT` stops ingestion and preserves observations.
-- `reset-measurements --target output|claude|codex` clears only the selected observations, preserving consent and original source logs. Transcript resets retain history, source checkpoints and bounded excluded response identities so old responses cannot be counted again. They do not free that identity-capacity limit. This differs from the legacy transcript reset command, which deletes the complete consent snapshot. `--include-rtk` is explicitly unavailable: the existing RTK history reset path has no verified ownership/result contract. Settings expose that limitation; Kedvio resets do not touch RTK history.
+- `reset-measurements --target output|claude|codex` clears only the selected observations, preserving consent and original source logs. Transcript resets retain history, source checkpoints and bounded excluded response identities so old responses cannot be counted again. They do not free that identity-capacity limit. This differs from the legacy transcript reset command, which deletes the complete consent snapshot. `--include-rtk` is explicitly unavailable: the existing RTK history reset path has no verified ownership/result contract. Settings expose that limitation. The reviewed management reset leaves RTK history alone; the separate [CLI metrics reset](cli.md#kedvio-metrics) has an explicit `--all` option.
 - `prune-measurements --before TIMESTAMP` removes output observations before a normalized RFC 3339 or Unix-second cutoff. Output reset/prune recheck the reviewed ledger while holding its existing writer lock; a concurrent new observation requires a new review.
 - `prune-artifacts --days N --max-mb N` reviews exact active-store candidates. New/replaced entries require a fresh review. Apply moves selected files into a private per-operation recovery backup, records committed files and preserves measurements/source data. This removes artifacts from the active store, **does not reclaim backup disk space**, and creates no background cleanup job.
 

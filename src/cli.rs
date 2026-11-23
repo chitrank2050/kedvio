@@ -474,6 +474,8 @@ pub enum ManagementAction {
     InstallTool,
     /// Update one owned tool to its catalog version.
     UpdateTool,
+    /// Review updates for all eligible installed tools.
+    UpdateAll,
     /// Repair one receipt-owned tool.
     RepairTool,
     /// Activate a receipt-backed retained version.

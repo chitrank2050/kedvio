@@ -93,8 +93,10 @@ and [transcript consent](docs/content/reference/transcripts.md).
 
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as
-estimates, and does not persist the summary in Kedvio's ledger or import RTK's
-per-command history. RTK failures leave the local Kedvio report available.
+estimates, and does not import RTK's per-command history into Kedvio. The dashboard
+also shows RTK aggregates. On macOS, a separate local checkpoint can retain
+sandbox RTK totals; it is not part of the Kedvio event ledger. RTK failures
+leave the local Kedvio report available.
 
 ## Runtime posture
 

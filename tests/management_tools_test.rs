@@ -800,3 +800,85 @@ fn removing_instruction_tool_keeps_other_tool_and_custom_text() {
     assert!(!body.contains("document conversion"));
     assert!(Receipt::load(&paths.receipts, "rtk", "0.49.0").is_ok());
 }
+
+#[test]
+fn update_all_reports_pins_and_skips_config_changed_after_review() {
+    use kedvio::management::{
+        apply,
+        plan::{self, ManagementRequest},
+    };
+    let (_temp, home, paths) = owned_context7();
+    let old = paths.tools.join("context7/versions/4.0.5");
+    fs::create_dir(&old).unwrap();
+    let mut receipt =
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    receipt.version = "4.0.5".into();
+    receipt.save(&paths.receipts).unwrap();
+    fs::remove_file(paths.tools.join("context7/current")).unwrap();
+    std::os::unix::fs::symlink(&old, paths.tools.join("context7/current")).unwrap();
+
+    let preview = plan::plan(&paths, &home, ManagementRequest::UpdateAll).unwrap();
+    let row = preview
+        .tools
+        .iter()
+        .find(|row| row.tool_id == "context7")
+        .unwrap();
+    assert_eq!(row.status, "ready", "{:?}", row.reason);
+    assert_eq!(row.current_version.as_deref(), Some("4.0.5"));
+    assert_eq!(row.target_version, "4.0.6");
+    assert!(
+        preview
+            .tools
+            .iter()
+            .filter(|row| row.tool_id != "context7")
+            .all(|row| row.status == "skipped")
+    );
+    let config = home.join(".codex/config.toml");
+    let changed = format!("{}\n# local edit\n", fs::read_to_string(&config).unwrap());
+    fs::write(&config, &changed).unwrap();
+
+    let result = apply::apply(&paths, &home, &preview.id).unwrap();
+    assert_eq!(result.status, "completed");
+    assert!(result.committed.is_empty());
+    let row = result
+        .tools
+        .iter()
+        .find(|row| row.tool_id == "context7")
+        .unwrap();
+    assert_eq!(row.status, "skipped");
+    assert!(
+        row.reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("changed after review"))
+    );
+    assert_eq!(fs::read_to_string(config).unwrap(), changed);
+    assert_eq!(
+        fs::read_link(paths.tools.join("context7/current")).unwrap(),
+        old
+    );
+    assert!(!paths.runtimes.exists());
+    assert_eq!(
+        apply::operation(&paths, &home, &preview.id)
+            .unwrap()
+            .tools
+            .len(),
+        preview.tools.len()
+    );
+}
+
+#[test]
+fn update_all_is_no_op_at_the_catalogue_pin() {
+    use kedvio::management::{
+        apply,
+        plan::{self, ManagementRequest},
+    };
+    let (_temp, home, paths) = owned_context7();
+    let preview = plan::plan(&paths, &home, ManagementRequest::UpdateAll).unwrap();
+    assert!(preview.effects.is_empty());
+    assert!(preview.tools.iter().all(|row| row.status == "skipped"));
+    let result = apply::apply(&paths, &home, &preview.id).unwrap();
+    assert_eq!(result.status, "completed");
+    assert_eq!(result.tools.len(), preview.tools.len());
+    assert!(result.committed.is_empty());
+    assert!(!paths.runtimes.exists());
+}

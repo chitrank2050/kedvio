@@ -217,7 +217,7 @@ fn execute(
                 return Err(crate::management::error::Error::InvalidPlan.into());
             }
             let bulk = matches!(action, ManagementAction::RemoveAllManaged);
-            if (bulk && client.is_some())
+            if ((bulk || matches!(action, ManagementAction::UpdateAll)) && client.is_some())
                 || ((!tool_action && tool_id.is_some())
                     || (!tool_action && !bulk && !clients.is_empty()))
                 || (tool_action
@@ -329,6 +329,7 @@ fn execute(
                     clients,
                     client_executable,
                 },
+                ManagementAction::UpdateAll => ManagementRequest::UpdateAll,
                 ManagementAction::UpdateTool => ManagementRequest::UpdateTool {
                     tool_id: tool_id.ok_or(crate::management::error::Error::InvalidPlan)?,
                     clients,

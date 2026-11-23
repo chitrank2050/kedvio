@@ -84,7 +84,7 @@ kedvio optimize enable --client opencode
 
 ### Metrics Ledger (`metrics.jsonl`)
 
-When enabled, Kedvio appends lightweight event entries to the local offline metrics ledger. Recording is best-effort: unwritable state drops observations without affecting commands. Shared temporary files are never used for recording, automatic import, or reset:
+When enabled, Kedvio appends lightweight event entries to the local offline metrics ledger. Recording is best effort. On macOS, Kedvio can [stage opted-in events in private temporary storage](../concepts/storage-and-privacy.md) if the ledger is unwritable. If neither location is writable, commands continue without recording the event. The normal ledger is:
 
 - `timestamp`: RFC-3339 event time.
 - `source`: Tool or hook (`outline`, `optimizer`, `rtk`).

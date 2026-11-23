@@ -34,6 +34,9 @@ cargo install --path . --locked
 
 ---
 
+> [!NOTE]
+> These docs track the source branch. If your installed release does not recognize an option, check `kedvio <command> --help` and consult the docs at your release tag.
+
 ## 2. Optional Integrations & Agent Configuration
 
 Core workspace tools are available immediately after installation. They require no tool-server setup:

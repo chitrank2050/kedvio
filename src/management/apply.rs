@@ -25,6 +25,9 @@ pub struct OperationResult {
     pub committed: Vec<String>,
     /// Controlled failure/recovery explanation.
     pub message: Option<String>,
+    /// Per-tool outcomes for a batch update.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<super::update_all::UpdateRow>,
 }
 
 /// Applies exactly the selected private plan, with idempotent receipt replay.
@@ -79,10 +82,23 @@ fn apply_inner(
         },
         committed: vec![],
         message: None,
+        tools: vec![],
     };
     store.write("operations", id, &result)?;
     if store.read::<bool>("cancellations", id)?.unwrap_or(false) {
         result.status = "cancelled".into();
+        result.tools = record
+            .batch
+            .into_iter()
+            .map(|item| {
+                let mut row = item.row;
+                if row.status == "ready" {
+                    row.status = "skipped".into();
+                    row.reason = Some("Cancelled before this tool".into());
+                }
+                row
+            })
+            .collect();
         store.write("operations", id, &result)?;
         return Ok(result);
     }
@@ -105,7 +121,12 @@ fn apply_inner(
     let measurement_operation = super::measurement_settings::handles(&record.request);
     let tool_operation = super::tool_plan::intent(&record.request).is_some()
         || matches!(record.request, ManagementRequest::RemoveAllManaged { .. });
+    let batch_operation = matches!(record.request, ManagementRequest::UpdateAll);
     let outcome = match record.request {
+        ManagementRequest::UpdateAll => {
+            super::update_all::apply(paths, &record.home, record.batch, &mut result)
+                .map_err(Into::into)
+        }
         ManagementRequest::ApplyLearnedRules {
             snapshot_id,
             rule_ids,
@@ -185,6 +206,8 @@ fn apply_inner(
         .into();
         result.message =
             Some("Pending steps cancelled; any recorded committed steps remain applied".into());
+    } else if outcome.is_ok() && batch_operation {
+        result.status = "completed".into();
     } else if outcome.is_ok() {
         result.status = "completed".into();
         result.committed.push(
@@ -242,6 +265,7 @@ pub fn operation(
         phase: None,
         committed: vec![],
         message: None,
+        tools: vec![],
     }))
 }
 
@@ -357,7 +381,8 @@ pub(super) fn validate_pending(
         .map_err(|_| Error::Storage)?;
     if engine != record.engine
         || plan::engine_hash(&engine)? != record.engine_sha256
-        || plan::fingerprints_for(paths, &record.home, &record.request)? != record.fingerprints
+        || (!matches!(record.request, ManagementRequest::UpdateAll)
+            && plan::fingerprints_for(paths, &record.home, &record.request)? != record.fingerprints)
     {
         return Err(Error::StalePlan);
     }

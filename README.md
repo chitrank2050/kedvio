@@ -53,7 +53,7 @@ Install the latest stable release:
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed.
+The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed, then run `kedvio --version`.
 
 ### Try the core CLI
 
@@ -66,7 +66,7 @@ kedvio pack . --format json --max-tokens 12000
 
 ### Add integrations if you need them
 
-Run `kedvio setup` to select tools and clients. Nothing is preselected. Run `kedvio doctor` to check the resulting configuration. Output optimization has its own opt-in; see the [full quickstart](docs/content/getting-started/quickstart.md) for setup and verification.
+Run `kedvio setup` to choose tools and clients; the interactive wizard starts with nothing selected. Use `kedvio plan` to preview the recommended bundle and `kedvio doctor` to check your configuration. See the [quickstart](docs/content/getting-started/quickstart.md) for presets, optimizer setup, and verification.
 
 ---
 
@@ -74,7 +74,7 @@ Run `kedvio setup` to select tools and clients. Nothing is preselected. Run `ked
 
 | Spec                     | Detail                                                                                        |
 | :----------------------- | :-------------------------------------------------------------------------------------------- |
-| **Toolchain**            | Native Rust binary; Rust 1.88+ required when building from source                             |
+| **Toolchain**            | Native Rust binary; see the source-build requirements in [Contributing](CONTRIBUTING.md)      |
 | **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                               |
 | **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                                       |
 | **Hook Latency**         | Warm Mac core acceptance: p95 ≤10ms passthrough, ≤50ms durable transformation; fixed fixtures |

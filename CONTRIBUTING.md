@@ -8,7 +8,7 @@ Please read this guide and [ARCHITECTURE.md](ARCHITECTURE.md) before submitting 
 
 ## Prerequisites
 
-- **Rust**: Stable toolchain (1.80+ recommended).
+- **Rust**: Stable toolchain. The minimum supported compiler is declared in [Cargo.toml](Cargo.toml).
 - **Formatting tools**: Node.js 24+ with npm/npx for Markdown, and Python 3 for the standard-library JSONL helper (development only). No project package manifest or dependency installation is needed.
 - **Target Platform**: macOS on Apple Silicon (`aarch64-apple-darwin`).
 - **Git Hooks**: [Lefthook](https://github.com/evilmartians/lefthook) (optional but recommended for automated local linting).
