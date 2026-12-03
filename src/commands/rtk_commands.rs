@@ -351,7 +351,7 @@ pub fn load(
             ..Default::default()
         };
     }
-    commands.sort_by(|a, b| b.recorded.cmp(&a.recorded));
+    commands.sort_by_key(|command| std::cmp::Reverse(command.recorded));
     let by_command = rank(&commands);
     let total_commands = commands.len() as u64;
     truncated |= commands.len() > COMMAND_LIMIT;
