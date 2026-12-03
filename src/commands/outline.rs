@@ -4,7 +4,7 @@
 //! with line number annotations to enable LLM agents to inspect high-level code structure
 //! without loading thousands of lines of implementation bodies into context.
 //! Uses declaration prefixes and brace/indentation tracking, not an AST grammar parser.
-//! Line spans are approximate for syntax containing braces in strings or comments.
+//! Braces inside strings, character literals and comments are skipped when matching spans.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -14,6 +14,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+
+mod scan;
+mod swift;
+
+use scan::{Dialect, Scanner};
 
 /// Recognized programming language for outline extraction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +32,8 @@ pub enum SourceLanguage {
     JavaScript,
     /// Python source code (`.py`).
     Python,
+    /// Swift source code (`.swift`). Recognized by outline only; see [`SourceLanguage::for_outline`].
+    Swift,
     /// Unrecognized source or configuration format.
     Generic,
 }
@@ -41,6 +48,18 @@ impl SourceLanguage {
             "js" | "jsx" | "mjs" | "cjs" => Self::JavaScript,
             "py" => Self::Python,
             _ => Self::Generic,
+        }
+    }
+
+    /// Detects language for outline, which also understands Swift.
+    ///
+    /// Kept apart from [`SourceLanguage::from_path`] because pack, map and the scoped server use
+    /// that to decide redaction and which files count as sources; outline alone reads Swift.
+    #[must_use]
+    pub fn for_outline(path: &Path) -> Self {
+        match path.extension().and_then(|s| s.to_str()) {
+            Some("swift") => Self::Swift,
+            _ => Self::from_path(path),
         }
     }
 }
@@ -142,7 +161,7 @@ impl OutlineResult {
 #[must_use]
 pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
     let path = Path::new(file_path);
-    let language = SourceLanguage::from_path(path);
+    let language = SourceLanguage::for_outline(path);
     let total_lines = content.lines().count();
     let total_bytes = content.len();
 
@@ -150,6 +169,7 @@ pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
         SourceLanguage::Rust => extract_rust_outline(content),
         SourceLanguage::TypeScript | SourceLanguage::JavaScript => extract_ts_js_outline(content),
         SourceLanguage::Python => extract_python_outline(content),
+        SourceLanguage::Swift => swift::extract(content),
         SourceLanguage::Generic => extract_generic_outline(content),
     };
 
@@ -228,7 +248,7 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, signature) = collect_rust_symbol_span(&lines, i);
+            let (end_line, signature) = collect_symbol_span(&lines, i, Dialect::Rust);
             symbols.push(SymbolItem {
                 start_line,
                 end_line,
@@ -256,49 +276,56 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
-/// Collects signature and computes end line by matching braces in Rust.
-fn collect_rust_symbol_span(lines: &[&str], start_idx: usize) -> (usize, String) {
-    let mut sig_parts = Vec::new();
-    let mut idx = start_idx;
-    let mut brace_depth: usize = 0;
-    let mut found_open_brace = false;
+/// Collects a declaration's signature and end line by matching braces.
+///
+/// The signature runs to the body's opening brace, or to a terminating `;` for a declaration
+/// without a body. Brackets, strings, character literals and comments are tracked by the
+/// [`Scanner`], so a brace inside a literal or comment does not end the span.
+fn collect_symbol_span(lines: &[&str], start_idx: usize, dialect: Dialect) -> (usize, String) {
+    let mut scanner = Scanner::new(dialect);
+    let mut sig_parts: Vec<&str> = Vec::new();
+    let mut nesting = 0usize;
+    let mut body: Option<usize> = None;
 
-    while idx < lines.len() {
-        let line = lines[idx];
-        let trimmed = line.trim();
-
-        // Accumulate signature up to open brace or semicolon
-        if !found_open_brace {
-            if let Some(brace_pos) = trimmed.find('{') {
-                sig_parts.push(trimmed[..brace_pos].trim());
-                found_open_brace = true;
-            } else if let Some(semi_pos) = trimmed.find(';') {
-                sig_parts.push(trimmed[..=semi_pos].trim());
-                let clean_sig = sig_parts.join(" ");
-                return (idx + 1, clean_sig);
-            } else {
-                sig_parts.push(trimmed);
-            }
-        }
-
-        // Track braces
-        for ch in line.chars() {
-            if ch == '{' {
-                brace_depth += 1;
-            } else if ch == '}' {
-                brace_depth = brace_depth.saturating_sub(1);
-                if found_open_brace && brace_depth == 0 {
-                    let clean_sig = sig_parts.join(" ");
-                    return (idx + 1, clean_sig);
+    for (idx, line) in lines.iter().enumerate().skip(start_idx) {
+        for (offset, ch) in scanner.delimiters(line) {
+            match (body, ch) {
+                (None, '(' | '[') => nesting += 1,
+                (None, '{') if nesting > 0 => nesting += 1,
+                (None, ')' | ']' | '}') => nesting = nesting.saturating_sub(1),
+                (None, '{') => {
+                    sig_parts.push(line[..offset].trim());
+                    body = Some(1);
                 }
+                (None, ';') if nesting == 0 => {
+                    sig_parts.push(line[..=offset].trim());
+                    return (idx + 1, join_signature(&sig_parts));
+                }
+                (Some(depth), '{') => body = Some(depth + 1),
+                (Some(depth), '}') => {
+                    if depth == 1 {
+                        return (idx + 1, join_signature(&sig_parts));
+                    }
+                    body = Some(depth - 1);
+                }
+                _ => {}
             }
         }
-
-        idx += 1;
+        if body.is_none() {
+            sig_parts.push(line.trim());
+        }
     }
 
-    let clean_sig = sig_parts.join(" ");
-    (lines.len(), clean_sig)
+    (lines.len(), join_signature(&sig_parts))
+}
+
+fn join_signature(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .filter(|part| !part.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Extracts outline from TypeScript and JavaScript source code.
@@ -372,7 +399,7 @@ fn extract_ts_js_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, signature) = collect_rust_symbol_span(&lines, i);
+            let (end_line, signature) = collect_symbol_span(&lines, i, Dialect::Script);
             symbols.push(SymbolItem {
                 start_line,
                 end_line,
@@ -470,12 +497,14 @@ fn extract_python_outline(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
-/// Generic outline for unrecognized file types: summarizes headings and top-level markers.
+/// Generic outline for unrecognized file types: Markdown-style headings and `==` markers.
+///
+/// Comment lines are not structure, so `//` lines are not listed.
 fn extract_generic_outline(content: &str) -> Vec<SymbolItem> {
     let mut symbols = Vec::new();
     for (idx, line) in content.lines().enumerate() {
         let trimmed = line.trim();
-        if trimmed.starts_with('#') || trimmed.starts_with("==") || trimmed.starts_with("//") {
+        if trimmed.starts_with('#') || trimmed.starts_with("==") {
             symbols.push(SymbolItem {
                 start_line: idx + 1,
                 end_line: idx + 1,
@@ -698,5 +727,47 @@ class DataProcessor:
         assert_eq!(outline.symbols[1].kind, SymbolKind::Import);
         assert_eq!(outline.symbols[2].kind, SymbolKind::Type);
         assert_eq!(outline.symbols[2].signature, "class DataProcessor");
+    }
+
+    #[test]
+    fn rust_braces_in_char_literals_do_not_end_spans() {
+        let code = r#"fn first(c: char) -> bool {
+    matches!(c, '{' | '}') || "}".is_empty()
+}
+
+pub fn second() {}
+"#;
+        let outline = extract_outline("lib.rs", code);
+        let spans: Vec<(usize, usize)> = outline
+            .symbols
+            .iter()
+            .map(|s| (s.start_line, s.end_line))
+            .collect();
+        assert_eq!(spans, vec![(1, 3), (5, 5)]);
+    }
+
+    #[test]
+    fn swift_is_outlined_only_by_outline() {
+        let outline = extract_outline(
+            "View.swift",
+            "import SwiftUI\n\nstruct A {\n    func b() {}\n}\n",
+        );
+        assert_eq!(outline.language, SourceLanguage::Swift);
+        assert_eq!(outline.symbols.len(), 3);
+        assert_eq!(
+            SourceLanguage::from_path(Path::new("View.swift")),
+            SourceLanguage::Generic
+        );
+    }
+
+    #[test]
+    fn generic_outline_skips_comment_lines() {
+        let outline = extract_outline("notes.txt", "// a comment\n# Heading\n== Section\n");
+        let found: Vec<&str> = outline
+            .symbols
+            .iter()
+            .map(|s| s.signature.as_str())
+            .collect();
+        assert_eq!(found, vec!["# Heading", "== Section"]);
     }
 }

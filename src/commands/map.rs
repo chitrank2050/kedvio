@@ -290,7 +290,7 @@ fn declarations(
                 .iter()
                 .any(|t| t.text == "export" && t.kind == Kind::Word),
             SourceLanguage::Python => !name.text.starts_with('_'),
-            SourceLanguage::Generic => false,
+            SourceLanguage::Swift | SourceLanguage::Generic => false,
         };
         if !public {
             continue;
