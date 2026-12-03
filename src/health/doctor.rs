@@ -12,6 +12,7 @@ use crate::clients::shell::ShellManager;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
+use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
 
@@ -280,19 +281,29 @@ pub fn diagnose(
             }
 
             // Check hook script if applicable
-            if tool_id == "markitdown" || tool_id == "rtk" {
-                let hook_name = if tool_id == "markitdown" {
-                    "markitdown-pretooluse.sh"
-                } else {
-                    "rtk-bash-filter.sh"
-                };
-                let hook_path = tool_dir.join("hooks").join(hook_name);
+            if let Some((hook_path, expected)) = managed_hook_script(paths, shell_manager, tool_id)
+            {
                 if !hook_path.exists() {
                     issues.push(DriftIssue::new(
                         tool_id,
                         "hook_script",
                         DriftKind::Missing,
                         format!("PreToolUse hook script missing at {}", hook_path.display()),
+                        true,
+                    ));
+                    tool_has_issues = true;
+                } else if fs::read_to_string(&hook_path).ok().as_deref() != Some(expected.as_str())
+                {
+                    // The script is wholly Kedvio-generated, so any difference means it was
+                    // written by an older (or different) Kedvio and must be regenerated.
+                    issues.push(DriftIssue::new(
+                        tool_id,
+                        "hook_script",
+                        DriftKind::ConfigDrift,
+                        format!(
+                            "PreToolUse hook script at {} is from an older Kedvio",
+                            hook_path.display()
+                        ),
                         true,
                     ));
                     tool_has_issues = true;
@@ -624,4 +635,31 @@ pub fn diagnose(
         tools: tool_healths,
         issues,
     })
+}
+
+/// Returns the installed path and the current generated content of a tool's managed
+/// PreToolUse hook script, or `None` for tools without one.
+fn managed_hook_script(
+    paths: &KedvioPaths,
+    shell_manager: &ShellManager,
+    tool_id: &str,
+) -> Option<(std::path::PathBuf, String)> {
+    match tool_id {
+        "markitdown" => {
+            let markitdown = MarkItDownIntegration::new(
+                paths.clone(),
+                PythonRuntime::new(paths.clone()),
+                shell_manager.clone(),
+            );
+            Some((
+                markitdown.hook_script_path(),
+                markitdown.generate_hook_script(),
+            ))
+        }
+        "rtk" => {
+            let rtk = RtkIntegration::new(paths.clone(), shell_manager.clone());
+            Some((rtk.hook_script_path(), rtk.generate_hook_script()))
+        }
+        _ => None,
+    }
 }

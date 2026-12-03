@@ -8,14 +8,21 @@ use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAda
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::diagnose;
-use crate::health::repair::{apply_repairs, plan_repairs};
+use crate::health::repair::{apply_repairs, plan_repairs, scope_repairs};
 
 /// Executes the `kedvio repair` command using default paths and adapters.
+///
+/// When `tool` is set, only that tool's repairs are planned and applied.
 ///
 /// # Errors
 ///
 /// Returns [`KedvioError`] if diagnosis or repair execution fails.
-pub fn run(paths: &KedvioPaths, yes: bool, dry_run: bool) -> Result<(), KedvioError> {
+pub fn run(
+    paths: &KedvioPaths,
+    yes: bool,
+    dry_run: bool,
+    tool: Option<&str>,
+) -> Result<(), KedvioError> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
@@ -28,7 +35,7 @@ pub fn run(paths: &KedvioPaths, yes: bool, dry_run: bool) -> Result<(), KedvioEr
     let shell_manager = ShellManager::from_paths(paths)?;
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
-    run_with_adapters(paths, &adapters, &shell_manager, yes, dry_run)
+    run_scoped(paths, &adapters, &shell_manager, yes, dry_run, tool)
 }
 
 /// Executes the `kedvio repair` command with explicit client adapters and shell manager.
@@ -43,13 +50,32 @@ pub fn run_with_adapters(
     yes: bool,
     dry_run: bool,
 ) -> Result<(), KedvioError> {
+    run_scoped(paths, adapters, shell_manager, yes, dry_run, None)
+}
+
+/// Executes the `kedvio repair` command, limited to one tool when `tool` is set.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if diagnosis or repair execution fails.
+pub fn run_scoped(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    shell_manager: &ShellManager,
+    yes: bool,
+    dry_run: bool,
+    tool: Option<&str>,
+) -> Result<(), KedvioError> {
     let report = diagnose(paths, adapters, shell_manager)?;
-    let actions = plan_repairs(&report);
+    let actions = scope_repairs(plan_repairs(&report), tool);
 
     if actions.is_empty() {
         println!("Kedvio Repair");
         println!();
-        println!("No repairable issues detected. Everything is healthy!");
+        match tool {
+            Some(tool) => println!("No repairable issues detected for {tool}."),
+            None => println!("No repairable issues detected. Everything is healthy!"),
+        }
         return Ok(());
     }
 
