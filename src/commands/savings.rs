@@ -76,7 +76,10 @@ pub fn run(
 }
 
 const RTK_COMMAND_TIMEOUT: Duration = Duration::from_secs(2);
-const RTK_OUTPUT_LIMIT: u64 = 64 * 1024;
+// The daily ledger grows by one entry (about 250 bytes) per active day.
+const RTK_OUTPUT_LIMIT: u64 = 1024 * 1024;
+/// Most recent RTK days a report carries.
+const RTK_DAILY_LIMIT: usize = 366;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -101,11 +104,64 @@ pub struct RtkSummary {
     pub(crate) estimated_tokens_saved: Option<u64>,
     pub(crate) average_savings_percent: Option<f64>,
     pub(crate) estimated_usd_saved: Option<f64>,
+    /// RTK's own per-day estimates, oldest first, for at most the last [`RTK_DAILY_LIMIT`] days.
+    /// Sandbox databases that were recreated contribute to the totals but not to these days.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) daily: Vec<RtkDay>,
+}
+
+/// One local day of RTK savings, as RTK estimates it.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct RtkDay {
+    /// Local calendar date, `YYYY-MM-DD`.
+    pub date: String,
+    /// Commands RTK filtered that day.
+    pub commands: u64,
+    /// Estimated tokens before filtering.
+    pub input_tokens: u64,
+    /// Estimated tokens after filtering.
+    pub output_tokens: u64,
+    /// Estimated tokens kept out of the model.
+    pub saved_tokens: u64,
 }
 
 #[derive(Debug, Deserialize)]
 struct RtkGainOutput {
     summary: RtkGainValues,
+    #[serde(default)]
+    daily: Vec<RtkDay>,
+}
+
+/// Adds `extra` into `days` by date and keeps the most recent [`RTK_DAILY_LIMIT`] days.
+fn merge_days(mut days: Vec<RtkDay>, extra: Vec<RtkDay>) -> Vec<RtkDay> {
+    for day in extra {
+        match days.iter_mut().find(|existing| existing.date == day.date) {
+            Some(existing) => {
+                existing.commands = existing.commands.saturating_add(day.commands);
+                existing.input_tokens = existing.input_tokens.saturating_add(day.input_tokens);
+                existing.output_tokens = existing.output_tokens.saturating_add(day.output_tokens);
+                existing.saved_tokens = existing.saved_tokens.saturating_add(day.saved_tokens);
+            }
+            None => days.push(day),
+        }
+    }
+    days.retain(|day| is_calendar_date(&day.date));
+    days.sort_by(|a, b| a.date.cmp(&b.date));
+    let excess = days.len().saturating_sub(RTK_DAILY_LIMIT);
+    days.drain(..excess);
+    days
+}
+
+fn is_calendar_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 10
+        && bytes.iter().enumerate().all(|(index, byte)| {
+            if index == 4 || index == 7 {
+                *byte == b'-'
+            } else {
+                byte.is_ascii_digit()
+            }
+        })
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Deserialize, Serialize)]
@@ -130,9 +186,13 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
             ..RtkSummary::default()
         };
     };
+    let mut daily = std::mem::take(&mut gain.daily);
     if let Some(checkpoint) = rtk_checkpoint(binary) {
         match retained_sandbox_summary(binary, &checkpoint) {
-            Ok(extra) => gain.summary.add(&extra),
+            Ok((extra, extra_days)) => {
+                gain.summary.add(&extra);
+                daily = merge_days(daily, extra_days);
+            }
             Err(_) => {
                 return RtkSummary {
                     status: RtkSummaryStatus::Unavailable,
@@ -151,6 +211,7 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
         estimated_tokens_saved: Some(gain.summary.total_saved),
         average_savings_percent: Some(gain.summary.avg_savings_pct),
         estimated_usd_saved,
+        daily: merge_days(daily, Vec::new()),
     }
 }
 
@@ -223,11 +284,16 @@ fn rtk_checkpoint(binary: &Path) -> Option<std::path::PathBuf> {
         .then(|| paths.root.join("rtk-sandbox-totals.json"))
 }
 
-fn retained_sandbox_summary(binary: &Path, checkpoint: &Path) -> std::io::Result<RtkGainValues> {
+/// Totals across every sandbox database generation, and the live database's days.
+fn retained_sandbox_summary(
+    binary: &Path,
+    checkpoint: &Path,
+) -> std::io::Result<(RtkGainValues, Vec<RtkDay>)> {
     use std::io::{Error, ErrorKind};
     if !checkpoint.exists() && sandbox_rtk_database(binary).is_none() {
         return Ok(Default::default());
     }
+    let mut days = Vec::new();
     // A reader and an explicit reset serialize before querying RTK or updating its checkpoint.
     let _lock = crate::state::lock::StateLock::acquire(&checkpoint.with_extension("lock"))?;
     let mut state: SandboxRtkCheckpoint = match std::fs::read(checkpoint) {
@@ -251,22 +317,27 @@ fn retained_sandbox_summary(binary: &Path, checkpoint: &Path) -> std::io::Result
             ))
         };
         let generation = generation_of()?;
-        let output = run_rtk_command(binary, &["gain", "--format", "json"], Some(&database))
+        let output = run_rtk_command(binary, RTK_GAIN_ARGS, Some(&database))
             .ok_or_else(|| Error::other("RTK sandbox summary unavailable"))?;
         if generation != generation_of()? {
             return Err(Error::other("RTK database changed during snapshot"));
         }
-        let summary = serde_json::from_slice::<RtkGainOutput>(&output)?.summary;
+        let gain = serde_json::from_slice::<RtkGainOutput>(&output)?;
+        let summary = gain.summary;
+        days = gain.daily;
         if generation != state.generation || summary != state.current {
             state.observe(generation, summary);
             crate::config::atomic_write(checkpoint, &serde_json::to_vec(&state)?)?;
         }
     }
-    Ok(state.total())
+    Ok((state.total(), days))
 }
 
+/// The summary and the per-day ledger; RTK's per-command history is never requested.
+const RTK_GAIN_ARGS: &[&str] = &["gain", "--daily", "--format", "json"];
+
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
-    run_rtk_command(binary, &["gain", "--format", "json"], None)
+    run_rtk_command(binary, RTK_GAIN_ARGS, None)
 }
 
 #[cfg(target_os = "macos")]
@@ -448,8 +519,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let binary = fake_rtk(
             directory.path(),
-            r#"[ "$1" = gain ] && [ "$2" = --format ] && [ "$3" = json ] || exit 2
-printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":300,"total_saved":700,"avg_savings_pct":70.0},"by_command":[{"command":"private command text"}]}'"#,
+            r#"[ "$*" = "gain --daily --format json" ] || exit 2
+printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":300,"total_saved":700,"avg_savings_pct":70.0},"daily":[{"date":"2026-12-02","commands":5,"input_tokens":400,"output_tokens":100,"saved_tokens":300,"savings_pct":75.0},{"date":"2026-12-01","commands":7,"input_tokens":600,"output_tokens":200,"saved_tokens":400,"savings_pct":66.7}],"by_command":[{"command":"private command text"}]}'"#,
         );
 
         let summary = load_rtk_summary(&binary);
@@ -459,6 +530,9 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
         assert_eq!(summary.estimated_output_tokens, Some(300));
         assert_eq!(summary.estimated_tokens_saved, Some(700));
         assert_eq!(summary.average_savings_percent, Some(70.0));
+        let dates: Vec<_> = summary.daily.iter().map(|day| day.date.as_str()).collect();
+        assert_eq!(dates, ["2026-12-01", "2026-12-02"]);
+        assert_eq!(summary.daily[1].saved_tokens, 300);
         let serialized = serde_json::to_string(&summary).unwrap();
         assert!(!serialized.contains("private command text"));
     }
@@ -512,7 +586,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
         let directory = tempfile::tempdir().unwrap();
         let binary = fake_rtk(
             directory.path(),
-            "dd if=/dev/zero bs=65537 count=1 2>/dev/null",
+            "dd if=/dev/zero bs=1048577 count=1 2>/dev/null",
         );
 
         assert_eq!(
@@ -598,7 +672,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
         fake_rtk(
             &binary_dir,
             &format!(
-                "printf '%s %s %s' \"$1\" \"$2\" \"$3\" > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":4,\"total_output\":1,\"total_saved\":3,\"avg_savings_pct\":75.0}}}}'",
+                "printf '%s' \"$*\" > '{}'\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":4,\"total_output\":1,\"total_saved\":3,\"avg_savings_pct\":75.0}}}}'",
                 marker.display()
             ),
         );
@@ -619,7 +693,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
 
         assert_eq!(
             std::fs::read_to_string(marker).unwrap(),
-            "gain --format json"
+            "gain --daily --format json"
         );
     }
 
@@ -876,5 +950,38 @@ mod sandbox_checkpoint_tests {
         let restored: SandboxRtkCheckpoint = serde_json::from_slice(&saved)?;
         assert_eq!(restored.total().total_commands, 7);
         Ok(())
+    }
+
+    #[test]
+    fn days_merge_by_date_drop_malformed_dates_and_keep_the_most_recent() {
+        let day = |date: &str, saved| RtkDay {
+            date: date.into(),
+            commands: 1,
+            saved_tokens: saved,
+            ..Default::default()
+        };
+        let merged = merge_days(
+            vec![day("2026-12-02", 5), day("not a date", 9)],
+            vec![day("2026-12-02", 3), day("2026-12-01", 1)],
+        );
+        assert_eq!(
+            merged,
+            vec![
+                RtkDay {
+                    commands: 1,
+                    ..day("2026-12-01", 1)
+                },
+                RtkDay {
+                    commands: 2,
+                    ..day("2026-12-02", 8)
+                },
+            ]
+        );
+        let many = (0..400)
+            .map(|n| day(&format!("{:04}-01-01", 1600 + n), 1))
+            .collect();
+        let kept = merge_days(many, Vec::new());
+        assert_eq!(kept.len(), RTK_DAILY_LIMIT);
+        assert_eq!(kept[0].date, "1634-01-01");
     }
 }

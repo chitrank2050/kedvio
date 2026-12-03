@@ -200,7 +200,7 @@ mod consent_tests {
         std::fs::create_dir_all(rtk.parent().unwrap()).unwrap();
         let external = dir.path().join("rtk-history.db");
         std::fs::write(&external, b"invented external history").unwrap();
-        std::fs::write(&rtk, format!("#!/bin/sh\n[ \"$*\" = 'gain --format json' ] || {{ printf erased > '{}'; exit 9; }}\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":100,\"total_output\":20,\"total_saved\":80,\"avg_savings_pct\":80}}}}'\n", external.display())).unwrap();
+        std::fs::write(&rtk, format!("#!/bin/sh\n[ \"$*\" = 'gain --daily --format json' ] || {{ printf erased > '{}'; exit 9; }}\nprintf '%s' '{{\"summary\":{{\"total_commands\":1,\"total_input\":100,\"total_output\":20,\"total_saved\":80,\"avg_savings_pct\":80}}}}'\n", external.display())).unwrap();
         std::fs::set_permissions(&rtk, std::fs::Permissions::from_mode(0o700)).unwrap();
         let mut state = initial_state(&paths, 3.0, true);
         assert!(state.rtk_path.is_some());
