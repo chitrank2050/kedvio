@@ -48,6 +48,13 @@ pub struct ToolClientSnapshot {
     pub client: String,
     /// Not configured, configured, drifted, recorded or unavailable.
     pub status: String,
+    /// Whether the client loads this MCP server, as `kedvio mcp list` reports it: false for an
+    /// entry the client keeps switched off (OpenCode's `"enabled": false`) and for a Kedvio-recorded
+    /// registration that `kedvio mcp disable` removed. Absent for other integrations and for
+    /// servers Kedvio never registered in this client. The status still describes whether the
+    /// registration matches Kedvio's records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
 }
 
 pub(super) fn safe_component(value: &str) -> bool {
@@ -220,7 +227,9 @@ pub fn snapshot(paths: &KedvioPaths, home: &Path) -> Result<ToolsSnapshot, Error
                 .filter(|(id, _)| crate::clients::matches_client(id, client.id()))
                 .map(|(_, change)| change)
                 .collect();
+            let mut enabled = None;
             let status = if entry.integration == "mcp" {
+                enabled = mcp_enabled(home, client, &entry.id, !changes.is_empty());
                 match client_entry(home, client, &entry.id) {
                     Ok(None) => "not-configured",
                     Ok(Some(value)) => {
@@ -253,6 +262,7 @@ pub fn snapshot(paths: &KedvioPaths, home: &Path) -> Result<ToolsSnapshot, Error
             clients.push(ToolClientSnapshot {
                 client: client.id().into(),
                 status: status.into(),
+                enabled,
             });
         }
         let owned = ownership == "receipt-owned";
@@ -337,6 +347,31 @@ pub fn snapshot(paths: &KedvioPaths, home: &Path) -> Result<ToolsSnapshot, Error
         });
     }
     Ok(ToolsSnapshot { tools })
+}
+
+/// Whether `client` loads the MCP server `tool`, using the rule `kedvio mcp list` uses.
+///
+/// A present entry is enabled unless OpenCode marks it `"enabled": false`. A missing entry counts
+/// as disabled when Kedvio recorded a registration for this client, because Claude Code and Codex
+/// disable a server by removing its entry. Unreadable configuration gives `None`.
+fn mcp_enabled(home: &Path, client: ManagedClient, tool: &str, recorded: bool) -> Option<bool> {
+    let present = client_entry(home, client, tool).ok()?.is_some();
+    if !present {
+        return recorded.then_some(false);
+    }
+    if client != ManagedClient::Opencode {
+        return Some(true);
+    }
+    let bytes = super::read::bounded(home, Path::new(".config/opencode/opencode.json")).ok()??;
+    let config: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    Some(
+        config
+            .get("mcp")
+            .and_then(|servers| servers.get(tool))
+            .and_then(|entry| entry.get("enabled"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(true),
+    )
 }
 
 /// Decode a bounded snapshot using the same normalizers as the client adapters.
@@ -553,4 +588,49 @@ pub(super) fn previous_version<'a>(
         })
         .max_by(|(a, _), (b, _)| a.cmp(b))
         .map(|(_, version)| version)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+
+    fn opencode_home(entry: &str) -> tempfile::TempDir {
+        let home = tempfile::tempdir().expect("tempdir");
+        let dir = home.path().join(".config/opencode");
+        std::fs::create_dir_all(&dir).expect("config directory");
+        let config = format!(
+            r#"{{"mcp":{{"context7":{{"type":"local","command":["node","index.js"]{entry}}}}}}}"#
+        );
+        std::fs::write(dir.join("opencode.json"), config).expect("config");
+        home
+    }
+
+    #[test]
+    fn opencode_entry_switched_off_is_not_enabled() {
+        let home = opencode_home(r#","enabled":false"#);
+        let path = home.path();
+        assert_eq!(
+            mcp_enabled(path, ManagedClient::Opencode, "context7", true),
+            Some(false)
+        );
+        let home = opencode_home("");
+        assert_eq!(
+            mcp_enabled(home.path(), ManagedClient::Opencode, "context7", true),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn removed_registration_is_disabled_only_when_recorded() {
+        let home = tempfile::tempdir().expect("tempdir");
+        assert_eq!(
+            mcp_enabled(home.path(), ManagedClient::Claude, "context7", true),
+            Some(false)
+        );
+        assert_eq!(
+            mcp_enabled(home.path(), ManagedClient::Claude, "context7", false),
+            None
+        );
+    }
 }
