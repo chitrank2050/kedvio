@@ -571,6 +571,73 @@ fn rtk_hook_records_metrics_when_enabled() {
 }
 
 #[test]
+fn rtk_hook_categories_match_the_rust_classifier() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell_manager) = setup_env(&temp);
+    let integration = RtkIntegration::new(paths.clone(), shell_manager);
+    let hook = temp.path().join("rtk-hook.sh");
+    fs::write(&hook, integration.generate_hook_script()).unwrap();
+    let rewriter = temp.path().join("rtk-fixture");
+    fs::write(&rewriter, "#!/bin/sh\nprintf 'rtk %s' \"$2\"\n").unwrap();
+    fs::set_permissions(&rewriter, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::create_dir_all(paths.metrics.parent().unwrap()).unwrap();
+    fs::write(paths.metrics.with_extension("enabled"), b"enabled").unwrap();
+    let recorder = temp.path().join("metrics-recorder");
+    fs::write(
+        &recorder,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$CATEGORY_LOG\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&recorder, fs::Permissions::from_mode(0o755)).unwrap();
+
+    for (index, command) in [
+        "git status",
+        "cd /repo && git log",
+        "cd \"/a b\"; cd sub && cargo build",
+        "RUST_LOG=debug cargo test",
+        "sudo env FOO=1 /usr/bin/python3 -m pytest",
+        "time swift build",
+        "rg --files | head",
+        "ls -la",
+        "./gradlew test",
+        "cd /repo | git status",
+        "cdx build",
+        "unknown --secret",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let log = temp.path().join(format!("categories-{index}"));
+        let mut child = Command::new("bash")
+            .env("KEDVIO_RTK_BIN", &rewriter)
+            .env("KEDVIO_METRICS_BIN", &recorder)
+            .env("CATEGORY_LOG", &log)
+            .arg(&hook)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let payload = serde_json::json!({"tool_name": "Bash", "tool_input": {"command": command}});
+        serde_json::to_writer(child.stdin.as_mut().unwrap(), &payload).unwrap();
+        drop(child.stdin.take());
+        assert!(child.wait().unwrap().success());
+        for _ in 0..300 {
+            if fs::read_to_string(&log).is_ok_and(|contents| !contents.is_empty()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let arguments = fs::read_to_string(&log).unwrap();
+        let expected = kedvio::metrics::command_category(command);
+        assert!(
+            arguments.contains(&format!("--category {expected} ")),
+            "{command}: {arguments}"
+        );
+    }
+}
+
+#[test]
 fn wrapper_does_not_inject_a_shared_history_database() {
     let temp = TempDir::new().unwrap();
     let wrapper = temp.path().join("rtk");

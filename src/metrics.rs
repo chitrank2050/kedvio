@@ -51,20 +51,79 @@ pub struct MetricEvent {
     pub failed_open: bool,
 }
 
-/// Classifies a command without retaining its arguments or content.
+/// Classifies a command by its first word, without retaining its arguments or content.
+///
+/// Leading `cd … &&` steps, `NAME=value` assignments and `sudo`/`env`/`time` wrappers are
+/// skipped. The RTK hook script applies the same rules in shell; keep the two in step.
 pub fn command_category(command: &str) -> &'static str {
-    let command = command.trim_start();
-    if command.starts_with("cargo ") {
-        "cargo"
-    } else if command.starts_with("git ") {
-        "git"
-    } else if command.starts_with("npm ") || command.starts_with("pnpm ") {
-        "package-manager"
-    } else if command.starts_with("python ") || command.starts_with("python3 ") {
-        "python"
-    } else {
-        "other"
+    let mut rest = command;
+    while let Some(next) = strip_cd(rest)
+        .or_else(|| strip_assignment(rest))
+        .or_else(|| strip_wrapper(rest))
+    {
+        rest = next;
     }
+    let rest = rest.trim_start_matches(|c: char| c.is_ascii_whitespace());
+    let end = rest
+        .find(|c: char| c.is_ascii_whitespace() || matches!(c, ';' | '&' | '|'))
+        .unwrap_or(rest.len());
+    let word = rest[..end].rsplit('/').next().unwrap_or_default();
+    match word {
+        "git" | "gh" => "git",
+        "cargo" | "rustc" | "rustup" => "cargo",
+        "npm" | "npx" | "pnpm" | "pnpx" | "yarn" | "bun" | "bunx" => "package-manager",
+        "python" | "python3" | "pip" | "pip3" | "uv" | "uvx" | "pytest" | "poetry" => "python",
+        "swift" | "swiftc" | "xcodebuild" | "xcrun" => "swift",
+        "go" => "go",
+        "grep" | "rg" | "find" | "fd" | "ag" => "search",
+        "ls" | "cat" | "head" | "tail" | "tree" | "wc" | "sed" | "awk" | "du" | "stat" => "files",
+        "docker" | "docker-compose" | "podman" | "kubectl" => "containers",
+        "make" | "cmake" | "just" | "gradle" | "gradlew" | "mvn" => "build",
+        _ => "other",
+    }
+}
+
+fn trim_space(text: &str) -> &str {
+    text.trim_start_matches(|c: char| c.is_ascii_whitespace())
+}
+
+/// Text after a leading `cd <dir> &&` or `cd <dir>;`.
+fn strip_cd(text: &str) -> Option<&str> {
+    let after = trim_space(text).strip_prefix("cd")?;
+    if !after.starts_with(|c: char| c.is_ascii_whitespace()) {
+        return None;
+    }
+    let tail = &after[after.find([';', '&', '|'])?..];
+    let rest = tail.strip_prefix("&&").or_else(|| tail.strip_prefix(';'))?;
+    Some(trim_space(rest))
+}
+
+/// Text after a leading `NAME=value ` assignment.
+fn strip_assignment(text: &str) -> Option<&str> {
+    let text = trim_space(text);
+    let (name, value) = text.split_once('=')?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    if !(first.is_ascii_alphabetic() || first == '_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    let end = value.find(|c: char| c.is_ascii_whitespace())?;
+    Some(trim_space(&value[end..]))
+}
+
+/// Text after a leading `sudo`, `env`, `time`, `command`, `exec` or `nice`.
+fn strip_wrapper(text: &str) -> Option<&str> {
+    let text = trim_space(text);
+    ["sudo", "env", "time", "command", "exec", "nice"]
+        .iter()
+        .find_map(|wrapper| {
+            let after = text.strip_prefix(wrapper)?;
+            after
+                .starts_with(|c: char| c.is_ascii_whitespace())
+                .then(|| trim_space(after))
+        })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

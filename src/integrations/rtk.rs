@@ -206,22 +206,31 @@ esac
 ORIG_BYTES=$(printf '%s' "$CMD" | wc -c 2>/dev/null | tr -d ' ' || echo 0)
 REWRITTEN_BYTES=$(printf '%s' "$REWRITTEN" | wc -c 2>/dev/null | tr -d ' ' || echo 0)
 
-case "$CMD" in
-  cargo\ *|cargo)
-    CMD_CATEGORY="cargo"
-    ;;
-  git\ *|git)
-    CMD_CATEGORY="git"
-    ;;
-  npm\ *|npm|pnpm\ *|pnpm)
-    CMD_CATEGORY="package-manager"
-    ;;
-  python\ *|python|python3\ *|python3)
-    CMD_CATEGORY="python"
-    ;;
-  *)
-    CMD_CATEGORY="other"
-    ;;
+# Classify by the command's first word only; arguments are never recorded.
+# Leading `cd … &&`, `NAME=value` assignments and sudo/env/time wrappers are skipped.
+# Keep in step with `kedvio::metrics::command_category`.
+HEAD_CMD=$CMD
+CD_PREFIX='^[[:space:]]*cd[[:space:]]+[^;&|]*(&&|;)[[:space:]]*'
+ASSIGN_PREFIX='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+'
+WRAPPER_PREFIX='^[[:space:]]*(sudo|env|time|command|exec|nice)[[:space:]]+'
+while [[ $HEAD_CMD =~ $CD_PREFIX ]] || [[ $HEAD_CMD =~ $ASSIGN_PREFIX ]] || [[ $HEAD_CMD =~ $WRAPPER_PREFIX ]]; do
+  HEAD_CMD=${{HEAD_CMD:${{#BASH_REMATCH[0]}}}}
+done
+HEAD_CMD=${{HEAD_CMD#"${{HEAD_CMD%%[![:space:]]*}}"}}
+CMD_WORD=${{HEAD_CMD%%[[:space:];&|]*}}
+CMD_WORD=${{CMD_WORD##*/}}
+case "$CMD_WORD" in
+  git|gh) CMD_CATEGORY="git" ;;
+  cargo|rustc|rustup) CMD_CATEGORY="cargo" ;;
+  npm|npx|pnpm|pnpx|yarn|bun|bunx) CMD_CATEGORY="package-manager" ;;
+  python|python3|pip|pip3|uv|uvx|pytest|poetry) CMD_CATEGORY="python" ;;
+  swift|swiftc|xcodebuild|xcrun) CMD_CATEGORY="swift" ;;
+  go) CMD_CATEGORY="go" ;;
+  grep|rg|find|fd|ag) CMD_CATEGORY="search" ;;
+  ls|cat|head|tail|tree|wc|sed|awk|du|stat) CMD_CATEGORY="files" ;;
+  docker|docker-compose|podman|kubectl) CMD_CATEGORY="containers" ;;
+  make|cmake|just|gradle|gradlew|mvn) CMD_CATEGORY="build" ;;
+  *) CMD_CATEGORY="other" ;;
 esac
 
 record_metrics "$ORIG_BYTES" "$REWRITTEN_BYTES" false "$CMD_CATEGORY"

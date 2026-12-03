@@ -32,6 +32,27 @@ fn command_categories_never_include_arguments() {
 }
 
 #[test]
+fn command_categories_skip_directory_changes_assignments_and_wrappers() {
+    for (command, category) in [
+        ("cd /repo && git status", "git"),
+        ("cd \"/a b\"; cd sub && cargo build", "cargo"),
+        ("RUST_LOG=debug cargo test", "cargo"),
+        ("sudo env FOO=1 /usr/bin/python3 -m pytest", "python"),
+        ("time swift build", "swift"),
+        ("rg --files | head", "search"),
+        ("ls -la", "files"),
+        ("./gradlew test", "build"),
+        ("docker ps", "containers"),
+        ("go test ./...", "go"),
+        ("cd /repo | git status", "other"),
+        ("cdx build", "other"),
+        ("   ", "other"),
+    ] {
+        assert_eq!(command_category(command), category, "{command}");
+    }
+}
+
+#[test]
 fn ledger_round_trips_and_preserves_unknown_fields() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.json");
