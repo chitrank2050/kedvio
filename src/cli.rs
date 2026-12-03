@@ -97,6 +97,9 @@ pub enum Command {
         /// Show what would be done without making changes.
         #[arg(long)]
         dry_run: bool,
+        /// Repair only this tool (e.g. `rtk`); other tools are left untouched.
+        #[arg(long)]
+        tool: Option<String>,
     },
     /// Update installed tools.
     Update {
@@ -993,8 +996,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Repair { yes, dry_run } => {
-            if let Err(e) = crate::commands::repair::run(paths, yes, dry_run) {
+        Command::Repair { yes, dry_run, tool } => {
+            if let Err(e) = crate::commands::repair::run(paths, yes, dry_run, tool.as_deref()) {
                 eprintln!("Error repairing environment: {e}");
                 return ExitCode::FAILURE;
             }

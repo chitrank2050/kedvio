@@ -15,7 +15,7 @@ use kedvio::commands::repair;
 use kedvio::core::paths::KedvioPaths;
 use kedvio::health::doctor::diagnose;
 use kedvio::health::drift::DriftKind;
-use kedvio::health::repair::{apply_repairs, plan_repairs};
+use kedvio::health::repair::{apply_repairs, plan_repairs, scope_repairs};
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 use tempfile::TempDir;
 
@@ -494,4 +494,121 @@ fn old_plugin_receipt_does_not_establish_qualified_source_provenance() {
         kedvio::commands::plan::build_plan_for_tools(&paths, Some(&[]), None, &["ponytail".into()])
             .unwrap();
     assert_eq!(plan.tool_steps.len(), 1);
+}
+
+/// Installs an RTK receipt whose hook script was written by an older Kedvio, plus a
+/// codebase-memory install whose Claude MCP entry the user removed.
+fn mock_stale_rtk_hook_and_removed_mcp(
+    paths: &KedvioPaths,
+    shell: &ShellManager,
+    claude: &ClaudeCodeAdapter,
+) -> std::path::PathBuf {
+    let rtk_version = kedvio::catalog::load_catalog()
+        .unwrap()
+        .tools
+        .get("rtk")
+        .unwrap()
+        .version
+        .clone();
+    mock_installed_mcp_tool(paths, "rtk", &rtk_version, claude);
+
+    let rtk = kedvio::integrations::RtkIntegration::new(paths.clone(), shell.clone());
+    let hook_path = rtk.hook_script_path();
+    fs::create_dir_all(hook_path.parent().unwrap()).unwrap();
+    fs::write(
+        &hook_path,
+        "#!/bin/bash\n# BEGIN KEDVIO MANAGED: rtk\n# older categorisation\n",
+    )
+    .unwrap();
+
+    mock_installed_mcp_tool(paths, "codebase-memory", "0.10.8", claude);
+    claude.remove_mcp_entry("codebase-memory").unwrap();
+
+    hook_path
+}
+
+#[test]
+fn stale_hook_script_is_reported_as_drift() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    mock_stale_rtk_hook_and_removed_mcp(&paths, &shell, &claude);
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let issue = report
+        .issues
+        .iter()
+        .find(|i| i.tool_id == "rtk" && i.component == "hook_script")
+        .expect("stale RTK hook script must be reported");
+    assert_eq!(issue.kind, DriftKind::ConfigDrift);
+    assert!(issue.repairable);
+    assert!(issue.description.contains("older Kedvio"));
+}
+
+#[test]
+fn current_hook_script_is_not_reported() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let hook_path = mock_stale_rtk_hook_and_removed_mcp(&paths, &shell, &claude);
+    let rtk = kedvio::integrations::RtkIntegration::new(paths.clone(), shell.clone());
+    fs::write(&hook_path, rtk.generate_hook_script()).unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    assert!(
+        !report
+            .issues
+            .iter()
+            .any(|i| i.tool_id == "rtk" && i.component == "hook_script"),
+        "a hook script matching the generated one is healthy"
+    );
+}
+
+#[test]
+fn scoped_repair_rewrites_stale_hook_and_leaves_other_tools_alone() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    let hook_path = mock_stale_rtk_hook_and_removed_mcp(&paths, &shell, &claude);
+
+    // Unscoped, repair would restore the MCP entry the user removed.
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let all = plan_repairs(&report);
+    assert!(
+        all.iter()
+            .any(|a| a.tool_id == "codebase-memory" && a.component == "claude_mcp")
+    );
+
+    let scoped = scope_repairs(all, Some("rtk"));
+    assert!(!scoped.is_empty());
+    assert!(scoped.iter().all(|a| a.tool_id == "rtk"));
+
+    repair::run_scoped(&paths, &adapters, &shell, true, false, Some("rtk")).unwrap();
+
+    let rtk = kedvio::integrations::RtkIntegration::new(paths.clone(), shell.clone());
+    assert_eq!(
+        fs::read_to_string(&hook_path).unwrap(),
+        rtk.generate_hook_script()
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&hook_path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+    }
+    assert!(
+        claude.read_mcp_entry("codebase-memory").unwrap().is_none(),
+        "repair --tool rtk must not restore other tools' removed MCP entries"
+    );
+
+    let after = diagnose(&paths, &adapters, &shell).unwrap();
+    assert!(
+        !after
+            .issues
+            .iter()
+            .any(|i| i.tool_id == "rtk" && i.component == "hook_script")
+    );
 }

@@ -138,7 +138,15 @@ fn doctor_parses() {
 fn repair_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "repair"]),
-        Ok(Command::Repair { .. })
+        Ok(Command::Repair { tool: None, .. })
+    ));
+}
+
+#[test]
+fn repair_with_tool_parses() {
+    assert!(matches!(
+        parse_sub(&["kedvio", "repair", "--tool", "rtk", "--dry-run"]),
+        Ok(Command::Repair { tool: Some(ref tool), dry_run: true, .. }) if tool == "rtk"
     ));
 }
 

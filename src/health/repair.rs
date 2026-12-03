@@ -47,6 +47,20 @@ pub fn plan_repairs(report: &DoctorReport) -> Vec<RepairAction> {
         .collect()
 }
 
+/// Keeps only the repairs that belong to `tool_id`, or all of them when `tool_id` is `None`.
+///
+/// Scoping lets a single tool be repaired (for example refreshing a stale RTK hook script)
+/// without restoring registrations the user removed from other tools on purpose.
+pub fn scope_repairs(actions: Vec<RepairAction>, tool_id: Option<&str>) -> Vec<RepairAction> {
+    match tool_id {
+        Some(tool_id) => actions
+            .into_iter()
+            .filter(|action| action.tool_id == tool_id)
+            .collect(),
+        None => actions,
+    }
+}
+
 /// Executes planned repairs, returning the count of successful repairs applied.
 ///
 /// # Errors
