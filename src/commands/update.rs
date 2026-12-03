@@ -52,6 +52,12 @@ pub async fn check_self_update() -> Result<Option<(String, String)>, KedvioError
         }
     };
 
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        // GitHub answers 404 for a private repository or one with no published release.
+        return Err(KedvioError::Other(
+            "no published release is visible on GitHub (404); the repository may be private or have no release yet".to_string(),
+        ));
+    }
     if !resp.status().is_success() {
         return Err(KedvioError::Other(format!(
             "GitHub release API returned status {}",
@@ -166,7 +172,10 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
                 println!("kedvio is up to date (v{})", env!("CARGO_PKG_VERSION"));
             }
             Err(e) => {
-                println!("Could not check for updates: {e}");
+                // A failed check is a failure: callers (scripts, the app) read the exit status.
+                return Err(KedvioError::Other(format!(
+                    "Could not check for updates: {e}"
+                )));
             }
         }
         return Ok(());

@@ -102,7 +102,7 @@ pub enum Command {
     Update {
         /// Target a specific tool (default: all).
         tool: Option<String>,
-        /// Only check for available updates.
+        /// Only check GitHub for a newer Kedvio CLI release; changes nothing.
         #[arg(short, long)]
         check: bool,
     },
