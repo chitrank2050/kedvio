@@ -169,7 +169,7 @@ available with RTK values marked unavailable.
 
 `kedvio savings --include-rtk-commands` reads RTK's SQLite command history directly,
 read-only and only on that explicit request, because RTK's JSON report carries no
-per-command rows. Each row is reduced to a program/subcommand label before it leaves
+per-command rows. Each row is reduced to a label from fixed program and subcommand lists before it leaves
 `commands::rtk_commands`; the report lists the most recent commands in the
 `--since`/`--until` window and ranks labels by tokens saved. Rows are not matched to
 hook events: one rewrite can run several RTK commands, and agents also call `rtk`

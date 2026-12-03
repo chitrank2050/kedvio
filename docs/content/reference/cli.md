@@ -258,7 +258,7 @@ Displays aggregate local token and byte savings.
 - `--watch`, `-w`: Continuously watch savings in the interactive terminal dashboard.
 - `--json`: Formats output as machine-readable JSON.
 - `--include-rtk`: Queries RTK's global command reduction summary.
-- `--include-rtk-commands`: Reads RTK's local command history read-only and lists commands within `--since`/`--until`, labelled by program and subcommand only (for example `cargo test`), with a ranking by tokens saved. Arguments and paths are never shown or stored.
+- `--include-rtk-commands`: Reads RTK's local command history read-only and lists commands within `--since`/`--until`, labelled from fixed lists of programs and subcommands only (for example `cargo test`; unknown programs show as `other`), with a ranking by tokens saved. Arguments, script names and paths are never shown or stored.
 - `--client <CLIENT>`: Filters events by client name.
 - `--tool <TOOL>`: Filters events by tool identifier.
 - `--category <CAT>`: Filters events by command category (`cargo`, `git`, `python`, etc.).

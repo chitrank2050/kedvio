@@ -264,3 +264,107 @@ fn isolated_root_reads_nothing_and_flag_is_opt_in() {
     let report = json(&savings(temp.path(), None, &["--json"]));
     assert!(report.get("rtk_commands").is_none());
 }
+
+fn small_database(path: &Path, wal: bool, rows: &[(&str, &str)]) {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    if wal {
+        let mode: String = connection
+            .query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, "wal");
+    }
+    connection
+        .execute_batch(
+            "CREATE TABLE commands (id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, \
+             original_cmd TEXT NOT NULL, rtk_cmd TEXT NOT NULL, input_tokens INTEGER NOT NULL, \
+             output_tokens INTEGER NOT NULL, saved_tokens INTEGER NOT NULL, \
+             savings_pct REAL NOT NULL);",
+        )
+        .unwrap();
+    for (at, command) in rows {
+        connection
+            .execute(
+                "INSERT INTO commands (timestamp, original_cmd, rtk_cmd, input_tokens, \
+                 output_tokens, saved_tokens, savings_pct) VALUES (?1, ?2, ?2, 10, 5, 5, 50)",
+                rusqlite::params![at, command],
+            )
+            .unwrap();
+    }
+}
+
+#[test]
+fn a_closed_wal_database_is_read_without_creating_sidecar_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let database = temp.path().join("history.db");
+    small_database(
+        &database,
+        true,
+        &[("2026-12-01T10:00:00+00:00", "rtk git status")],
+    );
+    let wal = temp.path().join("history.db-wal");
+    let shm = temp.path().join("history.db-shm");
+    assert!(
+        !wal.exists() && !shm.exists(),
+        "closing checkpoints the log"
+    );
+    let before = std::fs::read(&database).unwrap();
+    let report = json(&savings(
+        temp.path(),
+        Some(&database),
+        &["--json", "--include-rtk-commands"],
+    ));
+    assert_eq!(report["rtk_commands"]["status"], "available");
+    assert_eq!(report["rtk_commands"]["commands"][0]["label"], "git status");
+    assert!(
+        !wal.exists() && !shm.exists(),
+        "the read created a sidecar file"
+    );
+    assert_eq!(std::fs::read(&database).unwrap(), before);
+}
+
+#[test]
+fn commands_sort_by_instant_across_offsets_and_fractions() {
+    let temp = tempfile::tempdir().unwrap();
+    let database = temp.path().join("history.db");
+    small_database(
+        &database,
+        false,
+        &[
+            ("2026-12-01T10:00:00+00:00", "rtk ls"),
+            ("2026-12-01T10:00:00.5+00:00", "rtk wc"),
+            ("2026-12-01T12:00:00+05:00", "rtk rg"),
+            ("2026-12-01T09:59:59+00:00", "rtk fallback: git diff"),
+            ("2026-12-01T09:59:58+00:00", "rtk yarn deploy-acme-prod"),
+        ],
+    );
+    let output = savings(
+        temp.path(),
+        Some(&database),
+        &["--json", "--include-rtk-commands"],
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("acme"));
+    let report = json(&output)["rtk_commands"].clone();
+    let labels: Vec<_> = report["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["wc", "ls", "git diff", "yarn", "rg"]);
+    let window = json(&savings(
+        temp.path(),
+        Some(&database),
+        &[
+            "--json",
+            "--include-rtk-commands",
+            "--until",
+            "2026-12-01T08:00:00Z",
+        ],
+    ))["rtk_commands"]
+        .clone();
+    assert_eq!(
+        window["total_commands"], 1,
+        "07:00Z row inside, written as +05:00"
+    );
+    assert_eq!(window["truncated"], false);
+}
