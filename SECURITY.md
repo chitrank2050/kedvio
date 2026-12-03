@@ -94,7 +94,16 @@ and [transcript consent](docs/content/reference/transcripts.md).
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as
 estimates, and does not import RTK's per-command history into Kedvio. The dashboard
-also shows RTK aggregates. On macOS, a separate local checkpoint can retain
+also shows RTK aggregates.
+
+`kedvio savings --include-rtk-commands` is a second, separate opt-in. It opens RTK's
+local command database read-only (`RTK_DB_PATH`, RTK's default location, and on
+macOS Kedvio's private Codex sandbox database) and reports each command within
+`--since`/`--until` as a label, its time, duration and RTK's token estimates. A label
+is the program name, plus the subcommand for a fixed set of tools such as `git` or
+`cargo`; arguments, file names, project paths and the command text are never output
+and nothing from the database is stored. An unreadable database leaves the rest of
+the report available. On macOS, a separate local checkpoint can retain
 sandbox RTK totals; it is not part of the Kedvio event ledger. RTK failures
 leave the local Kedvio report available.
 

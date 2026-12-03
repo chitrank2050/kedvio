@@ -54,6 +54,8 @@ zip = "9.0.5"
 ignore = "0.4"
 regex = "1"
 tempfile = "3"
+# Read-only access to RTK's local command history for `savings --include-rtk-commands`.
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["fs", "process", "net"] }

@@ -118,7 +118,7 @@ pub enum Command {
     Savings {
         /// Report observed prompt-cache usage separately from compression savings.
         #[cfg(unix)]
-        #[arg(long, conflicts_with_all = ["source", "tool", "category", "since", "until", "include_rtk", "cost_per_million", "watch"])]
+        #[arg(long, conflicts_with_all = ["source", "tool", "category", "since", "until", "include_rtk", "include_rtk_commands", "cost_per_million", "watch"])]
         cache: bool,
         /// Explicit source root for one bounded refresh; otherwise read snapshots only.
         #[cfg(unix)]
@@ -152,6 +152,10 @@ pub enum Command {
         /// Include RTK's global aggregate summary (estimated; independent of Kedvio filters).
         #[arg(long)]
         include_rtk: bool,
+        /// Read RTK's local command history read-only and list its commands within --since/--until,
+        /// labelled by program and subcommand only; arguments and paths are never shown or stored.
+        #[arg(long, conflicts_with = "watch")]
+        include_rtk_commands: bool,
         /// Estimated cost in USD per million input tokens for API savings calculation (default: $3.00 for Claude Sonnet).
         #[arg(long, default_value = "3.0")]
         cost_per_million: f64,
@@ -1033,6 +1037,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             since,
             until,
             include_rtk,
+            include_rtk_commands,
             cost_per_million,
             watch,
         } => {
@@ -1069,6 +1074,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 since.as_deref(),
                 until.as_deref(),
                 include_rtk,
+                include_rtk_commands,
                 cost_per_million,
             ) {
                 eprintln!("Error reading savings: {e}");

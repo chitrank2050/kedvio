@@ -167,6 +167,14 @@ are not copied into the Kedvio ledger or filtered by Kedvio's date/client/source
 options. A missing, timed-out, or invalid RTK response leaves the Kedvio report
 available with RTK values marked unavailable.
 
+`kedvio savings --include-rtk-commands` reads RTK's SQLite command history directly,
+read-only and only on that explicit request, because RTK's JSON report carries no
+per-command rows. Each row is reduced to a program/subcommand label before it leaves
+`commands::rtk_commands`; the report lists the most recent commands in the
+`--since`/`--until` window and ranks labels by tokens saved. Rows are not matched to
+hook events: one rewrite can run several RTK commands, and agents also call `rtk`
+directly.
+
 Future schema changes must migrate a copy into the newest version before it is
 used, preserve unknown fields, and leave the original ledger untouched until a
 successful atomic replacement. An unsupported future version is read-only and
