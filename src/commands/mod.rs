@@ -20,6 +20,7 @@ pub mod pack;
 pub mod plan;
 pub mod repair;
 pub mod rollback;
+pub mod rtk_commands;
 pub mod savings;
 pub mod setup;
 pub mod status;

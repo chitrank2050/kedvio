@@ -31,6 +31,7 @@ pub fn run(
     since: Option<&str>,
     until: Option<&str>,
     include_rtk: bool,
+    include_rtk_commands: bool,
     cost_per_million: f64,
 ) -> Result<(), KedvioError> {
     let since = normalize_filter_timestamp(since, "--since")?;
@@ -61,10 +62,18 @@ pub fn run(
     } else {
         RtkSummary::default()
     };
-    let report = SavingsReport::from_events(&events)
+    let binary = paths.tools.join("rtk/current/rtk");
+    let mut report = SavingsReport::from_events(&events)
         .with_ledger_status(ledger_status)
         .with_rtk_summary(rtk_summary)
         .with_cost_per_million(cost_per_million);
+    if include_rtk_commands {
+        report.rtk_commands = Some(super::rtk_commands::load(
+            &super::rtk_commands::databases(&binary),
+            since.as_deref(),
+            until.as_deref(),
+        ));
+    }
     if json {
         println!("{}", report.render_json()?);
     } else {
@@ -333,7 +342,8 @@ fn retained_sandbox_summary(
     Ok((state.total(), days))
 }
 
-/// The summary and the per-day ledger; RTK's per-command history is never requested.
+/// The summary and the per-day ledger. Per-command history is read separately, read-only and
+/// only with `--include-rtk-commands`; see [`super::rtk_commands`].
 const RTK_GAIN_ARGS: &[&str] = &["gain", "--daily", "--format", "json"];
 
 fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
@@ -341,7 +351,7 @@ fn run_rtk_gain(binary: &Path) -> Option<Vec<u8>> {
 }
 
 #[cfg(target_os = "macos")]
-fn sandbox_rtk_database(binary: &Path) -> Option<std::path::PathBuf> {
+pub(crate) fn sandbox_rtk_database(binary: &Path) -> Option<std::path::PathBuf> {
     use std::os::unix::fs::MetadataExt;
     if ["RTK_DB_PATH", "KEDVIO_ROOT", "XDG_DATA_HOME"]
         .iter()
@@ -373,7 +383,7 @@ fn sandbox_rtk_database(binary: &Path) -> Option<std::path::PathBuf> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn sandbox_rtk_database(_: &Path) -> Option<std::path::PathBuf> {
+pub(crate) fn sandbox_rtk_database(_: &Path) -> Option<std::path::PathBuf> {
     None
 }
 
@@ -654,6 +664,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
             None,
             None,
             false,
+            false,
             super::DEFAULT_COST_PER_MILLION,
         )
         .unwrap();
@@ -687,6 +698,7 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
             None,
             None,
             true,
+            false,
             super::DEFAULT_COST_PER_MILLION,
         )
         .unwrap();
@@ -757,6 +769,10 @@ pub struct SavingsReport {
     pub rtk_bytes_saved: Option<u64>,
     /// Optional aggregate RTK summary. Token values are RTK estimates, not billing data.
     pub rtk_summary: RtkSummary,
+    /// RTK's own commands in the report window, labelled without arguments; only with
+    /// `--include-rtk-commands`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtk_commands: Option<super::rtk_commands::RtkCommandReport>,
 }
 
 /// State of the local savings ledger when a report was generated.
@@ -848,6 +864,7 @@ impl SavingsReport {
             failed_open_events: events.iter().filter(|event| event.failed_open).count(),
             rtk_bytes_saved: None,
             rtk_summary: RtkSummary::default(),
+            rtk_commands: None,
         }
     }
 
@@ -882,6 +899,14 @@ impl SavingsReport {
 
     /// Renders the human-readable offline report.
     pub fn render_text(&self) -> String {
+        let mut text = self.render_summary_text();
+        if let Some(report) = &self.rtk_commands {
+            text.push_str(&report.render_text());
+        }
+        text
+    }
+
+    fn render_summary_text(&self) -> String {
         format!(
             "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Savings ratio: {}\n  Bytes saved: unavailable (no validated output comparison)\n  Estimated tokens saved: {}\n  Estimated USD saved: {} (@ ${:.2}/1M tokens)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated USD saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
             self.ledger_status.as_str(),
