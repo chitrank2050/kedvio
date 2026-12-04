@@ -1,7 +1,11 @@
 //! Separately consented, bounded, best-effort provider usage accounting.
 //!
-//! Only pinned, locally qualified client envelopes are recognized. No source content or
-//! original identities are retained, and provider billing completeness is unknown.
+//! Well-formed client envelopes are recognized; versions outside the tested lists are counted as
+//! untested. No source content or original identities are retained, and provider billing
+//! completeness is unknown. Besides totals, each accepted response keeps a timeline point: the
+//! minute it was observed, a keyed source digest standing in for its session, the model and
+//! context window when reported, and whether a subagent produced it. Compactions keep the same
+//! time and session plus token sizes when the client reports them.
 mod claude;
 mod native;
 pub(crate) use native::version_like;
@@ -19,7 +23,9 @@ use std::{
 const MAX_EVENTS: usize = 10_000;
 const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
-const MAX_STATE: usize = 4 * 1024 * 1024;
+const MAX_STATE: usize = 16 * 1024 * 1024;
+/// Most compactions kept; the oldest are dropped first.
+const MAX_COMPACTIONS: usize = 2_000;
 
 /// Controlled errors never include source paths, identities or parse excerpts.
 #[derive(Debug, thiserror::Error)]
@@ -171,6 +177,12 @@ struct Snapshot {
     events: BTreeMap<String, Option<Counts>>,
     #[serde(default)]
     source_inputs: BTreeMap<String, u64>,
+    /// When and where each accepted response was observed, keyed like `events`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    timeline: BTreeMap<String, Point>,
+    /// Compactions, keyed by a digest of their source and position.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    compactions: BTreeMap<String, Compaction>,
     excluded: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     discarded: BTreeSet<String>,
@@ -185,6 +197,79 @@ struct Checkpoint {
     prefix: String,
     discard_tail: bool,
     uncertain: bool,
+    /// Latest model and context window seen in this source, for responses read later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window: Option<u64>,
+}
+/// Content-free context for one accepted response.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    /// UTC minute the response was observed, RFC 3339.
+    pub at: String,
+    /// Keyed digest of the source file; equal for responses of one session, unlinkable to it.
+    pub session: String,
+    /// Model label, when the client recorded it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Context window the client reported, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    /// A subagent produced this response, not the main conversation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub agent: bool,
+}
+/// One compaction of a conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compaction {
+    /// UTC minute of the compaction, RFC 3339.
+    pub at: String,
+    /// Same session digest as the responses around it.
+    pub session: String,
+    /// Context size before compacting, when the client reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+    /// Context size after compacting, when the client reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<u64>,
+    /// Triggered automatically rather than by the user, when reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automatic: Option<bool>,
+}
+/// One accepted response with its context, for charts of context use over time.
+#[derive(Debug, Serialize)]
+pub struct TimelinePoint {
+    /// When, where and with what model the response was observed.
+    #[serde(flatten)]
+    pub point: Point,
+    /// The response's counts.
+    pub counts: Counts,
+}
+/// Content-free per-response timeline and compactions, oldest first.
+#[derive(Debug, Serialize)]
+pub struct Timeline {
+    /// Timeline schema version.
+    pub schema: u32,
+    /// Adapter label, as in the status report.
+    pub adapter: &'static str,
+    /// Separate transcript consent state.
+    pub enabled: bool,
+    /// Accepted responses; conflicting ones are left out.
+    pub points: Vec<TimelinePoint>,
+    /// Compactions, oldest first.
+    pub compactions: Vec<Compaction>,
+}
+/// RFC 3339 UTC time truncated to the minute.
+fn minute(at: time::OffsetDateTime) -> Result<String, Error> {
+    let at = at.to_offset(time::UtcOffset::UTC);
+    at.replace_second(0)
+        .and_then(|t| t.replace_nanosecond(0))
+        .map_err(|_| Error::State)?
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(|_| Error::State)
 }
 fn now() -> Result<String, Error> {
     time::OffsetDateTime::now_utc()
@@ -232,6 +317,71 @@ impl Snapshot {
             }
         }
         Ok(report)
+    }
+    /// Adds the response's timeline point the first time it is accepted.
+    fn place(
+        &mut self,
+        identity: &str,
+        at: time::OffsetDateTime,
+        mut point: Point,
+    ) -> Result<(), Error> {
+        let id = store::digest(&self.key, b"response", identity.as_bytes())?;
+        if self.events.contains_key(&id) && !self.timeline.contains_key(&id) {
+            point.at = minute(at)?;
+            self.timeline.insert(id, point);
+        }
+        Ok(())
+    }
+    /// Keeps a compaction once, by the client's own identity for it.
+    fn compacted(
+        &mut self,
+        identity: &str,
+        at: time::OffsetDateTime,
+        mut entry: Compaction,
+    ) -> Result<(), Error> {
+        let id = store::digest(&self.key, b"compaction", identity.as_bytes())?;
+        entry.at = minute(at)?;
+        self.compactions.entry(id).or_insert(entry);
+        Ok(())
+    }
+    /// Drops the oldest compactions beyond the cap, once per refresh.
+    fn trim_compactions(&mut self) {
+        let excess = self.compactions.len().saturating_sub(MAX_COMPACTIONS);
+        if excess == 0 {
+            return;
+        }
+        let mut order: Vec<_> = self
+            .compactions
+            .iter()
+            .map(|(id, c)| (c.at.clone(), id.clone()))
+            .collect();
+        order.sort();
+        for (_, id) in order.into_iter().take(excess) {
+            self.compactions.remove(&id);
+        }
+    }
+    fn timeline(&self) -> Timeline {
+        let mut points: Vec<_> = self
+            .timeline
+            .iter()
+            .filter_map(|(id, point)| {
+                let counts = (*self.events.get(id)?)?;
+                Some(TimelinePoint {
+                    point: point.clone(),
+                    counts,
+                })
+            })
+            .collect();
+        points.sort_by(|a, b| a.point.at.cmp(&b.point.at));
+        let mut compactions: Vec<_> = self.compactions.values().cloned().collect();
+        compactions.sort_by(|a, b| a.at.cmp(&b.at));
+        Timeline {
+            schema: 1,
+            adapter: self.client.adapter(),
+            enabled: self.enabled,
+            points,
+            compactions,
+        }
     }
     #[cfg(test)]
     fn observe(&mut self, identity: &str, counts: Counts) -> Result<(), Error> {
@@ -300,6 +450,23 @@ pub fn status_read_only_for(paths: &KedvioPaths, client: Client) -> Result<Repor
     }
 }
 
+/// Reads the per-response timeline from private state without opening any source.
+///
+/// # Errors
+/// Rejects linked, malformed or oversized private snapshots.
+pub fn timeline_for(paths: &KedvioPaths, client: Client) -> Result<Timeline, Error> {
+    Ok(match store::read_snapshot(paths, client)? {
+        Some(snapshot) => snapshot.timeline(),
+        None => Timeline {
+            schema: 1,
+            adapter: client.adapter(),
+            enabled: false,
+            points: Vec::new(),
+            compactions: Vec::new(),
+        },
+    })
+}
+
 /// Grants separate consent for one explicit root and an explicit history choice.
 /// Re-enabling preserves checkpoints; changing root/history requires explicit reset.
 pub fn enable(paths: &KedvioPaths, root: &Path, history: History) -> Result<Report, Error> {
@@ -328,7 +495,7 @@ fn enable_in_store(
             let mut key = [0u8; 32];
             getrandom::fill(&mut key).map_err(|_| Error::State)?;
             Snapshot {
-                schema: 1,
+                schema: 2,
                 client,
                 key: hex::encode(key),
                 root: String::new(),
@@ -338,6 +505,8 @@ fn enable_in_store(
                 refreshed_at: None,
                 events: BTreeMap::new(),
                 source_inputs: BTreeMap::new(),
+                timeline: BTreeMap::new(),
+                compactions: BTreeMap::new(),
                 excluded: BTreeSet::new(),
                 discarded: BTreeSet::new(),
                 sources: BTreeMap::new(),
@@ -443,6 +612,8 @@ pub(crate) fn apply_reviewed(
                 snapshot.discarded.extend(snapshot.events.keys().cloned());
                 snapshot.events.clear();
                 snapshot.source_inputs.clear();
+                snapshot.timeline.clear();
+                snapshot.compactions.clear();
                 snapshot.coverage = Coverage::default();
                 snapshot.refreshed_at = None;
             }

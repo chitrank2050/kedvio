@@ -1,23 +1,49 @@
 //! Final assistant-message usage from Claude Code transcripts, for any well-formed version.
 use super::{
     Counts,
-    native::{Invalid, Record},
+    native::{Invalid, Observation, Record},
 };
 use serde::Deserialize;
 #[derive(Deserialize)]
 struct Header {
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default)]
+    subtype: Option<String>,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Boundary {
+    timestamp: Option<String>,
+    #[serde(default)]
+    uuid: Option<String>,
+    #[serde(default)]
+    compact_metadata: Option<CompactMetadata>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompactMetadata {
+    #[serde(default)]
+    trigger: Option<String>,
+    #[serde(default)]
+    pre_tokens: Option<u64>,
+    #[serde(default)]
+    post_tokens: Option<u64>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Assistant {
     version: String,
     timestamp: Option<String>,
+    #[serde(default)]
+    is_sidechain: Option<bool>,
     message: Message,
 }
 #[derive(Deserialize)]
 struct Message {
     id: String,
+    #[serde(default)]
+    model: Option<String>,
     stop_reason: Option<String>,
     usage: Usage,
 }
@@ -31,6 +57,24 @@ struct Usage {
 pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     super::validation::validate(line)?;
     let h: Header = serde_json::from_slice(line).map_err(|_| Invalid)?;
+    if h.kind == "system" && h.subtype.as_deref() == Some("compact_boundary") {
+        let Ok(b) = serde_json::from_slice::<Boundary>(line) else {
+            return Ok(Record::Ignored);
+        };
+        let m = b.compact_metadata;
+        let size = |n: Option<u64>| n.filter(|n| *n <= i64::MAX as u64);
+        return Ok(Record::Compaction {
+            identity: b.uuid.filter(|id| !id.is_empty() && id.len() <= 256),
+            at: super::native::timestamp(b.timestamp.as_deref()),
+            before: size(m.as_ref().and_then(|m| m.pre_tokens)),
+            after: size(m.as_ref().and_then(|m| m.post_tokens)),
+            automatic: m.and_then(|m| m.trigger).and_then(|t| match t.as_str() {
+                "auto" => Some(true),
+                "manual" => Some(false),
+                _ => None,
+            }),
+        });
+    }
     if h.kind != "assistant" {
         return Ok(Record::Ignored);
     }
@@ -85,14 +129,13 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         output: u.output_tokens,
     };
     super::native::validate_counts(c)?;
-    let timestamp = a.timestamp.as_deref().and_then(|t| {
-        time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()
-    });
-    Ok(Record::Usage(
-        m.id,
-        c,
-        timestamp,
-        u.input_tokens.ok_or(Invalid)?,
+    Ok(Record::Usage(Observation {
+        id: m.id,
+        counts: c,
+        at: super::native::timestamp(a.timestamp.as_deref()),
+        source_input: u.input_tokens.ok_or(Invalid)?,
         tested,
-    ))
+        model: super::native::model_label(m.model.as_deref()),
+        agent: a.is_sidechain == Some(true),
+    }))
 }

@@ -131,6 +131,11 @@ fn read(root: &Root, path: &Path, limit: usize) -> Result<Option<Vec<u8>>, Error
 fn source_id(s: &Snapshot, path: &Path) -> Result<String, Error> {
     super::store::digest(&s.key, b"source", path.as_os_str().as_bytes())
 }
+/// Stand-in for a source's session: its own keyed digest, unrelated to the checkpoint key.
+fn session_id(s: &Snapshot, path: &Path) -> Result<String, Error> {
+    let digest = super::store::digest(&s.key, b"session", path.as_os_str().as_bytes())?;
+    Ok(digest.chars().take(16).collect())
+}
 pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     let (files, skipped) = root.discover()?;
     // Consent never silently grants historical reads for files too large to baseline.
@@ -139,13 +144,24 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     for path in files {
         let bytes = read(root, &path, 4 * MAX_FILE - total)?.ok_or(Error::Capacity)?;
         total += bytes.len();
+        // Responses after consent in this file still need the model and window named before it.
+        let mut model = None;
+        let mut window = None;
         for (index, line) in bytes.split_inclusive(|b| *b == b'\n').enumerate() {
             if index >= 20_000 {
                 return Err(Error::Capacity);
             }
             if line.ends_with(b"\n") && line.len() <= MAX_RECORD {
-                if let Ok(Record::Usage(identity, _, _, _, _)) = native::parse_for(s.client, line) {
-                    let id = super::store::digest(&s.key, b"response", identity.as_bytes())?;
+                if let Ok(Record::Context {
+                    model: named,
+                    window: reported,
+                }) = native::parse_for(s.client, line)
+                {
+                    model = named.or(model);
+                    window = reported.or(window);
+                }
+                if let Ok(Record::Usage(observation)) = native::parse_for(s.client, line) {
+                    let id = super::store::digest(&s.key, b"response", observation.id.as_bytes())?;
                     if !s.excluded.contains(&id)
                         && s.excluded.len() + s.events.len() + s.discarded.len()
                             >= super::MAX_EVENTS
@@ -164,6 +180,8 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 prefix: hash(&s.key, &bytes)?,
                 discard_tail: !bytes.is_empty() && !bytes.ends_with(b"\n"),
                 uncertain: false,
+                model,
+                window,
             },
         );
     }
@@ -180,6 +198,18 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.cursor = 0;
         return Ok(());
     }
+    // History "new" counts only what happened after consent.
+    let consent = if s.history == History::New {
+        Some(
+            time::OffsetDateTime::parse(
+                &s.consent_at,
+                &time::format_description::well_known::Rfc3339,
+            )
+            .map_err(|_| Error::State)?,
+        )
+    } else {
+        None
+    };
     let count = files.len().min(FILES_PER_REFRESH);
     s.coverage.backlog = files.len() - count;
     let start = s.cursor % files.len();
@@ -233,6 +263,10 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         }
         let mut end = offset;
         let mut discard = prior.is_some_and(|c| c.discard_tail);
+        let mut model = prior.and_then(|c| c.model.clone());
+        let mut window = prior.and_then(|c| c.window);
+        // Unlinkable stand-in for the session: responses of one source share it.
+        let session = session_id(s, path)?;
         let mut records = 0;
         for line in bytes[offset..].split_inclusive(|b| *b == b'\n') {
             if !line.ends_with(b"\n") {
@@ -253,15 +287,10 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 continue;
             }
             match native::parse_for(s.client, line) {
-                Ok(Record::Usage(id, counts, observed_at, source_input, tested)) => {
-                    untested |= !tested;
-                    if s.history == History::New {
-                        let consent = time::OffsetDateTime::parse(
-                            &s.consent_at,
-                            &time::format_description::well_known::Rfc3339,
-                        )
-                        .map_err(|_| Error::State)?;
-                        match observed_at {
+                Ok(Record::Usage(o)) => {
+                    untested |= !o.tested;
+                    if let Some(consent) = consent {
+                        match o.at {
                             Some(t) if t >= consent => (),
                             Some(_) => continue,
                             None => {
@@ -270,7 +299,47 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             }
                         }
                     }
-                    s.observe_input(&id, counts, source_input)?;
+                    s.observe_input(&o.id, o.counts, o.source_input)?;
+                    if let Some(at) = o.at {
+                        let point = super::Point {
+                            at: String::new(),
+                            session: session.clone(),
+                            model: o.model.or_else(|| model.clone()),
+                            window,
+                            agent: o.agent,
+                        };
+                        s.place(&o.id, at, point)?;
+                    }
+                }
+                Ok(Record::Context {
+                    model: named,
+                    window: reported,
+                }) => {
+                    model = named.or(model);
+                    window = reported.or(window);
+                }
+                Ok(Record::Compaction {
+                    identity,
+                    at,
+                    before,
+                    after,
+                    automatic,
+                }) => {
+                    let after_consent = |t: &time::OffsetDateTime| consent.is_none_or(|c| *t >= c);
+                    if let Some(time) = at.filter(after_consent) {
+                        // The client's identity survives copies into other files; a position
+                        // is the fallback.
+                        let position =
+                            identity.unwrap_or_else(|| format!("{id}:{}", end - line.len()));
+                        let entry = super::Compaction {
+                            at: String::new(),
+                            session: session.clone(),
+                            before,
+                            after,
+                            automatic,
+                        };
+                        s.compacted(&position, time, entry)?;
+                    }
                 }
                 Ok(Record::Unsupported) => s.coverage.unsupported += 1,
                 Ok(Record::Meta {
@@ -290,6 +359,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 prefix: hash(&s.key, &bytes[..end])?,
                 discard_tail: discard,
                 uncertain: false,
+                model,
+                window,
             },
         );
         s.coverage.rejected += rejected;
@@ -297,5 +368,6 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.coverage.untested += u64::from(untested);
     }
     s.cursor = (start + count) % files.len();
+    s.trim_compactions();
     Ok(())
 }

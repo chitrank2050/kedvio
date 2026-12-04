@@ -271,11 +271,25 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
     }
     super::validation::validate_sized(bytes, MAX_STATE).map_err(|_| Error::State)?;
     let mut s: Snapshot = serde_json::from_slice(bytes).map_err(|_| Error::State)?;
-    if s.schema != 1
+    // Schema 1 predates the timeline; it reads as 2 with an empty timeline and is written back
+    // as 2, which earlier Kedvio versions reject (downgrading needs a reset).
+    if !(1..=2).contains(&s.schema)
         || s.client != client
         || s.events.len() + s.excluded.len() + s.discarded.len() > super::MAX_EVENTS
         || s.sources.len() > super::MAX_SOURCES
         || s.root.len() != 64
+    {
+        return Err(Error::State);
+    }
+    s.schema = 2;
+    let label = |text: &Option<String>| text.as_ref().is_some_and(|t| t.is_empty() || t.len() > 64);
+    if s.compactions.len() > super::MAX_COMPACTIONS
+        || s.timeline.keys().any(|id| !s.events.contains_key(id))
+        || s.timeline
+            .values()
+            .any(|p| p.session.len() != 16 || label(&p.model))
+        || s.compactions.values().any(|c| c.session.len() != 16)
+        || s.sources.values().any(|c| label(&c.model))
     {
         return Err(Error::State);
     }

@@ -177,6 +177,9 @@ fn manage_transcripts(
             transcripts::status_for(paths, client).map_err(KedvioError::Transcript)?,
             json,
         ),
+        Action::Timeline { since, json } => {
+            return print_timeline(paths, client, since.as_deref(), json);
+        }
         Action::Refresh { root, json } => (
             transcripts::refresh_for(paths, &root, client).map_err(KedvioError::Transcript)?,
             json,
@@ -234,6 +237,57 @@ fn manage_transcripts(
         );
         println!("Coverage: {}", serde_json::to_string(&report.coverage)?);
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn print_timeline(
+    paths: &KedvioPaths,
+    client: crate::metrics::transcripts::Client,
+    since: Option<&str>,
+    json: bool,
+) -> Result<(), KedvioError> {
+    let mut timeline = crate::metrics::transcripts::timeline_for(paths, client)
+        .map_err(KedvioError::Transcript)?;
+    if let Some(since) = since {
+        let format = &time::format_description::well_known::Rfc3339;
+        // Times are kept to the minute, so the cutoff is too: a response at 12:00:45 is kept
+        // for --since 12:00:30.
+        let cutoff = time::OffsetDateTime::parse(since, format)
+            .ok()
+            .and_then(|t| t.replace_second(0).ok())
+            .and_then(|t| t.replace_nanosecond(0).ok())
+            .ok_or_else(|| KedvioError::Other("--since needs an RFC 3339 time".into()))?;
+        let keep = |at: &str| time::OffsetDateTime::parse(at, format).is_ok_and(|t| t >= cutoff);
+        timeline.points.retain(|p| keep(&p.point.at));
+        timeline.compactions.retain(|c| keep(&c.at));
+    }
+    if json {
+        println!("{}", serde_json::to_string(&timeline)?);
+        return Ok(());
+    }
+    let sessions: std::collections::BTreeSet<_> =
+        timeline.points.iter().map(|p| &p.point.session).collect();
+    let peak = timeline.points.iter().filter_map(|p| p.counts.input).max();
+    println!(
+        "Transcript timeline ({}): {}",
+        timeline.adapter,
+        if timeline.enabled {
+            "enabled"
+        } else {
+            "disabled"
+        }
+    );
+    println!(
+        "Responses: {} across {} sessions; compactions: {}",
+        timeline.points.len(),
+        sessions.len(),
+        timeline.compactions.len()
+    );
+    println!(
+        "Largest context: {}",
+        peak.map_or_else(|| "unknown".to_string(), |n| format!("{n} tokens"))
+    );
     Ok(())
 }
 
