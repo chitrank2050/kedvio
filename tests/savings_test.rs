@@ -87,8 +87,66 @@ fn text_report_snapshot_covers_table_and_unavailable_measurements() {
     let report = SavingsReport::from_events(&[&measured]);
     assert_eq!(
         report.render_text(),
-        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Bytes saved: unavailable (no validated output comparison)\n  Estimated tokens saved: 15\n  Estimated USD saved: $0.0000 (@ $3.00/1M tokens)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): not requested\n  RTK estimated input tokens: unavailable\n  RTK estimated output tokens: unavailable\n  RTK estimated tokens saved: unavailable\n  RTK estimated USD saved: unavailable\n  RTK estimated average savings: unavailable\n  Measured input tokens: unavailable\n  Measured output tokens: unavailable\n  Failed open: 1\n"
+        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Estimated tokens saved: 15\n  Estimated USD saved: $0.0000 (@ $3.00/1M tokens)\n  RTK: not requested (add --include-rtk)\n  Failed open: 1\n  Not measured: bytes saved (no validated output comparison), RTK bytes saved (the rewrite hook has no output), measured input tokens, measured output tokens\n"
     );
+}
+
+#[test]
+fn text_events_line_explains_what_is_left_out() {
+    let fold = event("outline", "claude", 80, 20, false);
+    let call = event("mcp", "claude", 400, 0, false);
+    let compact = event("schema_compact", "codex", 900, 300, false);
+    let text = SavingsReport::from_events(&[&fold, &call, &compact]).render_text();
+    assert!(
+        text.contains("\n  Events: 1 of 3 recorded (MCP tool calls and configuration compaction aren't savings)\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn text_report_has_no_unavailable_lines() {
+    let text = SavingsReport::from_events(&[]).render_text();
+    assert!(
+        !text.lines().any(|line| line.ends_with("unavailable")),
+        "{text}"
+    );
+    assert_eq!(text.matches("Not measured:").count(), 1, "{text}");
+    assert!(text.contains("savings ratio"), "{text}");
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.trim_start().starts_with("RTK"))
+            .count(),
+        1,
+        "{text}"
+    );
+}
+
+#[test]
+fn json_report_keeps_its_fields() {
+    let fold = event("outline", "claude", 80, 20, false);
+    let call = event("mcp", "claude", 400, 0, false);
+    let value = serde_json::to_value(SavingsReport::from_events(&[&fold, &call])).unwrap();
+    assert_eq!(value["event_count"], 1);
+    assert!(value.get("recorded_events").is_none());
+    let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+    let mut expected = [
+        "ledger_status",
+        "event_count",
+        "input_bytes",
+        "output_bytes",
+        "savings_ratio_percent",
+        "bytes_saved",
+        "estimated_tokens_saved",
+        "estimated_usd_saved",
+        "cost_per_million",
+        "measured_input_tokens",
+        "measured_output_tokens",
+        "failed_open_events",
+        "rtk_bytes_saved",
+        "rtk_summary",
+    ];
+    expected.sort_unstable();
+    assert_eq!(keys, expected);
 }
 
 #[test]

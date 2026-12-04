@@ -465,10 +465,6 @@ fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLe
     }
 }
 
-fn format_optional_count(value: Option<u64>) -> String {
-    value.map_or_else(|| "unavailable".into(), |count| count.to_string())
-}
-
 fn normalize_filter_timestamp(
     value: Option<&str>,
     flag: &str,
@@ -494,6 +490,29 @@ mod tests {
         RtkSummaryStatus, SavingsLedgerStatus, load_report_ledger, load_rtk_summary,
         normalize_filter_timestamp,
     };
+
+    #[test]
+    fn text_lists_rtk_estimates_and_names_the_missing_one() {
+        let report = super::SavingsReport::from_events(&[]).with_rtk_summary(super::RtkSummary {
+            status: RtkSummaryStatus::Available,
+            estimated_input_tokens: Some(1_000),
+            estimated_output_tokens: Some(200),
+            estimated_tokens_saved: Some(800),
+            average_savings_percent: None,
+            ..super::RtkSummary::default()
+        });
+        let text = report.render_text();
+        assert!(
+            text.contains("\n  RTK estimated tokens saved: 800\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\n  RTK estimated USD saved: $0.0024\n"),
+            "{text}"
+        );
+        assert!(!text.contains("RTK estimated average savings:"), "{text}");
+        assert!(text.contains(", RTK estimated average savings"), "{text}");
+    }
 
     #[test]
     fn date_filter_requires_rfc3339_and_normalizes_offset_to_utc() {
@@ -745,6 +764,10 @@ pub struct SavingsReport {
     pub ledger_status: SavingsLedgerStatus,
     /// Number of matching events.
     pub event_count: usize,
+    /// Matching events before MCP tool calls and configuration compaction are left out; text
+    /// output only, so the JSON shape doesn't change.
+    #[serde(skip)]
+    pub recorded_events: usize,
     /// Total input bytes.
     pub input_bytes: u64,
     /// Total output bytes.
@@ -809,6 +832,7 @@ impl SavingsLedgerStatus {
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
+        let recorded_events = events.len();
         // Older configuration compaction records measured disk bytes, not model input, and MCP
         // tool calls record what a response added, not a saving. Keep both in the ledger while
         // excluding them from savings estimates.
@@ -856,6 +880,7 @@ impl SavingsReport {
                 SavingsLedgerStatus::Available
             },
             event_count: events.len(),
+            recorded_events,
             input_bytes,
             output_bytes,
             savings_ratio_percent,
@@ -911,36 +936,122 @@ impl SavingsReport {
     }
 
     fn render_summary_text(&self) -> String {
-        format!(
-            "Kedvio Savings Report\n  Ledger: {}\n  Events: {}\n  Recorded input bytes (excluding RTK): {}\n  Recorded output bytes (excluding RTK): {}\n  Savings ratio: {}\n  Bytes saved: unavailable (no validated output comparison)\n  Estimated tokens saved: {}\n  Estimated USD saved: {} (@ ${:.2}/1M tokens)\n  RTK bytes saved: unavailable (rewrite hook has no output)\n  RTK summary (global; independent of Kedvio filters): {}\n  RTK estimated input tokens: {}\n  RTK estimated output tokens: {}\n  RTK estimated tokens saved: {}\n  RTK estimated USD saved: {}\n  RTK estimated average savings: {}\n  Measured input tokens: {}\n  Measured output tokens: {}\n  Failed open: {}\n",
-            self.ledger_status.as_str(),
-            self.event_count,
-            self.input_bytes,
-            self.output_bytes,
+        let mut lines = vec![
+            "Kedvio Savings Report".to_string(),
+            format!("Ledger: {}", self.ledger_status.as_str()),
+        ];
+        lines.push(if self.recorded_events > self.event_count {
+            format!(
+                "Events: {} of {} recorded (MCP tool calls and configuration compaction aren't savings)",
+                self.event_count, self.recorded_events
+            )
+        } else {
+            format!("Events: {}", self.event_count)
+        });
+        lines.push(format!(
+            "Recorded input bytes (excluding RTK): {}",
+            self.input_bytes
+        ));
+        lines.push(format!(
+            "Recorded output bytes (excluding RTK): {}",
+            self.output_bytes
+        ));
+        // Values that weren't measured are named once at the end instead of a line each.
+        let mut missing = Vec::new();
+        let mut line = |label: &str, value: Option<String>, lines: &mut Vec<String>| match value {
+            Some(value) => lines.push(format!("{label}: {value}")),
+            // Lower-case the first word for the list, but keep an acronym such as RTK or USD.
+            None => missing.push(match label.split_once(' ') {
+                Some((first, rest)) if first.chars().all(|c| c.is_ascii_uppercase()) => {
+                    format!("{first} {rest}")
+                }
+                _ => {
+                    let mut chars = label.chars();
+                    chars.next().map_or_else(String::new, |first| {
+                        first.to_lowercase().chain(chars).collect()
+                    })
+                }
+            }),
+        };
+        line(
+            "Savings ratio",
             self.savings_ratio_percent
-                .map_or_else(|| "unavailable".into(), |value| format!("{value:.1}%")),
-            format_optional_count(self.estimated_tokens_saved),
+                .map(|value| format!("{value:.1}%")),
+            &mut lines,
+        );
+        line(
+            "Estimated tokens saved",
+            self.estimated_tokens_saved.map(|value| value.to_string()),
+            &mut lines,
+        );
+        line(
+            "Estimated USD saved",
             self.estimated_usd_saved
-                .map_or_else(|| "unavailable".into(), |val| format!("${val:.4}")),
-            self.cost_per_million,
-            match self.rtk_summary.status {
-                RtkSummaryStatus::NotRequested => "not requested",
-                RtkSummaryStatus::Available => "available",
-                RtkSummaryStatus::Unavailable => "unavailable",
-            },
-            format_optional_count(self.rtk_summary.estimated_input_tokens),
-            format_optional_count(self.rtk_summary.estimated_output_tokens),
-            format_optional_count(self.rtk_summary.estimated_tokens_saved),
-            self.rtk_summary
-                .estimated_usd_saved
-                .map_or_else(|| "unavailable".into(), |val| format!("${val:.4}")),
-            self.rtk_summary
-                .average_savings_percent
-                .map_or_else(|| "unavailable".into(), |value| format!("{value:.1}%")),
-            format_optional_count(self.measured_input_tokens),
-            format_optional_count(self.measured_output_tokens),
-            self.failed_open_events,
-        )
+                .map(|value| format!("${value:.4} (@ ${:.2}/1M tokens)", self.cost_per_million)),
+            &mut lines,
+        );
+        match self.rtk_summary.status {
+            RtkSummaryStatus::NotRequested => {
+                lines.push("RTK: not requested (add --include-rtk)".into());
+            }
+            RtkSummaryStatus::Unavailable => lines.push("RTK: unavailable".into()),
+            RtkSummaryStatus::Available => {
+                lines.push("RTK summary (global; independent of Kedvio filters): available".into());
+                let rtk = &self.rtk_summary;
+                let count = |value: Option<u64>| value.map(|value| value.to_string());
+                line(
+                    "RTK estimated input tokens",
+                    count(rtk.estimated_input_tokens),
+                    &mut lines,
+                );
+                line(
+                    "RTK estimated output tokens",
+                    count(rtk.estimated_output_tokens),
+                    &mut lines,
+                );
+                line(
+                    "RTK estimated tokens saved",
+                    count(rtk.estimated_tokens_saved),
+                    &mut lines,
+                );
+                line(
+                    "RTK estimated USD saved",
+                    rtk.estimated_usd_saved.map(|value| format!("${value:.4}")),
+                    &mut lines,
+                );
+                line(
+                    "RTK estimated average savings",
+                    rtk.average_savings_percent
+                        .map(|value| format!("{value:.1}%")),
+                    &mut lines,
+                );
+            }
+        }
+        let count = |value: Option<u64>| value.map(|value| value.to_string());
+        line(
+            "Measured input tokens",
+            count(self.measured_input_tokens),
+            &mut lines,
+        );
+        line(
+            "Measured output tokens",
+            count(self.measured_output_tokens),
+            &mut lines,
+        );
+        lines.push(format!("Failed open: {}", self.failed_open_events));
+        let mut not_measured = vec![
+            "bytes saved (no validated output comparison)".to_string(),
+            "RTK bytes saved (the rewrite hook has no output)".to_string(),
+        ];
+        not_measured.extend(missing);
+        lines.push(format!("Not measured: {}", not_measured.join(", ")));
+        let mut text = lines[0].clone();
+        for line in &lines[1..] {
+            text.push_str("\n  ");
+            text.push_str(line);
+        }
+        text.push('\n');
+        text
     }
 
     /// Renders the machine-readable offline report as pretty JSON.
