@@ -4,7 +4,7 @@ description: "Storage Layout & Privacy Guarantees usage, behavior and limits for
 slug: "concepts/storage-and-privacy"
 ---
 
-Kedvio separates ordinary installation state and configuration backups from opt-in aggregate metrics, output optimization and per-client transcript ingestion. Setup does not enable transcript ingestion or output artifact collection. The explicitly selected conservative preset enables local aggregate metrics. Separately selected Codebase Memory maintains its own code index and daemon state; those are not Kedvio aggregate metrics. It is excluded from the recommended bundle, and its detached local daemon is disclosed before apply. Disabling its client registration does not promise deletion of upstream state or immediate daemon shutdown. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
+Kedvio separates ordinary installation state and configuration backups from opt-in aggregate metrics, output optimization and per-client transcript ingestion. Setup does not enable transcript ingestion or output artifact collection. The explicitly selected focused preset enables local aggregate metrics. Separately selected Codebase Memory maintains its own code index and daemon state; those are not Kedvio aggregate metrics. It is excluded from the recommended bundle, and its detached local daemon is disclosed before apply. Disabling its client registration does not promise deletion of upstream state or immediate daemon shutdown. Setup/update and selected managed tools can use the network; local processing does not make every integration offline.
 
 ---
 

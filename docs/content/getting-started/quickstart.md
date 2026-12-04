@@ -70,7 +70,7 @@ kedvio setup --preset recommended
 
 The recommended bundle excludes Codebase Memory. Add `--client claude`, `--client codex` or `--client opencode` to both commands to target one client.
 
-The source branch also supports `full` and `conservative`; check `kedvio setup --help` before using them. The [setup reference](../reference/cli.md#kedvio-setup) is the canonical description of each preset and its side effects. Transcript ingestion always requires separate consent.
+The source branch also supports `full` and `focused`; check `kedvio setup --help` before using them. The [setup reference](../reference/cli.md#kedvio-setup) is the canonical description of each preset and its side effects. Transcript ingestion always requires separate consent.
 
 To match an existing client, inspect `kedvio status` and `kedvio mcp list` first. Install only missing tools with `--tools` and the target `--client`, then match each MCP server's enabled state. Matching tools does not require enabling the target client's output optimizer.
 

@@ -299,6 +299,10 @@ fn plan_parses() {
             ref preset
         }) if c == "codex" && preset == "conservative"
     ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "setup", "--preset", "focused", "--dry-run"]),
+        Ok(Command::Setup { preset: Some(ref preset), .. }) if preset == "focused"
+    ));
 }
 
 #[test]
