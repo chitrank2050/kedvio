@@ -61,7 +61,12 @@ impl Document {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}\n".into(),
             Err(e) => return Err(e.into()),
         };
-        let doc = Self::parse(&text)?;
+        // An empty file holds no settings, the same as a missing one; clients create them so.
+        let doc = if text.trim().is_empty() {
+            Self::parse("{}\n")?
+        } else {
+            Self::parse(&text)?
+        };
         Ok((text, doc))
     }
     /// Parses JSON with comments/trailing commas, without permissive JSON5 syntax.
@@ -166,5 +171,26 @@ fn input(value: &Value) -> CstInputValue {
         Value::Object(v) => {
             CstInputValue::Object(v.iter().map(|(k, v)| (k.clone(), input(v))).collect())
         }
+    }
+}
+
+#[cfg(test)]
+mod empty_file_tests {
+    use super::Document;
+
+    #[test]
+    fn an_empty_or_blank_file_reads_as_an_empty_object() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        for (name, text) in [("empty.json", ""), ("blank.json", " \n\t\n")] {
+            let path = temp.path().join(name);
+            std::fs::write(&path, text)?;
+            let (read, document) = Document::read(&path)?;
+            assert_eq!(read, text, "the original text is kept for change detection");
+            assert_eq!(document.get("servers", "kedvio")?, None);
+        }
+        let path = temp.path().join("broken.json");
+        std::fs::write(&path, "{")?;
+        assert!(Document::read(&path).is_err());
+        Ok(())
     }
 }

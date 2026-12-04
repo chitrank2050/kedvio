@@ -7,7 +7,7 @@ use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAda
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::core::version::label;
-use crate::health::doctor::diagnose;
+use crate::health::doctor::{DoctorReport, diagnose};
 use crate::health::drift::DriftKind;
 
 /// Executes the `kedvio doctor` command using default paths and adapters.
@@ -28,7 +28,11 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     let shell_manager = ShellManager::from_paths(paths)?;
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
-    run_with_adapters(paths, &adapters, &shell_manager, json)
+    let mut report = diagnose(paths, &adapters, &shell_manager)?;
+    report.issues.extend(crate::commands::mcp::scoped::drift(
+        &crate::commands::mcp::McpClientAdapters::new(paths),
+    ));
+    print(&report, json)
 }
 
 /// Executes the `kedvio doctor` command with explicit client adapters and shell manager.
@@ -42,8 +46,10 @@ pub fn run_with_adapters(
     shell_manager: &ShellManager,
     json: bool,
 ) -> Result<(), KedvioError> {
-    let report = diagnose(paths, adapters, shell_manager)?;
+    print(&diagnose(paths, adapters, shell_manager)?, json)
+}
 
+fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
     if json {
         let json_output = serde_json::to_string_pretty(&report)
             .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
@@ -79,7 +85,14 @@ pub fn run_with_adapters(
 
     println!("Tools:");
     for tool in &report.tools {
-        if tool.healthy {
+        if tool.healthy && !tool.disabled_clients.is_empty() {
+            let ver = label(tool.version.as_deref().unwrap_or("unknown"));
+            println!(
+                "  ○ {} ({ver}, disabled: {})",
+                tool.name,
+                tool.disabled_clients.join(", ")
+            );
+        } else if tool.healthy {
             let ver = label(tool.version.as_deref().unwrap_or("unknown"));
             println!("  ✓ {} ({ver})", tool.name);
         } else if tool.installed {

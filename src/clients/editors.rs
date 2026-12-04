@@ -97,7 +97,11 @@ impl EditorAdapter {
             return Ok(None);
         }
         // Receipt files are private JSON written by this adapter, with the same bounded reader.
-        let (_, document) = JsonDocument::read(&path)?;
+        // An empty one is damaged, not an empty record.
+        let (text, document) = JsonDocument::read(&path)?;
+        if text.trim().is_empty() {
+            return Err(conflict());
+        }
         document.get("entry", "value")
     }
     fn encoded(&self, entry: &McpEntry) -> Result<Value, KedvioError> {
@@ -122,6 +126,22 @@ impl EditorAdapter {
         }
 
         Ok(value)
+    }
+    /// Why the client's configuration file cannot be read, if it cannot.
+    pub fn unreadable(&self) -> Option<&'static str> {
+        match self.read() {
+            Ok(_) => None,
+            Err(_) if std::fs::metadata(self.path()).is_ok_and(|m| m.len() > 1024 * 1024) => {
+                Some("is larger than Kedvio reads (1 MiB)")
+            }
+            Err(_) => Some("cannot be read or is not valid"),
+        }
+    }
+    /// Whether Kedvio recorded writing entry `id` to this client.
+    pub fn owns(&self, id: &str) -> bool {
+        self.receipt(id)
+            .and_then(|path| Ok(path.try_exists()?))
+            .unwrap_or(false)
     }
     /// Returns the exact receipt-matched snapshot, without re-reading an executable afterward.
     pub fn verified_entry(&self, id: &str) -> Result<McpEntry, KedvioError> {

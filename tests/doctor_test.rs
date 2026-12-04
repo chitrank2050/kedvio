@@ -654,6 +654,8 @@ fn disabled_mcp_entries_are_not_repaired_but_deleted_entries_are() {
                 "{client}/{tool}: {:?}",
                 report.issues
             );
+            let health = report.tools.iter().find(|t| t.id == tool).unwrap();
+            assert_eq!(health.disabled_clients, vec![client.to_string()]);
             apply_repairs(&paths, &stale_repairs, &[adapter], &shell).unwrap();
             assert!(adapter.read_mcp_entry(tool).unwrap().is_none());
             run_with_adapters(
@@ -755,4 +757,72 @@ fn enabling_an_externally_restored_registration_clears_disablement() {
                 .any(|i| i.component == format!("{client}_mcp"))
         );
     }
+}
+
+#[test]
+fn opencode_servers_turned_off_in_its_config_are_disabled_not_drift() {
+    use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let clients = McpClientAdapters::with_home(home, &paths);
+    mock_installed_mcp_tool(&paths, "serena", "1.7.0", &clients.opencode);
+    let report = diagnose(&paths, &[&clients.opencode], &shell).unwrap();
+    let health = report.tools.iter().find(|t| t.id == "serena").unwrap();
+    assert!(health.disabled_clients.is_empty());
+
+    run_with_adapters(
+        &paths,
+        McpAction::Disable {
+            tool: "serena".into(),
+            client: Some("opencode".into()),
+        },
+        &clients,
+    )
+    .unwrap();
+    assert_eq!(
+        clients.opencode.is_mcp_enabled("serena").unwrap(),
+        Some(false)
+    );
+    let report = diagnose(&paths, &[&clients.opencode], &shell).unwrap();
+    let health = report.tools.iter().find(|t| t.id == "serena").unwrap();
+    assert_eq!(health.disabled_clients, vec!["opencode".to_string()]);
+    assert!(health.healthy);
+    assert!(
+        !plan_repairs(&report)
+            .iter()
+            .any(|a| a.component == "opencode_mcp"),
+        "{:?}",
+        report.issues
+    );
+    // Switched off is not exempt from checks: a changed entry is still reported.
+    let config = temp.path().join("home/.config/opencode/opencode.json");
+    let mut value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&config).unwrap()).unwrap();
+    value["mcp"]["serena"]["command"][0] = serde_json::json!("/elsewhere/serena");
+    fs::write(&config, serde_json::to_string(&value).unwrap()).unwrap();
+    let report = diagnose(&paths, &[&clients.opencode], &shell).unwrap();
+    assert!(
+        report.issues.iter().any(|i| i.component == "opencode_mcp"),
+        "{:?}",
+        report.issues
+    );
+}
+
+#[test]
+fn doctor_json_lists_disabled_clients_only_when_present() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, _, _, _) = setup_client_adapters(&temp, &paths);
+    mock_installed_mcp_tool(&paths, "serena", "1.7.0", &claude);
+    let report = diagnose(&paths, &[&claude], &shell).unwrap();
+    let json = serde_json::to_value(&report).unwrap();
+    let serena = json["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "serena")
+        .unwrap();
+    assert!(serena.get("disabled_clients").is_none());
 }
