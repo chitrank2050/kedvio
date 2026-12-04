@@ -1,11 +1,12 @@
 //! Bounded descriptor-relative discovery with fair scans and committed-prefix checks.
 use super::native::{self, Record};
-use super::{Checkpoint, Coverage, Error, History, MAX_FILE, MAX_SOURCES, Snapshot};
+use super::store::Keyed;
+use super::{Checkpoint, Coverage, Error, History, MAX_FILE, MAX_SOURCE, MAX_SOURCES, Snapshot};
 use rustix::fs::{self, Mode, OFlags};
 use std::{
     ffi::OsString,
     fs::File,
-    io::Read,
+    io::{BufRead, BufReader, Read, Seek, SeekFrom},
     os::unix::{ffi::OsStrExt, fs::MetadataExt},
     path::{Path, PathBuf},
 };
@@ -13,6 +14,9 @@ use std::{
 const MAX_ENTRIES: usize = 4096;
 const FILES_PER_REFRESH: usize = 4;
 const MAX_RECORD: usize = 1024 * 1024;
+/// Most bytes and records read past one source's checkpoint in a single visit.
+const SLICE_BYTES: usize = 16 * 1024 * 1024;
+const SLICE_RECORDS: usize = 20_000;
 pub(super) struct Root {
     dir: File,
     canonical: PathBuf,
@@ -182,11 +186,72 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 uncertain: false,
                 model,
                 window,
+                tail: 0,
             },
         );
     }
     s.coverage.skipped = skipped;
     Ok(())
+}
+/// Reads one line into `line`, keeping at most `MAX_RECORD + 1` bytes of it and feeding every
+/// byte read to `keyed`. Returns the bytes read and whether the line ended with a newline.
+fn next_line(
+    reader: &mut impl BufRead,
+    line: &mut Vec<u8>,
+    keyed: &mut Keyed,
+) -> Result<(usize, bool), Error> {
+    line.clear();
+    let mut read = 0;
+    loop {
+        let buffer = reader.fill_buf().map_err(|_| Error::Source)?;
+        if buffer.is_empty() {
+            return Ok((read, false));
+        }
+        let (take, done) = match buffer.iter().position(|b| *b == b'\n') {
+            Some(end) => (end + 1, true),
+            None => (buffer.len(), false),
+        };
+        let room = (MAX_RECORD + 1).saturating_sub(line.len());
+        line.extend_from_slice(&buffer[..take.min(room)]);
+        keyed.update(&buffer[..take]);
+        reader.consume(take);
+        read += take;
+        if done {
+            return Ok((read, true));
+        }
+    }
+}
+/// Hashes the first `offset` bytes, returning the running digest and the first line.
+fn prefix(file: &mut File, offset: usize, key: &str) -> Result<(Keyed, Option<Vec<u8>>), Error> {
+    file.seek(SeekFrom::Start(0)).map_err(|_| Error::Source)?;
+    let mut keyed = Keyed::new(key, b"prefix")?;
+    let mut reader = BufReader::with_capacity(1 << 16, Read::by_ref(file).take(offset as u64));
+    let mut first = Vec::new();
+    let (read, complete) = next_line(&mut reader, &mut first, &mut keyed)?;
+    let first = complete.then_some(first);
+    let mut total = read;
+    loop {
+        let buffer = reader.fill_buf().map_err(|_| Error::Source)?;
+        if buffer.is_empty() {
+            break;
+        }
+        let length = buffer.len();
+        keyed.update(buffer);
+        reader.consume(length);
+        total += length;
+    }
+    if total != offset {
+        return Err(Error::Source);
+    }
+    Ok((keyed, first))
+}
+/// The first line of a source, when it is complete and not oversized.
+fn first_line(file: &mut File, length: u64, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    file.seek(SeekFrom::Start(0)).map_err(|_| Error::Source)?;
+    let mut reader = BufReader::new(Read::by_ref(file).take(length));
+    let mut line = Vec::new();
+    let (_, complete) = next_line(&mut reader, &mut line, &mut Keyed::new(key, b"first")?)?;
+    Ok((complete && line.len() <= MAX_RECORD).then_some(line))
 }
 pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     let (files, skipped) = root.discover()?;
@@ -211,7 +276,6 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         None
     };
     let count = files.len().min(FILES_PER_REFRESH);
-    s.coverage.backlog = files.len() - count;
     let start = s.cursor % files.len();
     for index in 0..count {
         let path = &files[(start + index) % files.len()];
@@ -220,45 +284,75 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             s.coverage.uncertain += 1;
             continue;
         }
-        let Some(bytes) = read(root, path, MAX_FILE)? else {
+        let mut file = root.open_entry(path, false)?;
+        // Only bytes present at the start are read; later appends wait for the next visit.
+        let length = file.metadata().map_err(|_| Error::Source)?.len();
+        if length > MAX_SOURCE as u64 {
             s.coverage.oversized += 1;
             continue;
-        };
+        }
         let prior = s.sources.get(&id);
         let offset = prior.map_or(0, |c| c.offset);
-        let changed = if bytes.len() < offset {
-            true
-        } else if let Some(c) = prior {
-            hash(&s.key, &bytes[..offset])? != c.prefix
-        } else {
-            false
-        };
-        if changed {
+        let (mut keyed, first) = if length < offset as u64 {
             if let Some(c) = s.sources.get_mut(&id) {
                 c.uncertain = true;
             }
             s.coverage.uncertain += 1;
             continue;
-        }
-        let mut rejected = 0;
-        let mut oversized = 0;
+        } else if offset > 0 {
+            let (keyed, first) = prefix(&mut file, offset, &s.key)?;
+            if prior.is_some_and(|c| keyed.clone().finish() != c.prefix) {
+                if let Some(c) = s.sources.get_mut(&id) {
+                    c.uncertain = true;
+                }
+                s.coverage.uncertain += 1;
+                continue;
+            }
+            (keyed, first)
+        } else {
+            (Keyed::new(&s.key, b"prefix")?, None)
+        };
         // Pinned native files begin with session metadata. Never guess a schema
         // from a usage-shaped record or silently select a cumulative profile.
-        let first = bytes
-            .split_inclusive(|b| *b == b'\n')
-            .next()
-            .unwrap_or_default();
-        let meta = (s.client == super::Client::Codex
-            && first.ends_with(b"\n")
-            && first.len() <= MAX_RECORD)
-            .then(|| native::parse_for(s.client, first));
+        let first = match first {
+            Some(line) => Some(line),
+            None if s.client == super::Client::Codex => first_line(&mut file, length, &s.key)?,
+            None => None,
+        };
+        let meta = (s.client == super::Client::Codex).then(|| {
+            first
+                .as_deref()
+                .map(|line| native::parse_for(s.client, line))
+        });
         let (supported, mut untested) = match meta {
-            None if s.client == super::Client::Claude => (true, false),
-            Some(Ok(Record::Meta { supported, tested })) => (supported, !tested),
+            None => (true, false),
+            Some(Some(Ok(Record::Meta { supported, tested }))) => (supported, !tested),
             _ => (false, false),
         };
         if !supported {
             s.coverage.unsupported += 1;
+            // A newer client version may be supported later: keep the offset, note the size.
+            if s.sources.len() >= MAX_SOURCES && !s.sources.contains_key(&id) {
+                return Err(Error::Capacity);
+            }
+            let tail = length - offset as u64;
+            match s.sources.get_mut(&id) {
+                Some(c) => c.tail = tail,
+                None => {
+                    s.sources.insert(
+                        id,
+                        Checkpoint {
+                            offset: 0,
+                            prefix: keyed.finish(),
+                            discard_tail: false,
+                            uncertain: false,
+                            model: None,
+                            window: None,
+                            tail,
+                        },
+                    );
+                }
+            }
             continue;
         }
         let mut end = offset;
@@ -267,26 +361,41 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         let mut window = prior.and_then(|c| c.window);
         // Unlinkable stand-in for the session: responses of one source share it.
         let session = session_id(s, path)?;
+        let mut rejected = 0;
+        let mut oversized = 0;
         let mut records = 0;
-        for line in bytes[offset..].split_inclusive(|b| *b == b'\n') {
-            if !line.ends_with(b"\n") {
-                s.coverage.partial += 1;
+        let mut unfinished = 0u64;
+        file.seek(SeekFrom::Start(offset as u64))
+            .map_err(|_| Error::Source)?;
+        let mut reader = BufReader::with_capacity(
+            1 << 16,
+            Read::by_ref(&mut file).take(length - offset as u64),
+        );
+        let mut line = Vec::new();
+        // A long source is read over several visits, each ending on a record boundary.
+        while end - offset < SLICE_BYTES && records < SLICE_RECORDS {
+            let mut next = keyed.clone();
+            let (read, complete) = next_line(&mut reader, &mut line, &mut next)?;
+            if read == 0 {
                 break;
             }
-            records += 1;
-            if records > 20_000 {
-                return Err(Error::Capacity);
+            if !complete {
+                s.coverage.partial += 1;
+                unfinished = read as u64;
+                break;
             }
-            end += line.len();
+            keyed = next;
+            records += 1;
+            end += read;
             if discard {
                 discard = false;
                 continue;
             }
-            if line.len() > MAX_RECORD {
+            if read > MAX_RECORD {
                 oversized += 1;
                 continue;
             }
-            match native::parse_for(s.client, line) {
+            match native::parse_for(s.client, &line) {
                 Ok(Record::Usage(o)) => {
                     untested |= !o.tested;
                     if let Some(consent) = consent {
@@ -329,8 +438,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                     if let Some(time) = at.filter(after_consent) {
                         // The client's identity survives copies into other files; a position
                         // is the fallback.
-                        let position =
-                            identity.unwrap_or_else(|| format!("{id}:{}", end - line.len()));
+                        let position = identity.unwrap_or_else(|| format!("{id}:{}", end - read));
                         let entry = super::Compaction {
                             at: String::new(),
                             session: session.clone(),
@@ -349,6 +457,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 Err(_) => rejected += 1,
             }
         }
+        if end > MAX_SOURCE {
+            return Err(Error::Capacity);
+        }
         if s.sources.len() >= MAX_SOURCES && !s.sources.contains_key(&id) {
             return Err(Error::Capacity);
         }
@@ -356,11 +467,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             id,
             Checkpoint {
                 offset: end,
-                prefix: hash(&s.key, &bytes[..end])?,
+                prefix: keyed.finish(),
                 discard_tail: discard,
                 uncertain: false,
                 model,
                 window,
+                tail: unfinished,
             },
         );
         s.coverage.rejected += rejected;
@@ -368,6 +480,31 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.coverage.untested += u64::from(untested);
     }
     s.cursor = (start + count) % files.len();
+    s.coverage.backlog = backlog(root, s, &files)?;
     s.trim_compactions();
     Ok(())
+}
+/// Sources with data beyond what their checkpoint has read or set aside.
+fn backlog(root: &Root, s: &Snapshot, files: &[PathBuf]) -> Result<usize, Error> {
+    let mut pending = 0;
+    for path in files {
+        let checkpoint = s.sources.get(&source_id(s, path)?);
+        if checkpoint.is_some_and(|c| c.uncertain) {
+            continue;
+        }
+        // A source that vanished or turned unreadable is not waiting to be read.
+        let Some(length) = root
+            .open_entry(path, false)
+            .ok()
+            .and_then(|f| f.metadata().ok())
+            .map(|m| m.len())
+        else {
+            continue;
+        };
+        let read = checkpoint.map_or(0, |c| c.offset as u64 + c.tail);
+        if length > read {
+            pending += 1;
+        }
+    }
+    Ok(pending)
 }

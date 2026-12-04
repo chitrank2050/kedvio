@@ -13,15 +13,30 @@ use std::{
 };
 
 pub(super) fn digest(key: &str, domain: &[u8], data: &[u8]) -> Result<String, Error> {
-    let key = hex::decode(key).map_err(|_| Error::State)?;
-    if key.len() != 32 {
-        return Err(Error::State);
+    let mut keyed = Keyed::new(key, domain)?;
+    keyed.update(data);
+    Ok(keyed.finish())
+}
+/// Incremental form of [`digest`], for sources read in pieces.
+#[derive(Clone)]
+pub(super) struct Keyed(Hmac<Sha256>);
+impl Keyed {
+    pub(super) fn new(key: &str, domain: &[u8]) -> Result<Self, Error> {
+        let key = hex::decode(key).map_err(|_| Error::State)?;
+        if key.len() != 32 {
+            return Err(Error::State);
+        }
+        let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| Error::State)?;
+        mac.update(domain);
+        mac.update(&[0]);
+        Ok(Self(mac))
     }
-    let mut mac = Hmac::<Sha256>::new_from_slice(&key).map_err(|_| Error::State)?;
-    mac.update(domain);
-    mac.update(&[0]);
-    mac.update(data);
-    Ok(hex::encode(mac.finalize().into_bytes()))
+    pub(super) fn update(&mut self, data: &[u8]) {
+        self.0.update(data);
+    }
+    pub(super) fn finish(self) -> String {
+        hex::encode(self.0.finalize().into_bytes())
+    }
 }
 /// Descriptor-relative traversal rejects user-controlled symlink components.
 /// Root-owned macOS /var, /tmp and /etc aliases are resolved before traversal.
@@ -344,7 +359,10 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
         .chain(s.sources.keys())
         .any(|id| id.len() != 64 || hex::decode(id).is_err())
         || s.sources.values().any(|c| {
-            c.offset > super::MAX_FILE || c.prefix.len() != 64 || hex::decode(&c.prefix).is_err()
+            c.offset > super::MAX_SOURCE
+                || c.tail > super::MAX_SOURCE as u64
+                || c.prefix.len() != 64
+                || hex::decode(&c.prefix).is_err()
         })
     {
         return Err(Error::State);
