@@ -51,8 +51,10 @@ pub fn run(_paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
         for client in &reports {
             let caps = client.capabilities.join(", ");
             println!(
-                "  ✓ {} (v{}) [capabilities: {}]",
-                client.name, client.version, caps
+                "  ✓ {} ({}) [capabilities: {}]",
+                client.name,
+                crate::core::version::label(&client.version),
+                caps
             );
         }
     }

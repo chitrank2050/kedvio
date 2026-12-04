@@ -44,6 +44,8 @@ Intentionally disabled Claude/Codex MCP registrations are tracked separately fro
 
 Validates tool binaries, checks file hashes, tests transient hook executions, and diagnoses configuration drift.
 
+The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client on PATH whose version transcript reading was not tested with; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
+
 ```bash
 kedvio doctor
 ```
