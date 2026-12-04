@@ -17,6 +17,10 @@ const MAX_RECORD: usize = 1024 * 1024;
 /// Most bytes and records read past one source's checkpoint in a single visit.
 const SLICE_BYTES: usize = 16 * 1024 * 1024;
 const SLICE_RECORDS: usize = 20_000;
+/// Bytes read from a source not yet read to find its first response's time.
+const PROBE_BYTES: usize = 4 * 1024 * 1024;
+/// Allowance for records appended a little out of time order.
+const MARGIN: time::Duration = time::Duration::HOUR;
 pub(super) struct Root {
     dir: File,
     canonical: PathBuf,
@@ -187,6 +191,7 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 model,
                 window,
                 tail: 0,
+                last: None,
             },
         );
     }
@@ -290,6 +295,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     };
     let count = files.len().min(FILES_PER_REFRESH);
     let start = s.cursor % files.len();
+    let mut stopped = None;
+    // Times further ahead than this are clock errors; they must not move retirement limits.
+    let horizon = time::OffsetDateTime::now_utc() + time::Duration::DAY;
     for index in 0..count {
         let path = &files[(start + index) % files.len()];
         let id = source_id(s, path)?;
@@ -362,6 +370,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             model: None,
                             window: None,
                             tail,
+                            last: None,
                         },
                     );
                 }
@@ -372,12 +381,14 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         let mut discard = prior.is_some_and(|c| c.discard_tail);
         let mut model = prior.and_then(|c| c.model.clone());
         let mut window = prior.and_then(|c| c.window);
+        let mut latest = prior.and_then(|c| c.last.clone());
         // Unlinkable stand-in for the session: responses of one source share it.
         let session = session_id(s, path)?;
         let mut rejected = 0;
         let mut oversized = 0;
         let mut records = 0;
         let mut unfinished = 0u64;
+        let mut stalled = false;
         file.seek(SeekFrom::Start(offset as u64))
             .map_err(|_| Error::Source)?;
         let mut reader = BufReader::with_capacity(
@@ -412,7 +423,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 unfinished = read as u64;
                 break;
             }
-            keyed = next;
+            let previous = std::mem::replace(&mut keyed, next);
+            let previous_latest = latest.clone();
             records += 1;
             end += read;
             if discard {
@@ -426,6 +438,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             match native::parse_for(s.client, &line) {
                 Ok(Record::Usage(o)) => {
                     untested |= !o.tested;
+                    if let Some(at) = o.at.filter(|t| *t <= horizon) {
+                        let at = super::minute(at)?;
+                        if latest.as_ref().is_none_or(|l| *l < at) {
+                            latest = Some(at);
+                        }
+                    }
                     if let Some(consent) = consent {
                         match o.at {
                             Some(t) if t >= consent => (),
@@ -436,7 +454,24 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             }
                         }
                     }
-                    s.observe_input(&o.id, o.counts, o.source_input)?;
+                    if let Some(at) = o.at {
+                        if s.is_retired(at)? {
+                            s.coverage.retired += 1;
+                            continue;
+                        }
+                    }
+                    match s.observe_input(&o.id, o.counts, o.source_input) {
+                        // At the identity cap: stop before this record and keep the progress, so
+                        // the next refresh resumes here after folding has made room.
+                        Err(Error::Capacity) => {
+                            keyed = previous;
+                            latest = previous_latest;
+                            end -= read;
+                            stalled = true;
+                            break;
+                        }
+                        other => other?,
+                    }
                     if let Some(at) = o.at {
                         let point = super::Point {
                             at: String::new(),
@@ -498,20 +533,49 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 model,
                 window,
                 tail: unfinished,
+                last: latest,
             },
         );
         s.coverage.rejected += rejected;
         s.coverage.oversized += oversized;
         s.coverage.untested += u64::from(untested);
+        if stalled {
+            stopped = Some(index);
+            break;
+        }
     }
-    s.cursor = (start + count) % files.len();
-    s.coverage.backlog = backlog(root, s, &files)?;
+    s.cursor = (start + stopped.unwrap_or(count)) % files.len();
+    // Finding how far folding may reach reads unread sources, so only do it when folding is due.
+    let due = stopped.is_some() || s.identities() > super::RETAIN_EVENTS;
+    let (pending, limit) = backlog(root, s, &files, due)?;
+    s.coverage.backlog = pending;
+    if let Some(limit) = limit {
+        s.retire(limit.as_deref())?;
+    }
+    if stopped.is_some() {
+        s.coverage.capacity = 1;
+        // Folding below unread data could not make room: fold the oldest held responses
+        // anyway. Unread records inside that span are then skipped and show in
+        // `coverage.retired`; older and newer ones still count.
+        if s.identities() > super::RETAIN_EVENTS {
+            s.retire(None)?;
+        }
+    }
     s.trim_compactions();
     Ok(())
 }
-/// Sources with data beyond what their checkpoint has read or set aside.
-fn backlog(root: &Root, s: &Snapshot, files: &[PathBuf]) -> Result<usize, Error> {
+/// Sources with data beyond what their checkpoint has read or set aside, and how far back
+/// retirement may reach: `None` when that is unknown, otherwise the earliest minute unread
+/// records can have, less a margin for records appended slightly out of order (`Some(None)`
+/// when nothing is unread). Without `probe` the reach is not looked for and is `None`.
+fn backlog(
+    root: &Root,
+    s: &Snapshot,
+    files: &[PathBuf],
+    probe: bool,
+) -> Result<(usize, Option<Option<String>>), Error> {
     let mut pending = 0;
+    let mut earliest: Option<Option<String>> = probe.then_some(None);
     for path in files {
         let checkpoint = s.sources.get(&source_id(s, path)?);
         if checkpoint.is_some_and(|c| c.uncertain) {
@@ -526,10 +590,76 @@ fn backlog(root: &Root, s: &Snapshot, files: &[PathBuf]) -> Result<usize, Error>
         else {
             continue;
         };
+        // Sources too large to read are never waiting either.
+        if length > MAX_SOURCE as u64 {
+            continue;
+        }
         let read = checkpoint.map_or(0, |c| c.offset as u64 + c.tail);
-        if length > read {
-            pending += 1;
+        if length <= read {
+            continue;
+        }
+        pending += 1;
+        let Some(current) = &mut earliest else {
+            continue;
+        };
+        // Records appended after the latest one read are no older than it; a source without
+        // one is probed for the first timed record it still has to read.
+        let offset = checkpoint.map_or(0, |c| c.offset);
+        let first = match checkpoint.and_then(|c| c.last.clone()) {
+            Some(last) => Some(last),
+            None => first_time(root, path, offset, s).unwrap_or(None),
+        };
+        match first {
+            None => earliest = None,
+            Some(first) => {
+                if current.as_ref().is_none_or(|c| first < *c) {
+                    *current = Some(first);
+                }
+            }
         }
     }
-    Ok(pending)
+    let limit = match earliest {
+        Some(Some(first)) => {
+            let at =
+                time::OffsetDateTime::parse(&first, &time::format_description::well_known::Rfc3339)
+                    .map_err(|_| Error::State)?;
+            Some(Some(super::minute(at - MARGIN)?))
+        }
+        other => other,
+    };
+    Ok((pending, limit))
+}
+/// Minute of the first timed response at or after `offset`, looking at a bounded number of
+/// records. `None` when none is found within the bound.
+fn first_time(
+    root: &Root,
+    path: &Path,
+    offset: usize,
+    s: &Snapshot,
+) -> Result<Option<String>, Error> {
+    let mut file = root.open_entry(path, false)?;
+    let length = file.metadata().map_err(|_| Error::Source)?.len();
+    file.seek(SeekFrom::Start(offset as u64))
+        .map_err(|_| Error::Source)?;
+    let mut reader =
+        BufReader::new(Read::by_ref(&mut file).take(length.saturating_sub(offset as u64)));
+    let mut keyed = Keyed::new(&s.key, b"probe")?;
+    let mut line = Vec::new();
+    let mut seen = 0;
+    while seen < PROBE_BYTES {
+        let (read, complete) = next_line(&mut reader, &mut line, &mut keyed, MAX_RECORD + 1)?;
+        if read == 0 || !complete {
+            break;
+        }
+        seen += read;
+        if read > MAX_RECORD {
+            continue;
+        }
+        if let Ok(Record::Usage(o)) = native::parse_for(s.client, &line) {
+            if let Some(at) = o.at {
+                return Ok(Some(super::minute(at)?));
+            }
+        }
+    }
+    Ok(None)
 }

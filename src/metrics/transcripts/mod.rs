@@ -20,7 +20,13 @@ use std::{
     path::Path,
 };
 
-const MAX_EVENTS: usize = 10_000;
+/// About 340 bytes of state per response: 25,000 stay well inside the 16 MiB state limit.
+const MAX_EVENTS: usize = 25_000;
+/// Identities kept after retiring the oldest responses, leaving room before the cap again.
+const RETAIN_EVENTS: usize = 20_000;
+/// Folding brings identities down to this many, so folds, and the spans they leave, come in
+/// batches rather than on every refresh past `RETAIN_EVENTS`.
+const FOLD_TO: usize = 15_000;
 const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
 /// Largest source offset a checkpoint may hold; refreshes read past it in bounded slices.
@@ -135,6 +141,12 @@ pub struct Coverage {
     pub skipped: u64,
     /// Discovered sources that still have unread data after this refresh.
     pub backlog: usize,
+    /// Responses older than the retirement point, skipped because their totals were folded in.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub retired: u64,
+    /// 1 when this refresh stopped at the identity cap; the rest is read after folding.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub capacity: u64,
 }
 /// Content-free counts and coverage. No operational identities or key are exported.
 #[derive(Debug, Serialize)]
@@ -163,6 +175,32 @@ pub struct Report {
     pub consent_at: Option<String>,
     /// UTC time of last successful refresh.
     pub refreshed_at: Option<String>,
+    /// End of the latest folded span: the timeline can be incomplete before this minute.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired_before: Option<String>,
+}
+/// A span of minutes, from `from` (or the start of time when `None`) up to `before`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Span {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    before: String,
+}
+/// At most this many separate spans are kept; past it the oldest two merge.
+const MAX_SPANS: usize = 64;
+/// Totals of the oldest responses, folded in to keep identities under the cap.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Retired {
+    /// Time spans whose responses are all folded in; later copies of them are skipped. Sorted,
+    /// apart from each other and whole minutes.
+    spans: Vec<Span>,
+    accepted: usize,
+    conflicts: usize,
+    counts: Counts,
+    covered_input: u64,
+    covered_read: u64,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -182,12 +220,18 @@ struct Snapshot {
     /// When and where each accepted response was observed, keyed like `events`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     timeline: BTreeMap<String, Point>,
+    /// Latest minute of a timed response whose records span more than its point's minute, so a
+    /// fold covers every record of it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    until: BTreeMap<String, String>,
     /// Compactions, keyed by a digest of their source and position.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     compactions: BTreeMap<String, Compaction>,
     excluded: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     discarded: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retired: Option<Retired>,
     sources: BTreeMap<String, Checkpoint>,
     cursor: usize,
     coverage: Coverage,
@@ -208,6 +252,10 @@ struct Checkpoint {
     /// whole unsupported source. The source has unread data only when it grows past them.
     #[serde(default, skip_serializing_if = "is_zero")]
     tail: u64,
+    /// Minute of the latest timed response read from this source. Its unread records come
+    /// after it, so responses before the earliest such minute can be retired safely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last: Option<String>,
 }
 /// Content-free context for one accepted response.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,6 +315,9 @@ pub struct Timeline {
     pub points: Vec<TimelinePoint>,
     /// Compactions, oldest first.
     pub compactions: Vec<Compaction>,
+    /// End of the latest folded span: the timeline can be incomplete before this minute.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired_before: Option<String>,
 }
 /// RFC 3339 UTC time truncated to the minute.
 fn minute(at: time::OffsetDateTime) -> Result<String, Error> {
@@ -277,10 +328,36 @@ fn minute(at: time::OffsetDateTime) -> Result<String, Error> {
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|_| Error::State)
 }
+/// The minute after a minute string.
+fn after(at: &str) -> Result<String, Error> {
+    minute(
+        time::OffsetDateTime::parse(at, &time::format_description::well_known::Rfc3339)
+            .map_err(|_| Error::State)?
+            .checked_add(time::Duration::MINUTE)
+            .ok_or(Error::State)?,
+    )
+}
 fn now() -> Result<String, Error> {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|_| Error::State)
+}
+impl Counts {
+    /// Field-wise sum; an unknown field stays unknown.
+    fn plus(&self, other: &Self) -> Result<Self, Error> {
+        fn add(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, Error> {
+            match (a, b) {
+                (Some(a), Some(b)) => Ok(Some(a.checked_add(b).ok_or(Error::Capacity)?)),
+                _ => Ok(None),
+            }
+        }
+        Ok(Self {
+            input: add(self.input, other.input)?,
+            read: add(self.read, other.read)?,
+            write: add(self.write, other.write)?,
+            output: add(self.output, other.output)?,
+        })
+    }
 }
 impl Snapshot {
     fn report(&self) -> Result<Report, Error> {
@@ -289,6 +366,14 @@ impl Snapshot {
         report.coverage = self.coverage.clone();
         report.consent_at = Some(self.consent_at.clone());
         report.refreshed_at = self.refreshed_at.clone();
+        if let Some(r) = &self.retired {
+            report.retired_before = r.spans.last().map(|span| span.before.clone());
+            report.accepted = r.accepted;
+            report.conflicts = r.conflicts;
+            report.counts = r.counts;
+            report.covered_input = r.covered_input;
+            report.covered_read = r.covered_read;
+        }
         for counts in self.events.values() {
             let Some(c) = counts else {
                 report.conflicts += 1;
@@ -297,18 +382,7 @@ impl Snapshot {
             if report.accepted == 0 {
                 report.counts = *c;
             } else {
-                fn add(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, Error> {
-                    match (a, b) {
-                        (Some(a), Some(b)) => Ok(Some(a.checked_add(b).ok_or(Error::Capacity)?)),
-                        _ => Ok(None),
-                    }
-                }
-                report.counts = Counts {
-                    input: add(report.counts.input, c.input)?,
-                    read: add(report.counts.read, c.read)?,
-                    write: add(report.counts.write, c.write)?,
-                    output: add(report.counts.output, c.output)?,
-                };
+                report.counts = report.counts.plus(c)?;
             }
             report.accepted += 1;
             if let (Some(input), Some(read)) = (c.input, c.read) {
@@ -332,9 +406,24 @@ impl Snapshot {
         mut point: Point,
     ) -> Result<(), Error> {
         let id = store::digest(&self.key, b"response", identity.as_bytes())?;
-        if self.events.contains_key(&id) && !self.timeline.contains_key(&id) {
-            point.at = minute(at)?;
-            self.timeline.insert(id, point);
+        // A response inside a folded span keeps its counts but gets no point, so no point falls
+        // in a span.
+        if self.is_retired(at)? {
+            return Ok(());
+        }
+        let at = minute(at)?;
+        match self.timeline.get(&id) {
+            // A later record of a response already placed: remember how far it reaches.
+            Some(placed) => {
+                if placed.at < at && self.until.get(&id).is_none_or(|u| *u < at) {
+                    self.until.insert(id, at);
+                }
+            }
+            None if self.events.contains_key(&id) => {
+                point.at = at;
+                self.timeline.insert(id, point);
+            }
+            None => {}
         }
         Ok(())
     }
@@ -387,11 +476,162 @@ impl Snapshot {
             enabled: self.enabled,
             points,
             compactions,
+            retired_before: self
+                .retired
+                .as_ref()
+                .and_then(|r| r.spans.last())
+                .map(|span| span.before.clone()),
         }
     }
     #[cfg(test)]
     fn observe(&mut self, identity: &str, counts: Counts) -> Result<(), Error> {
         self.observe_input(identity, counts, counts.input.ok_or(Error::State)?)
+    }
+    fn identities(&self) -> usize {
+        self.events.len() + self.excluded.len() + self.discarded.len()
+    }
+    /// Whether a minute falls in a folded span.
+    fn in_span(&self, at: &str) -> bool {
+        self.retired.as_ref().is_some_and(|r| {
+            r.spans.iter().any(|span| {
+                span.from.as_deref().is_none_or(|from| from <= at) && at < span.before.as_str()
+            })
+        })
+    }
+    /// Whether a response observed at `at` falls in a folded span. Span ends are whole
+    /// minutes, so comparing the minute is exact.
+    fn is_retired(&self, at: time::OffsetDateTime) -> Result<bool, Error> {
+        Ok(self.in_span(&minute(at)?))
+    }
+    /// Once identities pass `RETAIN_EVENTS`, folds the oldest timed responses into the retired
+    /// totals, whole minutes at a time, down to `FOLD_TO`. Only minutes before `limit`, the
+    /// earliest point any unread record can have, are folded; `None` means nothing is left
+    /// unread. Later copies of a folded response are skipped by time, so no identity needs to be
+    /// kept for it.
+    fn retire(&mut self, limit: Option<&str>) -> Result<(), Error> {
+        if self.identities() <= RETAIN_EVENTS {
+            return Ok(());
+        }
+        // Under new history, consent time already skips every record a baseline identity
+        // covers: pre-consent ones by time, untimed ones as rejected.
+        if self.history == History::New && !self.excluded.is_empty() {
+            self.excluded.clear();
+            if self.identities() <= RETAIN_EVENTS {
+                return Ok(());
+            }
+        }
+        let excess = self.identities().saturating_sub(FOLD_TO);
+        // Times further ahead than a day are clock errors and are never folded.
+        let horizon = minute(time::OffsetDateTime::now_utc() + time::Duration::DAY)?;
+        let limit = match limit {
+            Some(l) if l < horizon.as_str() => l.to_string(),
+            _ => horizon,
+        };
+        let mut order: Vec<(String, String)> = self
+            .timeline
+            .iter()
+            .filter(|(_, p)| p.at < limit)
+            .map(|(id, p)| (p.at.clone(), id.clone()))
+            .collect();
+        order.sort();
+        if order.is_empty() {
+            return Ok(());
+        }
+        let Some((last, _)) = order.get(excess.min(order.len()).saturating_sub(1)) else {
+            return Ok(());
+        };
+        // Every response in the last folded minute goes too, so the span ends on a clean minute.
+        // It never passes `limit`, a minute after every listed response.
+        let before = after(last)?;
+        let from = order.first().map(|(at, _)| at.clone());
+        self.fold(&order, from, &before)
+    }
+    /// Folds every listed response timed in `from..before` and adds that span. Responses older
+    /// than every held one may still be unread, so a span starts at the oldest folded one.
+    fn fold(
+        &mut self,
+        order: &[(String, String)],
+        from: Option<String>,
+        before: &str,
+    ) -> Result<(), Error> {
+        let inside = |at: &str| from.as_deref().is_none_or(|f| f <= at) && at < before;
+        let mut ids = Vec::new();
+        for (_, id) in order.iter().filter(|(at, _)| inside(at)) {
+            match self.until.get(id) {
+                // A response with records past the span stays held, its point moved to its
+                // latest record: a copy's earlier records are skipped by time and its later
+                // ones match the identity.
+                Some(until) if until.as_str() >= before && !self.in_span(until) => {
+                    let until = until.clone();
+                    if let Some(point) = self.timeline.get_mut(id) {
+                        point.at = until;
+                    }
+                    self.until.remove(id);
+                }
+                _ => ids.push(id.clone()),
+            }
+        }
+        self.fold_ids(&ids)?;
+        let mut r = self.retired.take().unwrap_or_default();
+        r.spans.push(Span {
+            from,
+            before: before.to_string(),
+        });
+        r.spans.sort_by(|a, b| a.from.cmp(&b.from));
+        let mut spans: Vec<Span> = Vec::with_capacity(r.spans.len());
+        for span in r.spans.drain(..) {
+            match spans.last_mut() {
+                Some(previous) if span.from.as_ref().is_none_or(|f| *f <= previous.before) => {
+                    if previous.before < span.before {
+                        previous.before = span.before;
+                    }
+                }
+                _ => spans.push(span),
+            }
+        }
+        r.spans = spans;
+        self.retired = Some(r);
+        // Too many separate spans: close the oldest gap, folding whatever it holds.
+        let gap = self.retired.as_ref().and_then(|r| {
+            (r.spans.len() > MAX_SPANS)
+                .then(|| (r.spans[0].from.clone(), r.spans[1].before.clone()))
+        });
+        if let Some((from, before)) = gap {
+            let order: Vec<(String, String)> = self
+                .timeline
+                .iter()
+                .map(|(id, p)| (p.at.clone(), id.clone()))
+                .collect();
+            return self.fold(&order, from, &before);
+        }
+        Ok(())
+    }
+    /// Moves responses from the held identities into the retired totals.
+    fn fold_ids(&mut self, ids: &[String]) -> Result<(), Error> {
+        let mut r = self.retired.take().unwrap_or_default();
+        for id in ids {
+            self.timeline.remove(id);
+            self.until.remove(id);
+            self.source_inputs.remove(id);
+            match self.events.remove(id).flatten() {
+                Some(c) => {
+                    r.counts = if r.accepted == 0 {
+                        c
+                    } else {
+                        r.counts.plus(&c)?
+                    };
+                    r.accepted += 1;
+                    if let (Some(input), Some(read)) = (c.input, c.read) {
+                        r.covered_input =
+                            r.covered_input.checked_add(input).ok_or(Error::Capacity)?;
+                        r.covered_read = r.covered_read.checked_add(read).ok_or(Error::Capacity)?;
+                    }
+                }
+                None => r.conflicts += 1,
+            }
+        }
+        self.retired = Some(r);
+        Ok(())
     }
     fn observe_input(
         &mut self,
@@ -408,7 +648,7 @@ impl Snapshot {
                 *prior = None;
             }
         } else {
-            if self.events.len() + self.excluded.len() + self.discarded.len() >= MAX_EVENTS {
+            if self.identities() >= MAX_EVENTS {
                 return Err(Error::Capacity);
             }
             self.source_inputs.insert(id.clone(), source_input);
@@ -431,6 +671,7 @@ fn empty_report(client: Client) -> Report {
         coverage: Coverage::default(),
         consent_at: None,
         refreshed_at: None,
+        retired_before: None,
     }
 }
 /// Reads only private aggregate state; never opens a transcript source.
@@ -469,6 +710,7 @@ pub fn timeline_for(paths: &KedvioPaths, client: Client) -> Result<Timeline, Err
             enabled: false,
             points: Vec::new(),
             compactions: Vec::new(),
+            retired_before: None,
         },
     })
 }
@@ -512,9 +754,11 @@ fn enable_in_store(
                 events: BTreeMap::new(),
                 source_inputs: BTreeMap::new(),
                 timeline: BTreeMap::new(),
+                until: BTreeMap::new(),
                 compactions: BTreeMap::new(),
                 excluded: BTreeSet::new(),
                 discarded: BTreeSet::new(),
+                retired: None,
                 sources: BTreeMap::new(),
                 cursor: 0,
                 coverage: Coverage::default(),
@@ -615,11 +859,37 @@ pub(crate) fn apply_reviewed(
             if matches!(change, ReviewedChange::Disable) {
                 snapshot.enabled = false;
             } else {
+                // Timed responses go behind a cut after the newest one, so their copies are
+                // skipped by time and only untimed identities need to be kept. Folded totals
+                // are dropped with the rest; the spans stay.
+                // A clock error must not put the span's end in the future.
+                let now = minute(time::OffsetDateTime::now_utc())?;
+                if let Some(newest) = snapshot
+                    .timeline
+                    .values()
+                    .map(|p| p.at.clone())
+                    .chain(snapshot.until.values().cloned())
+                    .max()
+                    .map(|newest| newest.min(now))
+                {
+                    let order: Vec<_> = snapshot
+                        .timeline
+                        .iter()
+                        .map(|(id, p)| (p.at.clone(), id.clone()))
+                        .collect();
+                    // Everything up to the newest response, unread history included, stays out.
+                    snapshot.fold(&order, None, &after(&newest)?)?;
+                }
                 snapshot.discarded.extend(snapshot.events.keys().cloned());
                 snapshot.events.clear();
                 snapshot.source_inputs.clear();
                 snapshot.timeline.clear();
+                snapshot.until.clear();
                 snapshot.compactions.clear();
+                snapshot.retired = snapshot.retired.take().map(|r| Retired {
+                    spans: r.spans,
+                    ..Retired::default()
+                });
                 snapshot.coverage = Coverage::default();
                 snapshot.refreshed_at = None;
             }
@@ -673,6 +943,65 @@ pub(crate) fn review_source(
 
 #[cfg(test)]
 mod reviewed_control_tests {
+    #[test]
+    fn reset_moves_the_cut_past_timed_responses_and_keeps_no_identities()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use sha2::Digest;
+        let temporary = tempfile::tempdir()?;
+        let paths = crate::core::paths::KedvioPaths::from_root(temporary.path().join("state"));
+        let root = temporary.path().join("source");
+        std::fs::create_dir(&root)?;
+        let line = |id: &str, at: &str| {
+            format!(
+                "{{\"timestamp\":\"{at}\",\"type\":\"token_usage_record\",\"payload\":{{\"response_id\":\"{id}\",\"usage\":{{\"input_tokens\":5,\"cached_input_tokens\":0,\"output_tokens\":1}}}}}}\n"
+            )
+        };
+        let meta = "{\"type\":\"session_meta\",\"payload\":{\"cli_version\":\"0.160.0\"}}\n";
+        std::fs::write(
+            root.join("a.jsonl"),
+            format!(
+                "{meta}{}{}",
+                line("one", "2026-01-01T00:00:10Z"),
+                line("two", "2026-01-01T00:05:30Z")
+            ),
+        )?;
+        super::enable(&paths, &root, super::History::Existing)?;
+        assert_eq!(super::refresh(&paths, &root)?.accepted, 2);
+
+        let bytes = std::fs::read(paths.root.join("transcripts/snapshot.json"))?;
+        let hash = hex::encode(sha2::Sha256::digest(&bytes));
+        let report = super::apply_reviewed(
+            &paths,
+            super::Client::Codex,
+            Some(&hash),
+            super::ReviewedChange::ResetCounts,
+        )?;
+        assert_eq!(report.accepted, 0);
+        assert_eq!(
+            report.retired_before.as_deref(),
+            Some("2026-01-01T00:06:00Z")
+        );
+        {
+            let store = super::store::Store::open_for(&paths, super::Client::Codex)?;
+            let snapshot = store.load()?.ok_or("snapshot")?;
+            assert!(snapshot.discarded.is_empty());
+            assert!(snapshot.events.is_empty());
+        }
+
+        // A copy of a reset response is skipped by time; a new one counts.
+        std::fs::write(
+            root.join("b.jsonl"),
+            format!(
+                "{meta}{}{}",
+                line("one", "2026-01-01T00:00:10Z"),
+                line("three", "2026-01-01T00:07:00Z")
+            ),
+        )?;
+        let report = super::refresh(&paths, &root)?;
+        assert_eq!(report.accepted, 1);
+        assert_eq!(report.coverage.retired, 1);
+        Ok(())
+    }
     #[test]
     fn disabled_review_does_not_probe_the_selected_source() -> Result<(), Box<dyn std::error::Error>>
     {

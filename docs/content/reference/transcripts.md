@@ -64,7 +64,7 @@ The coverage counters describe the latest refresh: rejected records, unsupported
 | Complete records             | 20,000 per 16 MiB a visit may read; the rest is read on later visits. A record still unfinished at the end of a visit's budget is counted as oversized and skipped through its newline                                                                                                                                  |
 | JSON record                  | 1 MiB including LF/CRLF; oversized complete lines are skipped through LF                                                                                                                                                                                                                                                |
 | JSON nesting                 | 64 containers, including ignored fields; duplicate keys are rejected                                                                                                                                                                                                                                                    |
-| Identities                   | 10,000 total accepted/conflicting/excluded identities; never evicted to make room                                                                                                                                                                                                                                       |
+| Identities                   | 25,000 accepted, conflicting, excluded and reset identities. Past 20,000, the oldest timed responses are folded into the totals; see below. At the cap, refresh saves its progress and reports `coverage.capacity`                                                                                                      |
 | Snapshot                     | Version 2 (reads 1), at most 16 MiB; private owned directory/files, no shared temporary fallback. Kedvio 0.4.7 and earlier reject checkpoints written by this version: after a downgrade, reset transcript state                                                                                                        |
 
 The reader revalidates the entire committed prefix before interpreting appended complete records. The prefix is hashed as it streams, so memory stays bounded, but each visit still reads the committed part of the file; this avoids assuming that an inode or unchanged length proves immutable history. Truncation or prefix changes quarantine the source while preserving earlier observed counts. Partial tails remain uncommitted; a pre-consent partial tail is discarded through its next LF. Each visit reads only the bytes present when it starts; later appends wait for the next visit. Arbitrary concurrent rewrites cannot provide exactly-once accounting: a rewrite of bytes already read is detected on the next visit and quarantines the source.
@@ -74,6 +74,35 @@ Source access and state writes use directory descriptors and reject symlink comp
 Successful replacement writes a private temporary snapshot, syncs it, renames it within the anchored directory and syncs the directory. Pre-replacement failures leave the destination untouched and remove the temporary file. A post-replacement durability error reports uncertainty; every subsequent command reloads actual state under the lock before making changes. This is not a power-loss guarantee for the filesystem or the upstream producer. Unknown/corrupt schema or missing/invalid identity key preserves state and requires explicit recovery/reset.
 
 Implementation tests use invented temporary logs only. They cover replay/copies/conflicts, new-history copy exclusion, partial tails, invalid/deep/duplicate JSON, unsupported versions, source rewrites, bounds, concurrent writers, private-state failures and injected replacement boundaries. No private session or real client configuration is needed to run them.
+
+### Retired responses
+
+Totals keep every response read. Each response's own entry, which deduplicates copies and supplies the timeline, is kept only for the newest. After a refresh that leaves more than 20,000 identities, the oldest timed responses are folded into a running total, whole minutes at a time, down to 15,000 identities, and their entries removed. Folding in batches keeps the number of separate spans low. The folded time span is recorded; the report shows `retired_before`, the end of the latest span. At most 64 separate spans are kept; past that, the gap between the oldest two is folded as well.
+
+Folding avoids unread data:
+
+- Each source remembers the latest response time it has read. Records appended to it are assumed to be no more than an hour older.
+- A source that has never been read is probed for its first timed response, up to 4 MiB.
+- Folding stops an hour before the earliest such time. If a source's first time can't be found, nothing is folded.
+- Sources that are marked uncertain, too large, or in an unsupported format don't count as unread. If a later Kedvio version reads them, their records inside a folded span are skipped.
+- The probe runs only when folding is due.
+
+At the cap:
+
+- Refresh stops before the response that would pass 25,000 identities, saves what it read and sets `coverage.capacity`. The next refresh continues from there.
+- If folding below unread data can't bring identities back to 20,000, the oldest held responses are folded anyway. Unread responses inside that span are later skipped; older and newer ones still count.
+- Under `--history new`, identities from the consent baseline are dropped first. Consent time already keeps those responses out.
+- Untimed responses can't be folded. If they fill the cap, refresh keeps returning with `coverage.capacity` and a backlog until transcript state is deleted with `reset`. Resetting counts keeps untimed identities, so it doesn't free them.
+
+After folding:
+
+- `accepted`, `conflicts`, `counts` and `covered_*` include folded responses.
+- `timeline` has no points inside a folded span. Points before `retired_before` can come from history read after the fold.
+- A response timed inside a folded span that is read later is skipped and counted in `coverage.retired`. This keeps copies of folded responses, such as forked sessions, from being counted twice. A copy written with a new timestamp has no entry to match and is counted again.
+- A response whose records continue past the end of a span stays held, and its point moves to its latest record. A copy's earlier records are skipped by time, and its later records match the held entry.
+- Times more than a day in the future don't move folding limits and are never folded.
+
+Resetting counts drops every timed response up to the minute after the newest one (or after now, if that is earlier) and keeps that span, so copies are still skipped without using up room. The dropped responses are not added to the totals. `retired_before` then marks the end of that span. Unread history from before it is skipped too. Kedvio 0.4.8 and earlier reject state with folded totals or more than 10,000 identities: after a downgrade, reset transcript state.
 
 ## Repeat local acceptance
 
