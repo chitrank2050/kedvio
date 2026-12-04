@@ -88,7 +88,7 @@ impl Client {
 }
 
 /// Claude Code versions whose transcript records were checked field by field.
-pub const CLAUDE_TESTED: &[&str] = &["2.1.285", "2.1.331", "2.1.334"];
+pub const CLAUDE_TESTED: &[&str] = &["2.1.285", "2.1.325", "2.1.331", "2.1.334"];
 /// Codex versions whose transcript records were checked field by field.
 pub const CODEX_TESTED: &[&str] = &["0.160.0", "0.171.0-alpha.13.2"];
 
