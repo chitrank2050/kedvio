@@ -453,6 +453,15 @@ pub enum TranscriptCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Show per-response context use and compactions without opening sources.
+    Timeline {
+        /// Only responses and compactions at or after this RFC 3339 time.
+        #[arg(long)]
+        since: Option<String>,
+        /// Emit the content-free timeline as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Scan a bounded fair slice while separate consent is enabled.
     Refresh {
         /// The same source root explicitly selected at enable time.

@@ -4,7 +4,7 @@ description: "Provider transcript counts usage, behavior and limits for the Kedv
 slug: "reference/transcripts"
 ---
 
-Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation reads native Codex response records and final Claude Code assistant records from any well-formed client version. Records from Codex `0.160.0` and `0.171.0-alpha.13.2` and Claude Code `2.1.285`, `2.1.331` and `2.1.334` were checked field by field using isolated synthetic fixtures; sources from other versions pass the same per-record checks and are counted as `untested` in coverage (per Codex session file, per Claude Code record, because Claude Code writes its version on each record), and `kedvio doctor` notes an installed client outside the tested list while reading is enabled. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback, pricing, dashboard integration and MCP are separate work.
+Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation reads native Codex response records and final Claude Code assistant records from any well-formed client version. Records from Codex `0.160.0` and `0.171.0-alpha.13.2` and Claude Code `2.1.285`, `2.1.331` and `2.1.334` were checked field by field using isolated synthetic fixtures; sources from other versions pass the same per-record checks and are counted as `untested` in coverage (per Codex session file, per Claude Code record, because Claude Code writes its version on each record), and `kedvio doctor` notes an installed client outside the tested list while reading is enabled. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback and pricing are separate work.
 
 ## Explicit consent and use
 
@@ -14,6 +14,7 @@ Ordinary `kedvio metrics enable` does not enable transcript reads. No source dir
 kedvio metrics transcripts enable --root /approved/codex/sessions --history existing
 kedvio metrics transcripts refresh --root /approved/codex/sessions --json
 kedvio metrics transcripts status --json
+kedvio metrics transcripts timeline --since 2026-12-01T00:00:00Z --json
 kedvio metrics transcripts disable
 kedvio metrics transcripts reset --yes
 
@@ -30,7 +31,23 @@ Re-enabling the same root and history choice preserves checkpoints and counts, i
 
 For Codex, only `token_usage_record.payload.usage` contributes. Response IDs deduplicate copies and retries across files; contradictory repeats permanently exclude that identity. Original input counters are retained privately for comparison, so unknown normalized totals cannot hide contradictory source values. Turn/thread summaries overlap and are never summed. Codex input already includes cached input. Claude uses the disjoint sum of `input_tokens`, `cache_read_input_tokens` and `cache_creation_input_tokens`; missing parts make total input unknown. Final assistant message IDs deduplicate content blocks. Provisional records without a recognized stop reason are rejected instead of being counted as final usage. Reasoning is a subtotal of output. Missing cache counters remain JSON `null`, distinct from zero. With no accepted records, counts are unavailable rather than zero.
 
-JSON exposes aggregate counts, accepted/conflicting response counts, a separate covered-input/cache-read denominator, consent/refresh timestamps and last-refresh coverage. It never exports the identity key, path/checkpoint hashes, raw IDs or source content. Consent and refresh timestamps describe collection activity, not the timestamps of all historical requests. Model attribution and historical interval filters are not available in this slice.
+JSON exposes aggregate counts, accepted/conflicting response counts, a separate covered-input/cache-read denominator, consent/refresh timestamps and last-refresh coverage. It never exports the identity key, path/checkpoint hashes, raw IDs or source content. Consent and refresh timestamps describe collection activity, not the timestamps of all historical requests. Status does not filter by time; the timeline does.
+
+## Timeline
+
+Each accepted response also keeps one content-free timeline point:
+
+- the UTC minute it was observed, truncated from the record's timestamp;
+- a 16-character keyed digest of its source file, standing in for the session, derived separately from the checkpoint key. Responses of one file share it; it cannot be linked to the file, its path or the client's session ID;
+- the model label, when the record names one (Claude Code on each response, Codex from the latest turn context in the same file). Only known families are kept by name (`claude-`, `gpt-`, `codex-`, `o1`/`o3`/`o4`, `gemini-`), after any provider prefix and without a `:` version suffix; any other name, which could be a deployment, a local model or an account-scoped identifier, is stored as `other`;
+- the context window, when the client reports it (Codex `token_count` events);
+- whether a subagent produced it (Claude Code `isSidechain`).
+
+Compactions keep the same minute and session digest, plus the context size before and after and whether they were automatic when the client reports them (Claude Code `compact_boundary`; Codex `compacted` records carry only the time). Each compaction is kept once by the client's own identity for it (Claude Code `uuid`; Codex `window_id` with the record's time, since forked threads share a window ID), so history copied into another file is not counted twice; without one, its position in the file is used. At most 2,000 compactions are kept, oldest dropped first after each refresh. Context and compaction records of an unexpected shape are ignored rather than rejected, since they never change counts. Under `--history new`, compactions before consent are left out like responses.
+
+`kedvio metrics transcripts timeline [--since <RFC 3339>] [--json]` reads private state only, never sources, and prints the points (with their counts) and compactions oldest first; conflicting responses are left out. Times are kept to the minute, so `--since` is rounded down to its minute.
+
+The timeline starts when this version first refreshes: responses already behind a checkpoint keep their counts but get no point. To include them, reset and enable again with `--history existing`. State is written as schema 2; earlier Kedvio versions reject it and need a transcript reset after a downgrade. The timeline shows when you worked and how long sessions ran; it never holds prompts, responses, paths or identities. Reset deletes it with the rest of the transcript state.
 
 Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Codex sources must begin with session metadata naming a well-formed version; Claude assistant records must carry one. Malformed version strings remain unsupported. Codex metadata cannot establish which executable later resumed a file. Local acceptance covers installed client versions and generated transcript envelopes, not universal client/provider compatibility.
 
@@ -48,7 +65,7 @@ The coverage counters describe the latest refresh: rejected records, unsupported
 | JSON record                  | 1 MiB including LF/CRLF; oversized complete lines are skipped through LF                                                          |
 | JSON nesting                 | 64 containers, including ignored fields; duplicate keys are rejected                                                              |
 | Identities                   | 10,000 total accepted/conflicting/excluded identities; never evicted to make room                                                 |
-| Snapshot                     | Version 1, at most 4 MiB; private owned directory/files, no shared temporary fallback                                             |
+| Snapshot                     | Version 2 (reads 1), at most 16 MiB; private owned directory/files, no shared temporary fallback                                  |
 
 The reader revalidates the entire committed prefix before interpreting appended complete records. This costs a bounded full-file read on each visit and avoids assuming that an inode or unchanged length proves immutable history. Truncation or prefix changes quarantine the source while preserving earlier observed counts. Partial tails remain uncommitted; a pre-consent partial tail is discarded through its next LF. Arbitrary concurrent rewrites cannot provide exactly-once accounting; observable changes during a read abort the transaction.
 

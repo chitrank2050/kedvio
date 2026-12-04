@@ -47,6 +47,8 @@ When metrics recording is enabled (`kedvio metrics enable`), Kedvio logs only ag
 - Uncompressed bytes and compressed bytes
 - For MCP tool calls recorded with `kedvio metrics tool-calls enable`: the response's text size, the reported duration and whether the call failed. The ledger keeps at most 3,000 of these, dropping the oldest first, so they never push other sources out. They are costs, not savings, and are left out of `kedvio savings` and the dashboard
 
+Transcript reading, a separate opt-in per client, keeps counts per response and a content-free timeline: the minute each response was observed, an unlinkable stand-in for its session, the model and context window when reported, and compactions with their sizes. It shows when you worked and how long sessions ran, never what was said. See [provider transcript counts](../reference/transcripts.md).
+
 **What never touches the ledger:**
 
 - Prompts and model responses

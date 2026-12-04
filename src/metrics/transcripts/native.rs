@@ -19,6 +19,35 @@ struct Meta {
     cli_version: String,
 }
 #[derive(Deserialize)]
+struct TurnContext {
+    #[serde(default)]
+    model: Option<String>,
+}
+#[derive(Deserialize)]
+struct EventMsg {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    info: Option<TokenInfo>,
+}
+#[derive(Deserialize)]
+struct TokenInfo {
+    #[serde(default)]
+    model_context_window: Option<u64>,
+}
+#[derive(Deserialize)]
+struct Compacted {
+    #[serde(default)]
+    timestamp: Option<String>,
+    #[serde(default)]
+    payload: Option<CompactedPayload>,
+}
+#[derive(Deserialize)]
+struct CompactedPayload {
+    #[serde(default)]
+    window_id: Option<String>,
+}
+#[derive(Deserialize)]
 struct UsageRecord {
     response_id: String,
     usage: Usage,
@@ -31,6 +60,22 @@ struct Usage {
     output_tokens: Option<u64>,
     reasoning_output_tokens: Option<u64>,
 }
+/// One response's usage. Only the identity is hashed before storage; nothing else is kept from
+/// the record but these fields.
+pub(super) struct Observation {
+    /// Client response identity, hashed with the state key before storage.
+    pub(super) id: String,
+    pub(super) counts: Counts,
+    pub(super) at: Option<time::OffsetDateTime>,
+    /// Uncached input, for conflict detection.
+    pub(super) source_input: u64,
+    /// Whether the record came from a client version checked field by field.
+    pub(super) tested: bool,
+    /// Model label, when the record names it.
+    pub(super) model: Option<String>,
+    /// Whether a subagent produced the response rather than the main conversation.
+    pub(super) agent: bool,
+}
 pub(super) enum Record {
     /// Session metadata: whether the client version is well formed, and whether it is one
     /// whose records were checked field by field.
@@ -38,11 +83,65 @@ pub(super) enum Record {
         supported: bool,
         tested: bool,
     },
-    /// Usage: response identity, counts, observation time, uncached input, and whether the
-    /// record came from a tested client version.
-    Usage(String, Counts, Option<time::OffsetDateTime>, u64, bool),
+    Usage(Observation),
+    /// Context that applies to later responses in the same source: the model in use and the
+    /// context window the client reports.
+    Context {
+        model: Option<String>,
+        window: Option<u64>,
+    },
+    /// The client compacted the conversation. Token sizes before and after, when reported.
+    Compaction {
+        /// The client's own identity for this compaction, when it has one; it stays the same
+        /// when history is copied into another file.
+        identity: Option<String>,
+        at: Option<time::OffsetDateTime>,
+        before: Option<u64>,
+        after: Option<u64>,
+        automatic: Option<bool>,
+    },
     Ignored,
     Unsupported,
+}
+pub(super) fn timestamp(value: Option<&str>) -> Option<time::OffsetDateTime> {
+    value.and_then(|t| {
+        time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()
+    })
+}
+/// Model families kept by name. Anything else may be a name the user chose (a deployment, a
+/// local model, an account-scoped identifier), so it is stored as `other`.
+const MODEL_FAMILIES: &[&str] = &["claude-", "gpt-", "codex-", "o1", "o3", "o4", "gemini-"];
+/// A model name as a label: a known family's name, found after any provider prefix
+/// (`us.anthropic.claude-…`) and cut at a version suffix (`…:0`); `other` for any other name;
+/// `None` when the record names none.
+pub(super) fn model_label(name: Option<&str>) -> Option<String> {
+    let name = name?.to_ascii_lowercase();
+    if name.is_empty() || name.starts_with('<') {
+        return None;
+    }
+    // Byte positions below are character boundaries only for ASCII.
+    if !name.is_ascii() || name.len() > 256 {
+        return Some("other".into());
+    }
+    // The family name starts the string or follows a provider prefix's `.` or `/`.
+    let start = (0..name.len()).find(|&i| {
+        (i == 0 || matches!(name.as_bytes()[i - 1], b'.' | b'/'))
+            && MODEL_FAMILIES.iter().any(|f| name[i..].starts_with(f))
+    });
+    let known = start
+        .map(|i| name[i..].split(':').next().unwrap_or_default())
+        .filter(|part| {
+            !part.is_empty()
+                && part.len() <= 48
+                && part.chars().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '.')
+                })
+        });
+    Some(known.map_or_else(|| "other".to_string(), str::to_string))
+}
+/// Context windows outside this range are not real windows.
+fn window(value: Option<u64>) -> Option<u64> {
+    value.filter(|n| (1_000..=100_000_000).contains(n))
 }
 pub(super) fn parse_for(client: super::Client, line: &[u8]) -> Result<Record, Invalid> {
     match client {
@@ -64,9 +163,7 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         }
         Some("token_usage_record") => {
             let r: Envelope<UsageRecord> = serde_json::from_slice(line).map_err(|_| Invalid)?;
-            let observed_at = r.timestamp.as_deref().and_then(|t| {
-                time::OffsetDateTime::parse(t, &time::format_description::well_known::Rfc3339).ok()
-            });
+            let observed_at = timestamp(r.timestamp.as_deref());
             let r = r.payload;
             if r.response_id.is_empty() || r.response_id.len() > 256 {
                 return Err(Invalid);
@@ -88,14 +185,60 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
             if c.input.is_none() || c.output.is_none() {
                 return Err(Invalid);
             }
-            // Codex marks tested versions in session metadata; the scan applies it per file.
-            Ok(Record::Usage(
-                r.response_id,
-                c,
-                observed_at,
-                c.input.ok_or(Invalid)?,
-                true,
-            ))
+            // Codex marks tested versions in session metadata and names the model in turn
+            // context; the scan applies both per file.
+            Ok(Record::Usage(Observation {
+                id: r.response_id,
+                counts: c,
+                at: observed_at,
+                source_input: c.input.ok_or(Invalid)?,
+                tested: true,
+                model: None,
+                agent: false,
+            }))
+        }
+        Some("turn_context") => {
+            // Context never changes counts: an unexpected shape is ignored, not rejected.
+            let Ok(r) = serde_json::from_slice::<Envelope<TurnContext>>(line) else {
+                return Ok(Record::Ignored);
+            };
+            Ok(Record::Context {
+                model: model_label(r.payload.model.as_deref()),
+                window: None,
+            })
+        }
+        Some("event_msg") => {
+            // Context never changes counts: an unexpected shape is ignored, not rejected.
+            let Ok(r) = serde_json::from_slice::<Envelope<EventMsg>>(line) else {
+                return Ok(Record::Ignored);
+            };
+            match (r.payload.kind.as_deref(), r.payload.info) {
+                (Some("token_count"), Some(info)) => Ok(Record::Context {
+                    model: None,
+                    window: window(info.model_context_window),
+                }),
+                _ => Ok(Record::Ignored),
+            }
+        }
+        Some("compacted") => {
+            let Ok(r) = serde_json::from_slice::<Compacted>(line) else {
+                return Ok(Record::Ignored);
+            };
+            // A window ID is shared by forked threads, so it names a compaction only together
+            // with the record's time, which a copy of the record keeps.
+            let identity = match (r.payload.and_then(|p| p.window_id), &r.timestamp) {
+                (Some(id), Some(at)) if !id.is_empty() && id.len() <= 256 && at.len() <= 64 => {
+                    Some(format!("{id}@{at}"))
+                }
+                _ => None,
+            };
+            Ok(Record::Compaction {
+                identity,
+                at: timestamp(r.timestamp.as_deref()),
+                before: None,
+                after: None,
+                automatic: None,
+            })
         }
         Some(_) => Ok(Record::Ignored),
         None => Err(Invalid),
