@@ -3,9 +3,31 @@
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::load_catalog;
+use crate::commands::mcp::{McpClientAdapters, mcp_state};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::state::receipt::Receipt;
+
+#[derive(Default)]
+struct ClientBuckets {
+    configured: Vec<String>,
+    disabled: Vec<String>,
+    unregistered: Vec<String>,
+    unreadable: Vec<String>,
+}
+
+impl ClientBuckets {
+    fn status(&self) -> String {
+        if !self.unregistered.is_empty() || !self.unreadable.is_empty() {
+            "degraded"
+        } else if self.configured.is_empty() && !self.disabled.is_empty() {
+            "disabled"
+        } else {
+            "ok"
+        }
+        .to_string()
+    }
+}
 
 /// Status of an individual managed tool.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,9 +40,18 @@ pub struct ToolStatusItem {
     pub expected_version: String,
     /// Installed version, if receipt exists.
     pub installed_version: Option<String>,
-    /// Configured clients.
+    /// Clients where the tool is configured and, for MCP servers, registered.
     pub configured_clients: Vec<String>,
-    /// Overall health status string (`ok`, `missing`, `degraded`).
+    /// Clients whose MCP registration the user explicitly disabled.
+    #[serde(default)]
+    pub disabled_clients: Vec<String>,
+    /// Clients whose MCP registration is absent without a recorded disablement.
+    #[serde(default)]
+    pub unregistered_clients: Vec<String>,
+    /// Clients whose configuration or disablement record could not be read.
+    #[serde(default)]
+    pub unreadable_clients: Vec<String>,
+    /// Overall status: `ok`, `disabled` (every client disabled), `degraded` or `missing`.
     pub status: String,
 }
 
@@ -37,6 +68,32 @@ pub struct StatusReport {
 ///
 /// Returns [`KedvioError`] if catalog loading fails.
 pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
+    run_with_adapters(paths, json, &McpClientAdapters::new(paths))
+}
+
+/// Executes `kedvio status` against the given client adapters.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if catalog loading or a client configuration read fails.
+pub fn run_with_adapters(
+    paths: &KedvioPaths,
+    json: bool,
+    adapters: &McpClientAdapters,
+) -> Result<(), KedvioError> {
+    let report = report(paths, adapters)?;
+    print_report(&report, json)
+}
+
+/// Builds the status report, classifying each client's MCP registration.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if catalog loading or a client configuration read fails.
+pub fn report(
+    paths: &KedvioPaths,
+    adapters: &McpClientAdapters,
+) -> Result<StatusReport, KedvioError> {
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
 
     let mut tool_items = Vec::new();
@@ -56,10 +113,26 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
 
             let (installed_version, configured_clients, status) = match receipt_opt {
                 Some(receipt) => {
-                    let clients: Vec<String> = receipt.clients.keys().cloned().collect();
-                    (Some(receipt.version), clients, "ok".to_string())
+                    let mut buckets = ClientBuckets::default();
+                    for (client_id, change) in &receipt.clients {
+                        let state = if change.entry_type == "mcp" {
+                            // A broken client config must not hide the rest of the report.
+                            mcp_state(paths, adapters, client_id, tool_id, &entry.version)
+                                .unwrap_or_else(|_| "unreadable".to_string())
+                        } else {
+                            "active".to_string()
+                        };
+                        match state.as_str() {
+                            "disabled" => buckets.disabled.push(client_id.clone()),
+                            "missing" => buckets.unregistered.push(client_id.clone()),
+                            "unreadable" => buckets.unreadable.push(client_id.clone()),
+                            _ => buckets.configured.push(client_id.clone()),
+                        }
+                    }
+                    let status = buckets.status();
+                    (Some(receipt.version), buckets, status)
                 }
-                None => (None, Vec::new(), "missing".to_string()),
+                None => (None, ClientBuckets::default(), "missing".to_string()),
             };
 
             tool_items.push(ToolStatusItem {
@@ -67,16 +140,21 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
                 name: entry.name.clone(),
                 expected_version: entry.version.clone(),
                 installed_version,
-                configured_clients,
+                configured_clients: configured_clients.configured,
+                disabled_clients: configured_clients.disabled,
+                unregistered_clients: configured_clients.unregistered,
+                unreadable_clients: configured_clients.unreadable,
                 status,
             });
         }
     }
 
-    let report = StatusReport { tools: tool_items };
+    Ok(StatusReport { tools: tool_items })
+}
 
+fn print_report(report: &StatusReport, json: bool) -> Result<(), KedvioError> {
     if json {
-        let json_output = serde_json::to_string_pretty(&report)
+        let json_output = serde_json::to_string_pretty(report)
             .map_err(|e| KedvioError::Other(format!("Failed to serialize status: {e}")))?;
         println!("{json_output}");
         return Ok(());
@@ -85,19 +163,34 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     println!("Kedvio Status Report");
     println!();
     for tool in &report.tools {
+        let ver = tool.installed_version.as_deref().unwrap_or("unknown");
+        let mut parts = Vec::new();
+        if !tool.configured_clients.is_empty() {
+            parts.push(format!("clients: {}", tool.configured_clients.join(", ")));
+        }
+        if !tool.disabled_clients.is_empty() {
+            parts.push(format!("disabled: {}", tool.disabled_clients.join(", ")));
+        }
+        if !tool.unregistered_clients.is_empty() {
+            parts.push(format!(
+                "registration missing: {}",
+                tool.unregistered_clients.join(", ")
+            ));
+        }
+        if !tool.unreadable_clients.is_empty() {
+            parts.push(format!(
+                "config unreadable: {}",
+                tool.unreadable_clients.join(", ")
+            ));
+        }
+        if parts.is_empty() {
+            parts.push("clients: none".to_string());
+        }
+        let detail = parts.join("; ");
         match tool.status.as_str() {
-            "ok" => {
-                let clients_str = if tool.configured_clients.is_empty() {
-                    "none".to_string()
-                } else {
-                    tool.configured_clients.join(", ")
-                };
-                let ver = tool.installed_version.as_deref().unwrap_or("unknown");
-                println!(
-                    "  ✓ {:<16} v{:<8} (clients: {})",
-                    tool.name, ver, clients_str
-                );
-            }
+            "ok" => println!("  ✓ {:<16} v{:<8} ({detail})", tool.name, ver),
+            "disabled" => println!("  ○ {:<16} v{:<8} ({detail})", tool.name, ver),
+            "degraded" => println!("  ! {:<16} v{:<8} ({detail})", tool.name, ver),
             _ => {
                 println!(
                     "  ✗ {:<16} not installed (expected v{})",

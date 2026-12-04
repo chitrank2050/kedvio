@@ -66,7 +66,7 @@ kedvio pack . --format json --max-tokens 12000
 
 ### Add integrations if you need them
 
-Run `kedvio setup` to choose tools and clients; the interactive wizard starts with nothing selected. Use `kedvio plan` to preview the recommended bundle and `kedvio doctor` to check your configuration. See the [quickstart](docs/content/getting-started/quickstart.md) for presets, optimizer setup, and verification.
+Check `kedvio --version` and `kedvio setup --help` first: these docs track the source branch, which can contain options absent from an installed release. Run `kedvio setup` to choose tools and clients; the interactive wizard starts with nothing selected. Use `kedvio plan` to preview the recommended bundle and `kedvio doctor` to check your configuration. See the [quickstart](docs/content/getting-started/quickstart.md) for presets, optimizer setup, and verification.
 
 ---
 
@@ -148,75 +148,19 @@ Top developer tools are transparent about what runs automatically versus what re
 
 ### 1. Live Context Savings Dashboard (`kedvio dashboard`)
 
-Inspect local byte reductions, approximate token estimates and explicitly configured cost estimates in an interactive terminal TUI:
-
-```bash
-kedvio dashboard
-```
-
-- **Zero resident memory:** Runs strictly in your foreground terminal; pressing `q` or `Esc` exits immediately with 0 background processes.
-- **Combined Telemetry:** Combines local outline measurements with external RTK command compression metrics.
-- **Custom Cost Modeling:** Configure cost per million input tokens with `--cost-per-million 3.0`.
+Use `kedvio dashboard` to view local byte measurements and estimates. Metrics must be enabled to record new events; transcript accounting has separate consent. See the [dashboard guide](docs/content/guides/dashboard.md).
 
 ### 2. Lexical Symbol Outlines (`kedvio outline`)
 
-Inspect signatures, classes, methods, and line numbers without flooding context with raw file text:
-
-```bash
-# Inspect lexical declarations with approximate source line ranges
-kedvio outline src/service.rs
-
-# Filter to show only structs, interfaces, and types
-kedvio outline --types-only src/api.ts
-
-# Emit machine-readable JSON for automated subagents
-kedvio outline --json src/worker.py
-```
+Run `kedvio outline <path>` before reading a long source file, then inspect the relevant line ranges. Outlines are lexical and their spans are approximate. See [symbol outlines](docs/content/guides/symbol-outlines.md) for filters and JSON output.
 
 ### 3. MCP Schema Compacting (`kedvio mcp`)
 
-Inspect and toggle MCP registrations. Experimental compaction edits only tool metadata explicitly embedded in JSON/JSONC configuration. Normal dynamically advertised server schemas are unchanged; model-context savings remain unverified:
-
-```bash
-# View active tools across all clients
-kedvio mcp list
-
-# Remove redundant metadata from explicitly embedded tool definitions
-kedvio mcp compact
-
-# Also remove embedded tool descriptions
-kedvio mcp compact --aggressive
-
-# Restore only an unchanged, verified compacted configuration
-kedvio mcp uncompact
-
-# Disable heavy LSP servers during general coding sessions
-kedvio mcp disable serena
-
-# Re-enable on demand
-kedvio mcp enable serena --client claude
-```
+Use `kedvio mcp list` to inspect registrations and `enable` / `disable` with `--client` to change one client. Compaction affects only explicitly embedded metadata; it does not rewrite dynamically advertised schemas or establish prompt-token savings. See the [MCP reference](docs/content/reference/cli.md#addon--mcp-management-commands).
 
 ### 4. Stored Output Retrieval & Artifacts (`kedvio expand` & `kedvio artifacts`)
 
-When tool output exceeds thresholds, Kedvio folds repetitive content into a breadcrumb referencing a local disk artifact. Agents or developers can unfold original outputs at any time:
-
-```bash
-# Retrieve original stdout from a breadcrumb ID
-kedvio expand art_01j7xyz...
-
-# Print only the first 20 lines
-kedvio expand art_01j7xyz... --head 20
-
-# View artifact metadata without printing content
-kedvio expand art_01j7xyz... --meta
-
-# List all stored output artifacts
-kedvio artifacts list
-
-# Prune artifacts older than 7 days or exceeding 50 MB
-kedvio artifacts prune --days 7 --max-mb 50
-```
+The optional output optimizer retains originals when it replaces supported output. Retrieve them with `kedvio expand <id>`. Disabling optimization preserves artifacts; pruning is explicit, with no automatic expiry. See [storage and privacy](docs/content/concepts/storage-and-privacy.md).
 
 ---
 

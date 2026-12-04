@@ -202,16 +202,31 @@ pub fn run_with_adapters(
     action: McpAction,
     adapters: &McpClientAdapters,
 ) -> Result<(), KedvioError> {
-    let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
-    #[cfg(unix)]
-    let _scoped_lock = if matches!(
+    let mut mutates = matches!(
         &action,
-        McpAction::Connect { .. } | McpAction::Disconnect { .. }
-    ) {
+        McpAction::Enable { .. } | McpAction::Disable { .. }
+    );
+    #[cfg(unix)]
+    {
+        mutates |= matches!(
+            &action,
+            McpAction::Connect { .. } | McpAction::Disconnect { .. }
+        );
+    }
+    let _lock = if mutates {
         Some(crate::state::lock::StateLock::acquire(&paths.lock)?)
     } else {
         None
     };
+    run_with_adapters_locked(paths, action, adapters)
+}
+
+fn run_with_adapters_locked(
+    paths: &KedvioPaths,
+    action: McpAction,
+    adapters: &McpClientAdapters,
+) -> Result<(), KedvioError> {
+    let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
     match action {
         #[cfg(unix)]
         McpAction::Connect { client, roots } => scoped::connect(paths, adapters, &client, &roots),
@@ -245,7 +260,7 @@ pub fn run_with_adapters(
             enable_mcp_server(paths, adapters, &catalog, &tool, client.as_deref())
         }
         McpAction::Disable { tool, client } => {
-            disable_mcp_server(adapters, &catalog, &tool, client.as_deref())
+            disable_mcp_server(paths, adapters, &catalog, &tool, client.as_deref())
         }
         McpAction::Compact { client, aggressive } => {
             compact_mcp_servers(paths, adapters, client.as_deref(), aggressive)
@@ -273,7 +288,7 @@ fn list_mcp_servers(
 
     for client in &detected {
         for tool in &mcp_tools {
-            let status = get_tool_status(paths, adapters, client.id, &tool.id, &tool.version)?;
+            let status = mcp_state(paths, adapters, client.id, &tool.id, &tool.version)?;
             items.push(McpStatusItem {
                 client: client.id.to_string(),
                 client_name: client.name.to_string(),
@@ -314,7 +329,13 @@ fn list_mcp_servers(
     Ok(())
 }
 
-fn get_tool_status(
+/// Returns a catalogue MCP server's state for one client: `active`, `disabled`,
+/// `missing` (installed but unregistered without a recorded disablement) or `not_installed`.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if the client configuration or disablement record cannot be read.
+pub fn mcp_state(
     paths: &KedvioPaths,
     adapters: &McpClientAdapters,
     client_id: &str,
@@ -340,8 +361,10 @@ fn get_tool_status(
         "claude" => {
             if adapters.claude.read_mcp_entry(tool_id)?.is_some() {
                 Ok("active".to_string())
-            } else if tool_installed || adapters.claude.load_receipt(tool_id).is_some() {
+            } else if adapters.claude.is_mcp_disabled(tool_id)? {
                 Ok("disabled".to_string())
+            } else if tool_installed || adapters.claude.load_receipt(tool_id).is_some() {
+                Ok("missing".to_string())
             } else {
                 Ok("not_installed".to_string())
             }
@@ -349,8 +372,10 @@ fn get_tool_status(
         "codex" => {
             if adapters.codex.read_mcp_entry(tool_id)?.is_some() {
                 Ok("active".to_string())
-            } else if tool_installed || adapters.codex.load_receipt(tool_id).is_some() {
+            } else if adapters.codex.is_mcp_disabled(tool_id)? {
                 Ok("disabled".to_string())
+            } else if tool_installed || adapters.codex.load_receipt(tool_id).is_some() {
+                Ok("missing".to_string())
             } else {
                 Ok("not_installed".to_string())
             }
@@ -421,6 +446,7 @@ fn enable_mcp_server(
             "claude" => {
                 if adapters.claude.read_mcp_entry(tool_id)?.is_some() {
                     adapters.claude.sync_mcp_guidance(tool_id)?;
+                    adapters.claude.clear_mcp_disablement(tool_id)?;
                     println!("  • {} is already active for Claude Code", tool_entry.name);
                 } else if let Some(saved) = adapters.claude.load_receipt(tool_id).or_else(|| {
                     receipt
@@ -440,6 +466,7 @@ fn enable_mcp_server(
             "codex" => {
                 if adapters.codex.read_mcp_entry(tool_id)?.is_some() {
                     adapters.codex.sync_mcp_guidance(tool_id)?;
+                    adapters.codex.clear_mcp_disablement(tool_id)?;
                     println!("  • {} is already active for Codex CLI", tool_entry.name);
                 } else if let Some(saved) = adapters.codex.load_receipt(tool_id).or_else(|| {
                     receipt
@@ -464,6 +491,7 @@ fn enable_mcp_server(
 }
 
 fn disable_mcp_server(
+    paths: &KedvioPaths,
     adapters: &McpClientAdapters,
     catalog: &crate::catalog::Catalog,
     tool_id: &str,
@@ -494,6 +522,8 @@ fn disable_mcp_server(
         ],
     };
 
+    // Only an installed server can be disabled; anything else would mark absence as a choice.
+    let installed = Receipt::load(&paths.receipts, tool_id, &tool_entry.version).is_ok();
     let mut retained = Vec::new();
     for client_id in &clients_to_update {
         match client_id.as_str() {
@@ -515,26 +545,32 @@ fn disable_mcp_server(
             }
             "claude" => {
                 if adapters.claude.read_mcp_entry(tool_id)?.is_some() {
-                    adapters.claude.remove_mcp_entry(tool_id)?;
+                    adapters.claude.disable_mcp_entry(tool_id)?;
                     if adapters.claude.read_mcp_entry(tool_id)?.is_none() {
                         println!("  ✓ Disabled {} for Claude Code", tool_entry.name);
                     } else {
                         retained.push("Claude Code");
                     }
+                } else if installed || adapters.claude.load_receipt(tool_id).is_some() {
+                    adapters.claude.disable_mcp_entry(tool_id)?;
+                    println!("  • {} is disabled for Claude Code", tool_entry.name);
                 } else {
-                    println!("  • {} is not active for Claude Code", tool_entry.name);
+                    println!("  • {} is not configured for Claude Code", tool_entry.name);
                 }
             }
             "codex" => {
                 if adapters.codex.read_mcp_entry(tool_id)?.is_some() {
-                    adapters.codex.remove_mcp_entry(tool_id)?;
+                    adapters.codex.disable_mcp_entry(tool_id)?;
                     if adapters.codex.read_mcp_entry(tool_id)?.is_none() {
                         println!("  ✓ Disabled {} for Codex CLI", tool_entry.name);
                     } else {
                         retained.push("Codex CLI");
                     }
+                } else if installed || adapters.codex.load_receipt(tool_id).is_some() {
+                    adapters.codex.disable_mcp_entry(tool_id)?;
+                    println!("  • {} is disabled for Codex CLI", tool_entry.name);
                 } else {
-                    println!("  • {} is not active for Codex CLI", tool_entry.name);
+                    println!("  • {} is not configured for Codex CLI", tool_entry.name);
                 }
             }
             _ => {}

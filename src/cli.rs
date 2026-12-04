@@ -67,7 +67,11 @@ pub enum Command {
         json: bool,
     },
     /// Show status of installed tools and client configs.
-    Status,
+    Status {
+        /// Emit machine-readable output.
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect core capabilities and managed integration configuration without probing clients.
     Inspect {
         /// Emit versioned content-free JSON.
@@ -1014,8 +1018,8 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::Status => {
-            if let Err(e) = crate::commands::status::run(paths, false) {
+        Command::Status { json } => {
+            if let Err(e) = crate::commands::status::run(paths, json) {
                 eprintln!("Error checking status: {e}");
                 return ExitCode::FAILURE;
             }

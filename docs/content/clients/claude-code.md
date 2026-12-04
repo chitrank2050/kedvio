@@ -4,11 +4,11 @@ description: "Claude Code Integration Guide usage, behavior and limits for the K
 slug: "clients/claude-code"
 ---
 
-Kedvio integrates with the Claude Code CLI to provide zero-daemon context optimization, transient `PostToolUse` hooks, TOON tabular output compacting, and reversible breadcrumbs.
+Kedvio manages Claude Code tools and instructions. Its Bash output optimizer is a separate opt-in; matching another client’s tools does not enable it. Codebase Memory, when explicitly selected, runs its own detached daemon outside the zero-daemon Kedvio core.
 
 ---
 
-## 1. Managed Configurations
+## Managed Configurations
 
 When you configure Claude Code (`kedvio setup --client claude`), Kedvio updates:
 
@@ -18,7 +18,21 @@ When you configure Claude Code (`kedvio setup --client claude`), Kedvio updates:
 
 ---
 
-## 2. Transient Output Optimization & TOON Compacting
+## Match an existing Codex setup
+
+Check the current installation before applying setup again:
+
+```bash
+kedvio status
+kedvio mcp list
+kedvio inspect
+```
+
+Use `kedvio setup --tools <ids> --client claude --dry-run` to preview missing tools, then apply the reviewed selection with `--yes`. Match MCP enablement with `kedvio mcp enable <tool> --client claude` or `disable`. Do not copy Codex TOML into Claude JSON files. See the [quickstart](../getting-started/quickstart.md) for tool selection and the [Codex guide](codex.md) for its guidance-only optimizer.
+
+## Optional Output Optimization
+
+Enabling this optimizer retains exact original output in private local artifacts, which may contain sensitive data. Disabling it preserves existing artifacts; there is no automatic expiry. See [storage and privacy](../concepts/storage-and-privacy.md).
 
 Claude Code supports native `PostToolUse` hooks. Kedvio provides an opt-in, transient Bash optimizer that intercepts noisy tool outputs before they reach the model:
 
@@ -44,7 +58,7 @@ kedvio optimize disable
 
 ---
 
-## 3. Reversing & Inspecting Stored Artifacts
+## Stored Artifacts
 
 When an agent needs the complete, uncompressed output, it invokes `kedvio expand <id>`:
 
@@ -62,7 +76,7 @@ kedvio artifacts prune --days 7 --max-mb 50
 
 ---
 
-## 4. MCP Schema Minification
+## MCP Schema Minification
 
 Kedvio can compact explicitly embedded JSON/JSONC tool metadata. Normal dynamic registrations remain unchanged; this does not rewrite schemas discovered from a running MCP server or prove prompt-token savings:
 
