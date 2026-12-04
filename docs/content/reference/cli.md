@@ -4,7 +4,7 @@ description: "CLI Reference Manual usage, behavior and limits for the Kedvio CLI
 slug: "reference/cli"
 ---
 
-Technical reference for Kedvio subcommands, flags, options, and environment variables.
+Technical reference for the source branch. Run `kedvio --version` and `kedvio <command> --help` to check your installed binary; use documentation at its release tag when options differ. A source checkout and an installed binary can share a version number while containing different changes.
 
 ---
 
@@ -40,6 +40,8 @@ kedvio setup --preset recommended --client codex --dry-run --json
 
 ### `kedvio doctor`
 
+Intentionally disabled Claude/Codex MCP registrations are tracked separately from missing registrations. Doctor skips MCP and guidance checks for explicitly disabled servers, and repair rechecks disablement before restoring either. Existing installations must repeat `kedvio mcp disable <tool> --client <client>` once with the updated binary to record prior disablement; absence alone does not establish intent. Enabling or setting up a registration clears its disablement record. `mcp disable` records nothing for a server that is not installed.
+
 Validates tool binaries, checks file hashes, tests transient hook executions, and diagnoses configuration drift.
 
 ```bash
@@ -70,10 +72,18 @@ kedvio inspect --json
 
 ### `kedvio status`
 
-Displays the current status of installed tools, client configurations, active hooks, and metrics state.
+Lists installed catalogue tools and the clients each one is configured for. For MCP servers on Claude Code and Codex, each client is shown as one of:
+
+- **clients**: registered and active.
+- **disabled**: you ran `kedvio mcp disable` for that client.
+- **registration missing**: the entry is gone without a recorded disablement. Run `kedvio doctor` to review it.
+- **config unreadable**: the client configuration or disablement record could not be read. The rest of the report is still shown.
+
+A tool disabled for every client is marked `○`; one with a missing registration or unreadable config is marked `!`. `--json` reports the same lists as `configured_clients`, `disabled_clients`, `unregistered_clients` and `unreadable_clients`, with `status` set to `ok`, `disabled`, `degraded` or `missing`.
 
 ```bash
 kedvio status
+kedvio status --json
 ```
 
 ### `kedvio clients`
@@ -188,7 +198,7 @@ kedvio learn --dry-run
 
 ### `kedvio expand <ID>`
 
-Retrieves and prints the full original tool output associated with a folded breadcrumb handle. Full outputs are preserved in `~/.local/state/kedvio/artifacts/`.
+Retrieves and prints the full original tool output associated with a folded breadcrumb handle. Full outputs are preserved in `<Kedvio root>/artifacts/`. On macOS the default root is `~/Library/Application Support/Kedvio`; `KEDVIO_ROOT` overrides it. See [storage and privacy](../concepts/storage-and-privacy.md).
 
 - `--head <N>`: Only display the first N lines of the output.
 - `--tail <N>`: Only display the last N lines of the output.

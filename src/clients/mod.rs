@@ -8,6 +8,7 @@ pub mod detection;
 /// Scoped JSON editor MCP adapters.
 pub mod editors;
 pub mod instructions;
+mod mcp_disabled;
 mod native_plugin;
 pub mod opencode;
 pub mod shell;
@@ -203,6 +204,21 @@ pub trait ClientAdapter {
 
     /// Remove an MCP entry for the given server ID.
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
+
+    /// Disables a managed MCP entry, retaining explicit user intent where supported.
+    fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        self.remove_mcp_entry(server_id)
+    }
+
+    /// Clears recorded disablement after an explicit successful enable operation.
+    fn clear_mcp_disablement(&self, _server_id: &str) -> Result<(), KedvioError> {
+        Ok(())
+    }
+
+    /// Returns whether an absent registration is explicitly disabled.
+    fn is_mcp_disabled(&self, _server_id: &str) -> Result<bool, KedvioError> {
+        Ok(false)
+    }
 
     /// Verify the MCP entry for the given server ID matches expectations.
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;

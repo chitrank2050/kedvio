@@ -333,6 +333,23 @@ pub fn diagnose(
             for (client_id, change) in &receipt.clients {
                 let adapter = adapters.iter().find(|a| a.id() == client_id);
                 if let Some(adapter) = adapter {
+                    if change.entry_type == "mcp" {
+                        match adapter.is_mcp_disabled(tool_id) {
+                            Ok(true) => continue,
+                            Ok(false) => {}
+                            Err(_) => {
+                                issues.push(DriftIssue::new(
+                                    tool_id,
+                                    format!("{client_id}_mcp"),
+                                    DriftKind::ConfigDrift,
+                                    format!("Cannot read {client_id} MCP configuration or disablement state; inspect it before repair"),
+                                    false,
+                                ));
+                                tool_has_issues = true;
+                                continue;
+                            }
+                        }
+                    }
                     if tool_id == "context7"
                         && !adapter.verify_mcp_guidance(tool_id).unwrap_or(false)
                     {

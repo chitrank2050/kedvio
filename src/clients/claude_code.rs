@@ -190,6 +190,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
                         }
                         return Err(error);
                     }
+                    self.clear_mcp_disablement(server_id)?;
                     return Ok(());
                 }
                 Err(e) => match e {
@@ -238,6 +239,23 @@ impl ClientAdapter for ClaudeCodeAdapter {
             (None, _) => {}
         }
         Ok(())
+    }
+
+    fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        self.remove_mcp_entry(server_id)?;
+        if self.read_mcp_entry(server_id)?.is_none() {
+            super::mcp_disabled::record(&self.receipts_dir, self.id(), server_id)?;
+        }
+        Ok(())
+    }
+
+    fn clear_mcp_disablement(&self, server_id: &str) -> Result<(), KedvioError> {
+        super::mcp_disabled::clear(&self.receipts_dir, self.id(), server_id)
+    }
+
+    fn is_mcp_disabled(&self, server_id: &str) -> Result<bool, KedvioError> {
+        Ok(self.read_mcp_entry(server_id)?.is_none()
+            && super::mcp_disabled::recorded(&self.receipts_dir, self.id(), server_id)?)
     }
 
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {

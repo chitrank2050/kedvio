@@ -612,3 +612,147 @@ fn scoped_repair_rewrites_stale_hook_and_leaves_other_tools_alone() {
             .any(|i| i.tool_id == "rtk" && i.component == "hook_script")
     );
 }
+
+#[test]
+fn disabled_mcp_entries_are_not_repaired_but_deleted_entries_are() {
+    use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
+    for client in ["claude", "codex"] {
+        for (tool, version) in [("context7", "4.0.6"), ("serena", "1.7.0")] {
+            let temp = TempDir::new().unwrap();
+            let (paths, shell) = setup_env(&temp);
+            let home = temp.path().join("home");
+            fs::create_dir_all(&home).unwrap();
+            let clients = McpClientAdapters::with_home(home, &paths);
+            let adapter: &dyn ClientAdapter = if client == "claude" {
+                &clients.claude
+            } else {
+                &clients.codex
+            };
+            mock_installed_mcp_tool(&paths, tool, version, adapter);
+            // An unrecorded deletion must remain repairable.
+            adapter.remove_mcp_entry(tool).unwrap();
+            let report = diagnose(&paths, &[adapter], &shell).unwrap();
+            let stale_repairs = plan_repairs(&report);
+            assert!(
+                stale_repairs
+                    .iter()
+                    .any(|a| a.component == format!("{client}_mcp"))
+            );
+            run_with_adapters(
+                &paths,
+                McpAction::Disable {
+                    tool: tool.into(),
+                    client: Some(client.into()),
+                },
+                &clients,
+            )
+            .unwrap();
+            let report = diagnose(&paths, &[adapter], &shell).unwrap();
+            assert!(
+                !report.issues.iter().any(|i| i.tool_id == tool
+                    && (i.component.ends_with("_mcp") || i.component.ends_with("_guidance"))),
+                "{client}/{tool}: {:?}",
+                report.issues
+            );
+            apply_repairs(&paths, &stale_repairs, &[adapter], &shell).unwrap();
+            assert!(adapter.read_mcp_entry(tool).unwrap().is_none());
+            run_with_adapters(
+                &paths,
+                McpAction::Enable {
+                    tool: tool.into(),
+                    client: Some(client.into()),
+                },
+                &clients,
+            )
+            .unwrap();
+            assert!(adapter.read_mcp_entry(tool).unwrap().is_some());
+            adapter.remove_mcp_entry(tool).unwrap();
+            let report = diagnose(&paths, &[adapter], &shell).unwrap();
+            assert!(
+                report
+                    .issues
+                    .iter()
+                    .any(|i| i.component == format!("{client}_mcp"))
+            );
+        }
+    }
+}
+
+#[test]
+fn unreadable_mcp_state_is_reported_without_automatic_repair() {
+    for malformed_config in [false, true] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let (claude, _, codex, _) = setup_client_adapters(&temp, &paths);
+        for adapter in [&claude as &dyn ClientAdapter, &codex] {
+            // A separate tool receipt avoids replacing the other client's fixture.
+            let (tool, version) = if adapter.id() == "claude" {
+                ("context7", "4.0.6")
+            } else {
+                ("serena", "1.7.0")
+            };
+            mock_installed_mcp_tool(&paths, tool, version, adapter);
+            if malformed_config {
+                fs::write(adapter.managed_files().remove(0), "not valid config {").unwrap();
+            } else {
+                adapter.remove_mcp_entry(tool).unwrap();
+                fs::write(
+                    paths
+                        .receipts
+                        .join(format!("{}_{tool}.disabled", adapter.id())),
+                    "bad record",
+                )
+                .unwrap();
+            }
+            let report = diagnose(&paths, &[adapter], &shell).unwrap();
+            assert!(
+                report
+                    .issues
+                    .iter()
+                    .any(|i| i.component == format!("{}_mcp", adapter.id()) && !i.repairable)
+            );
+            assert!(
+                !plan_repairs(&report)
+                    .iter()
+                    .any(|a| a.component == format!("{}_mcp", adapter.id()))
+            );
+        }
+    }
+}
+
+#[test]
+fn enabling_an_externally_restored_registration_clears_disablement() {
+    use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
+    for client in ["claude", "codex"] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let clients = McpClientAdapters::with_home(temp.path().join("home"), &paths);
+        let adapter: &dyn ClientAdapter = if client == "claude" {
+            &clients.claude
+        } else {
+            &clients.codex
+        };
+        mock_installed_mcp_tool(&paths, "serena", "1.7.0", adapter);
+        let config = adapter.managed_files().remove(0);
+        let original = fs::read(&config).unwrap();
+        adapter.disable_mcp_entry("serena").unwrap();
+        fs::write(&config, original).unwrap();
+        run_with_adapters(
+            &paths,
+            McpAction::Enable {
+                tool: "serena".into(),
+                client: Some(client.into()),
+            },
+            &clients,
+        )
+        .unwrap();
+        fs::remove_file(config).unwrap();
+        let report = diagnose(&paths, &[adapter], &shell).unwrap();
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|i| i.component == format!("{client}_mcp"))
+        );
+    }
+}

@@ -56,7 +56,7 @@ kedvio setup
 The setup wizard asks which tools and agents (Claude Code, OpenAI Codex CLI, OpenCode) you want. Choices start unchecked. Codebase Memory is separately selected and labeled as starting a detached local daemon; it is not part of the recommended bundle. It then:
 
 1. Downloads only selected catalog-pinned tools and their required runtimes into isolated directories.
-2. Formats client configuration files (`~/.claude/settings.json`, `~/.config/opencode/opencode.json`, `~/.codex/config.toml`) while retaining custom user settings and comments.
+2. Updates client configuration through format-preserving adapters, retaining unrelated settings and comments. Claude MCP registrations live in `~/.claude.json`; hooks live in `~/.claude/settings.json`.
 3. Maintains supported managed instruction blocks while preserving user-authored content outside them.
 
 ### Choose a preset
@@ -68,11 +68,11 @@ kedvio plan --preset recommended
 kedvio setup --preset recommended
 ```
 
-- **Recommended** installs the standard bundle and excludes Codebase Memory.
-- **Full** enables every compatible catalogue tool, including Codebase Memory and its third-party detached daemon.
-- **Conservative** installs the catalogue, leaves Codebase Memory as the only active catalogue MCP server, enables Codex steering when targeted, and turns on local aggregate metrics.
+The recommended bundle excludes Codebase Memory. Add `--client claude`, `--client codex` or `--client opencode` to both commands to target one client.
 
-Presets target Claude Code, Codex and OpenCode by default. Add `--client opencode` to both commands to target OpenCode only. Transcript ingestion requires separate consent. See the [setup reference](../reference/cli.md#kedvio-setup) for flags and configuration details.
+The source branch also supports `full` and `conservative`; check `kedvio setup --help` before using them. The [setup reference](../reference/cli.md#kedvio-setup) is the canonical description of each preset and its side effects. Transcript ingestion always requires separate consent.
+
+To match an existing client, inspect `kedvio status` and `kedvio mcp list` first. Install only missing tools with `--tools` and the target `--client`, then match each MCP server's enabled state. Matching tools does not require enabling the target client's output optimizer.
 
 For automation, use `--yes` with a preset or explicit tool list. Add `--dry-run` to preview an exact tool selection:
 
@@ -85,16 +85,18 @@ kedvio setup --tools context7,rtk --client opencode --yes --json
 
 ## 3. Verify System Health
 
-Run doctor to verify that tool binaries, symlinks, and format-preserving configs match catalog checksums:
+Inspect installed tools and MCP enablement before running diagnostics:
 
 ```bash
+kedvio status
+kedvio mcp list
 kedvio doctor
 ```
 
-Review any findings before repairing supported owned state:
+Doctor respects explicit MCP disablement and repair leaves those servers disabled. Older installations did not record that intent: repeat `kedvio mcp disable <tool> --client <client>` with the updated binary for each server you want to keep disabled. Missing entries without a disablement record remain repairable. Preview the repair plan before applying it:
 
 ```bash
-kedvio repair --yes
+kedvio repair --dry-run
 ```
 
 ---

@@ -122,7 +122,11 @@ fn setup_defaults_to_no_flags() {
 fn status_parses() {
     assert!(matches!(
         parse_sub(&["kedvio", "status"]),
-        Ok(Command::Status)
+        Ok(Command::Status { json: false })
+    ));
+    assert!(matches!(
+        parse_sub(&["kedvio", "status", "--json"]),
+        Ok(Command::Status { json: true })
     ));
 }
 

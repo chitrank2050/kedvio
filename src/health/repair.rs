@@ -271,6 +271,9 @@ pub fn apply_repairs(
             comp if comp.ends_with("_guidance") => {
                 let client_id = comp.trim_end_matches("_guidance");
                 if let Some(adapter) = adapters.iter().find(|a| a.id() == client_id) {
+                    if adapter.is_mcp_disabled(&action.tool_id)? {
+                        continue;
+                    }
                     adapter.sync_mcp_guidance(&action.tool_id)?;
                     fixed_count += 1;
                 }
@@ -279,6 +282,9 @@ pub fn apply_repairs(
                 let client_id = comp.trim_end_matches("_mcp");
                 let adapter = adapters.iter().find(|a| a.id() == client_id);
                 if let Some(adapter) = adapter {
+                    if adapter.is_mcp_disabled(&action.tool_id)? {
+                        continue;
+                    }
                     if let Some(entry) = catalog.tools.get(&action.tool_id) {
                         if let Ok(receipt) =
                             Receipt::load(&paths.receipts, &action.tool_id, &entry.version)
