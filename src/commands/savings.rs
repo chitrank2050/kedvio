@@ -515,6 +515,25 @@ mod tests {
     }
 
     #[test]
+    fn text_says_why_rtk_is_unavailable() {
+        let report = super::SavingsReport::from_events(&[]).with_rtk_summary(super::RtkSummary {
+            status: RtkSummaryStatus::Unavailable,
+            ..super::RtkSummary::default()
+        });
+        let text = report.render_text();
+        assert!(
+            text.contains(
+                "\n  RTK: unavailable (rtk gain failed or returned output Kedvio can't read)\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("RTK bytes saved (the rewrite hook has no output)"),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn date_filter_requires_rfc3339_and_normalizes_offset_to_utc() {
         assert_eq!(
             normalize_filter_timestamp(Some("2026-09-22T02:00:00+02:00"), "--since").unwrap(),
@@ -942,7 +961,7 @@ impl SavingsReport {
         ];
         lines.push(if self.recorded_events > self.event_count {
             format!(
-                "Events: {} of {} recorded (MCP tool calls and configuration compaction aren't savings)",
+                "Events: {} counted of {} recorded (MCP tool calls and configuration compaction aren't counted as savings)",
                 self.event_count, self.recorded_events
             )
         } else {
@@ -994,7 +1013,9 @@ impl SavingsReport {
             RtkSummaryStatus::NotRequested => {
                 lines.push("RTK: not requested (add --include-rtk)".into());
             }
-            RtkSummaryStatus::Unavailable => lines.push("RTK: unavailable".into()),
+            RtkSummaryStatus::Unavailable => lines.push(
+                "RTK: unavailable (rtk gain failed or returned output Kedvio can't read)".into(),
+            ),
             RtkSummaryStatus::Available => {
                 lines.push("RTK summary (global; independent of Kedvio filters): available".into());
                 let rtk = &self.rtk_summary;
@@ -1039,10 +1060,10 @@ impl SavingsReport {
             &mut lines,
         );
         lines.push(format!("Failed open: {}", self.failed_open_events));
-        let mut not_measured = vec![
-            "bytes saved (no validated output comparison)".to_string(),
-            "RTK bytes saved (the rewrite hook has no output)".to_string(),
-        ];
+        let mut not_measured = vec!["bytes saved (no validated output comparison)".to_string()];
+        if self.rtk_summary.status != RtkSummaryStatus::NotRequested {
+            not_measured.push("RTK bytes saved (the rewrite hook has no output)".into());
+        }
         not_measured.extend(missing);
         lines.push(format!("Not measured: {}", not_measured.join(", ")));
         let mut text = lines[0].clone();
