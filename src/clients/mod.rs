@@ -220,6 +220,12 @@ pub trait ClientAdapter {
         Ok(false)
     }
 
+    /// Whether the server is switched off for this client: a recorded disablement, or the
+    /// client's own off switch where it has one. Reporting only; checks still compare entries.
+    fn mcp_switched_off(&self, server_id: &str) -> Result<bool, KedvioError> {
+        self.is_mcp_disabled(server_id)
+    }
+
     /// Verify the MCP entry for the given server ID matches expectations.
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
 

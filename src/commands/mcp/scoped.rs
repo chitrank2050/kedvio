@@ -117,19 +117,63 @@ pub(super) fn check(adapters: &McpClientAdapters, client: &str) -> Result<(), Ke
     Ok(())
 }
 
+/// Scoped Kedvio entries this Kedvio wrote whose client configuration can no longer be read,
+/// or whose entry was removed or changed. Never repairable: the user's file is preserved.
+pub(crate) fn drift(adapters: &McpClientAdapters) -> Vec<crate::health::drift::DriftIssue> {
+    use crate::health::drift::{DriftIssue, DriftKind};
+    let mut issues = Vec::new();
+    for client in CLIENTS {
+        let Ok(adapter) = adapter(adapters, client) else {
+            continue;
+        };
+        if !adapter.owns(ID) {
+            continue;
+        }
+        let description = if let Some(reason) = adapter.unreadable() {
+            format!(
+                "{} MCP configuration {reason}; the scoped Kedvio server can't be checked",
+                adapter.name()
+            )
+        } else {
+            match adapter.read_mcp_entry(ID) {
+                Ok(Some(_)) if adapter.verify_mcp_entry(ID).is_ok() => continue,
+                Ok(None) => format!(
+                    "{} scoped Kedvio entry is missing; reconnect with `kedvio mcp connect --client {}`",
+                    adapter.name(),
+                    adapter.id()
+                ),
+                // Readable file, but the entry or Kedvio's record of it no longer matches.
+                _ => format!(
+                    "{} scoped Kedvio entry was changed outside Kedvio; check it with `kedvio mcp check --client {}`",
+                    adapter.name(),
+                    adapter.id()
+                ),
+            }
+        };
+        issues.push(DriftIssue::new(
+            ID,
+            format!("{}_mcp", adapter.id()),
+            DriftKind::ConfigDrift,
+            description,
+            false,
+        ));
+    }
+    issues
+}
+const CLIENTS: [&str; 9] = [
+    "cursor",
+    "windsurf",
+    "devin",
+    "antigravity",
+    "vscode",
+    "claude_desktop",
+    "claude",
+    "codex",
+    "opencode",
+];
 pub(super) fn status(adapters: &McpClientAdapters) -> Vec<super::McpStatusItem> {
     let mut items = Vec::new();
-    for client in [
-        "cursor",
-        "windsurf",
-        "devin",
-        "antigravity",
-        "vscode",
-        "claude_desktop",
-        "claude",
-        "codex",
-        "opencode",
-    ] {
+    for client in CLIENTS {
         let Ok(adapter) = adapter(adapters, client) else {
             continue;
         };
@@ -148,4 +192,56 @@ pub(super) fn status(adapters: &McpClientAdapters) -> Vec<super::McpStatusItem> 
         });
     }
     items
+}
+
+#[cfg(test)]
+mod drift_tests {
+    use super::{McpClientAdapters, drift};
+    use crate::core::paths::KedvioPaths;
+
+    #[test]
+    fn only_owned_scoped_entries_are_reported() -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        paths.ensure_dirs()?;
+        let home = temp.path().join("home");
+        let config = home.join(if cfg!(target_os = "macos") {
+            "Library/Application Support/Code/User/mcp.json"
+        } else {
+            ".config/Code/User/mcp.json"
+        });
+        std::fs::create_dir_all(config.parent().ok_or("parent")?)?;
+        let adapters = McpClientAdapters::with_home(home, &paths);
+
+        // A broken file Kedvio never wrote to is not Kedvio's to report.
+        std::fs::write(&config, "{")?;
+        assert!(drift(&adapters).is_empty());
+
+        // Once Kedvio owns an entry there, an unreadable file is reported, never repaired.
+        std::fs::write(
+            paths.receipts.join("vscode_editor_kedvio.json"),
+            r#"{"entry":{"value":{"command":"/bin/kedvio","args":["serve","--mcp"]}}}"#,
+        )?;
+        let issues = drift(&adapters);
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].component, "vscode_mcp");
+        assert!(!issues[0].repairable);
+        assert!(issues[0].description.contains("cannot be read"));
+
+        // A readable file whose entry was customized is a change, not an unreadable file.
+        std::fs::write(
+            &config,
+            r#"{"servers":{"kedvio":{"type":"http","url":"http://x"}}}"#,
+        )?;
+        let issues = drift(&adapters);
+        assert_eq!(issues.len(), 1);
+        assert!(issues[0].description.contains("changed outside Kedvio"));
+
+        // An empty file has no entry: the owned entry is reported missing.
+        std::fs::write(&config, "")?;
+        let issues = drift(&adapters);
+        assert_eq!(issues.len(), 1);
+        assert!(issues[0].description.contains("missing"));
+        Ok(())
+    }
 }

@@ -49,6 +49,6 @@ Kedvio checks for document changes before write and verifies after write with on
 
 `mcp check kedvio` requires a matching complete-entry receipt before launching the command. It checks protocol **2025-11-25**, the Kedvio server identity, the three default tools and successful EOF shutdown within bounded time/output. It performs no source-file tool call. `--online` is unsupported for this local check.
 
-`mcp list` labels an unchanged owned entry **configured**, an altered/unowned entry **external_or_customized**, and a malformed document **invalid_config**. These labels do not imply that a running editor has loaded or trusted the server.
+`mcp list` labels an unchanged owned entry **configured**, an altered/unowned entry **external_or_customized**, and a malformed document **invalid_config**. An empty or blank config file holds no servers, the same as a missing one. These labels do not imply that a running editor has loaded or trusted the server.
 
 Reload the client, approve the server/workspace through its normal UI, discover tools and invoke one on synthetic data to establish actual-client compatibility. Setup does not edit trust stores or bypass approvals. The server accepts both FIFO pipes and Unix stream socket-pair stdio used by native clients. The VS Code and Antigravity release targets require pinned-version reload, permission, invocation, cancellation/recovery and lifecycle acceptance; local configuration/protocol tests alone do not close that gate.

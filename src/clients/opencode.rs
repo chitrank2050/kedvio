@@ -613,6 +613,11 @@ impl ClientAdapter for OpenCodeAdapter {
         Ok(())
     }
 
+    /// OpenCode keeps a switched-off server in its own config as `enabled: false`.
+    fn mcp_switched_off(&self, server_id: &str) -> Result<bool, KedvioError> {
+        Ok(self.is_mcp_disabled(server_id)? || self.is_mcp_enabled(server_id)? == Some(false))
+    }
+
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
         let receipt = match self.load_receipt(server_id) {
             Some(r) => r,
