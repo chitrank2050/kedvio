@@ -6,6 +6,7 @@ use crate::clients::shell::ShellManager;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::core::version::label;
 use crate::health::doctor::diagnose;
 use crate::health::drift::DriftKind;
 
@@ -56,7 +57,7 @@ pub fn run_with_adapters(
     println!("Clients:");
     for client in &report.clients {
         if client.detected {
-            println!("  ✓ {} (v{})", client.name, client.version);
+            println!("  ✓ {} ({})", client.name, label(&client.version));
         } else {
             println!("  • {} (not detected)", client.name);
         }
@@ -66,8 +67,8 @@ pub fn run_with_adapters(
     println!("Runtimes:");
     for runtime in &report.runtimes {
         if runtime.healthy {
-            let ver = runtime.version.as_deref().unwrap_or("unknown");
-            println!("  ✓ {} (v{})", runtime.name, ver);
+            let ver = label(runtime.version.as_deref().unwrap_or("unknown"));
+            println!("  ✓ {} ({ver})", runtime.name);
         } else if runtime.installed {
             println!("  ! {} (installed, but failed health check)", runtime.name);
         } else {
@@ -79,22 +80,27 @@ pub fn run_with_adapters(
     println!("Tools:");
     for tool in &report.tools {
         if tool.healthy {
-            let ver = tool.version.as_deref().unwrap_or("unknown");
-            println!("  ✓ {} (v{})", tool.name, ver);
+            let ver = label(tool.version.as_deref().unwrap_or("unknown"));
+            println!("  ✓ {} ({ver})", tool.name);
         } else if tool.installed {
-            let ver = tool.version.as_deref().unwrap_or("unknown");
-            println!("  ! {} (v{}, issues detected)", tool.name, ver);
+            let ver = label(tool.version.as_deref().unwrap_or("unknown"));
+            println!("  ! {} ({ver}, issues detected)", tool.name);
         } else {
             println!("  • {} (not installed)", tool.name);
         }
     }
     println!();
 
+    // Advisories say something was not confirmed; they are not faults and have no repair.
+    let (advisories, issues): (Vec<_>, Vec<_>) = report
+        .issues
+        .iter()
+        .partition(|issue| issue.kind == DriftKind::Unverified);
     println!("Issues:");
-    if report.issues.is_empty() {
-        println!("  ✓ No issues found. System is completely healthy!");
+    if issues.is_empty() {
+        println!("  ✓ No issues found.");
     } else {
-        for issue in &report.issues {
+        for issue in issues {
             match issue.kind {
                 DriftKind::UserModified => {
                     println!(
@@ -116,6 +122,16 @@ pub fn run_with_adapters(
                     );
                 }
             }
+        }
+    }
+    if !advisories.is_empty() {
+        println!();
+        println!("Advisories:");
+        for issue in advisories {
+            println!(
+                "  ℹ [{}] {} ({})",
+                issue.tool_id, issue.description, issue.component
+            );
         }
     }
 

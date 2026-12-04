@@ -48,7 +48,7 @@ fn transcript_versions(paths: &KedvioPaths, clients: &[ClientHealth]) -> Vec<Dri
                 format!("{id}_transcripts"),
                 DriftKind::Unverified,
                 format!(
-                    "{name} {version} is not a version transcript reading was tested with ({}); records are still read with the same checks and counted as untested",
+                    "The {name} on PATH is {version}, which transcript reading was not tested with ({}). Each session file is checked against the version that wrote it, so files from other installs, such as a desktop app, are unaffected; files from {version} are read with the same checks and counted as untested",
                     tested.join(", ")
                 ),
                 false,

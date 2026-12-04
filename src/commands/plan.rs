@@ -320,7 +320,11 @@ pub fn print_plan(plan: &SetupPlan) {
         println!("  (no supported clients detected)");
     } else {
         for client in &plan.clients {
-            println!("  ✓ {} v{}", client.name, client.version);
+            println!(
+                "  ✓ {} {}",
+                client.name,
+                crate::core::version::label(&client.version)
+            );
         }
     }
     println!();

@@ -69,8 +69,11 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     for tool in &reports {
         let clients = tool.supported_clients.join(", ");
         println!(
-            "  • {} (v{}) [{}] — clients: {}",
-            tool.name, tool.version, tool.kind, clients
+            "  • {} ({}) [{}] — clients: {}",
+            tool.name,
+            crate::core::version::label(&tool.version),
+            tool.kind,
+            clients
         );
     }
 
