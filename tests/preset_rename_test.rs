@@ -58,3 +58,29 @@ fn unknown_presets_are_still_rejected() {
     let output = plan(home.path(), "careful");
     assert!(!output.status.success());
 }
+
+#[test]
+fn setup_json_dry_run_keeps_the_notice_off_stdout() {
+    let home = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .env("HOME", home.path())
+        .env("KEDVIO_ROOT", home.path().join("kedvio"))
+        .args([
+            "setup",
+            "--preset",
+            "conservative",
+            "--client",
+            "codex",
+            "--json",
+            "--dry-run",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap();
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("the conservative preset is now called focused")
+    );
+}

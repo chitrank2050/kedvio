@@ -291,6 +291,7 @@ fn plan_parses() {
             ref preset
         }) if preset == "recommended"
     ));
+    // Parsing keeps the old name; dispatch maps it to focused (see preset_rename_test).
     assert!(matches!(
         parse_sub(&["kedvio", "plan", "--preset", "conservative", "--client", "codex", "--json"]),
         Ok(Command::Plan {
