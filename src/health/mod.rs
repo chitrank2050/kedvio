@@ -2,4 +2,5 @@
 
 pub mod doctor;
 pub mod drift;
+pub mod recording;
 pub mod repair;

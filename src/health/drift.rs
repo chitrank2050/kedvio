@@ -17,6 +17,9 @@ pub enum DriftKind {
     ConfigDrift,
     /// Configuration was intentionally customized by the user; repair must not touch this.
     UserModified,
+    /// Advisory: something could not be confirmed to work, such as recording on a client
+    /// version outside the tested list. Nothing to repair.
+    Unverified,
 }
 
 impl std::fmt::Display for DriftKind {
@@ -28,6 +31,7 @@ impl std::fmt::Display for DriftKind {
             Self::ChecksumMismatch => "checksum_mismatch",
             Self::ConfigDrift => "config_drift",
             Self::UserModified => "user_modified",
+            Self::Unverified => "unverified",
         };
         f.write_str(s)
     }

@@ -29,6 +29,9 @@ pub fn manage_with_interactive(
             return manage_transcripts(paths, command, client, is_interactive);
         }
 
+        crate::cli::MetricsCommand::ToolCalls { command } => {
+            return crate::commands::tool_calls::manage(paths, command);
+        }
         crate::cli::MetricsCommand::Status => {
             let enabled = MetricsLedger::recording_enabled(&paths.metrics, &paths.metrics_lock)?;
             let ledger = MetricsLedger::checkpoint_snapshot(&paths.metrics)?;
@@ -145,6 +148,8 @@ pub fn record(
             measured_input_tokens: None,
             measured_output_tokens: None,
             failed_open,
+            duration_ms: None,
+            tool_failed: None,
         },
     )?;
     Ok(())
@@ -206,6 +211,14 @@ fn manage_transcripts(
         println!(
             "Adapter: {} (best-effort observed records; billing completeness unknown)",
             report.adapter
+        );
+        let tested = match client {
+            transcripts::Client::Claude => transcripts::CLAUDE_TESTED,
+            transcripts::Client::Codex => transcripts::CODEX_TESTED,
+        };
+        println!(
+            "Tested client versions: {}; other versions are read with the same checks and counted as untested",
+            tested.join(", ")
         );
         println!(
             "Accepted responses: {}; conflicts: {}",

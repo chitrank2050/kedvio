@@ -24,6 +24,7 @@ pub mod rtk_commands;
 pub mod savings;
 pub mod setup;
 pub mod status;
+pub mod tool_calls;
 pub mod tools;
 pub mod uninstall;
 pub mod update;

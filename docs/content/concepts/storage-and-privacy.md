@@ -43,14 +43,16 @@ When metrics recording is enabled (`kedvio metrics enable`), Kedvio logs only ag
 
 - Timestamp (RFC 3339)
 - Client identifier (`claude`, `codex`, `opencode`)
-- Tool/Category identifier (`outline`, `rtk`, `optimizer`)
+- Tool/Category identifier (`outline`, `rtk`, `optimizer`; for MCP tool calls, the server and tool names)
 - Uncompressed bytes and compressed bytes
+- For MCP tool calls recorded with `kedvio metrics tool-calls enable`: the response's text size, the reported duration and whether the call failed. The ledger keeps at most 3,000 of these, dropping the oldest first, so they never push other sources out. They are costs, not savings, and are left out of `kedvio savings` and the dashboard
 
 **What never touches the ledger:**
 
 - Prompts and model responses
 - Source code contents and file paths
-- Command arguments and environment variables
+- Command arguments, MCP tool arguments and MCP responses
+- Environment variables
 - API keys, credentials, and tokens
 
 ### 3. Reversible Local Artifacts

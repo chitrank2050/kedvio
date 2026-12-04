@@ -144,7 +144,7 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 return Err(Error::Capacity);
             }
             if line.ends_with(b"\n") && line.len() <= MAX_RECORD {
-                if let Ok(Record::Usage(identity, _, _, _)) = native::parse_for(s.client, line) {
+                if let Ok(Record::Usage(identity, _, _, _, _)) = native::parse_for(s.client, line) {
                     let id = super::store::digest(&s.key, b"response", identity.as_bytes())?;
                     if !s.excluded.contains(&id)
                         && s.excluded.len() + s.events.len() + s.discarded.len()
@@ -218,10 +218,15 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             .split_inclusive(|b| *b == b'\n')
             .next()
             .unwrap_or_default();
-        let supported = s.client == super::Client::Claude
-            || first.ends_with(b"\n")
-                && first.len() <= MAX_RECORD
-                && matches!(native::parse_for(s.client, first), Ok(Record::Meta(true)));
+        let meta = (s.client == super::Client::Codex
+            && first.ends_with(b"\n")
+            && first.len() <= MAX_RECORD)
+            .then(|| native::parse_for(s.client, first));
+        let (supported, mut untested) = match meta {
+            None if s.client == super::Client::Claude => (true, false),
+            Some(Ok(Record::Meta { supported, tested })) => (supported, !tested),
+            _ => (false, false),
+        };
         if !supported {
             s.coverage.unsupported += 1;
             continue;
@@ -248,7 +253,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 continue;
             }
             match native::parse_for(s.client, line) {
-                Ok(Record::Usage(id, counts, observed_at, source_input)) => {
+                Ok(Record::Usage(id, counts, observed_at, source_input, tested)) => {
+                    untested |= !tested;
                     if s.history == History::New {
                         let consent = time::OffsetDateTime::parse(
                             &s.consent_at,
@@ -267,8 +273,10 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                     s.observe_input(&id, counts, source_input)?;
                 }
                 Ok(Record::Unsupported) => s.coverage.unsupported += 1,
-                Ok(Record::Meta(false)) => return Err(Error::Source),
-                Ok(Record::Meta(true) | Record::Ignored) => (),
+                Ok(Record::Meta {
+                    supported: false, ..
+                }) => return Err(Error::Source),
+                Ok(Record::Meta { .. } | Record::Ignored) => (),
                 Err(_) => rejected += 1,
             }
         }
@@ -286,6 +294,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         );
         s.coverage.rejected += rejected;
         s.coverage.oversized += oversized;
+        s.coverage.untested += u64::from(untested);
     }
     s.cursor = (start + count) % files.len();
     Ok(())

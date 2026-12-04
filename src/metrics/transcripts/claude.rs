@@ -1,4 +1,4 @@
-//! Final assistant-message usage captured from installed Claude Code 2.1.285.
+//! Final assistant-message usage from Claude Code transcripts, for any well-formed version.
 use super::{
     Counts,
     native::{Invalid, Record},
@@ -35,9 +35,10 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         return Ok(Record::Ignored);
     }
     let a: Assistant = serde_json::from_slice(line).map_err(|_| Invalid)?;
-    if a.version != "2.1.285" {
+    if !super::native::version_like(&a.version) {
         return Ok(Record::Unsupported);
     }
+    let tested = super::CLAUDE_TESTED.contains(&a.version.as_str());
     let m = a.message;
     // Streaming parts can repeat a message ID before final usage is available.
     // Never count provisional zero/partial counters and then call them conflicts.
@@ -92,5 +93,6 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         c,
         timestamp,
         u.input_tokens.ok_or(Invalid)?,
+        tested,
     ))
 }

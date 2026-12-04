@@ -398,7 +398,7 @@ fn plugin_addon_requires_marketplace() {
     assert!(adapter.install_plugin(&addon).is_err());
 }
 
-/// Codex adapter reports proper metadata, capabilities, and rejects hooks.
+/// Codex adapter reports proper metadata and capabilities, and writes hooks only when asked.
 #[test]
 fn codex_metadata_and_capabilities() {
     let dir = tempfile::tempdir().expect("tmp").keep();
@@ -425,8 +425,41 @@ fn codex_metadata_and_capabilities() {
         timeout: None,
         command: "test-hook".into(),
     };
-    assert!(adapter.install_hook(&hook).is_err());
+    // Removing a hook that was never installed changes nothing.
     assert!(adapter.remove_hook(&hook).is_ok());
+    assert!(!dir.join(".codex/hooks.json").exists());
+
+    // A hook the user already has survives install and removal of Kedvio's.
+    let hooks_path = dir.join(".codex/hooks.json");
+    std::fs::create_dir_all(hooks_path.parent().expect("parent")).expect("dir");
+    let user_entry = serde_json::json!({"matcher": "Bash", "hooks": [{"type": "command", "command": "user-hook"}]});
+    std::fs::write(
+        &hooks_path,
+        serde_json::json!({"hooks": {"PreToolUse": [user_entry.clone()]}}).to_string(),
+    )
+    .expect("write");
+    adapter.install_hook(&hook).expect("install");
+    let written: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read")).expect("json");
+    let entries = written["hooks"]["PreToolUse"].as_array().expect("entries");
+    assert_eq!(entries.len(), 2);
+    assert!(entries.contains(&user_entry));
+    assert_eq!(entries[1]["hooks"][0]["command"], "test-hook");
+
+    adapter.remove_hook(&hook).expect("remove");
+    let restored: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&hooks_path).expect("read")).expect("json");
+    assert_eq!(
+        restored["hooks"]["PreToolUse"],
+        serde_json::json!([user_entry])
+    );
+
+    // Codex does not accept events it lacks.
+    let failure = HookSpec {
+        event: "PostToolUseFailure".into(),
+        ..hook
+    };
+    assert!(adapter.install_hook(&failure).is_err());
 }
 
 #[test]

@@ -294,6 +294,13 @@ pub enum Command {
     /// Internal hook entry point; invoked by Claude Code.
     #[command(hide = true)]
     OptimizeHook,
+    /// Internal hook entry point recording MCP tool calls; invoked by Claude Code and Codex.
+    #[command(hide = true)]
+    ToolCallHook {
+        /// Client whose hook invoked this command.
+        #[arg(long)]
+        client: String,
+    },
     /// Internal bounded scalar-table encoder shared with the OpenCode plugin.
     #[command(hide = true)]
     EncodeToon,
@@ -372,6 +379,12 @@ pub enum MetricsCommand {
         #[command(subcommand)]
         command: TranscriptCommand,
     },
+    /// Record MCP tool calls (server, tool, response size, duration) through client hooks.
+    ToolCalls {
+        /// Tool-call recording action.
+        #[command(subcommand)]
+        command: ToolCallsCommand,
+    },
     /// Show whether recording is enabled and the stored event count.
     Status,
     /// Enable local aggregate metrics recording.
@@ -395,6 +408,29 @@ pub enum MetricsCommand {
         /// Skip the confirmation prompt.
         #[arg(short, long)]
         yes: bool,
+    },
+}
+
+/// Tool-call recording hooks per client.
+#[derive(Subcommand, Debug)]
+pub enum ToolCallsCommand {
+    /// Add the recording hook to a client.
+    Enable {
+        /// Client to record from: `claude` or `codex`.
+        #[arg(long)]
+        client: String,
+    },
+    /// Remove the recording hook from one client, or from all when omitted.
+    Disable {
+        /// Client to stop recording from.
+        #[arg(long)]
+        client: Option<String>,
+    },
+    /// Show which clients record tool calls.
+    Status {
+        /// Emit JSON.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -840,6 +876,10 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         crate::commands::optimize::hook(paths);
         return ExitCode::SUCCESS;
     }
+    if let Command::ToolCallHook { client } = &cli.command {
+        crate::metrics::tool_calls::run_hook(paths, client, std::io::stdin().lock());
+        return ExitCode::SUCCESS;
+    }
     if let Command::MetricsRecord {
         source,
         tool,
@@ -1234,7 +1274,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             }
             ExitCode::SUCCESS
         }
-        Command::EncodeToon | Command::OptimizeHook => {
+        Command::EncodeToon | Command::OptimizeHook | Command::ToolCallHook { .. } => {
             unreachable!("internal hook handled before runtime setup")
         }
         Command::Uninstall {

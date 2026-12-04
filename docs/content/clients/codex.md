@@ -42,6 +42,8 @@ kedvio mcp enable codebase-memory --client codex
 
 Local aggregate metrics and separately consented transcript ingestion have different scopes. See [transcript reporting](../reference/transcripts.md) for qualified layouts and limits.
 
+`kedvio metrics tool-calls enable --client codex` adds one `PostToolUse` hook for `mcp__*` tools to `~/.codex/hooks.json`, leaving other hooks there untouched. Codex skips a new or changed hook until you trust it under `/hooks`. Codex does not report a call's duration, so those events carry none. This is the only Kedvio feature that writes Codex hooks; tool integrations keep using instructions.
+
 ```bash
 kedvio optimize disable
 ```
