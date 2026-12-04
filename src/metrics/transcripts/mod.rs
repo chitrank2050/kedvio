@@ -24,6 +24,9 @@ use std::{
 const MAX_EVENTS: usize = 25_000;
 /// Identities kept after retiring the oldest responses, leaving room before the cap again.
 const RETAIN_EVENTS: usize = 20_000;
+/// Folding brings identities down to this many, so folds, and the spans they leave, come in
+/// batches rather than on every refresh past `RETAIN_EVENTS`.
+const FOLD_TO: usize = 15_000;
 const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
 /// Largest source offset a checkpoint may hold; refreshes read past it in bounded slices.
@@ -172,7 +175,7 @@ pub struct Report {
     pub consent_at: Option<String>,
     /// UTC time of last successful refresh.
     pub refreshed_at: Option<String>,
-    /// Responses before this minute are folded into the totals and have no timeline point.
+    /// End of the latest folded span: the timeline can be incomplete before this minute.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retired_before: Option<String>,
 }
@@ -217,6 +220,10 @@ struct Snapshot {
     /// When and where each accepted response was observed, keyed like `events`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     timeline: BTreeMap<String, Point>,
+    /// Latest minute of a timed response whose records span more than its point's minute, so a
+    /// fold covers every record of it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    until: BTreeMap<String, String>,
     /// Compactions, keyed by a digest of their source and position.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     compactions: BTreeMap<String, Compaction>,
@@ -308,7 +315,7 @@ pub struct Timeline {
     pub points: Vec<TimelinePoint>,
     /// Compactions, oldest first.
     pub compactions: Vec<Compaction>,
-    /// Responses before this minute are folded into the totals and have no point.
+    /// End of the latest folded span: the timeline can be incomplete before this minute.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retired_before: Option<String>,
 }
@@ -399,14 +406,24 @@ impl Snapshot {
         mut point: Point,
     ) -> Result<(), Error> {
         let id = store::digest(&self.key, b"response", identity.as_bytes())?;
-        // A response that a retirement during this refresh folded keeps its counts but gets no
-        // point, so no point falls in a folded span.
+        // A response inside a folded span keeps its counts but gets no point, so no point falls
+        // in a span.
         if self.is_retired(at)? {
             return Ok(());
         }
-        if self.events.contains_key(&id) && !self.timeline.contains_key(&id) {
-            point.at = minute(at)?;
-            self.timeline.insert(id, point);
+        let at = minute(at)?;
+        match self.timeline.get(&id) {
+            // A later record of a response already placed: remember how far it reaches.
+            Some(placed) => {
+                if placed.at < at && self.until.get(&id).is_none_or(|u| *u < at) {
+                    self.until.insert(id, at);
+                }
+            }
+            None if self.events.contains_key(&id) => {
+                point.at = at;
+                self.timeline.insert(id, point);
+            }
+            None => {}
         }
         Ok(())
     }
@@ -473,52 +490,61 @@ impl Snapshot {
     fn identities(&self) -> usize {
         self.events.len() + self.excluded.len() + self.discarded.len()
     }
-    /// Whether a response observed at `at` falls in a folded span.
-    fn is_retired(&self, at: time::OffsetDateTime) -> Result<bool, Error> {
-        let Some(r) = &self.retired else {
-            return Ok(false);
-        };
-        // Span ends are whole minutes, so comparing the minute is exact.
-        let at = minute(at)?;
-        Ok(r.spans
-            .iter()
-            .any(|span| span.from.as_ref().is_none_or(|from| *from <= at) && at < span.before))
+    /// Whether a minute falls in a folded span.
+    fn in_span(&self, at: &str) -> bool {
+        self.retired.as_ref().is_some_and(|r| {
+            r.spans.iter().any(|span| {
+                span.from.as_deref().is_none_or(|from| from <= at) && at < span.before.as_str()
+            })
+        })
     }
-    /// Folds the oldest timed responses into the retired totals, whole minutes at a time, until
-    /// at most `RETAIN_EVENTS` identities remain. Only minutes before `limit`, the earliest point
-    /// any unread record can have, are folded; `None` means nothing is left unread. Later copies
-    /// of a folded response are skipped by time, so no identity needs to be kept for it.
+    /// Whether a response observed at `at` falls in a folded span. Span ends are whole
+    /// minutes, so comparing the minute is exact.
+    fn is_retired(&self, at: time::OffsetDateTime) -> Result<bool, Error> {
+        Ok(self.in_span(&minute(at)?))
+    }
+    /// Once identities pass `RETAIN_EVENTS`, folds the oldest timed responses into the retired
+    /// totals, whole minutes at a time, down to `FOLD_TO`. Only minutes before `limit`, the
+    /// earliest point any unread record can have, are folded; `None` means nothing is left
+    /// unread. Later copies of a folded response are skipped by time, so no identity needs to be
+    /// kept for it.
     fn retire(&mut self, limit: Option<&str>) -> Result<(), Error> {
-        let mut excess = self.identities().saturating_sub(RETAIN_EVENTS);
-        if excess == 0 {
+        if self.identities() <= RETAIN_EVENTS {
             return Ok(());
         }
         // Under new history, consent time already skips every record a baseline identity
         // covers: pre-consent ones by time, untimed ones as rejected.
         if self.history == History::New && !self.excluded.is_empty() {
             self.excluded.clear();
-            excess = self.identities().saturating_sub(RETAIN_EVENTS);
-            if excess == 0 {
+            if self.identities() <= RETAIN_EVENTS {
                 return Ok(());
             }
         }
+        let excess = self.identities().saturating_sub(FOLD_TO);
+        // Times further ahead than a day are clock errors and are never folded.
+        let horizon = minute(time::OffsetDateTime::now_utc() + time::Duration::DAY)?;
+        let limit = match limit {
+            Some(l) if l < horizon.as_str() => l.to_string(),
+            _ => horizon,
+        };
         let mut order: Vec<(String, String)> = self
             .timeline
             .iter()
-            .filter(|(_, p)| limit.is_none_or(|l| p.at.as_str() < l))
+            .filter(|(_, p)| p.at < limit)
             .map(|(id, p)| (p.at.clone(), id.clone()))
             .collect();
         order.sort();
-        let Some((last, _)) = order
-            .get(excess.min(order.len()).saturating_sub(1))
-            .cloned()
-        else {
+        if order.is_empty() {
+            return Ok(());
+        }
+        let Some((last, _)) = order.get(excess.min(order.len()).saturating_sub(1)) else {
             return Ok(());
         };
         // Every response in the last folded minute goes too, so the span ends on a clean minute.
         // It never passes `limit`, a minute after every listed response.
+        let before = after(last)?;
         let from = order.first().map(|(at, _)| at.clone());
-        self.fold(&order, from, &after(&last)?)
+        self.fold(&order, from, &before)
     }
     /// Folds every listed response timed in `from..before` and adds that span. Responses older
     /// than every held one may still be unread, so a span starts at the oldest folded one.
@@ -529,11 +555,22 @@ impl Snapshot {
         before: &str,
     ) -> Result<(), Error> {
         let inside = |at: &str| from.as_deref().is_none_or(|f| f <= at) && at < before;
-        let ids: Vec<String> = order
-            .iter()
-            .filter(|(at, _)| inside(at))
-            .map(|(_, id)| id.clone())
-            .collect();
+        let mut ids = Vec::new();
+        for (_, id) in order.iter().filter(|(at, _)| inside(at)) {
+            match self.until.get(id) {
+                // A response with records past the span stays held, its point moved to its
+                // latest record: a copy's earlier records are skipped by time and its later
+                // ones match the identity.
+                Some(until) if until.as_str() >= before && !self.in_span(until) => {
+                    let until = until.clone();
+                    if let Some(point) = self.timeline.get_mut(id) {
+                        point.at = until;
+                    }
+                    self.until.remove(id);
+                }
+                _ => ids.push(id.clone()),
+            }
+        }
         self.fold_ids(&ids)?;
         let mut r = self.retired.take().unwrap_or_default();
         r.spans.push(Span {
@@ -574,6 +611,7 @@ impl Snapshot {
         let mut r = self.retired.take().unwrap_or_default();
         for id in ids {
             self.timeline.remove(id);
+            self.until.remove(id);
             self.source_inputs.remove(id);
             match self.events.remove(id).flatten() {
                 Some(c) => {
@@ -716,6 +754,7 @@ fn enable_in_store(
                 events: BTreeMap::new(),
                 source_inputs: BTreeMap::new(),
                 timeline: BTreeMap::new(),
+                until: BTreeMap::new(),
                 compactions: BTreeMap::new(),
                 excluded: BTreeSet::new(),
                 discarded: BTreeSet::new(),
@@ -829,6 +868,7 @@ pub(crate) fn apply_reviewed(
                     .timeline
                     .values()
                     .map(|p| p.at.clone())
+                    .chain(snapshot.until.values().cloned())
                     .max()
                     .map(|newest| newest.min(now))
                 {
@@ -844,6 +884,7 @@ pub(crate) fn apply_reviewed(
                 snapshot.events.clear();
                 snapshot.source_inputs.clear();
                 snapshot.timeline.clear();
+                snapshot.until.clear();
                 snapshot.compactions.clear();
                 snapshot.retired = snapshot.retired.take().map(|r| Retired {
                     spans: r.spans,

@@ -545,7 +545,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         }
     }
     s.cursor = (start + stopped.unwrap_or(count)) % files.len();
-    let (pending, limit) = backlog(root, s, &files)?;
+    // Finding how far folding may reach reads unread sources, so only do it when folding is due.
+    let due = stopped.is_some() || s.identities() > super::RETAIN_EVENTS;
+    let (pending, limit) = backlog(root, s, &files, due)?;
     s.coverage.backlog = pending;
     if let Some(limit) = limit {
         s.retire(limit.as_deref())?;
@@ -565,14 +567,15 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
 /// Sources with data beyond what their checkpoint has read or set aside, and how far back
 /// retirement may reach: `None` when that is unknown, otherwise the earliest minute unread
 /// records can have, less a margin for records appended slightly out of order (`Some(None)`
-/// when nothing is unread).
+/// when nothing is unread). Without `probe` the reach is not looked for and is `None`.
 fn backlog(
     root: &Root,
     s: &Snapshot,
     files: &[PathBuf],
+    probe: bool,
 ) -> Result<(usize, Option<Option<String>>), Error> {
     let mut pending = 0;
-    let mut earliest: Option<Option<String>> = Some(None);
+    let mut earliest: Option<Option<String>> = probe.then_some(None);
     for path in files {
         let checkpoint = s.sources.get(&source_id(s, path)?);
         if checkpoint.is_some_and(|c| c.uncertain) {

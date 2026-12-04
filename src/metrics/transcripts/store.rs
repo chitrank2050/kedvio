@@ -316,6 +316,15 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
     {
         return Err(Error::State);
     }
+    if s.until.iter().any(|(id, until)| {
+        s.timeline.get(id).is_none_or(|p| p.at >= *until)
+            || time::OffsetDateTime::parse(until, &time::format_description::well_known::Rfc3339)
+                .ok()
+                .and_then(|t| super::minute(t).ok())
+                .is_none_or(|m| m != *until)
+    }) {
+        return Err(Error::State);
+    }
     if let Some(r) = &s.retired {
         let whole = |m: &str| {
             time::OffsetDateTime::parse(m, &time::format_description::well_known::Rfc3339)

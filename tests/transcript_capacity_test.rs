@@ -10,7 +10,7 @@ use std::fs;
 
 const META: &str = "{\"type\":\"session_meta\",\"payload\":{\"cli_version\":\"0.160.0\"}}\n";
 const CAP: u64 = 25_000;
-const KEEP: usize = 20_000;
+const KEEP: usize = 15_000;
 
 fn setup() -> (tempfile::TempDir, KedvioPaths, std::path::PathBuf) {
     let temp = tempfile::tempdir().unwrap();
@@ -21,8 +21,12 @@ fn setup() -> (tempfile::TempDir, KedvioPaths, std::path::PathBuf) {
 }
 /// Response `i` is observed `i` minutes after a fixed start, with input `i + 1`.
 fn usage(i: u64) -> String {
+    record(i, 0)
+}
+/// A record of response `i`, written `late` minutes after its first.
+fn record(i: u64, late: i64) -> String {
     let start = time::OffsetDateTime::from_unix_timestamp(1_767_225_600).unwrap();
-    let at = (start + time::Duration::minutes(i as i64))
+    let at = (start + time::Duration::minutes(i as i64 + late))
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap();
     format!(
@@ -206,4 +210,25 @@ fn a_response_dated_far_ahead_does_not_move_the_cut() {
     assert_eq!(report.accepted, 21_001);
     let before = report.retired_before.expect("a retirement point");
     assert!(before.as_str() < "2027", "cut at {before}");
+}
+
+#[test]
+fn a_copied_response_whose_records_cross_a_fold_edge_counts_once() {
+    let (_temp, paths, root) = setup();
+    // Each response has a second record a minute later, as multi-part responses do.
+    let mut body = String::from(META);
+    for i in 0..21_000 {
+        body.push_str(&usage(i));
+        body.push_str(&record(i, 1));
+    }
+    fs::write(root.join("a.jsonl"), &body).unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let first = drain(&paths, &root);
+    assert_eq!(first.accepted, 21_000);
+    assert!(first.retired_before.is_some());
+
+    fs::write(root.join("b.jsonl"), &body).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 21_000);
+    assert_eq!(report.counts.input, Some(sum(0..21_000)));
 }
