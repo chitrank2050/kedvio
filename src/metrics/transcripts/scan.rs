@@ -194,19 +194,22 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     Ok(())
 }
 /// Reads one line into `line`, keeping at most `MAX_RECORD + 1` bytes of it and feeding every
-/// byte read to `keyed`. Returns the bytes read and whether the line ended with a newline.
+/// byte read to `keyed`. Stops after `max` bytes. Returns the bytes read and whether the line
+/// ended with a newline.
 fn next_line(
     reader: &mut impl BufRead,
     line: &mut Vec<u8>,
     keyed: &mut Keyed,
+    max: usize,
 ) -> Result<(usize, bool), Error> {
     line.clear();
     let mut read = 0;
-    loop {
+    while read < max {
         let buffer = reader.fill_buf().map_err(|_| Error::Source)?;
         if buffer.is_empty() {
             return Ok((read, false));
         }
+        let buffer = &buffer[..buffer.len().min(max - read)];
         let (take, done) = match buffer.iter().position(|b| *b == b'\n') {
             Some(end) => (end + 1, true),
             None => (buffer.len(), false),
@@ -220,6 +223,11 @@ fn next_line(
             return Ok((read, true));
         }
     }
+    Ok((read, false))
+}
+/// A complete first line that fits in one record, for Codex session metadata.
+fn usable(line: Vec<u8>, read: usize, complete: bool) -> Option<Vec<u8>> {
+    (complete && read <= MAX_RECORD).then_some(line)
 }
 /// Hashes the first `offset` bytes, returning the running digest and the first line.
 fn prefix(file: &mut File, offset: usize, key: &str) -> Result<(Keyed, Option<Vec<u8>>), Error> {
@@ -227,8 +235,8 @@ fn prefix(file: &mut File, offset: usize, key: &str) -> Result<(Keyed, Option<Ve
     let mut keyed = Keyed::new(key, b"prefix")?;
     let mut reader = BufReader::with_capacity(1 << 16, Read::by_ref(file).take(offset as u64));
     let mut first = Vec::new();
-    let (read, complete) = next_line(&mut reader, &mut first, &mut keyed)?;
-    let first = complete.then_some(first);
+    let (read, complete) = next_line(&mut reader, &mut first, &mut keyed, MAX_RECORD + 1)?;
+    let first = usable(first, read, complete);
     let mut total = read;
     loop {
         let buffer = reader.fill_buf().map_err(|_| Error::Source)?;
@@ -250,8 +258,13 @@ fn first_line(file: &mut File, length: u64, key: &str) -> Result<Option<Vec<u8>>
     file.seek(SeekFrom::Start(0)).map_err(|_| Error::Source)?;
     let mut reader = BufReader::new(Read::by_ref(file).take(length));
     let mut line = Vec::new();
-    let (_, complete) = next_line(&mut reader, &mut line, &mut Keyed::new(key, b"first")?)?;
-    Ok((complete && line.len() <= MAX_RECORD).then_some(line))
+    let (read, complete) = next_line(
+        &mut reader,
+        &mut line,
+        &mut Keyed::new(key, b"first")?,
+        MAX_RECORD + 1,
+    )?;
+    Ok(usable(line, read, complete))
 }
 pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     let (files, skipped) = root.discover()?;
@@ -372,11 +385,26 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             Read::by_ref(&mut file).take(length - offset as u64),
         );
         let mut line = Vec::new();
-        // A long source is read over several visits, each ending on a record boundary.
-        while end - offset < SLICE_BYTES && records < SLICE_RECORDS {
+        // A long source is read over several visits, each ending on a record boundary. Each visit
+        // may read as much as it re-checked, so catching up on a long source takes few visits.
+        let slice_bytes = SLICE_BYTES.max(offset);
+        let slice_records = SLICE_RECORDS.saturating_mul(slice_bytes / SLICE_BYTES);
+        while end - offset < slice_bytes && records < slice_records {
             let mut next = keyed.clone();
-            let (read, complete) = next_line(&mut reader, &mut line, &mut next)?;
+            let max = (slice_bytes - (end - offset)).max(MAX_RECORD + 1);
+            let (read, complete) = next_line(&mut reader, &mut line, &mut next, max)?;
             if read == 0 {
+                break;
+            }
+            if !complete && read == max {
+                // An oversized record cut at the budget: commit what was read and skip the rest
+                // of it through its newline on a later visit.
+                keyed = next;
+                end += read;
+                if !discard {
+                    oversized += 1;
+                }
+                discard = true;
                 break;
             }
             if !complete {
@@ -456,9 +484,6 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 Ok(Record::Meta { .. } | Record::Ignored) => (),
                 Err(_) => rejected += 1,
             }
-        }
-        if end > MAX_SOURCE {
-            return Err(Error::Capacity);
         }
         if s.sources.len() >= MAX_SOURCES && !s.sources.contains_key(&id) {
             return Err(Error::Capacity);
