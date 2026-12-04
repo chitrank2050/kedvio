@@ -95,8 +95,7 @@ impl StateFile {
 /// # Errors
 ///
 /// Returns [`std::io::Error`] if the schema version is newer than supported or migration fails.
-#[allow(unused_mut)]
-pub fn migrate_state(mut state: StateFile) -> Result<StateFile, std::io::Error> {
+pub fn migrate_state(state: StateFile) -> Result<StateFile, std::io::Error> {
     if state.schema_version < STATE_SCHEMA_VERSION {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
