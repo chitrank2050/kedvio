@@ -308,6 +308,17 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
     {
         return Err(Error::State);
     }
+    if let Some(r) = &s.retired {
+        let before =
+            time::OffsetDateTime::parse(&r.before, &time::format_description::well_known::Rfc3339)
+                .map_err(|_| Error::State)?;
+        if super::minute(before)? != r.before
+            || s.timeline.values().any(|p| p.at < r.before)
+            || (r.accepted == 0 && r.counts != super::Counts::default())
+        {
+            return Err(Error::State);
+        }
+    }
     if s.source_inputs.len() > super::MAX_EVENTS
         || s.source_inputs
             .iter()

@@ -426,6 +426,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             match native::parse_for(s.client, &line) {
                 Ok(Record::Usage(o)) => {
                     untested |= !o.tested;
+                    if let Some(at) = o.at {
+                        if s.is_retired(at)? {
+                            s.coverage.retired += 1;
+                            continue;
+                        }
+                    }
                     if let Some(consent) = consent {
                         match o.at {
                             Some(t) if t >= consent => (),

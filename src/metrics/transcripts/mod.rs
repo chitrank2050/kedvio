@@ -21,6 +21,8 @@ use std::{
 };
 
 const MAX_EVENTS: usize = 10_000;
+/// Identities kept after retiring the oldest responses, leaving room before the cap again.
+const RETAIN_EVENTS: usize = 8_000;
 const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
 /// Largest source offset a checkpoint may hold; refreshes read past it in bounded slices.
@@ -135,6 +137,9 @@ pub struct Coverage {
     pub skipped: u64,
     /// Discovered sources that still have unread data after this refresh.
     pub backlog: usize,
+    /// Responses older than the retirement point, skipped because their totals were folded in.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub retired: u64,
 }
 /// Content-free counts and coverage. No operational identities or key are exported.
 #[derive(Debug, Serialize)]
@@ -163,6 +168,21 @@ pub struct Report {
     pub consent_at: Option<String>,
     /// UTC time of last successful refresh.
     pub refreshed_at: Option<String>,
+    /// Responses before this minute are folded into the totals and have no timeline point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired_before: Option<String>,
+}
+/// Totals of the oldest responses, folded in to keep identities under the cap.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Retired {
+    /// Minute before which every response is folded in; later copies of them are skipped.
+    before: String,
+    accepted: usize,
+    conflicts: usize,
+    counts: Counts,
+    covered_input: u64,
+    covered_read: u64,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -188,6 +208,8 @@ struct Snapshot {
     excluded: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     discarded: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retired: Option<Retired>,
     sources: BTreeMap<String, Checkpoint>,
     cursor: usize,
     coverage: Coverage,
@@ -267,6 +289,9 @@ pub struct Timeline {
     pub points: Vec<TimelinePoint>,
     /// Compactions, oldest first.
     pub compactions: Vec<Compaction>,
+    /// Responses before this minute are folded into the totals and have no point.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retired_before: Option<String>,
 }
 /// RFC 3339 UTC time truncated to the minute.
 fn minute(at: time::OffsetDateTime) -> Result<String, Error> {
@@ -282,6 +307,23 @@ fn now() -> Result<String, Error> {
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|_| Error::State)
 }
+impl Counts {
+    /// Field-wise sum; an unknown field stays unknown.
+    fn plus(&self, other: &Self) -> Result<Self, Error> {
+        fn add(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, Error> {
+            match (a, b) {
+                (Some(a), Some(b)) => Ok(Some(a.checked_add(b).ok_or(Error::Capacity)?)),
+                _ => Ok(None),
+            }
+        }
+        Ok(Self {
+            input: add(self.input, other.input)?,
+            read: add(self.read, other.read)?,
+            write: add(self.write, other.write)?,
+            output: add(self.output, other.output)?,
+        })
+    }
+}
 impl Snapshot {
     fn report(&self) -> Result<Report, Error> {
         let mut report = empty_report(self.client);
@@ -289,6 +331,14 @@ impl Snapshot {
         report.coverage = self.coverage.clone();
         report.consent_at = Some(self.consent_at.clone());
         report.refreshed_at = self.refreshed_at.clone();
+        if let Some(r) = &self.retired {
+            report.retired_before = Some(r.before.clone());
+            report.accepted = r.accepted;
+            report.conflicts = r.conflicts;
+            report.counts = r.counts;
+            report.covered_input = r.covered_input;
+            report.covered_read = r.covered_read;
+        }
         for counts in self.events.values() {
             let Some(c) = counts else {
                 report.conflicts += 1;
@@ -297,18 +347,7 @@ impl Snapshot {
             if report.accepted == 0 {
                 report.counts = *c;
             } else {
-                fn add(a: Option<u64>, b: Option<u64>) -> Result<Option<u64>, Error> {
-                    match (a, b) {
-                        (Some(a), Some(b)) => Ok(Some(a.checked_add(b).ok_or(Error::Capacity)?)),
-                        _ => Ok(None),
-                    }
-                }
-                report.counts = Counts {
-                    input: add(report.counts.input, c.input)?,
-                    read: add(report.counts.read, c.read)?,
-                    write: add(report.counts.write, c.write)?,
-                    output: add(report.counts.output, c.output)?,
-                };
+                report.counts = report.counts.plus(c)?;
             }
             report.accepted += 1;
             if let (Some(input), Some(read)) = (c.input, c.read) {
@@ -332,6 +371,11 @@ impl Snapshot {
         mut point: Point,
     ) -> Result<(), Error> {
         let id = store::digest(&self.key, b"response", identity.as_bytes())?;
+        // A response that a retirement during this refresh left behind the cut keeps its counts
+        // but gets no point, so every point stays after the cut.
+        if self.is_retired(at)? {
+            return Ok(());
+        }
         if self.events.contains_key(&id) && !self.timeline.contains_key(&id) {
             point.at = minute(at)?;
             self.timeline.insert(id, point);
@@ -387,11 +431,79 @@ impl Snapshot {
             enabled: self.enabled,
             points,
             compactions,
+            retired_before: self.retired.as_ref().map(|r| r.before.clone()),
         }
     }
     #[cfg(test)]
     fn observe(&mut self, identity: &str, counts: Counts) -> Result<(), Error> {
         self.observe_input(identity, counts, counts.input.ok_or(Error::State)?)
+    }
+    fn identities(&self) -> usize {
+        self.events.len() + self.excluded.len() + self.discarded.len()
+    }
+    /// Whether a response observed at `at` is older than the retirement point.
+    fn is_retired(&self, at: time::OffsetDateTime) -> Result<bool, Error> {
+        let Some(r) = &self.retired else {
+            return Ok(false);
+        };
+        let before =
+            time::OffsetDateTime::parse(&r.before, &time::format_description::well_known::Rfc3339)
+                .map_err(|_| Error::State)?;
+        Ok(at < before)
+    }
+    /// Folds the oldest timed responses into the retired totals, whole minutes at a time, until
+    /// at most `RETAIN_EVENTS` identities remain or no timed response is left. Later copies of a
+    /// folded response are skipped by time, so no identity needs to be kept for it.
+    fn retire(&mut self) -> Result<(), Error> {
+        let excess = self.identities().saturating_sub(RETAIN_EVENTS);
+        if excess == 0 {
+            return Ok(());
+        }
+        let mut order: Vec<(String, String)> = self
+            .timeline
+            .iter()
+            .map(|(id, p)| (p.at.clone(), id.clone()))
+            .collect();
+        order.sort();
+        let Some((last, _)) = order
+            .get(excess.min(order.len()).saturating_sub(1))
+            .cloned()
+        else {
+            return Ok(());
+        };
+        // Every response in the last folded minute goes too, so the cut is a clean minute.
+        let before =
+            time::OffsetDateTime::parse(&last, &time::format_description::well_known::Rfc3339)
+                .map_err(|_| Error::State)?
+                .checked_add(time::Duration::MINUTE)
+                .ok_or(Error::State)?;
+        let before = minute(before)?;
+        let mut r = self.retired.take().unwrap_or_default();
+        for (_, id) in order.iter().take_while(|(at, _)| *at < before) {
+            self.timeline.remove(id);
+            self.source_inputs.remove(id);
+            match self.events.remove(id).flatten() {
+                Some(c) => {
+                    r.counts = if r.accepted == 0 {
+                        c
+                    } else {
+                        r.counts.plus(&c)?
+                    };
+                    r.accepted += 1;
+                    if let (Some(input), Some(read)) = (c.input, c.read) {
+                        r.covered_input =
+                            r.covered_input.checked_add(input).ok_or(Error::Capacity)?;
+                        r.covered_read = r.covered_read.checked_add(read).ok_or(Error::Capacity)?;
+                    }
+                }
+                None => r.conflicts += 1,
+            }
+        }
+        if r.before.is_empty() || r.before < before {
+            r.before = before;
+        }
+        self.retired = Some(r);
+        Ok(())
     }
     fn observe_input(
         &mut self,
@@ -408,8 +520,11 @@ impl Snapshot {
                 *prior = None;
             }
         } else {
-            if self.events.len() + self.excluded.len() + self.discarded.len() >= MAX_EVENTS {
-                return Err(Error::Capacity);
+            if self.identities() >= MAX_EVENTS {
+                self.retire()?;
+                if self.identities() >= MAX_EVENTS {
+                    return Err(Error::Capacity);
+                }
             }
             self.source_inputs.insert(id.clone(), source_input);
             self.events.insert(id, Some(counts));
@@ -431,6 +546,7 @@ fn empty_report(client: Client) -> Report {
         coverage: Coverage::default(),
         consent_at: None,
         refreshed_at: None,
+        retired_before: None,
     }
 }
 /// Reads only private aggregate state; never opens a transcript source.
@@ -469,6 +585,7 @@ pub fn timeline_for(paths: &KedvioPaths, client: Client) -> Result<Timeline, Err
             enabled: false,
             points: Vec::new(),
             compactions: Vec::new(),
+            retired_before: None,
         },
     })
 }
@@ -515,6 +632,7 @@ fn enable_in_store(
                 compactions: BTreeMap::new(),
                 excluded: BTreeSet::new(),
                 discarded: BTreeSet::new(),
+                retired: None,
                 sources: BTreeMap::new(),
                 cursor: 0,
                 coverage: Coverage::default(),
@@ -620,6 +738,11 @@ pub(crate) fn apply_reviewed(
                 snapshot.source_inputs.clear();
                 snapshot.timeline.clear();
                 snapshot.compactions.clear();
+                // Folded responses stay folded: keep the cut, drop their totals.
+                snapshot.retired = snapshot.retired.take().map(|r| Retired {
+                    before: r.before,
+                    ..Retired::default()
+                });
                 snapshot.coverage = Coverage::default();
                 snapshot.refreshed_at = None;
             }
