@@ -254,11 +254,14 @@ fn capacity_failure_preserves_snapshot_and_oversized_records_skip_whole_line() {
     assert_eq!(r.coverage.oversized, 1);
     let snapshot = paths.root.join("transcripts/snapshot.json");
     let before = fs::read(&snapshot).unwrap();
-    let mut many = log("initial", 100);
-    for i in 0..10_001 {
-        many.push_str(&format!("{{\"type\":\"token_usage_record\",\"payload\":{{\"response_id\":\"r{i}\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1}}}}}}\n"));
+    // Two sources read in one refresh pass the identity cap together.
+    for (name, range) in [("b.jsonl", 0..12_501), ("c.jsonl", 12_501..25_001)] {
+        let mut many = log(&format!("initial-{name}"), 100);
+        for i in range {
+            many.push_str(&format!("{{\"type\":\"token_usage_record\",\"payload\":{{\"response_id\":\"r{i}\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1}}}}}}\n"));
+        }
+        fs::write(root.join(name), many).unwrap();
     }
-    fs::write(root.join("b.jsonl"), many).unwrap();
     assert!(transcripts::refresh(&paths, &root).is_err());
     assert_eq!(fs::read(&snapshot).unwrap(), before);
 }

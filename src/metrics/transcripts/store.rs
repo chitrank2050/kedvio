@@ -305,6 +305,14 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
             .any(|p| p.session.len() != 16 || label(&p.model))
         || s.compactions.values().any(|c| c.session.len() != 16)
         || s.sources.values().any(|c| label(&c.model))
+        || s.sources.values().any(|c| {
+            c.last.as_ref().is_some_and(|last| {
+                time::OffsetDateTime::parse(last, &time::format_description::well_known::Rfc3339)
+                    .ok()
+                    .and_then(|t| super::minute(t).ok())
+                    .is_none_or(|m| m != *last)
+            })
+        })
     {
         return Err(Error::State);
     }

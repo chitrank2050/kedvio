@@ -187,6 +187,7 @@ pub(super) fn baseline(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 model,
                 window,
                 tail: 0,
+                last: None,
             },
         );
     }
@@ -362,6 +363,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             model: None,
                             window: None,
                             tail,
+                            last: None,
                         },
                     );
                 }
@@ -372,6 +374,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         let mut discard = prior.is_some_and(|c| c.discard_tail);
         let mut model = prior.and_then(|c| c.model.clone());
         let mut window = prior.and_then(|c| c.window);
+        let mut latest = prior.and_then(|c| c.last.clone());
         // Unlinkable stand-in for the session: responses of one source share it.
         let session = session_id(s, path)?;
         let mut rejected = 0;
@@ -427,9 +430,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 Ok(Record::Usage(o)) => {
                     untested |= !o.tested;
                     if let Some(at) = o.at {
-                        if s.is_retired(at)? {
-                            s.coverage.retired += 1;
-                            continue;
+                        let at = super::minute(at)?;
+                        if latest.as_ref().is_none_or(|l| *l < at) {
+                            latest = Some(at);
                         }
                     }
                     if let Some(consent) = consent {
@@ -440,6 +443,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                                 rejected += 1;
                                 continue;
                             }
+                        }
+                    }
+                    if let Some(at) = o.at {
+                        if s.is_retired(at)? {
+                            s.coverage.retired += 1;
+                            continue;
                         }
                     }
                     s.observe_input(&o.id, o.counts, o.source_input)?;
@@ -504,6 +513,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 model,
                 window,
                 tail: unfinished,
+                last: latest,
             },
         );
         s.coverage.rejected += rejected;
@@ -511,13 +521,24 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.coverage.untested += u64::from(untested);
     }
     s.cursor = (start + count) % files.len();
-    s.coverage.backlog = backlog(root, s, &files)?;
+    let (pending, limit) = backlog(root, s, &files)?;
+    s.coverage.backlog = pending;
+    if let Some(limit) = limit {
+        s.retire(limit.as_deref())?;
+    }
     s.trim_compactions();
     Ok(())
 }
-/// Sources with data beyond what their checkpoint has read or set aside.
-fn backlog(root: &Root, s: &Snapshot, files: &[PathBuf]) -> Result<usize, Error> {
+/// Sources with data beyond what their checkpoint has read or set aside, and how far back
+/// retirement may reach: `None` while a source has never been read, otherwise the earliest
+/// minute unread records can have (`Some(None)` when nothing is unread).
+fn backlog(
+    root: &Root,
+    s: &Snapshot,
+    files: &[PathBuf],
+) -> Result<(usize, Option<Option<String>>), Error> {
     let mut pending = 0;
+    let mut limit: Option<Option<String>> = Some(None);
     for path in files {
         let checkpoint = s.sources.get(&source_id(s, path)?);
         if checkpoint.is_some_and(|c| c.uncertain) {
@@ -535,7 +556,24 @@ fn backlog(root: &Root, s: &Snapshot, files: &[PathBuf]) -> Result<usize, Error>
         let read = checkpoint.map_or(0, |c| c.offset as u64 + c.tail);
         if length > read {
             pending += 1;
+            match checkpoint {
+                // Unread history of any age: nothing may be retired yet.
+                None => limit = None,
+                // Read in part without a recorded time (such as a checkpoint from an earlier
+                // version): its unread records could be of any age.
+                Some(c) if c.last.is_none() && c.offset > 0 => limit = None,
+                // Records appended after the latest one read are no older than it.
+                Some(c) => {
+                    if let (Some(Some(current)), Some(last)) = (&limit, &c.last) {
+                        if last < current {
+                            limit = Some(Some(last.clone()));
+                        }
+                    } else if let (Some(None), Some(last)) = (&limit, &c.last) {
+                        limit = Some(Some(last.clone()));
+                    }
+                }
+            }
         }
     }
-    Ok(pending)
+    Ok((pending, limit))
 }
