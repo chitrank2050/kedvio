@@ -23,6 +23,8 @@ use std::{
 const MAX_EVENTS: usize = 10_000;
 const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
+/// Largest source offset a checkpoint may hold; refreshes read past it in bounded slices.
+const MAX_SOURCE: usize = 1 << 32;
 const MAX_STATE: usize = 16 * 1024 * 1024;
 /// Most compactions kept; the oldest are dropped first.
 const MAX_COMPACTIONS: usize = 2_000;
@@ -123,7 +125,7 @@ pub struct Coverage {
     /// same field checks; the label says the version itself was not qualified.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub untested: u64,
-    /// Oversized files or records.
+    /// Oversized records.
     pub oversized: u64,
     /// Sources with an uncommitted tail.
     pub partial: u64,
@@ -131,7 +133,7 @@ pub struct Coverage {
     pub uncertain: u64,
     /// Discovery encountered symlinks or non-regular entries.
     pub skipped: u64,
-    /// Number of discovered sources awaiting this refresh's fair scan.
+    /// Discovered sources that still have unread data after this refresh.
     pub backlog: usize,
 }
 /// Content-free counts and coverage. No operational identities or key are exported.
@@ -202,6 +204,10 @@ struct Checkpoint {
     model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     window: Option<u64>,
+    /// Bytes after `offset` already looked at and left unread: an unfinished last record, or a
+    /// whole unsupported source. The source has unread data only when it grows past them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    tail: u64,
 }
 /// Content-free context for one accepted response.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
