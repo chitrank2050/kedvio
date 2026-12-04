@@ -237,7 +237,7 @@ fn concurrent_writers_serialize_or_return_controlled_busy_without_recounting() {
 }
 
 #[test]
-fn capacity_failure_preserves_snapshot_and_oversized_records_skip_whole_line() {
+fn capacity_stop_keeps_progress_and_oversized_records_skip_whole_line() {
     let (_temp, paths, root) = setup();
     let huge = format!(
         "{{\"type\":\"other\",\"x\":\"{}\"}}\n",
@@ -262,8 +262,16 @@ fn capacity_failure_preserves_snapshot_and_oversized_records_skip_whole_line() {
         }
         fs::write(root.join(name), many).unwrap();
     }
-    assert!(transcripts::refresh(&paths, &root).is_err());
-    assert_eq!(fs::read(&snapshot).unwrap(), before);
+    // Reading stops at the cap and keeps what it read; untimed responses cannot be folded.
+    let report = transcripts::refresh(&paths, &root).unwrap();
+    assert_eq!(report.coverage.capacity, 1);
+    assert!(report.coverage.backlog > 0);
+    assert_ne!(fs::read(&snapshot).unwrap(), before);
+    // The few timed responses fold to make room; the untimed rest still waits at the cap.
+    let again = transcripts::refresh(&paths, &root).unwrap();
+    assert_eq!(again.coverage.capacity, 1);
+    assert!(again.accepted >= report.accepted);
+    assert!(again.coverage.backlog > 0);
 }
 
 #[test]

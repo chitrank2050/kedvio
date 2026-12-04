@@ -119,7 +119,7 @@ fn copies_of_folded_responses_are_not_counted_again() {
 }
 
 #[test]
-fn untimed_responses_still_stop_at_the_cap() {
+fn untimed_responses_stop_at_the_cap_and_keep_progress() {
     let (_temp, paths, root) = setup();
     let mut body = String::from(META);
     for i in 0..=CAP {
@@ -127,12 +127,83 @@ fn untimed_responses_still_stop_at_the_cap() {
     }
     fs::write(root.join("a.jsonl"), body).unwrap();
     transcripts::enable(&paths, &root, History::Existing).unwrap();
-    let mut failed = false;
+    let mut report = transcripts::refresh(&paths, &root).unwrap();
     for _ in 0..4 {
-        if transcripts::refresh(&paths, &root).is_err() {
-            failed = true;
-            break;
-        }
+        report = transcripts::refresh(&paths, &root).unwrap();
     }
-    assert!(failed);
+    // Untimed responses cannot be folded, so reading waits at the cap without failing.
+    assert_eq!(report.coverage.capacity, 1);
+    assert_eq!(report.accepted as u64, CAP);
+    assert_eq!(report.coverage.backlog, 1);
+}
+
+#[test]
+fn many_sources_read_together_do_not_lock_at_the_cap() {
+    let (_temp, paths, root) = setup();
+    // Six sessions of 5,000; names sort newest first, as session files do.
+    for n in 0..6u64 {
+        let first = (5 - n) * 5_000;
+        fs::write(root.join(format!("{n}.jsonl")), file(first..first + 5_000)).unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 30_000);
+    assert_eq!(report.coverage.retired, 0);
+    assert_eq!(report.counts.input, Some(sum(0..30_000)));
+    assert!(report.retired_before.is_some());
+}
+
+#[test]
+fn a_large_new_session_after_folding_keeps_reading() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("a.jsonl"), file(0..21_000)).unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    drain(&paths, &root);
+    fs::write(root.join("b.jsonl"), file(21_000..27_000)).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 27_000);
+    assert_eq!(report.coverage.retired, 0);
+    assert_eq!(report.counts.input, Some(sum(0..27_000)));
+}
+
+#[test]
+fn baseline_identities_make_room_under_new_history() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("a.jsonl"), file(0..11_000)).unwrap();
+    fs::write(root.join("b.jsonl"), file(11_000..22_000)).unwrap();
+    transcripts::enable(&paths, &root, History::New).unwrap();
+    // Responses after consent, a second apart.
+    let start = time::OffsetDateTime::now_utc() + time::Duration::MINUTE;
+    let mut body = String::from(META);
+    for i in 0..4_000i64 {
+        let at = (start + time::Duration::seconds(i))
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap();
+        body.push_str(&format!("{{\"timestamp\":\"{at}\",\"type\":\"token_usage_record\",\"payload\":{{\"response_id\":\"n{i}\",\"usage\":{{\"input_tokens\":1,\"output_tokens\":1}}}}}}\n"));
+    }
+    fs::write(root.join("c.jsonl"), body).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 4_000);
+    assert_eq!(report.counts.input, Some(4_000));
+}
+
+#[test]
+fn a_response_dated_far_ahead_does_not_move_the_cut() {
+    let (_temp, paths, root) = setup();
+    let future = usage(0).replace("2026-01-01T00:00:00Z", "2099-01-01T00:00:00Z");
+    assert_ne!(future, usage(0));
+    fs::write(
+        root.join("a.jsonl"),
+        format!(
+            "{}{}",
+            file(1..21_001),
+            future.replace("\"r0\"", "\"later\"")
+        ),
+    )
+    .unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 21_001);
+    let before = report.retired_before.expect("a retirement point");
+    assert!(before.as_str() < "2027", "cut at {before}");
 }

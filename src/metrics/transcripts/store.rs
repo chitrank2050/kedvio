@@ -317,11 +317,34 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
         return Err(Error::State);
     }
     if let Some(r) = &s.retired {
-        let before =
-            time::OffsetDateTime::parse(&r.before, &time::format_description::well_known::Rfc3339)
-                .map_err(|_| Error::State)?;
-        if super::minute(before)? != r.before
-            || s.timeline.values().any(|p| p.at < r.before)
+        let whole = |m: &str| {
+            time::OffsetDateTime::parse(m, &time::format_description::well_known::Rfc3339)
+                .ok()
+                .and_then(|t| super::minute(t).ok())
+                .is_some_and(|t| t == m)
+        };
+        let mut end: Option<&str> = None;
+        for (index, span) in r.spans.iter().enumerate() {
+            // Only the first span may reach back to the start of time.
+            let ordered = match (&span.from, end) {
+                (None, None) => index == 0,
+                (Some(from), None) => whole(from),
+                (Some(from), Some(end)) => whole(from) && end < from.as_str(),
+                (None, Some(_)) => false,
+            };
+            if !ordered
+                || !whole(&span.before)
+                || span.from.as_ref().is_some_and(|from| *from >= span.before)
+                || s.timeline.values().any(|p| {
+                    span.from.as_ref().is_none_or(|from| *from <= p.at) && p.at < span.before
+                })
+            {
+                return Err(Error::State);
+            }
+            end = Some(&span.before);
+        }
+        if r.spans.is_empty()
+            || r.spans.len() > super::MAX_SPANS
             || (r.accepted == 0 && r.counts != super::Counts::default())
         {
             return Err(Error::State);
