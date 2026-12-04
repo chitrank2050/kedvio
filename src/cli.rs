@@ -4,6 +4,17 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// Preset names for `setup` and `plan`. The renamed `conservative` is accepted but hidden from help.
+fn preset_parser() -> clap::builder::PossibleValuesParser {
+    use clap::builder::PossibleValue;
+    clap::builder::PossibleValuesParser::new(
+        crate::commands::plan::PRESETS
+            .iter()
+            .map(|name| PossibleValue::new(*name))
+            .chain([PossibleValue::new(crate::commands::plan::RENAMED_FOCUSED_PRESET).hide(true)]),
+    )
+}
+
 /// Local-first tool manager for AI coding agents.
 #[derive(Parser, Debug)]
 #[command(
@@ -48,7 +59,7 @@ pub enum Command {
         #[arg(long, value_delimiter = ',', conflicts_with = "preset")]
         tools: Vec<String>,
         /// Catalogue preset for compatible clients.
-        #[arg(long, value_parser = ["recommended", "full", "conservative"], conflicts_with = "tools")]
+        #[arg(long, value_parser = preset_parser(), conflicts_with = "tools")]
         preset: Option<String>,
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
@@ -359,7 +370,7 @@ pub enum Command {
     /// Preview a catalogue preset without changing configuration.
     Plan {
         /// Catalogue preset to preview.
-        #[arg(long, default_value = "recommended", value_parser = ["recommended", "full", "conservative"])]
+        #[arg(long, default_value = "recommended", value_parser = preset_parser())]
         preset: String,
         /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
         #[arg(short, long)]
@@ -994,7 +1005,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 paths,
                 client.as_deref(),
                 &tools,
-                preset.as_deref(),
+                preset
+                    .as_deref()
+                    .map(crate::commands::plan::current_preset_name),
                 dry_run,
                 yes,
                 json,
@@ -1010,9 +1023,12 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             json,
             preset,
         } => {
-            if let Err(e) =
-                crate::commands::plan::run_for_preset(paths, client.as_deref(), &preset, json)
-            {
+            if let Err(e) = crate::commands::plan::run_for_preset(
+                paths,
+                client.as_deref(),
+                crate::commands::plan::current_preset_name(&preset),
+                json,
+            ) {
                 eprintln!("Error generating plan: {e}");
                 return ExitCode::FAILURE;
             }
