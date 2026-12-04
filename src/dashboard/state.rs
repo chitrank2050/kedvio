@@ -150,6 +150,8 @@ impl DashboardState {
                 measured_input_tokens: Some(10_000),
                 measured_output_tokens: Some(2_000),
                 failed_open: false,
+                duration_ms: None,
+                tool_failed: None,
             },
             MetricEvent {
                 timestamp: "2026-09-28T08:05:00Z".to_string(),
@@ -162,6 +164,8 @@ impl DashboardState {
                 measured_input_tokens: Some(6_250),
                 measured_output_tokens: Some(2_750),
                 failed_open: false,
+                duration_ms: None,
+                tool_failed: None,
             },
             MetricEvent {
                 timestamp: "2026-09-28T08:10:00Z".to_string(),
@@ -174,6 +178,8 @@ impl DashboardState {
                 measured_input_tokens: Some(4_500),
                 measured_output_tokens: Some(1_350),
                 failed_open: false,
+                duration_ms: None,
+                tool_failed: None,
             },
         ];
 
@@ -249,9 +255,12 @@ impl DashboardState {
                 }
             }
             Ok(mut ledger) => {
-                ledger
-                    .events
-                    .retain(|event| event.source != "schema_compact");
+                // The dashboard shows savings: configuration compaction and MCP tool calls are
+                // not savings.
+                ledger.events.retain(|event| {
+                    event.source != "schema_compact"
+                        && event.source != crate::metrics::tool_calls::SOURCE
+                });
                 let event_refs: Vec<&MetricEvent> = ledger.events.iter().collect();
                 self.report = SavingsReport::from_events(&event_refs)
                     .with_rtk_summary(rtk_summary)

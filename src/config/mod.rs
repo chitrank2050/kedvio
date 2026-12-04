@@ -2,6 +2,7 @@
 
 /// Verified, drift-preserving embedded configuration compaction.
 pub(crate) mod compaction;
+pub mod hooks;
 pub mod json;
 /// Scoped MCP document operations preserving JSONC/TOML syntax.
 pub mod mcp;
@@ -118,6 +119,8 @@ mod tests {
             measured_input_tokens: None,
             measured_output_tokens: None,
             failed_open: false,
+            duration_ms: None,
+            tool_failed: None,
         };
         MetricsLedger::record(&path, &path.with_extension("lock"), observation.clone()).unwrap();
         let original = std::fs::read(&path).unwrap();

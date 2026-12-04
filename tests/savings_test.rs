@@ -58,6 +58,8 @@ fn event(source: &str, client: &str, input: u64, output: u64, failed_open: bool)
         measured_input_tokens: Some(input / 2),
         measured_output_tokens: Some(output / 2),
         failed_open,
+        duration_ms: None,
+        tool_failed: None,
     }
 }
 

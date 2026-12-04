@@ -75,7 +75,7 @@ impl DoctorReport {
     pub fn is_healthy(&self) -> bool {
         self.issues
             .iter()
-            .all(|i| i.kind == DriftKind::UserModified)
+            .all(|i| matches!(i.kind, DriftKind::UserModified | DriftKind::Unverified))
     }
 
     /// Returns all actionable drift issues that can be repaired.
@@ -628,6 +628,12 @@ pub fn diagnose(
             _ => {}
         }
     }
+
+    issues.extend(crate::health::recording::check(
+        paths,
+        adapters,
+        &client_healths,
+    ));
 
     Ok(DoctorReport {
         clients: client_healths,

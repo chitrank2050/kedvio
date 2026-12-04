@@ -339,7 +339,7 @@ pub fn optimizer_hook_spec_for(paths: &KedvioPaths) -> Result<HookSpec, KedvioEr
     })
 }
 
-fn shell_quote(value: &str) -> String {
+pub(crate) fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 

@@ -4,6 +4,7 @@
 //! original identities are retained, and provider billing completeness is unknown.
 mod claude;
 mod native;
+pub(crate) use native::version_like;
 mod scan;
 mod store;
 mod validation;
@@ -51,10 +52,10 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum Client {
-    /// Native Codex 0.160.0 response usage records.
+    /// Native Codex response usage records.
     #[default]
     Codex,
-    /// Final Claude Code 2.1.285 assistant-message usage.
+    /// Final Claude Code assistant-message usage.
     Claude,
 }
 impl Client {
@@ -66,10 +67,20 @@ impl Client {
     }
     fn adapter(self) -> &'static str {
         match self {
-            Self::Codex => "codex_native_0.160.0",
-            Self::Claude => "claude_code_2.1.285",
+            Self::Codex => "codex_native",
+            Self::Claude => "claude_code",
         }
     }
+}
+
+/// Claude Code versions whose transcript records were checked field by field.
+pub const CLAUDE_TESTED: &[&str] = &["2.1.285", "2.1.331", "2.1.334"];
+/// Codex versions whose transcript records were checked field by field.
+pub const CODEX_TESTED: &[&str] = &["0.160.0", "0.171.0-alpha.13.2"];
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 /// Explicit choice about pre-existing history at consent time.
@@ -102,6 +113,10 @@ pub struct Coverage {
     pub rejected: u64,
     /// Unsupported version or envelope sources.
     pub unsupported: u64,
+    /// Sources read from a client version outside the tested list. Their records passed the
+    /// same field checks; the label says the version itself was not qualified.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub untested: u64,
     /// Oversized files or records.
     pub oversized: u64,
     /// Sources with an uncommitted tail.

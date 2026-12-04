@@ -285,6 +285,9 @@ Manages the local aggregate savings ledger (`metrics.jsonl` in the [Kedvio data 
 - `kedvio metrics status`: Displays current recording state and event count.
 - `kedvio metrics reset [--yes] [--all]`: Deletes stored aggregate events; external RTK statistics are reset only with the explicit `--all` option. An unavailable, failed or timed-out RTK reset returns an error explaining that the local reset already completed; legacy shared `/tmp` databases are untouched.
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
+- `kedvio metrics tool-calls enable --client <claude|codex>`: Adds a `PostToolUse` hook for MCP tools (`mcp__*`) that records the server, tool, response size, duration (Claude Code reports it; Codex does not) and failures. Arguments and response content are never stored. Requires `kedvio metrics enable`. Codex runs a new hook only after you trust it under `/hooks`, and again after Kedvio rewrites it (for example after an upgrade moves the executable).
+- `kedvio metrics tool-calls disable [--client <client>]`: Removes the hook from one client, or from both. Recorded events are kept.
+- `kedvio metrics tool-calls status [--json]`: Shows which clients record tool calls and whether metrics recording is on; installed hooks record nothing while it is off.
 
 ```bash
 kedvio metrics enable

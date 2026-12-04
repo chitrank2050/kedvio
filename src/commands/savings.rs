@@ -809,12 +809,16 @@ impl SavingsLedgerStatus {
 impl SavingsReport {
     /// Builds a report from matching ledger events.
     pub fn from_events(events: &[&MetricEvent]) -> Self {
-        // Older configuration compaction records measured disk bytes, not model input.
-        // Keep their source ledger intact while excluding them from savings estimates.
+        // Older configuration compaction records measured disk bytes, not model input, and MCP
+        // tool calls record what a response added, not a saving. Keep both in the ledger while
+        // excluding them from savings estimates.
         let events: Vec<_> = events
             .iter()
             .copied()
-            .filter(|event| event.source != "schema_compact")
+            .filter(|event| {
+                event.source != "schema_compact"
+                    && event.source != crate::metrics::tool_calls::SOURCE
+            })
             .collect();
         let input_bytes: u64 = events
             .iter()

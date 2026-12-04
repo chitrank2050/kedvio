@@ -58,25 +58,30 @@ fn unknown_versions_incomplete_parts_missing_counters_and_conflicts_are_explicit
     fs::write(
         root.join("one.jsonl"),
         format!(
-            "{}{}{}",
+            "{}{}{}{}",
             incomplete,
             message("m"),
-            message("other").replace("2.1.285", "9.9.9")
+            message("newer").replace("2.1.285", "9.9.9"),
+            message("other").replace("2.1.285", "nightly")
         ),
     )
     .unwrap();
     transcripts::enable_for(&paths, &root, History::Existing, Client::Claude).unwrap();
     let r = transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
-    assert_eq!(r.accepted, 1);
+    // A newer well-formed version is read and its source counted as untested; a malformed
+    // version string is still unsupported.
+    assert_eq!(r.accepted, 2);
+    assert_eq!(r.coverage.untested, 1);
     assert!(r.coverage.unsupported > 0);
     assert!(r.coverage.rejected > 0);
     let conflicting = message("m").replace("\"input_tokens\":100", "\"input_tokens\":101");
     fs::write(root.join("conflict.jsonl"), conflicting).unwrap();
+    // The conflicting response is dropped; the newer-version response is unaffected.
     assert_eq!(
         transcripts::refresh_for(&paths, &root, Client::Claude)
             .unwrap()
             .accepted,
-        0
+        1
     );
     transcripts::reset_for(&paths, Client::Claude).unwrap();
     fs::remove_dir_all(&root).unwrap();
@@ -107,8 +112,22 @@ fn locally_captured_multi_block_message_and_codex_record_remain_qualified() {
             include_str!("fixtures/transcripts/qualified/codex-0.160.0.jsonl"),
             150,
         ),
+        // Shaped from current client records (every value replaced) so a format change in a
+        // newer client fails here rather than on a user's Mac.
+        (
+            Client::Claude,
+            include_str!("fixtures/transcripts/qualified/claude-2.1.334.jsonl"),
+            180,
+        ),
+        (
+            Client::Codex,
+            include_str!("fixtures/transcripts/qualified/codex-0.171.0-alpha.13.2.jsonl"),
+            150,
+        ),
     ] {
-        let root = tmp.path().join(format!("{client:?}"));
+        let root = tmp
+            .path()
+            .join(format!("{client:?}-{expected}-{}", fixture.len()));
         fs::create_dir(&root).unwrap();
         fs::write(root.join("captured.jsonl"), fixture).unwrap();
         transcripts::enable_for(&paths, &root, History::Existing, client).unwrap();
@@ -116,6 +135,11 @@ fn locally_captured_multi_block_message_and_codex_record_remain_qualified() {
         assert_eq!(r.accepted, 1);
         assert_eq!(r.conflicts, 0);
         assert_eq!(r.counts.input, Some(expected));
+        assert_eq!(
+            r.coverage.untested, 0,
+            "fixture versions are on the tested list"
+        );
+        transcripts::reset_for(&paths, client).unwrap();
     }
 }
 

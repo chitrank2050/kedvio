@@ -51,7 +51,12 @@ enabled, Kedvio stores a `schema_version: 2` metrics envelope with aggregate
 counts and metadata under its existing state directory. Byte counts describe
 processing volume; Kedvio does not currently derive token estimates or claim
 token savings. Raw prompts, documents, MCP payloads, command arguments, API
-keys, and transcripts are not stored. `kedvio metrics disable` stops future
+keys, and transcripts are not stored. MCP tool-call recording is a second opt-in per client
+(`kedvio metrics tool-calls enable --client claude|codex`). It adds a `PostToolUse`
+hook for `mcp__*` tools that stores the server and tool names, the response's
+text size, the reported duration and whether the call failed; it never stores
+tool arguments or response content, never writes to the hook's output and does
+nothing while metrics recording is disabled. `kedvio metrics disable` stops future
 writes and keeps existing events; `kedvio metrics reset` deletes stored events
 after confirmation, and `kedvio metrics prune --before` removes older events.
 The MarkItDown hook starts its recorder only when the opt-in marker exists and

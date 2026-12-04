@@ -179,6 +179,10 @@ pub fn run_with_adapters_and_target(
             crate::commands::optimize::uninstall(paths, adapters),
         ),
         (
+            "tool-call recording",
+            crate::commands::tool_calls::uninstall(paths, adapters),
+        ),
+        (
             "context7",
             Context7Integration::new(paths.clone(), node).uninstall(adapters),
         ),

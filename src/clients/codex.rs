@@ -41,6 +41,20 @@ impl CodexAdapter {
         self.receipts_dir.join(format!("codex_{name}.json"))
     }
 
+    /// Codex's user hooks file with Kedvio's receipt and backup for `hook`.
+    pub(crate) fn hook_file(&self, hook: &HookSpec) -> crate::config::hooks::HookFile<'static> {
+        crate::config::hooks::HookFile {
+            client: "codex",
+            path: self.home.join(".codex/hooks.json"),
+            receipt: self.receipt_path(&format!("hook_{}", hook.id)),
+            backup: self
+                .receipts_dir
+                .join("codex_backups")
+                .join(format!("hook_{}.json.bak", hook.id)),
+            events: &["PreToolUse", "PostToolUse"],
+        }
+    }
+
     fn read_config(&self) -> Result<DocumentMut, KedvioError> {
         let path = self.config_path();
         match toml::read_toml(&path)? {
@@ -319,15 +333,15 @@ impl ClientAdapter for CodexAdapter {
         )
     }
 
-    fn install_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
-        Err(KedvioError::UnsupportedOperation {
-            client: "Codex".into(),
-            operation: "hooks".into(),
-        })
+    /// Writes a command hook to `~/.codex/hooks.json`. Codex skips a new or changed hook until
+    /// the user trusts it under `/hooks`. Codex does not advertise [`Capability::Hook`], so tool
+    /// integrations keep using instructions; only callers that target Codex directly use this.
+    fn install_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {
+        crate::config::hooks::mutate(&self.hook_file(hook), hook, true)
     }
 
-    fn remove_hook(&self, _hook: &HookSpec) -> Result<(), KedvioError> {
-        Ok(())
+    fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError> {
+        crate::config::hooks::mutate(&self.hook_file(hook), hook, false)
     }
 
     fn instructions_file_path(&self) -> Option<PathBuf> {

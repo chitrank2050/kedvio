@@ -85,7 +85,7 @@ fn unsupported_version_partial_tail_and_rewrite_are_visible() {
     let (_temp, paths, root) = setup();
     fs::write(
         root.join("bad.jsonl"),
-        log("unsupported", 100).replace("0.160.0", "9.9.9"),
+        log("unsupported", 100).replace("0.160.0", "nightly"),
     )
     .unwrap();
     fs::write(root.join("good.jsonl"), log("first", 100)).unwrap();
@@ -437,4 +437,20 @@ fn original_codex_snapshot_loads_without_new_client_or_raw_input_metadata() {
     assert_eq!(report.accepted, 1);
     assert_eq!(report.conflicts, 0);
     assert_eq!(report.counts.input, Some(100));
+}
+
+#[test]
+fn newer_codex_versions_are_read_and_marked_untested() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("tested.jsonl"), log("tested", 100)).unwrap();
+    fs::write(
+        root.join("newer.jsonl"),
+        log("newer", 50).replace("0.160.0", "0.172.0"),
+    )
+    .unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let report = transcripts::refresh(&paths, &root).unwrap();
+    assert_eq!(report.accepted, 2);
+    assert_eq!(report.coverage.untested, 1);
+    assert_eq!(report.coverage.unsupported, 0);
 }

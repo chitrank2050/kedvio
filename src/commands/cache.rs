@@ -165,11 +165,11 @@ impl CacheReport {
                 client.refresh_status
             ));
             if let Some(r) = &client.observations {
-                output.push_str(&format!("    Adapter: {} | accepted: {} | conflicts: {}\n    Counts: input={} read={} write={} output={}\n    Covered input={} reads={} | coverage={}\n    Consent: {} | refreshed: {}\n    Last scan: rejected={} unsupported={} oversized={} partial={} uncertain={} skipped={} backlog={}\n", r.adapter, r.accepted, r.conflicts,
+                output.push_str(&format!("    Adapter: {} | accepted: {} | conflicts: {}\n    Counts: input={} read={} write={} output={}\n    Covered input={} reads={} | coverage={}\n    Consent: {} | refreshed: {}\n    Last scan: rejected={} unsupported={} untested={} oversized={} partial={} uncertain={} skipped={} backlog={}\n", r.adapter, r.accepted, r.conflicts,
                     count(r.counts.input), count(r.counts.read), count(r.counts.write), count(r.counts.output),
                     r.covered_input, r.covered_read, r.coverage_kind,
                     r.consent_at.as_deref().unwrap_or("unavailable"), r.refreshed_at.as_deref().unwrap_or("unavailable"),
-                    r.coverage.rejected, r.coverage.unsupported, r.coverage.oversized, r.coverage.partial, r.coverage.uncertain, r.coverage.skipped, r.coverage.backlog));
+                    r.coverage.rejected, r.coverage.unsupported, r.coverage.untested, r.coverage.oversized, r.coverage.partial, r.coverage.uncertain, r.coverage.skipped, r.coverage.backlog));
             }
             output.push_str(&format!(
                 "    Interval: {}\n    Net USD estimate: {}\n",

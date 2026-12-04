@@ -1,5 +1,7 @@
 //! Optional local savings metrics ledger.
 
+/// Aggregate MCP tool-call recording from client hooks.
+pub mod tool_calls;
 /// Separately opted-in provider transcript accounting.
 #[cfg(unix)]
 pub mod transcripts;
@@ -15,6 +17,32 @@ pub const METRICS_SCHEMA_VERSION: u32 = 2;
 
 /// Maximum number of aggregate events retained in the local ledger.
 pub const MAX_METRIC_EVENTS: usize = 10_000;
+/// Most MCP tool-call events kept, so frequent tool calls cannot push other sources out.
+pub const MAX_TOOL_CALL_EVENTS: usize = 3_000;
+
+/// Drops the oldest MCP tool-call events beyond their own cap, then the oldest events beyond
+/// the ledger cap. Events must be in timestamp order. Returns whether anything was dropped.
+fn trim_events(events: &mut Vec<MetricEvent>) -> bool {
+    let before = events.len();
+    let calls = events
+        .iter()
+        .filter(|event| event.source == tool_calls::SOURCE)
+        .count();
+    let mut surplus = calls.saturating_sub(MAX_TOOL_CALL_EVENTS);
+    if surplus > 0 {
+        events.retain(|event| {
+            if surplus > 0 && event.source == tool_calls::SOURCE {
+                surplus -= 1;
+                false
+            } else {
+                true
+            }
+        });
+    }
+    let excess = events.len().saturating_sub(MAX_METRIC_EVENTS);
+    events.drain(..excess);
+    events.len() != before
+}
 
 /// Maximum serialized ledger size accepted for reads and writes (16 MiB).
 pub const MAX_METRICS_BYTES: usize = 16 * 1024 * 1024;
@@ -49,6 +77,12 @@ pub struct MetricEvent {
     pub measured_output_tokens: Option<u64>,
     /// Whether processing failed open.
     pub failed_open: bool,
+    /// How long the observed tool call ran, when the client reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// Whether the observed tool call itself reported a failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_failed: Option<bool>,
 }
 
 /// Classifies a command by its first word, without retaining its arguments or content.
@@ -239,8 +273,7 @@ impl MetricsLedger {
     fn merge_events(&mut self, events: Vec<MetricEvent>) {
         self.events.extend(events);
         self.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-        let excess = self.events.len().saturating_sub(MAX_METRIC_EVENTS);
-        self.events.drain(..excess);
+        trim_events(&mut self.events);
     }
 
     /// Reads a combined snapshot of two explicitly selected ledgers.
@@ -412,11 +445,7 @@ impl MetricsLedger {
         };
         validate_append_boundary(path)?;
         current.events.push(event.clone());
-        if current.events.len() > MAX_METRIC_EVENTS {
-            let excess = current.events.len() - MAX_METRIC_EVENTS;
-            current.events.drain(..excess);
-            current.save(path)?;
-        } else if !path.exists() {
+        if trim_events(&mut current.events) || !path.exists() {
             current.save(path)?;
         } else {
             let is_legacy = std::fs::read_to_string(path)
@@ -517,11 +546,7 @@ impl MetricsLedger {
         };
         validate_append_boundary(path)?;
         current.events.push(event.clone());
-        if current.events.len() > MAX_METRIC_EVENTS {
-            let excess = current.events.len() - MAX_METRIC_EVENTS;
-            current.events.drain(..excess);
-            current.save(path)?;
-        } else if !path.exists() {
+        if trim_events(&mut current.events) || !path.exists() {
             current.save(path)?;
         } else {
             let is_legacy = std::fs::read_to_string(path)

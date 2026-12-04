@@ -689,6 +689,8 @@ fn benchmark_event() -> MetricEvent {
         measured_input_tokens: None,
         measured_output_tokens: None,
         failed_open: false,
+        duration_ms: None,
+        tool_failed: None,
     }
 }
 
