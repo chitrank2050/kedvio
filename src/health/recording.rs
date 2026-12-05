@@ -1,8 +1,9 @@
 //! Checks that recording still works after a client update.
 //!
-//! Neither check reads conversation content: one looks at how records from each client version
-//! fared when transcripts were read, the other compares file modification times of a client's
-//! session folder with the newest event its hook recorded.
+//! No check reads conversation content: one looks at how records from each client version
+//! fared when transcripts were read, one compares file modification times of a client's
+//! session folder with the newest event its hook recorded, and one asks Codex whether it runs
+//! Kedvio's tool-call hook.
 
 use crate::clients::ClientAdapter;
 use crate::core::paths::KedvioPaths;
@@ -16,10 +17,12 @@ const RECENT_USE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 /// A hook counts as quiet when it recorded nothing within this window.
 const QUIET: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// Advisory issues about recording: transcript format changes and a quiet hook.
+/// Advisory issues about recording: transcript format changes, a quiet hook, and a Codex
+/// tool-call hook that Codex won't run.
 pub fn check(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Vec<DriftIssue> {
     let mut issues = transcript_formats(paths);
     issues.extend(quiet_rtk_hook(paths, adapters, SystemTime::now()));
+    issues.extend(crate::health::codex_hooks::check(adapters));
     issues
 }
 
