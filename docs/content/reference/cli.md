@@ -46,7 +46,7 @@ Validates tool binaries, checks file hashes, tests transient hook executions, an
 
 Tools with a disabled MCP server are listed as `○ <tool> (<version>, disabled: <clients>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, or when its entry was removed or changed; these need a manual fix and are never repaired.
 
-The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
+The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks, or a Codex tool-call hook that Codex hasn't approved; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
 
 ```bash
 kedvio doctor
@@ -299,7 +299,7 @@ Manages the local aggregate savings ledger (`metrics.jsonl` in the [Kedvio data 
 - `kedvio metrics status`: Displays current recording state and event count.
 - `kedvio metrics reset [--yes] [--all]`: Deletes stored aggregate events; external RTK statistics are reset only with the explicit `--all` option. An unavailable, failed or timed-out RTK reset returns an error explaining that the local reset already completed; legacy shared `/tmp` databases are untouched.
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
-- `kedvio metrics tool-calls enable --client <claude|codex>`: Adds a `PostToolUse` hook for MCP tools (`mcp__*`) that records the server, tool, response size, duration (Claude Code reports it; Codex does not) and failures. Arguments and response content are never stored. Requires `kedvio metrics enable`. Codex runs a new hook only after you trust it under `/hooks`, and again after Kedvio rewrites it (for example after an upgrade moves the executable).
+- `kedvio metrics tool-calls enable --client <claude|codex>`: Adds a `PostToolUse` hook for MCP tools (`mcp__*`) that records the server, tool, response size, duration (Claude Code reports it; Codex does not) and failures. Arguments and response content are never stored. Requires `kedvio metrics enable`. Codex runs a new hook only after you approve it (Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI), and again after Kedvio rewrites it (for example after an upgrade moves the executable). `kedvio doctor` shows an advisory until Codex runs it.
 - `kedvio metrics tool-calls disable [--client <client>]`: Removes the hook from one client, or from both. Recorded events are kept.
 - `kedvio metrics tool-calls status [--json]`: Shows which clients record tool calls and whether metrics recording is on; installed hooks record nothing while it is off.
 

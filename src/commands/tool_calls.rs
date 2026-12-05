@@ -3,7 +3,7 @@
 //! `kedvio metrics tool-calls enable --client <claude|codex>` adds a `PostToolUse` hook for
 //! `mcp__*` tools that runs `kedvio tool-call-hook`. The hook records the server, tool, response
 //! size, duration and failure, never arguments or content, and only while metrics recording is
-//! enabled. Codex skips a new hook until the user trusts it under `/hooks`.
+//! enabled. Codex skips a new hook until the user approves it; `kedvio doctor` reports that.
 
 use crate::cli::ToolCallsCommand;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookSpec};
@@ -86,7 +86,9 @@ pub fn manage_in(
             );
             println!("Arguments and response content are never stored.");
             if client == "codex" {
-                println!("Codex runs a new hook only after you trust it: open `/hooks` in Codex.");
+                println!(
+                    "Codex runs a new hook only after you approve it: use Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI. `kedvio doctor` reports it until then."
+                );
             }
         }
         ToolCallsCommand::Disable { client } => {
