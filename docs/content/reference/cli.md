@@ -26,7 +26,7 @@ Installs explicitly selected catalog-pinned tools into isolated directories and 
 - `--tools <ID,...>`: Exact catalogue IDs; accepts comma lists and repeated options. Unknown or incompatible selections are rejected.
 - Presets target Claude Code, Codex and OpenCode by default, applying each compatible integration. Use `--client` to scope the setup.
 - `--preset full`: Install and enable every compatible catalogue tool, including Codebase Memory and its detached local daemon. Metrics recording, transcript ingestion and experimental optimizer modes keep their independent settings.
-- `--preset conservative`: Install the catalogue, keep Codebase Memory as the only active catalogue MCP server, enable Codex steering when Codex is targeted, and turn on local aggregate metrics. Existing transcript and other optimizer settings are preserved.
+- `--preset focused`: Install the catalogue, keep Codebase Memory as the only active catalogue MCP server, enable Codex steering when Codex is targeted, and turn on local aggregate metrics. Existing transcript and other optimizer settings are preserved. Its earlier name, `conservative`, still works for now and prints a notice.
 - `--preset recommended`: Explicitly select the compatible recommended bundle; mutually exclusive with `--tools`. It excludes Codebase Memory, which requires explicit selection and starts its own detached local daemon.
 - `--yes`, `-y`: Confirm unattended setup after an explicit tool/bundle selection. Empty input or EOF never supplies confirmation.
 - `--dry-run`: Preview planned setup actions without applying installation or client-configuration changes.
@@ -109,7 +109,7 @@ kedvio tools --json
 
 ### `kedvio plan`
 
-Displays a read-only preview of the recommended bundle by default. Select another bundle with `--preset full` or `--preset conservative`. It does not apply setup or create Kedvio state directories. Use `setup --tools ... --dry-run` to preview an exact selection.
+Displays a read-only preview of the recommended bundle by default. Select another bundle with `--preset full` or `--preset focused`. It does not apply setup or create Kedvio state directories. Use `setup --tools ... --dry-run` to preview an exact selection.
 
 ```bash
 kedvio plan

@@ -40,7 +40,7 @@ pub fn resolve_tools(
     }
     if tools.is_empty() && preset.is_none() {
         return Err(KedvioError::Other(
-            "Select tools with --tools <id,...> or --preset <recommended|full|conservative>".into(),
+            "Select tools with --tools <id,...> or --preset <recommended|full|focused>".into(),
         ));
     }
     if !tools.is_empty() && preset.is_some() {
@@ -48,7 +48,7 @@ pub fn resolve_tools(
             "--tools and --preset are mutually exclusive".into(),
         ));
     }
-    if preset.is_some_and(|value| !["recommended", "full", "conservative"].contains(&value)) {
+    if preset.is_some_and(|value| !PRESETS.contains(&value)) {
         return Err(KedvioError::Other("Unknown setup preset".into()));
     }
     let catalog = load_catalog().map_err(|error| KedvioError::Other(error.to_string()))?;
@@ -383,9 +383,29 @@ pub fn run_for_preset(
 
     print_plan(&plan);
     println!(
-        "\nPreview only. Install explicitly with setup --tools <id,...> or --preset <recommended|full|conservative>."
+        "\nPreview only. Install explicitly with setup --tools <id,...> or --preset <recommended|full|focused>."
     );
     Ok(())
+}
+
+/// Catalogue presets that setup and plan accept.
+pub(crate) const PRESETS: [&str; 3] = ["recommended", "full", "focused"];
+
+/// Earlier name of the focused preset. The command line still accepts it, with a notice.
+pub(crate) const RENAMED_FOCUSED_PRESET: &str = "conservative";
+
+/// Returns the current name for a preset given on the command line.
+///
+/// The renamed `conservative` preset becomes `focused`, and a notice on stderr says so.
+pub(crate) fn current_preset_name(preset: &str) -> &str {
+    if preset == RENAMED_FOCUSED_PRESET {
+        eprintln!(
+            "Note: the conservative preset is now called focused. Use --preset focused; the old name will stop working in a later release."
+        );
+        "focused"
+    } else {
+        preset
+    }
 }
 
 pub(crate) fn describe_preset(preset: Option<&str>) {
@@ -394,8 +414,8 @@ pub(crate) fn describe_preset(preset: Option<&str>) {
             "Full: enable all compatible catalogue tools, including Context7 and Serena. {}",
             CODEBASE_MEMORY_NOTICE
         ),
-        Some("conservative") => eprintln!(
-            "Conservative: keep only Codebase Memory active among catalogue MCP servers, enable Codex optimizer guidance when targeted, and enable local aggregate metrics. {}",
+        Some("focused") => eprintln!(
+            "Focused: keep only Codebase Memory active among catalogue MCP servers, enable Codex optimizer guidance when targeted, and enable local aggregate metrics. {}",
             CODEBASE_MEMORY_NOTICE
         ),
         _ => {}

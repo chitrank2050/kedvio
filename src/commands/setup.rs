@@ -381,7 +381,7 @@ async fn run_with_adapters_selected(
 ) -> Result<(), KedvioError> {
     if let Some(target) = target_client {
         crate::clients::validate_client_id(target)?;
-        if matches!(preset, Some("full" | "conservative"))
+        if matches!(preset, Some("full" | "focused"))
             && !adapters
                 .iter()
                 .any(|adapter| crate::clients::matches_client(adapter.id(), target))
@@ -416,7 +416,7 @@ async fn run_with_adapters_selected(
     };
 
     crate::commands::plan::describe_preset(preset);
-    if json && !dry_run && matches!(preset, Some("full" | "conservative")) {
+    if json && !dry_run && matches!(preset, Some("full" | "focused")) {
         return Err(KedvioError::Other(
             "Apply this preset without --json; use --json --dry-run for a structured preview"
                 .into(),
@@ -921,7 +921,7 @@ fn apply_preset_settings(
     client: Option<&str>,
 ) -> Result<(), KedvioError> {
     use crate::commands::mcp::{self, McpAction};
-    if !matches!(preset, Some("full" | "conservative")) {
+    if !matches!(preset, Some("full" | "focused")) {
         return Ok(());
     }
     for tool in ["codebase-memory", "context7", "serena"] {
@@ -934,7 +934,7 @@ fn apply_preset_settings(
         };
         mcp::run(paths, action)?;
     }
-    if preset == Some("conservative") {
+    if preset == Some("focused") {
         if client.is_none_or(|id| crate::clients::matches_client("codex", id)) {
             let home = directories::BaseDirs::new().ok_or_else(|| {
                 KedvioError::Other("could not resolve user home directory".into())

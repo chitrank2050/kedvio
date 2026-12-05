@@ -296,7 +296,7 @@ fn codebase_memory_requires_explicit_selection_and_discloses_daemon_in_preview()
 
 #[test]
 fn additional_presets_include_codebase_memory_and_respect_client_compatibility() {
-    for preset in ["full", "conservative"] {
+    for preset in ["full", "focused"] {
         let tools = plan::resolve_tools(&[], Some(preset), None).unwrap();
         assert_eq!(tools.len(), 6);
         assert!(tools.iter().any(|tool| tool == "codebase-memory"));
