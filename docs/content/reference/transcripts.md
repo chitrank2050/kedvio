@@ -53,14 +53,14 @@ Coverage is always **best-effort observed records**. Completing a scan does not 
 
 ## Format changes
 
-Each refresh tallies records by the client version that wrote them: responses read, records rejected, and responses read without cache token counts. Codex names its version once per session file; Claude Code names it on each record. The tallies keep only version strings and counts, for at most 32 versions, across every refresh, and appear as `versions` in `status --json`. `reset` deletes them with the rest of the transcript state.
+Each refresh tallies transcript records by the client version that wrote them: records read, records rejected, records read without cache token counts, and the newest UTC day one of its records was written. A record is one line, so for Claude Code, which writes a line per content block and copies lines when a session resumes, these run higher than accepted responses. Codex names its version once per session file; Claude Code names it on each record. A record is tallied once it is kept, so a record read again after a refresh stops at the identity cap is not counted twice, and under `--history new` records from before consent are left out. Response parts still streaming (no stop reason yet) are reported in coverage but are not format failures. The tallies keep only version strings, counts and days, for at most 32 versions: a new version replaces the one seen least recently. They appear as `versions` in `status --json`, and `reset` deletes them with the rest of the transcript state.
 
-While reading is enabled, `kedvio doctor` adds an advisory when, after at least 20 records from one version:
+While reading is enabled, `kedvio doctor` adds an advisory for a version seen in the last 14 days when, after at least 20 of its records:
 
 - 10% or more of them were rejected, which suggests that version writes a different format; or
-- none of its responses carry cache counts although another version's do, which suggests a renamed field is quietly dropping a value.
+- none of its records carry cache counts although another version's do, which suggests a renamed field is quietly dropping a value.
 
-A version Kedvio has not seen before is not, by itself, a reason for a warning. Claude Code writes a local API error as an assistant record with model `<synthetic>` and zero usage; these are skipped rather than counted as responses.
+A version Kedvio has not seen before is not, by itself, a reason for a warning, and an advisory clears once that version is no longer in use. Claude Code writes a local API error as an assistant record with model `<synthetic>` and zero usage; these are skipped rather than counted as responses.
 
 The coverage counters describe the latest refresh: rejected records, unsupported sources, oversized records, partial tails, uncertain rewrites and skipped non-regular entries. Backlog counts discovered sources that still hold unread data after that refresh: never visited, grown since their last visit, or only partly read. An unfinished last record or an unsupported source is not counted until it grows. Refreshing until backlog is 0 reads everything present at that time; it is not a count of unread events. Earlier gaps are not silently turned into a completeness claim because completeness is never asserted.
 

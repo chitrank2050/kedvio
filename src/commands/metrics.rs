@@ -220,12 +220,21 @@ fn manage_transcripts(
             versions.sort_by(|a, b| b.1.accepted.cmp(&a.1.accepted).then(a.0.cmp(b.0)));
             let listed: Vec<String> = versions
                 .iter()
-                .map(|(version, tally)| match tally.rejected {
-                    0 => format!("{version} ({} read)", tally.accepted),
-                    rejected => format!("{version} ({} read, {rejected} rejected)", tally.accepted),
+                .map(|(version, tally)| {
+                    let read = match tally.accepted {
+                        1 => "1 record".to_string(),
+                        n => format!("{n} records"),
+                    };
+                    match tally.rejected {
+                        0 => format!("{version} ({read})"),
+                        rejected => format!("{version} ({read}, {rejected} rejected)"),
+                    }
                 })
                 .collect();
-            println!("Client versions: {}", listed.join(", "));
+            println!(
+                "Transcript records by client version: {}",
+                listed.join(", ")
+            );
         }
         println!(
             "Accepted responses: {}; conflicts: {}",

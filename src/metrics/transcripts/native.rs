@@ -99,8 +99,27 @@ pub(super) enum Record {
         after: Option<u64>,
         automatic: Option<bool>,
     },
+    /// A response part written while the response was still streaming, without final usage.
+    Provisional,
     Ignored,
     Unsupported,
+}
+/// The version and time a record names, read loosely, for tallying a record that failed the
+/// field checks.
+pub(super) fn named(line: &[u8]) -> (Option<String>, Option<time::OffsetDateTime>) {
+    #[derive(Deserialize)]
+    struct Named {
+        #[serde(default)]
+        version: Option<String>,
+        #[serde(default)]
+        timestamp: Option<String>,
+    }
+    serde_json::from_slice::<Named>(line).map_or((None, None), |named| {
+        (
+            named.version.filter(|version| version_like(version)),
+            timestamp(named.timestamp.as_deref()),
+        )
+    })
 }
 pub(super) fn timestamp(value: Option<&str>) -> Option<time::OffsetDateTime> {
     value.and_then(|t| {

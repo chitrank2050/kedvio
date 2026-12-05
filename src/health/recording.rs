@@ -52,7 +52,7 @@ fn transcript_formats(paths: &KedvioPaths) -> Vec<DriftIssue> {
                 }
                 FormatChange::NoCacheCounts { version, accepted } => {
                     let text = format!(
-                        "{name} {version}: none of its {accepted} responses carry cache token counts, though another version's do. Its cache figures may be missing"
+                        "{name} {version}: none of its {accepted} transcript records carry cache token counts, though another version's do. Its cache figures may be missing"
                     );
                     (version, text)
                 }

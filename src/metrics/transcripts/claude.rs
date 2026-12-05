@@ -90,11 +90,12 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     }
     // Streaming parts can repeat a message ID before final usage is available.
     // Never count provisional zero/partial counters and then call them conflicts.
-    if !matches!(
-        m.stop_reason.as_deref(),
-        Some("end_turn" | "tool_use" | "max_tokens" | "stop_sequence" | "pause_turn" | "refusal")
-    ) {
-        return Err(Invalid);
+    match m.stop_reason.as_deref() {
+        None => return Ok(Record::Provisional),
+        Some(
+            "end_turn" | "tool_use" | "max_tokens" | "stop_sequence" | "pause_turn" | "refusal",
+        ) => {}
+        Some(_) => return Err(Invalid),
     }
     if m.id.is_empty() || m.id.len() > 256 {
         return Err(Invalid);
@@ -142,16 +143,4 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         model: super::native::model_label(m.model.as_deref()),
         agent: a.is_sidechain == Some(true),
     }))
-}
-
-/// The version a record names, for tallying a record that failed the field checks.
-pub(super) fn version_of(line: &[u8]) -> Option<String> {
-    #[derive(Deserialize)]
-    struct Named {
-        version: String,
-    }
-    serde_json::from_slice::<Named>(line)
-        .ok()
-        .map(|named| named.version)
-        .filter(|version| super::native::version_like(version))
 }

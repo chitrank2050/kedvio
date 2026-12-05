@@ -9,7 +9,14 @@
 //! time and session plus token sizes when the client reports them.
 mod claude;
 mod format;
-pub use format::{FormatChange, VersionTally, changes as format_changes};
+pub use format::{FormatChange, RECENT_DAYS, VersionTally};
+
+/// Versions seen in the last [`RECENT_DAYS`] days whose records suggest a format change.
+#[must_use]
+pub fn format_changes(versions: &BTreeMap<String, VersionTally>) -> Vec<FormatChange> {
+    let since = time::OffsetDateTime::now_utc() - time::Duration::days(RECENT_DAYS);
+    format::changes(versions, &since.date().to_string())
+}
 mod native;
 mod scan;
 mod store;

@@ -81,4 +81,9 @@ fn transcript_format_changes_are_advisories_and_new_versions_alone_are_not() {
     let issues = stdout.split("Advisories:").next().unwrap();
     assert!(!issues.contains("claude_transcripts"), "{stdout}");
     assert!(!stdout.contains("manual fix required"), "{stdout}");
+
+    // Only while reading is enabled.
+    transcripts(&["disable"]);
+    let stdout = String::from_utf8_lossy(&kedvio(&["doctor"]).stdout).into_owned();
+    assert!(!stdout.contains("[transcripts]"), "{stdout}");
 }

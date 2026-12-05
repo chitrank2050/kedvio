@@ -131,3 +131,63 @@ fn json_status_omits_versions_until_some_are_read() {
     assert!(json.get("versions").is_none(), "{json}");
     assert!(json["coverage"].get("untested").is_none(), "{json}");
 }
+
+#[test]
+fn streaming_parts_are_not_format_failures() {
+    let (_temp, paths, root) = setup();
+    let part = |id: &str| claude(id, "2.1.170").replace("\"end_turn\"", "null");
+    let parts: String = (0..30).map(|n| part(&format!("p{n}"))).collect();
+    fs::write(root.join("a.jsonl"), parts + &claude("done", "2.1.170")).unwrap();
+    let r = refresh(&paths, &root, Client::Claude);
+    assert_eq!(r.accepted, 1);
+    assert_eq!(r.coverage.rejected, 30, "still reported as coverage");
+    assert_eq!(r.versions["2.1.170"].rejected, 0);
+    assert!(transcripts::format_changes(&r.versions).is_empty());
+    // An unknown stop reason is a real failure.
+    fs::write(
+        root.join("b.jsonl"),
+        claude("odd", "2.1.170").replace("\"end_turn\"", "\"new_reason\""),
+    )
+    .unwrap();
+    let r = transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
+    assert_eq!(r.versions["2.1.170"].rejected, 1);
+}
+
+#[test]
+fn each_record_is_tallied_once_across_refreshes() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("a.jsonl"), claude("one", "2.1.334")).unwrap();
+    refresh(&paths, &root, Client::Claude);
+    let mut appended = fs::read_to_string(root.join("a.jsonl")).unwrap();
+    appended.push_str(&claude("two", "2.1.334"));
+    fs::write(root.join("a.jsonl"), appended).unwrap();
+    transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
+    let r = transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
+    assert_eq!(r.versions["2.1.334"].accepted, 2);
+    assert!(!r.versions["2.1.334"].last_seen.is_empty());
+}
+
+#[test]
+fn records_from_before_consent_are_not_tallied_under_new_history() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("old.jsonl"), claude("old", "2.1.331")).unwrap();
+    transcripts::enable_for(&paths, &root, History::New, Client::Claude).unwrap();
+    let later = (time::OffsetDateTime::now_utc() + time::Duration::minutes(1))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
+    let fresh = claude("fresh", "2.1.334").replace("2026-12-01T00:00:00Z", &later);
+    let early = claude("early", "2.1.331").replace("\"input_tokens\":100,", "");
+    fs::write(root.join("new.jsonl"), fresh + &early).unwrap();
+    let r = transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
+    assert_eq!(r.versions["2.1.334"].accepted, 1);
+    assert!(!r.versions.contains_key("2.1.331"), "{:?}", r.versions);
+}
+
+#[test]
+fn last_seen_is_the_day_records_were_written() {
+    let (_temp, paths, root) = setup();
+    let old = claude("old", "2.1.170").replace("2026-12-01T00:00:00Z", "2025-06-01T08:00:00Z");
+    fs::write(root.join("a.jsonl"), old).unwrap();
+    let r = refresh(&paths, &root, Client::Claude);
+    assert_eq!(r.versions["2.1.170"].last_seen, "2025-06-01");
+}
