@@ -215,14 +215,27 @@ fn manage_transcripts(
             "Adapter: {} (best-effort observed records; billing completeness unknown)",
             report.adapter
         );
-        let tested = match client {
-            transcripts::Client::Claude => transcripts::CLAUDE_TESTED,
-            transcripts::Client::Codex => transcripts::CODEX_TESTED,
-        };
-        println!(
-            "Tested client versions: {}; other versions are read with the same checks and counted as untested",
-            tested.join(", ")
-        );
+        if !report.versions.is_empty() {
+            let mut versions: Vec<_> = report.versions.iter().collect();
+            versions.sort_by(|a, b| b.1.accepted.cmp(&a.1.accepted).then(a.0.cmp(b.0)));
+            let listed: Vec<String> = versions
+                .iter()
+                .map(|(version, tally)| {
+                    let read = match tally.accepted {
+                        1 => "1 record".to_string(),
+                        n => format!("{n} records"),
+                    };
+                    match tally.rejected {
+                        0 => format!("{version} ({read})"),
+                        rejected => format!("{version} ({read}, {rejected} rejected)"),
+                    }
+                })
+                .collect();
+            println!(
+                "Transcript records by client version: {}",
+                listed.join(", ")
+            );
+        }
         println!(
             "Accepted responses: {}; conflicts: {}",
             report.accepted, report.conflicts

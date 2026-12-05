@@ -69,19 +69,18 @@ pub(super) struct Observation {
     pub(super) at: Option<time::OffsetDateTime>,
     /// Uncached input, for conflict detection.
     pub(super) source_input: u64,
-    /// Whether the record came from a client version checked field by field.
-    pub(super) tested: bool,
+    /// Client version that wrote the record, when the record names it. Codex names it once per
+    /// session file instead.
+    pub(super) version: Option<String>,
     /// Model label, when the record names it.
     pub(super) model: Option<String>,
     /// Whether a subagent produced the response rather than the main conversation.
     pub(super) agent: bool,
 }
 pub(super) enum Record {
-    /// Session metadata: whether the client version is well formed, and whether it is one
-    /// whose records were checked field by field.
+    /// Session metadata: the client version, when it is well formed.
     Meta {
-        supported: bool,
-        tested: bool,
+        version: Option<String>,
     },
     Usage(Observation),
     /// Context that applies to later responses in the same source: the model in use and the
@@ -100,8 +99,27 @@ pub(super) enum Record {
         after: Option<u64>,
         automatic: Option<bool>,
     },
+    /// A response part written while the response was still streaming, without final usage.
+    Provisional,
     Ignored,
     Unsupported,
+}
+/// The version and time a record names, read loosely, for tallying a record that failed the
+/// field checks.
+pub(super) fn named(line: &[u8]) -> (Option<String>, Option<time::OffsetDateTime>) {
+    #[derive(Deserialize)]
+    struct Named {
+        #[serde(default)]
+        version: Option<String>,
+        #[serde(default)]
+        timestamp: Option<String>,
+    }
+    serde_json::from_slice::<Named>(line).map_or((None, None), |named| {
+        (
+            named.version.filter(|version| version_like(version)),
+            timestamp(named.timestamp.as_deref()),
+        )
+    })
 }
 pub(super) fn timestamp(value: Option<&str>) -> Option<time::OffsetDateTime> {
     value.and_then(|t| {
@@ -155,10 +173,9 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     match header.kind.as_deref() {
         Some("session_meta") => {
             let m: Envelope<Meta> = serde_json::from_slice(line).map_err(|_| Invalid)?;
-            let version = m.payload.cli_version.as_str();
+            let version = m.payload.cli_version;
             Ok(Record::Meta {
-                supported: version_like(version),
-                tested: super::CODEX_TESTED.contains(&version),
+                version: version_like(&version).then_some(version),
             })
         }
         Some("token_usage_record") => {
@@ -185,14 +202,14 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
             if c.input.is_none() || c.output.is_none() {
                 return Err(Invalid);
             }
-            // Codex marks tested versions in session metadata and names the model in turn
-            // context; the scan applies both per file.
+            // Codex names its version in session metadata and the model in turn context; the
+            // scan applies both per file.
             Ok(Record::Usage(Observation {
                 id: r.response_id,
                 counts: c,
                 at: observed_at,
                 source_input: c.input.ok_or(Invalid)?,
-                tested: true,
+                version: None,
                 model: None,
                 agent: false,
             }))

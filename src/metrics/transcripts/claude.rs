@@ -82,15 +82,20 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     if !super::native::version_like(&a.version) {
         return Ok(Record::Unsupported);
     }
-    let tested = super::CLAUDE_TESTED.contains(&a.version.as_str());
     let m = a.message;
+    // Claude Code writes a local API error as an assistant record with a placeholder model and
+    // zero usage. It is not a response.
+    if m.model.as_deref() == Some("<synthetic>") {
+        return Ok(Record::Ignored);
+    }
     // Streaming parts can repeat a message ID before final usage is available.
     // Never count provisional zero/partial counters and then call them conflicts.
-    if !matches!(
-        m.stop_reason.as_deref(),
-        Some("end_turn" | "tool_use" | "max_tokens" | "stop_sequence" | "pause_turn" | "refusal")
-    ) {
-        return Err(Invalid);
+    match m.stop_reason.as_deref() {
+        None => return Ok(Record::Provisional),
+        Some(
+            "end_turn" | "tool_use" | "max_tokens" | "stop_sequence" | "pause_turn" | "refusal",
+        ) => {}
+        Some(_) => return Err(Invalid),
     }
     if m.id.is_empty() || m.id.len() > 256 {
         return Err(Invalid);
@@ -134,7 +139,7 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         counts: c,
         at: super::native::timestamp(a.timestamp.as_deref()),
         source_input: u.input_tokens.ok_or(Invalid)?,
-        tested,
+        version: Some(a.version),
         model: super::native::model_label(m.model.as_deref()),
         agent: a.is_sidechain == Some(true),
     }))

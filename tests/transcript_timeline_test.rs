@@ -342,7 +342,7 @@ fn model_names_outside_known_families_are_stored_as_other() {
             + &named("m2", 2, "acme-prod-deployment")
             + &named("m3", 3, "someone/llama:7b")
             + &named("m4", 4, "arn:aws:bedrock:us-east-1:123456789012:x")
-            + &named("m5", 5, "<synthetic>")
+            + &named("m5", 5, "<placeholder>")
             + &named("m6", 6, "gemini-2.5-pro")
             + &named("m7", 7, "ünïcode/claude-x"),
     )

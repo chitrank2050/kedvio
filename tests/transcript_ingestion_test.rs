@@ -451,7 +451,7 @@ fn original_codex_snapshot_loads_without_new_client_or_raw_input_metadata() {
 }
 
 #[test]
-fn newer_codex_versions_are_read_and_marked_untested() {
+fn newer_codex_versions_are_read_like_any_other() {
     let (_temp, paths, root) = setup();
     fs::write(root.join("tested.jsonl"), log("tested", 100)).unwrap();
     fs::write(
@@ -462,6 +462,7 @@ fn newer_codex_versions_are_read_and_marked_untested() {
     transcripts::enable(&paths, &root, History::Existing).unwrap();
     let report = transcripts::refresh(&paths, &root).unwrap();
     assert_eq!(report.accepted, 2);
-    assert_eq!(report.coverage.untested, 1);
+    assert_eq!(report.coverage.untested, 0);
+    assert_eq!(report.versions["0.172.0"].accepted, 1);
     assert_eq!(report.coverage.unsupported, 0);
 }

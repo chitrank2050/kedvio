@@ -298,6 +298,11 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     let mut stopped = None;
     // Times further ahead than this are clock errors; they must not move retirement limits.
     let horizon = time::OffsetDateTime::now_utc() + time::Duration::DAY;
+    // The day a version was last in use is the newest day its records were written, never past
+    // today; a record without a time counts as written today.
+    let today = time::OffsetDateTime::now_utc().date();
+    let written =
+        |at: Option<time::OffsetDateTime>| at.map_or(today, |t| t.date().min(today)).to_string();
     for index in 0..count {
         let path = &files[(start + index) % files.len()];
         let id = source_id(s, path)?;
@@ -345,10 +350,11 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 .as_deref()
                 .map(|line| native::parse_for(s.client, line))
         });
-        let (supported, mut untested) = match meta {
-            None => (true, false),
-            Some(Some(Ok(Record::Meta { supported, tested }))) => (supported, !tested),
-            _ => (false, false),
+        // Codex names its version once per file; Claude Code names it on each record.
+        let (supported, file_version) = match meta {
+            None => (true, None),
+            Some(Some(Ok(Record::Meta { version }))) => (version.is_some(), version),
+            _ => (false, None),
         };
         if !supported {
             s.coverage.unsupported += 1;
@@ -437,7 +443,11 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
             }
             match native::parse_for(s.client, &line) {
                 Ok(Record::Usage(o)) => {
-                    untested |= !o.tested;
+                    // Tallied once the response is kept, so a record read again after a stop at
+                    // the identity cap, or one from before consent, is not counted.
+                    let tally = o.version.clone().or_else(|| file_version.clone());
+                    let bare = o.counts.read.is_none() && o.counts.write.is_none();
+                    let day = written(o.at);
                     if let Some(at) = o.at.filter(|t| *t <= horizon) {
                         let at = super::minute(at)?;
                         if latest.as_ref().is_none_or(|l| *l < at) {
@@ -471,6 +481,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             break;
                         }
                         other => other?,
+                    }
+                    if let Some(version) = tally {
+                        super::format::record(&mut s.versions, &version, &day, |t| {
+                            t.accepted += 1;
+                            t.without_cache += u64::from(bare);
+                        });
                     }
                     if let Some(at) = o.at {
                         let point = super::Point {
@@ -513,11 +529,24 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                     }
                 }
                 Ok(Record::Unsupported) => s.coverage.unsupported += 1,
-                Ok(Record::Meta {
-                    supported: false, ..
-                }) => return Err(Error::Source),
+                Ok(Record::Meta { version: None }) => return Err(Error::Source),
                 Ok(Record::Meta { .. } | Record::Ignored) => (),
-                Err(_) => rejected += 1,
+                // Still streaming: not final usage, and not a sign of a format change.
+                Ok(Record::Provisional) => rejected += 1,
+                Err(_) => {
+                    rejected += 1;
+                    let (named, at) = native::named(&line);
+                    let after_consent = consent.is_none_or(|c| at.is_some_and(|t| t >= c));
+                    let version = match s.client {
+                        super::Client::Claude => named,
+                        super::Client::Codex => file_version.clone(),
+                    };
+                    if let Some(version) = version.filter(|_| after_consent) {
+                        super::format::record(&mut s.versions, &version, &written(at), |t| {
+                            t.rejected += 1;
+                        });
+                    }
+                }
             }
         }
         if s.sources.len() >= MAX_SOURCES && !s.sources.contains_key(&id) {
@@ -538,7 +567,6 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         );
         s.coverage.rejected += rejected;
         s.coverage.oversized += oversized;
-        s.coverage.untested += u64::from(untested);
         if stalled {
             stopped = Some(index);
             break;

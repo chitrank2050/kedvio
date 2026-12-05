@@ -1,14 +1,23 @@
 //! Separately consented, bounded, best-effort provider usage accounting.
 //!
-//! Well-formed client envelopes are recognized; versions outside the tested lists are counted as
-//! untested. No source content or original identities are retained, and provider billing
+//! Records from any well-formed client version are read and judged by their fields. Outcomes are
+//! tallied per client version, so a version whose records stop passing the checks stands out
+//! without a list of tested versions. No source content or original identities are retained, and provider billing
 //! completeness is unknown. Besides totals, each accepted response keeps a timeline point: the
 //! minute it was observed, a keyed source digest standing in for its session, the model and
 //! context window when reported, and whether a subagent produced it. Compactions keep the same
 //! time and session plus token sizes when the client reports them.
 mod claude;
+mod format;
+pub use format::{FormatChange, RECENT_DAYS, VersionTally};
+
+/// Versions seen in the last [`RECENT_DAYS`] days whose records suggest a format change.
+#[must_use]
+pub fn format_changes(versions: &BTreeMap<String, VersionTally>) -> Vec<FormatChange> {
+    let since = time::OffsetDateTime::now_utc() - time::Duration::days(RECENT_DAYS);
+    format::changes(versions, &since.date().to_string())
+}
 mod native;
-pub(crate) use native::version_like;
 mod scan;
 mod store;
 mod validation;
@@ -87,11 +96,6 @@ impl Client {
     }
 }
 
-/// Claude Code versions whose transcript records were checked field by field.
-pub const CLAUDE_TESTED: &[&str] = &["2.1.285", "2.1.325", "2.1.331", "2.1.334"];
-/// Codex versions whose transcript records were checked field by field.
-pub const CODEX_TESTED: &[&str] = &["0.160.0", "0.171.0-alpha.13.2"];
-
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_zero(value: &u64) -> bool {
     *value == 0
@@ -127,8 +131,8 @@ pub struct Coverage {
     pub rejected: u64,
     /// Unsupported version or envelope sources.
     pub unsupported: u64,
-    /// Sources read from a client version outside the tested list. Their records passed the
-    /// same field checks; the label says the version itself was not qualified.
+    /// No longer counted: records are judged by their fields, and `versions` tallies them by
+    /// client version. Kept so earlier state still reads.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub untested: u64,
     /// Oversized records.
@@ -178,6 +182,9 @@ pub struct Report {
     /// End of the latest folded span: the timeline can be incomplete before this minute.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub retired_before: Option<String>,
+    /// Record outcomes by the client version that wrote them, across every refresh.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub versions: BTreeMap<String, VersionTally>,
 }
 /// A span of minutes, from `from` (or the start of time when `None`) up to `before`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -235,6 +242,9 @@ struct Snapshot {
     sources: BTreeMap<String, Checkpoint>,
     cursor: usize,
     coverage: Coverage,
+    /// Record outcomes by client version, across every refresh.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    versions: BTreeMap<String, VersionTally>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -366,6 +376,7 @@ impl Snapshot {
         report.coverage = self.coverage.clone();
         report.consent_at = Some(self.consent_at.clone());
         report.refreshed_at = self.refreshed_at.clone();
+        report.versions = self.versions.clone();
         if let Some(r) = &self.retired {
             report.retired_before = r.spans.last().map(|span| span.before.clone());
             report.accepted = r.accepted;
@@ -672,6 +683,7 @@ fn empty_report(client: Client) -> Report {
         consent_at: None,
         refreshed_at: None,
         retired_before: None,
+        versions: BTreeMap::new(),
     }
 }
 /// Reads only private aggregate state; never opens a transcript source.
@@ -762,6 +774,7 @@ fn enable_in_store(
                 sources: BTreeMap::new(),
                 cursor: 0,
                 coverage: Coverage::default(),
+                versions: BTreeMap::new(),
             }
         }
     };
