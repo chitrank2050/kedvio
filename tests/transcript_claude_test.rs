@@ -116,6 +116,11 @@ fn locally_captured_multi_block_message_and_codex_record_remain_qualified() {
         // newer client fails here rather than on a user's Mac.
         (
             Client::Claude,
+            include_str!("fixtures/transcripts/qualified/claude-2.1.325.jsonl"),
+            180,
+        ),
+        (
+            Client::Claude,
             include_str!("fixtures/transcripts/qualified/claude-2.1.334.jsonl"),
             180,
         ),
