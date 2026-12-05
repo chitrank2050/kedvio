@@ -4,7 +4,7 @@ description: "Provider transcript counts usage, behavior and limits for the Kedv
 slug: "reference/transcripts"
 ---
 
-Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation reads native Codex response records and final Claude Code assistant records from any well-formed client version. Records from Codex `0.160.0` and `0.171.0-alpha.13.2` and Claude Code `2.1.285`, `2.1.325`, `2.1.331` and `2.1.334` were checked field by field using isolated synthetic fixtures; sources from other versions pass the same per-record checks and are counted as `untested` in coverage (per Codex session file, per Claude Code record, because Claude Code writes its version on each record), and `kedvio doctor` notes an installed client outside the tested list while reading is enabled. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback and pricing are separate work.
+Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation reads native Codex response records and final Claude Code assistant records from any well-formed client version. There is no list of tested versions: every record passes the same field checks whatever version wrote it. Fixtures shaped from real Codex and Claude Code records (every value invented) guard the formats seen so far; a new one is added when a format change is found, not for every release. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback and pricing are separate work.
 
 ## Explicit consent and use
 
@@ -50,6 +50,17 @@ Compactions keep the same minute and session digest, plus the context size befor
 The timeline starts when this version first refreshes: responses already behind a checkpoint keep their counts but get no point. To include them, reset and enable again with `--history existing`. State is written as schema 2; earlier Kedvio versions reject it and need a transcript reset after a downgrade. The timeline shows when you worked and how long sessions ran; it never holds prompts, responses, paths or identities. Reset deletes it with the rest of the transcript state.
 
 Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Codex sources must begin with session metadata naming a well-formed version; Claude assistant records must carry one. Malformed version strings remain unsupported. Codex metadata cannot establish which executable later resumed a file. Local acceptance covers installed client versions and generated transcript envelopes, not universal client/provider compatibility.
+
+## Format changes
+
+Each refresh tallies records by the client version that wrote them: responses read, records rejected, and responses read without cache token counts. Codex names its version once per session file; Claude Code names it on each record. The tallies keep only version strings and counts, for at most 32 versions, across every refresh, and appear as `versions` in `status --json`. `reset` deletes them with the rest of the transcript state.
+
+While reading is enabled, `kedvio doctor` adds an advisory when, after at least 20 records from one version:
+
+- 10% or more of them were rejected, which suggests that version writes a different format; or
+- none of its responses carry cache counts although another version's do, which suggests a renamed field is quietly dropping a value.
+
+A version Kedvio has not seen before is not, by itself, a reason for a warning. Claude Code writes a local API error as an assistant record with model `<synthetic>` and zero usage; these are skipped rather than counted as responses.
 
 The coverage counters describe the latest refresh: rejected records, unsupported sources, oversized records, partial tails, uncertain rewrites and skipped non-regular entries. Backlog counts discovered sources that still hold unread data after that refresh: never visited, grown since their last visit, or only partly read. An unfinished last record or an unsupported source is not counted until it grows. Refreshing until backlog is 0 reads everything present at that time; it is not a count of unread events. Earlier gaps are not silently turned into a completeness claim because completeness is never asserted.
 

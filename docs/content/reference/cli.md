@@ -46,7 +46,7 @@ Validates tool binaries, checks file hashes, tests transient hook executions, an
 
 Tools with a disabled MCP server are listed as `○ <tool> (<version>, disabled: <clients>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, or when its entry was removed or changed; these need a manual fix and are never repaired.
 
-The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client on PATH whose version transcript reading was not tested with; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
+The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
 
 ```bash
 kedvio doctor

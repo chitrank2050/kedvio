@@ -82,8 +82,12 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     if !super::native::version_like(&a.version) {
         return Ok(Record::Unsupported);
     }
-    let tested = super::CLAUDE_TESTED.contains(&a.version.as_str());
     let m = a.message;
+    // Claude Code writes a local API error as an assistant record with a placeholder model and
+    // zero usage. It is not a response.
+    if m.model.as_deref() == Some("<synthetic>") {
+        return Ok(Record::Ignored);
+    }
     // Streaming parts can repeat a message ID before final usage is available.
     // Never count provisional zero/partial counters and then call them conflicts.
     if !matches!(
@@ -134,8 +138,20 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         counts: c,
         at: super::native::timestamp(a.timestamp.as_deref()),
         source_input: u.input_tokens.ok_or(Invalid)?,
-        tested,
+        version: Some(a.version),
         model: super::native::model_label(m.model.as_deref()),
         agent: a.is_sidechain == Some(true),
     }))
+}
+
+/// The version a record names, for tallying a record that failed the field checks.
+pub(super) fn version_of(line: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Named {
+        version: String,
+    }
+    serde_json::from_slice::<Named>(line)
+        .ok()
+        .map(|named| named.version)
+        .filter(|version| super::native::version_like(version))
 }

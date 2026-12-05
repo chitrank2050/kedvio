@@ -1,12 +1,11 @@
 //! Checks that recording still works after a client update.
 //!
-//! Neither check reads conversation content: one compares the installed client version with
-//! the versions transcript reading was tested against, the other compares file modification
-//! times of a client's session folder with the newest event its hook recorded.
+//! Neither check reads conversation content: one looks at how records from each client version
+//! fared when transcripts were read, the other compares file modification times of a client's
+//! session folder with the newest event its hook recorded.
 
 use crate::clients::ClientAdapter;
 use crate::core::paths::KedvioPaths;
-use crate::health::doctor::ClientHealth;
 use crate::health::drift::{DriftIssue, DriftKind};
 use crate::metrics::MetricsLedger;
 use std::path::{Path, PathBuf};
@@ -17,40 +16,52 @@ const RECENT_USE: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 /// A hook counts as quiet when it recorded nothing within this window.
 const QUIET: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// Advisory issues about recording on the installed client versions.
-pub fn check(
-    paths: &KedvioPaths,
-    adapters: &[&dyn ClientAdapter],
-    clients: &[ClientHealth],
-) -> Vec<DriftIssue> {
-    let mut issues = transcript_versions(paths, clients);
+/// Advisory issues about recording: transcript format changes and a quiet hook.
+pub fn check(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Vec<DriftIssue> {
+    let mut issues = transcript_formats(paths);
     issues.extend(quiet_rtk_hook(paths, adapters, SystemTime::now()));
     issues
 }
 
 #[cfg(unix)]
-fn transcript_versions(paths: &KedvioPaths, clients: &[ClientHealth]) -> Vec<DriftIssue> {
-    use crate::metrics::transcripts::{self, CLAUDE_TESTED, CODEX_TESTED, Client};
+fn transcript_formats(paths: &KedvioPaths) -> Vec<DriftIssue> {
+    use crate::metrics::transcripts::{self, Client, FormatChange};
     [
-        ("claude", Client::Claude, CLAUDE_TESTED, "Claude Code"),
-        ("codex", Client::Codex, CODEX_TESTED, "Codex"),
+        ("claude", Client::Claude, "Claude Code"),
+        ("codex", Client::Codex, "Codex"),
     ]
     .into_iter()
-    .filter_map(|(id, client, tested, name)| {
-        let enabled = transcripts::status_for(paths, client).is_ok_and(|r| r.enabled);
-        let health = clients.iter().find(|c| c.id == id && c.detected)?;
-        let version = health.version.split_whitespace().next()?.trim_start_matches('v');
-        // "unknown" or "not_probed" means the version was not read: nothing to compare.
-        let known = transcripts::version_like(version);
-        (enabled && known && !tested.contains(&version)).then(|| {
+    .flat_map(|(id, client, name)| {
+        let report = transcripts::status_read_only_for(paths, client)
+            .ok()
+            .filter(|report| report.enabled);
+        let changes = report
+            .map(|report| transcripts::format_changes(&report.versions))
+            .unwrap_or_default();
+        changes.into_iter().map(move |change| {
+            let (version, description) = match change {
+                FormatChange::Unreadable {
+                    version,
+                    rejected,
+                    seen,
+                } => {
+                    let text = format!(
+                        "{name} {version}: {rejected} of {seen} transcript records couldn't be read, so its transcript format may have changed. Usage in those records isn't counted"
+                    );
+                    (version, text)
+                }
+                FormatChange::NoCacheCounts { version, accepted } => {
+                    let text = format!(
+                        "{name} {version}: none of its {accepted} responses carry cache token counts, though another version's do. Its cache figures may be missing"
+                    );
+                    (version, text)
+                }
+            };
             DriftIssue::new(
                 "transcripts",
-                format!("{id}_transcripts"),
+                format!("{id}_transcripts_{version}"),
                 DriftKind::Unverified,
-                format!(
-                    "The {name} on PATH is {version}, which transcript reading was not tested with ({}). Each session file is checked against the version that wrote it, so files from other installs, such as a desktop app, are unaffected; files from {version} are read with the same checks and counted as untested",
-                    tested.join(", ")
-                ),
+                description,
                 false,
             )
         })
@@ -59,7 +70,7 @@ fn transcript_versions(paths: &KedvioPaths, clients: &[ClientHealth]) -> Vec<Dri
 }
 
 #[cfg(not(unix))]
-fn transcript_versions(_paths: &KedvioPaths, _clients: &[ClientHealth]) -> Vec<DriftIssue> {
+fn transcript_formats(_paths: &KedvioPaths) -> Vec<DriftIssue> {
     Vec::new()
 }
 

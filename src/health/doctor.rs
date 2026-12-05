@@ -661,11 +661,7 @@ pub fn diagnose(
         }
     }
 
-    issues.extend(crate::health::recording::check(
-        paths,
-        adapters,
-        &client_healths,
-    ));
+    issues.extend(crate::health::recording::check(paths, adapters));
 
     Ok(DoctorReport {
         clients: client_healths,

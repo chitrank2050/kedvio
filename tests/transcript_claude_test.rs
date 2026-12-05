@@ -68,10 +68,10 @@ fn unknown_versions_incomplete_parts_missing_counters_and_conflicts_are_explicit
     .unwrap();
     transcripts::enable_for(&paths, &root, History::Existing, Client::Claude).unwrap();
     let r = transcripts::refresh_for(&paths, &root, Client::Claude).unwrap();
-    // A newer well-formed version is read and its source counted as untested; a malformed
-    // version string is still unsupported.
+    // A newer well-formed version is read like any other; a malformed version string is still
+    // unsupported.
     assert_eq!(r.accepted, 2);
-    assert_eq!(r.coverage.untested, 1);
+    assert_eq!(r.versions["9.9.9"].accepted, 1);
     assert!(r.coverage.unsupported > 0);
     assert!(r.coverage.rejected > 0);
     let conflicting = message("m").replace("\"input_tokens\":100", "\"input_tokens\":101");
@@ -112,8 +112,8 @@ fn locally_captured_multi_block_message_and_codex_record_remain_qualified() {
             include_str!("fixtures/transcripts/qualified/codex-0.160.0.jsonl"),
             150,
         ),
-        // Shaped from current client records (every value replaced) so a format change in a
-        // newer client fails here rather than on a user's Mac.
+        // Shaped from real client records (every value replaced). Add one when a format change
+        // is found, not for every new version.
         (
             Client::Claude,
             include_str!("fixtures/transcripts/qualified/claude-2.1.325.jsonl"),
@@ -140,10 +140,7 @@ fn locally_captured_multi_block_message_and_codex_record_remain_qualified() {
         assert_eq!(r.accepted, 1);
         assert_eq!(r.conflicts, 0);
         assert_eq!(r.counts.input, Some(expected));
-        assert_eq!(
-            r.coverage.untested, 0,
-            "fixture versions are on the tested list"
-        );
+        assert_eq!(r.coverage.rejected, 0);
         transcripts::reset_for(&paths, client).unwrap();
     }
 }

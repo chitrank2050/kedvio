@@ -345,10 +345,11 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 .as_deref()
                 .map(|line| native::parse_for(s.client, line))
         });
-        let (supported, mut untested) = match meta {
-            None => (true, false),
-            Some(Some(Ok(Record::Meta { supported, tested }))) => (supported, !tested),
-            _ => (false, false),
+        // Codex names its version once per file; Claude Code names it on each record.
+        let (supported, file_version) = match meta {
+            None => (true, None),
+            Some(Some(Ok(Record::Meta { version }))) => (version.is_some(), version),
+            _ => (false, None),
         };
         if !supported {
             s.coverage.unsupported += 1;
@@ -435,9 +436,30 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                 oversized += 1;
                 continue;
             }
-            match native::parse_for(s.client, &line) {
+            let parsed = native::parse_for(s.client, &line);
+            match &parsed {
                 Ok(Record::Usage(o)) => {
-                    untested |= !o.tested;
+                    if let Some(version) = o.version.as_deref().or(file_version.as_deref()) {
+                        let bare = o.counts.read.is_none() && o.counts.write.is_none();
+                        super::format::record(&mut s.versions, version, |t| {
+                            t.accepted += 1;
+                            t.without_cache += u64::from(bare);
+                        });
+                    }
+                }
+                Err(_) => {
+                    let named = match s.client {
+                        super::Client::Claude => super::claude::version_of(&line),
+                        super::Client::Codex => file_version.clone(),
+                    };
+                    if let Some(version) = named {
+                        super::format::record(&mut s.versions, &version, |t| t.rejected += 1);
+                    }
+                }
+                Ok(_) => (),
+            }
+            match parsed {
+                Ok(Record::Usage(o)) => {
                     if let Some(at) = o.at.filter(|t| *t <= horizon) {
                         let at = super::minute(at)?;
                         if latest.as_ref().is_none_or(|l| *l < at) {
@@ -513,9 +535,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                     }
                 }
                 Ok(Record::Unsupported) => s.coverage.unsupported += 1,
-                Ok(Record::Meta {
-                    supported: false, ..
-                }) => return Err(Error::Source),
+                Ok(Record::Meta { version: None }) => return Err(Error::Source),
                 Ok(Record::Meta { .. } | Record::Ignored) => (),
                 Err(_) => rejected += 1,
             }
@@ -538,7 +558,6 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         );
         s.coverage.rejected += rejected;
         s.coverage.oversized += oversized;
-        s.coverage.untested += u64::from(untested);
         if stalled {
             stopped = Some(index);
             break;
