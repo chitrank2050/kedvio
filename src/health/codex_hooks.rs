@@ -38,30 +38,39 @@ pub enum Approval {
 /// The Codex app's own copy of the CLI, tried when `codex` isn't on PATH.
 const APP_CODEX: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
 
+/// Codex executables to try, in order.
+const CODEX: [&str; 2] = ["codex", APP_CODEX];
+
+impl Approval {
+    /// Stable name for JSON output.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::NotApproved => "not_approved",
+            Self::ChangedSinceApproval => "changed_since_approval",
+            Self::TurnedOff => "turned_off",
+            Self::NotListed => "not_listed",
+        }
+    }
+}
+
 /// An advisory when Kedvio's Codex tool-call hook is installed but Codex won't run it.
 pub fn check(adapters: &[&dyn ClientAdapter]) -> Option<DriftIssue> {
-    check_with(adapters, &[OsStr::new("codex"), OsStr::new(APP_CODEX)])
+    check_with(adapters, &CODEX.map(OsStr::new))
+}
+
+/// How Codex treats Kedvio's tool-call hook in `codex_home` (Codex's folder, `~/.codex`).
+/// `None` when the hook isn't in Codex's hooks file or Codex can't be asked.
+pub fn hook_approval(codex_home: &Path) -> Option<Approval> {
+    ask(codex_home, &CODEX.map(OsStr::new))
 }
 
 /// [`check`] with the Codex executables to try, in order. The next one is tried only when the
 /// previous one can't be started.
 pub(crate) fn check_with(adapters: &[&dyn ClientAdapter], codex: &[&OsStr]) -> Option<DriftIssue> {
     let codex_home = codex_home(adapters)?;
-    // Codex reads hooks from `CODEX_HOME` when it is set; Kedvio writes them to `~/.codex`.
-    // Asking about a folder Codex doesn't use would give a wrong answer either way.
-    if let Some(elsewhere) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
-        let same = |a: &Path, b: &Path| {
-            a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
-        };
-        if !same(Path::new(&elsewhere), &codex_home) {
-            return None;
-        }
-    }
-    let hooks = std::fs::read_to_string(codex_home.join("hooks.json")).ok()?;
-    if !hooks.contains(HOOK_COMMAND) {
-        return None;
-    }
-    let description = match approval(codex, &codex_home)? {
+    let description = match ask(&codex_home, codex)? {
         Approval::Approved => return None,
         Approval::NotApproved => {
             "Codex hasn't approved Kedvio's tool-call hook, so MCP tool calls from Codex aren't recorded. Approve it with Review hooks in the Codex app's message box, or with /hooks in the Codex CLI"
@@ -83,6 +92,26 @@ pub(crate) fn check_with(adapters: &[&dyn ClientAdapter], codex: &[&OsStr]) -> O
         description,
         false,
     ))
+}
+
+/// Asks Codex about Kedvio's hook in `codex_home`, unless Codex reads another folder or the
+/// hook isn't there.
+fn ask(codex_home: &Path, codex: &[&OsStr]) -> Option<Approval> {
+    // Codex reads hooks from `CODEX_HOME` when it is set; Kedvio writes them to `~/.codex`.
+    // Asking about a folder Codex doesn't use would give a wrong answer either way.
+    if let Some(elsewhere) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
+        let same = |a: &Path, b: &Path| {
+            a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+        };
+        if !same(Path::new(&elsewhere), codex_home) {
+            return None;
+        }
+    }
+    let hooks = std::fs::read_to_string(codex_home.join("hooks.json")).ok()?;
+    if !hooks.contains(HOOK_COMMAND) {
+        return None;
+    }
+    approval(codex, codex_home)
 }
 
 /// Codex's folder, from the configuration file its adapter manages.
@@ -272,6 +301,21 @@ mod tests {
         assert_eq!(approval(&[codex.as_os_str()], temp.path()), None);
         let missing = temp.path().join("no-codex");
         assert_eq!(approval(&[missing.as_os_str()], temp.path()), None);
+    }
+
+    #[test]
+    fn codex_is_asked_only_when_kedvio_hook_is_in_its_hooks_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let codex = fake_codex(temp.path(), &hook("untrusted", true));
+        let codex_home = temp.path().join(".codex");
+        std::fs::create_dir_all(&codex_home).unwrap();
+        assert_eq!(ask(&codex_home, &[codex.as_os_str()]), None);
+        std::fs::write(codex_home.join("hooks.json"), format!("\"{HOOK_COMMAND}\"")).unwrap();
+        assert_eq!(
+            ask(&codex_home, &[codex.as_os_str()]),
+            Some(Approval::NotApproved)
+        );
+        assert_eq!(Approval::NotApproved.as_str(), "not_approved");
     }
 
     #[test]
