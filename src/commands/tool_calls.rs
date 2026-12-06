@@ -3,13 +3,15 @@
 //! `kedvio metrics tool-calls enable --client <claude|codex>` adds a `PostToolUse` hook for
 //! `mcp__*` tools that runs `kedvio tool-call-hook`. The hook records the server, tool, response
 //! size, duration and failure, never arguments or content, and only while metrics recording is
-//! enabled. Codex skips a new hook until the user approves it; `kedvio doctor` reports that.
+//! enabled. Codex skips a new hook until the user approves it; `kedvio doctor` and `tool-calls status`
+//! report that.
 
 use crate::cli::ToolCallsCommand;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookSpec};
 use crate::commands::optimize::shell_quote;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::health::codex_hooks::Approval;
 use crate::metrics::MetricsLedger;
 
 /// Clients whose hooks can record tool calls.
@@ -45,15 +47,23 @@ pub fn manage_in(
                 .iter()
                 .map(|client| (*client, registered(paths, &home, client)))
                 .collect();
+            // Codex runs its hook only once the user approves it, so ask Codex when it is in place.
+            let codex_approval = states
+                .iter()
+                .any(|(client, on)| *client == "codex" && *on)
+                .then(|| crate::health::codex_hooks::hook_approval(&home.join(".codex")))
+                .flatten();
             if json {
                 let clients: serde_json::Map<_, _> = states
                     .iter()
                     .map(|(client, on)| ((*client).to_string(), serde_json::json!(on)))
                     .collect();
-                println!(
-                    "{}",
-                    serde_json::json!({"metrics_recording": recording, "clients": clients})
-                );
+                let mut report =
+                    serde_json::json!({"metrics_recording": recording, "clients": clients});
+                if let Some(approval) = codex_approval {
+                    report["codex_hook"] = serde_json::json!(approval.as_str());
+                }
+                println!("{report}");
             } else {
                 if !recording {
                     println!(
@@ -61,14 +71,8 @@ pub fn manage_in(
                     );
                 }
                 for (client, on) in states {
-                    println!(
-                        "{client}: {}",
-                        match (on, recording) {
-                            (true, true) => "recording MCP tool calls",
-                            (true, false) => "hook installed, not recording",
-                            (false, _) => "off",
-                        }
-                    );
+                    let approval = (client == "codex").then_some(codex_approval).flatten();
+                    println!("{client}: {}", describe(on, recording, approval));
                 }
             }
         }
@@ -87,7 +91,7 @@ pub fn manage_in(
             println!("Arguments and response content are never stored.");
             if client == "codex" {
                 println!(
-                    "Codex runs a new hook only after you approve it: use Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI. `kedvio doctor` reports it until then."
+                    "Codex runs a new hook only after you approve it: use Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI. `kedvio doctor` and `kedvio metrics tool-calls status` report it until then."
                 );
             }
         }
@@ -106,6 +110,27 @@ pub fn manage_in(
         }
     }
     Ok(())
+}
+
+/// One client's line in `tool-calls status`. `approval` is what Codex reported for its hook.
+fn describe(on: bool, recording: bool, approval: Option<Approval>) -> &'static str {
+    match (on, recording, approval) {
+        (false, _, _) => "off",
+        (true, _, Some(Approval::NotApproved)) => {
+            "hook installed, waiting for approval in Codex (Review hooks in the Codex app, or /hooks in the Codex CLI)"
+        }
+        (true, _, Some(Approval::ChangedSinceApproval)) => {
+            "hook changed since you approved it in Codex; approve it again (Review hooks in the Codex app, or /hooks in the Codex CLI)"
+        }
+        (true, _, Some(Approval::TurnedOff)) => {
+            "hook installed, turned off in Codex; turn it on in Codex's hook settings or with /hooks in the Codex CLI"
+        }
+        (true, _, Some(Approval::NotListed)) => {
+            "hook installed, but Codex doesn't list it; check that hooks are turned on in Codex"
+        }
+        (true, true, _) => "recording MCP tool calls",
+        (true, false, _) => "hook installed, not recording",
+    }
 }
 
 /// Removes every tool-call hook during a full uninstall, through the given adapters.
@@ -233,4 +258,32 @@ fn claude(paths: &KedvioPaths, home: &std::path::Path) -> ClaudeCodeAdapter {
 
 fn codex(paths: &KedvioPaths, home: &std::path::Path) -> CodexAdapter {
     CodexAdapter::new(home.to_path_buf(), paths.receipts.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_line_follows_what_codex_reports() {
+        assert_eq!(describe(false, true, None), "off");
+        assert_eq!(describe(true, true, None), "recording MCP tool calls");
+        assert_eq!(
+            describe(true, true, Some(Approval::Approved)),
+            "recording MCP tool calls"
+        );
+        assert_eq!(
+            describe(true, false, Some(Approval::Approved)),
+            "hook installed, not recording"
+        );
+        assert!(describe(true, true, Some(Approval::NotApproved)).contains("waiting for approval"));
+        assert!(
+            describe(true, false, Some(Approval::NotApproved)).contains("waiting for approval")
+        );
+        assert!(
+            describe(true, true, Some(Approval::ChangedSinceApproval)).contains("approve it again")
+        );
+        assert!(describe(true, true, Some(Approval::TurnedOff)).contains("turned off in Codex"));
+        assert!(describe(true, true, Some(Approval::NotListed)).contains("doesn't list it"));
+    }
 }

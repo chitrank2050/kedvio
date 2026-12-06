@@ -301,7 +301,7 @@ Manages the local aggregate savings ledger (`metrics.jsonl` in the [Kedvio data 
 - `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
 - `kedvio metrics tool-calls enable --client <claude|codex>`: Adds a `PostToolUse` hook for MCP tools (`mcp__*`) that records the server, tool, response size, duration (Claude Code reports it; Codex does not) and failures. Arguments and response content are never stored. Requires `kedvio metrics enable`. Codex runs a new hook only after you approve it (Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI), and again after Kedvio rewrites it (for example after an upgrade moves the executable). `kedvio doctor` shows an advisory until Codex runs it.
 - `kedvio metrics tool-calls disable [--client <client>]`: Removes the hook from one client, or from both. Recorded events are kept.
-- `kedvio metrics tool-calls status [--json]`: Shows which clients record tool calls and whether metrics recording is on; installed hooks record nothing while it is off.
+- `kedvio metrics tool-calls status [--json]`: Shows which clients record tool calls and whether metrics recording is on; installed hooks record nothing while it is off. When Kedvio's Codex hook is installed, it asks Codex whether it runs the hook and says so when it is waiting for approval, changed since approval, turned off or not listed. `--json` then adds `codex_hook`: `approved`, `not_approved`, `changed_since_approval`, `turned_off` or `not_listed`. It is left out when Codex can't be asked. Asking starts `codex app-server` briefly and waits at most 5 seconds.
 
 ```bash
 kedvio metrics enable
