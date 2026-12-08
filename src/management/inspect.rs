@@ -125,30 +125,23 @@ fn guidance(home: &Path) -> (ConfigurationStatus, &'static str) {
         return (Unavailable, "Guidance encoding is unavailable");
     };
     use crate::clients::instructions::{
-        MANAGED_BEGIN_PREFIX, MANAGED_END_PREFIX, read_managed_instructions, tool_instructions,
-        update_tool_instructions,
+        find_managed_blocks, read_all_managed_instructions, update_tool_instructions,
     };
     use crate::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS as EXPECTED;
 
-    if text.matches(MANAGED_BEGIN_PREFIX).count() > 1
-        || text.matches(MANAGED_END_PREFIX).count() > 1
-    {
-        return (Drifted, "Managed guidance blocks are ambiguous");
+    if find_managed_blocks(text).is_none() {
+        return (Drifted, "Managed guidance block is incomplete");
     }
-    let Some(body) = read_managed_instructions(text) else {
-        return if text.contains(MANAGED_BEGIN_PREFIX) || text.contains(MANAGED_END_PREFIX) {
-            (Drifted, "Managed guidance block is incomplete")
-        } else {
-            (NotConfigured, "No managed guidance found")
-        };
+    let Some(body) = read_all_managed_instructions(text) else {
+        return (NotConfigured, "No managed guidance found");
     };
-    if update_tool_instructions(&body, "optimizer", EXPECTED, true).is_err() {
+    let Ok(without_optimizer) = update_tool_instructions(&body, "optimizer", EXPECTED, true) else {
         return (
             Drifted,
             "Optimizer guidance differs; user content preserved",
         );
-    }
-    if tool_instructions(&body, "optimizer", None).is_some() || body.trim() == EXPECTED.trim() {
+    };
+    if without_optimizer != body {
         (
             Configured,
             "Managed guidance matches; agent use is not observed",

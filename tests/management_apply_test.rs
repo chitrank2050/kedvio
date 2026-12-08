@@ -172,7 +172,7 @@ fn cli_registrations_bind_the_selected_engine_and_custom_root() {
 }
 
 #[test]
-fn codex_optimizer_preserves_setup_guidance_and_user_text() {
+fn codex_optimizer_adopts_legacy_guidance_once_and_keeps_user_text() {
     use kedvio::clients::ClientAdapter;
     use kedvio::commands::optimize::CODEX_OPTIMIZER_INSTRUCTIONS;
 
@@ -184,6 +184,15 @@ fn codex_optimizer_preserves_setup_guidance_and_user_text() {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "# Local guidance\n\nKeep my notes.\n").unwrap();
     adapter
+        .write_tool_instructions("rtk", "RTK fixture")
+        .unwrap();
+    adapter
+        .write_tool_instructions("markitdown", "MarkItDown fixture")
+        .unwrap();
+    let without_optimizer = std::fs::read_to_string(&file).unwrap();
+    // Older releases wrote the optimizer guidance loose in the managed block.
+    std::fs::write(&file, "# Local guidance\n\nKeep my notes.\n").unwrap();
+    adapter
         .write_managed_instructions(CODEX_OPTIMIZER_INSTRUCTIONS)
         .unwrap();
     adapter
@@ -192,7 +201,6 @@ fn codex_optimizer_preserves_setup_guidance_and_user_text() {
     adapter
         .write_tool_instructions("markitdown", "MarkItDown fixture")
         .unwrap();
-    let before = std::fs::read_to_string(&file).unwrap();
 
     let run = |action| {
         std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
@@ -204,12 +212,13 @@ fn codex_optimizer_preserves_setup_guidance_and_user_text() {
     };
     assert_eq!(
         inspect(&paths, &home).unwrap().integrations[1].status,
-        ConfigurationStatus::NotConfigured
+        ConfigurationStatus::Configured
     );
     let enabled = run("enable");
     assert!(enabled.status.success(), "{:?}", enabled);
     let after = std::fs::read_to_string(&file).unwrap();
     assert!(after.contains("BEGIN KEDVIO TOOL optimizer"));
+    assert_eq!(after.matches(CODEX_OPTIMIZER_INSTRUCTIONS).count(), 1);
     assert!(after.contains("RTK fixture") && after.contains("MarkItDown fixture"));
     assert!(run("enable").status.success());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
@@ -226,5 +235,5 @@ fn codex_optimizer_preserves_setup_guidance_and_user_text() {
     std::fs::write(&file, &after).unwrap();
     let disabled = run("disable");
     assert!(disabled.status.success(), "{:?}", disabled);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), without_optimizer);
 }
