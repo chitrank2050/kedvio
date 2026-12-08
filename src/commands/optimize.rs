@@ -279,6 +279,12 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         let addon = opencode_optimizer_plugin_addon();
         let _ = opencode_adapter.remove_plugin(&addon);
     }
+    let codex_result = adapters
+        .iter()
+        .find(|adapter| adapter.id() == "codex")
+        .map_or(Ok(()), |adapter| {
+            adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
+        });
 
     let hook = optimizer_hook_spec_for(paths)?;
     let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
@@ -295,9 +301,9 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         } else {
             Ok(())
         };
-        return marker_result.and(hook_result);
+        return codex_result.and(marker_result).and(hook_result);
     };
-    disable_with(paths, *adapter, &hook)
+    codex_result.and(disable_with(paths, *adapter, &hook))
 }
 
 /// Returns the hook specification for the Claude Code output optimizer.

@@ -15,24 +15,100 @@ pub const MANAGED_BEGIN_PREFIX: &str = "<!-- BEGIN KEDVIO MANAGED";
 /// Prefix matching accepted variants of the ending marker.
 pub const MANAGED_END_PREFIX: &str = "<!-- END KEDVIO MANAGED";
 
-/// Locates a managed instruction block within text, returning `(start_idx, end_idx, body)`.
+/// A managed block's byte range in a file and its body with any nested managed markers removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ManagedBlock {
+    /// Byte offset of the outermost begin marker.
+    pub start: usize,
+    /// Byte offset just past the outermost end marker.
+    pub end: usize,
+    /// Trimmed body, without nested managed markers.
+    pub body: String,
+}
+
+/// Locates every top-level managed block, treating managed markers nested inside a block as
+/// part of that block. Returns `None` when markers are unbalanced or unterminated.
 ///
 /// Accepts canonical markers as well as legacy or tagged variations:
 /// - `<!-- BEGIN KEDVIO MANAGED -->`
 /// - `<!-- BEGIN KEDVIO MANAGED BLOCK -->`
 /// - `<!-- BEGIN KEDVIO MANAGED: <tool> -->`
+pub fn find_managed_blocks(content: &str) -> Option<Vec<ManagedBlock>> {
+    let mut blocks = Vec::new();
+    let mut depth = 0usize;
+    let mut block_start = 0;
+    let mut cursor = 0;
+    loop {
+        let begin = content[cursor..].find(MANAGED_BEGIN_PREFIX);
+        let end = content[cursor..].find(MANAGED_END_PREFIX);
+        let (offset, is_begin) = match (begin, end) {
+            (None, None) => break,
+            (Some(b), Some(e)) if b < e => (b, true),
+            (Some(b), None) => (b, true),
+            (_, Some(e)) => (e, false),
+        };
+        let marker = cursor + offset;
+        let close = marker + content[marker..].find("-->")? + 3;
+        if is_begin {
+            if depth == 0 {
+                block_start = marker;
+            }
+            depth += 1;
+        } else {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                let inner = &content[block_start..close];
+                blocks.push(ManagedBlock {
+                    start: block_start,
+                    end: close,
+                    body: tidy(&remove_managed_markers(inner)),
+                });
+            }
+        }
+        cursor = close;
+    }
+    (depth == 0).then_some(blocks)
+}
+
+fn remove_managed_markers(text: &str) -> String {
+    let mut result = text.to_string();
+    for prefix in [MANAGED_BEGIN_PREFIX, MANAGED_END_PREFIX] {
+        while let Some(start) = result.find(prefix) {
+            let Some(close) = result[start..].find("-->") else {
+                break;
+            };
+            result.replace_range(start..start + close + 3, "");
+        }
+    }
+    result
+}
+
+/// Trims a body and collapses runs of blank lines left behind by removed sections.
+fn tidy(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut blank_run = 0;
+    for line in text.trim().lines() {
+        if line.trim().is_empty() {
+            blank_run += 1;
+            if blank_run > 1 {
+                continue;
+            }
+            result.push('\n');
+        } else {
+            blank_run = 0;
+            result.push_str(line);
+            result.push('\n');
+        }
+    }
+    result.trim().to_string()
+}
+
+/// Locates the first managed instruction block within text, returning `(start_idx, end_idx, body)`.
 pub fn find_managed_block(content: &str) -> Option<(usize, usize, String)> {
-    let start_marker = content.find(MANAGED_BEGIN_PREFIX)?;
-    let start_closing = content[start_marker..].find("-->")?;
-    let body_start = start_marker + start_closing + 3;
-
-    let end_marker_rel = content[body_start..].find(MANAGED_END_PREFIX)?;
-    let end_marker_abs = body_start + end_marker_rel;
-    let end_closing = content[end_marker_abs..].find("-->")?;
-    let block_end = end_marker_abs + end_closing + 3;
-
-    let body = content[body_start..end_marker_abs].trim().to_string();
-    Some((start_marker, block_end, body))
+    find_managed_blocks(content)?
+        .into_iter()
+        .next()
+        .map(|block| (block.start, block.end, block.body))
 }
 
 /// Reads the inner content of a managed instruction block, if present.
@@ -40,29 +116,46 @@ pub fn read_managed_instructions(content: &str) -> Option<String> {
     find_managed_block(content).map(|(_, _, body)| body)
 }
 
-/// Strips any managed instruction block from the content, returning clean user instructions.
+/// Reads every managed block as one body, so doubled or nested blocks are edited together.
+pub fn read_all_managed_instructions(content: &str) -> Option<String> {
+    let blocks = find_managed_blocks(content)?;
+    if blocks.is_empty() {
+        return None;
+    }
+    let bodies: Vec<&str> = blocks.iter().map(|block| block.body.as_str()).collect();
+    Some(tidy(&bodies.join("\n\n")))
+}
+
+/// Strips every managed instruction block from the content, returning clean user instructions.
 pub fn strip_managed_block(content: &str) -> String {
-    let Some((start, end, _)) = find_managed_block(content) else {
+    let Some(blocks) = find_managed_blocks(content) else {
         return content.to_string();
     };
-
-    let before = &content[..start];
-    let after = &content[end..];
-
-    let mut result = before.trim_end().to_string();
-    let trimmed_after = after.trim_start();
-    if !trimmed_after.is_empty() {
-        if !result.is_empty() {
-            result.push('\n');
-            result.push('\n');
-        }
-        result.push_str(trimmed_after);
+    if blocks.is_empty() {
+        return content.to_string();
     }
-
-    if !result.is_empty() && !result.ends_with('\n') {
+    let mut result = String::new();
+    let mut cursor = 0;
+    for block in &blocks {
+        join_tidily(&mut result, &content[cursor..block.start]);
+        cursor = block.end;
+    }
+    join_tidily(&mut result, &content[cursor..]);
+    if !result.is_empty() {
         result.push('\n');
     }
     result
+}
+
+fn join_tidily(result: &mut String, piece: &str) {
+    let piece = piece.trim_start_matches(['\n', '\r']).trim_end();
+    if piece.trim().is_empty() {
+        return;
+    }
+    if !result.is_empty() {
+        result.push_str("\n\n");
+    }
+    result.push_str(piece);
 }
 
 /// Inserts or replaces a managed instruction block with canonical prompt-cache-aligned ordering.
@@ -78,7 +171,8 @@ pub fn insert_or_update_managed_instructions(existing_content: &str, body: &str)
     // 1. If an existing managed block is present, update in-place
     if let Some((start, end, _)) = find_managed_block(existing_content) {
         let before = content_prefix_with_clean_spacing(&existing_content[..start]);
-        let after = content_suffix_with_clean_spacing(&existing_content[end..]);
+        let after =
+            content_suffix_with_clean_spacing(&strip_managed_block(&existing_content[end..]));
 
         let mut result =
             String::with_capacity(before.len() + managed_block.len() + after.len() + 4);
@@ -200,59 +294,82 @@ fn legacy_remainder(body: &str) -> String {
 }
 
 /// Updates one tool section without replacing unrelated or customized legacy guidance.
+///
+/// Unchanged named sections and unchanged legacy guidance (loose text that is the whole body
+/// outside named sections) fold into one named section, so repeated enables cannot double it
+/// and a removal leaves none behind. A customized named section is preserved with an error.
 pub fn update_tool_instructions(
     body: &str,
     tool: &str,
     expected: &str,
     remove: bool,
 ) -> Result<String, crate::core::error::KedvioError> {
+    use crate::core::error::KedvioError;
     let begin = format!("<!-- BEGIN KEDVIO TOOL {tool} -->");
     let end = format!("<!-- END KEDVIO TOOL {tool} -->");
-    let mut result = body.to_string();
-    if body.matches(&begin).count() > 1
-        || body.matches(&end).count() > 1
-        || body.contains(&begin) != body.contains(&end)
-    {
-        return Err(crate::core::error::KedvioError::Other(
-            "Ambiguous tool guidance; preserved existing instructions".into(),
-        ));
-    }
-    if let Some(start) = body.find(&begin) {
-        let tail_start = start + begin.len();
-        let stop = body[tail_start..]
+    let expected = expected.trim();
+
+    let mut sections = Vec::new();
+    let mut cursor = 0;
+    while let Some(offset) = body[cursor..].find(&begin) {
+        let start = cursor + offset;
+        let inner_start = start + begin.len();
+        let stop = body[inner_start..]
             .find(&end)
-            .map(|stop| tail_start + stop)
+            .map(|stop| inner_start + stop)
             .ok_or_else(|| {
-                crate::core::error::KedvioError::Other(
+                KedvioError::Other(
                     "Malformed tool guidance; preserved existing instructions".into(),
                 )
             })?;
-        if body[tail_start..stop].trim() != expected.trim() {
-            return Err(crate::core::error::KedvioError::Other(
+        if body[inner_start..stop].contains(&begin) {
+            return Err(KedvioError::Other(
+                "Ambiguous tool guidance; preserved existing instructions".into(),
+            ));
+        }
+        if body[inner_start..stop].trim() != expected {
+            return Err(KedvioError::Other(
                 "Customized tool guidance; preserved existing instructions".into(),
             ));
         }
-        if !remove {
-            return Ok(body.to_string());
-        }
-        result.replace_range(start..stop + end.len(), "");
-    } else if legacy_remainder(body).trim() == expected.trim()
-        && (tool != "optimizer" || !body.contains("<!-- BEGIN KEDVIO TOOL "))
-    {
-        // Remove only the exact legacy tool text, keeping other named sections.
-        if let Some(start) = legacy_remainder(body).find(expected.trim()) {
-            result.replace_range(start..start + expected.trim().len(), "");
-        }
-    } else if remove {
-        return Ok(result);
+        sections.push(start..stop + end.len());
+        cursor = stop + end.len();
     }
+    if body.matches(&end).count() != sections.len() {
+        return Err(KedvioError::Other(
+            "Malformed tool guidance; preserved existing instructions".into(),
+        ));
+    }
+
+    let mut result = body.to_string();
+    for range in sections.iter().rev() {
+        result.replace_range(range.clone(), "");
+    }
+    // Adopt loose legacy guidance only when it is all that remains outside named sections, so
+    // matching text inside a user's own wording stays theirs.
+    let mut loose_copies = 0;
+    let remainder = legacy_remainder(&result);
+    if !expected.is_empty() && remainder.trim() == expected {
+        if let Some(start) = remainder.find(expected) {
+            result.replace_range(start..start + expected.len(), "");
+            loose_copies = 1;
+        }
+    }
+
+    if sections.is_empty() && loose_copies == 0 && remove {
+        return Ok(body.to_string());
+    }
+    if !remove && sections.len() == 1 && loose_copies == 0 {
+        return Ok(body.to_string());
+    }
+    let mut result = tidy(&result);
     if !remove {
-        if !result.trim().is_empty() {
+        if !result.is_empty() {
             result.push_str("\n\n");
         }
-        result.push_str(&format!("{begin}\n{}\n{end}", expected.trim()));
+        result.push_str(&format!("{begin}\n{expected}\n{end}"));
     }
-    Ok(result.trim().to_string())
+    Ok(result)
 }
 
 pub(super) fn edit_tool_file(
@@ -263,9 +380,17 @@ pub(super) fn edit_tool_file(
 ) -> Result<(), crate::core::error::KedvioError> {
     let previous = super::context7_guidance::read(path)?;
     let existing = previous.as_deref().unwrap_or_default();
-    let body = read_managed_instructions(existing).unwrap_or_default();
+    let blocks = find_managed_blocks(existing).ok_or_else(|| {
+        crate::core::error::KedvioError::Other(
+            "Incomplete managed guidance block; preserved existing instructions".into(),
+        )
+    })?;
+    let body = read_all_managed_instructions(existing).unwrap_or_default();
     let updated = update_tool_instructions(&body, tool, expected, remove)?;
-    if body == updated {
+    let nested = blocks.iter().any(|block| {
+        existing[block.start + MANAGED_BEGIN_PREFIX.len()..block.end].contains(MANAGED_BEGIN_PREFIX)
+    });
+    if blocks.len() <= 1 && !nested && body == updated {
         return Ok(());
     }
     let content = if updated.trim().is_empty() {
@@ -273,6 +398,9 @@ pub(super) fn edit_tool_file(
     } else {
         insert_or_update_managed_instructions(existing, &updated)
     };
+    if content == existing {
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
