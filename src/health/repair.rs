@@ -90,25 +90,8 @@ pub fn apply_repairs(
 
         if action.tool_id == "metrics" {
             if action.component == "ledger" {
-                match crate::metrics::MetricsLedger::load(&paths.metrics) {
-                    Ok(ledger) => {
-                        ledger.save(&paths.metrics)?;
-                        fixed_count += 1;
-                    }
-                    Err(_) => {
-                        let corrupt_backup = paths.metrics.with_extension(format!(
-                            "corrupt.{}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_secs()
-                        ));
-                        let _ = fs::rename(&paths.metrics, &corrupt_backup);
-                        let fresh = crate::metrics::MetricsLedger::default();
-                        fresh.save(&paths.metrics)?;
-                        fixed_count += 1;
-                    }
-                }
+                crate::metrics::MetricsLedger::repair(&paths.metrics)?;
+                fixed_count += 1;
             }
             continue;
         }

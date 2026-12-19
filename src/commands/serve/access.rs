@@ -2,7 +2,10 @@
 use super::Error;
 use crate::commands::{
     outline::SourceLanguage,
-    pack::{self, FileMode, PackedFile},
+    pack::{
+        self, FileMode, PackedFile,
+        linked_worktree::{GIT_FILE_BYTES, is_linked_worktree},
+    },
 };
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rustix::fs::{self, Mode, OFlags};
@@ -286,6 +289,31 @@ pub(super) fn collect(
     Ok(scan.files)
 }
 impl Scan<'_> {
+    /// Anything other than a readable regular `.git` file leaves the directory included.
+    fn holds_linked_worktree(&mut self, dir: &File) -> Result<bool, Error> {
+        let Ok(fd) = fs::openat(
+            dir,
+            ".git",
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) else {
+            return Ok(false);
+        };
+        let file = File::from(fd);
+        if !file.metadata().is_ok_and(|meta| meta.is_file()) {
+            return Ok(false);
+        }
+        let mut bytes = Vec::new();
+        let complete = file
+            .take(GIT_FILE_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .is_ok();
+        self.bytes = self.bytes.saturating_add(bytes.len());
+        if self.bytes > TOTAL_BYTES {
+            return Err(Error::Limit);
+        }
+        Ok(complete && is_linked_worktree(&bytes))
+    }
     fn directory(
         &mut self,
         dir: File,
@@ -402,6 +430,9 @@ impl Scan<'_> {
                 continue;
             }
             if directory {
+                if self.holds_linked_worktree(&file)? {
+                    continue;
+                }
                 self.directory(file, &relative, depth + 1, rules.clone(), defaults)?;
             } else {
                 let content = match read(file, FILE_BYTES, &mut self.bytes) {

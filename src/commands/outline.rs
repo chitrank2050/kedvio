@@ -32,7 +32,7 @@ pub enum SourceLanguage {
     JavaScript,
     /// Python source code (`.py`).
     Python,
-    /// Swift source code (`.swift`). Recognized by outline only; see [`SourceLanguage::for_outline`].
+    /// Swift source code (`.swift`).
     Swift,
     /// Unrecognized source or configuration format.
     Generic,
@@ -47,19 +47,8 @@ impl SourceLanguage {
             "ts" | "tsx" => Self::TypeScript,
             "js" | "jsx" | "mjs" | "cjs" => Self::JavaScript,
             "py" => Self::Python,
+            "swift" => Self::Swift,
             _ => Self::Generic,
-        }
-    }
-
-    /// Detects language for outline, which also understands Swift.
-    ///
-    /// Kept apart from [`SourceLanguage::from_path`] because pack, map and the scoped server use
-    /// that to decide redaction and which files count as sources; outline alone reads Swift.
-    #[must_use]
-    pub fn for_outline(path: &Path) -> Self {
-        match path.extension().and_then(|s| s.to_str()) {
-            Some("swift") => Self::Swift,
-            _ => Self::from_path(path),
         }
     }
 }
@@ -161,7 +150,7 @@ impl OutlineResult {
 #[must_use]
 pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
     let path = Path::new(file_path);
-    let language = SourceLanguage::for_outline(path);
+    let language = SourceLanguage::from_path(path);
     let total_lines = content.lines().count();
     let total_bytes = content.len();
 
@@ -749,17 +738,13 @@ pub fn second() {}
     }
 
     #[test]
-    fn swift_is_outlined_only_by_outline() {
+    fn swift_is_detected_and_outlined() {
         let outline = extract_outline(
             "View.swift",
             "import SwiftUI\n\nstruct A {\n    func b() {}\n}\n",
         );
         assert_eq!(outline.language, SourceLanguage::Swift);
         assert_eq!(outline.symbols.len(), 3);
-        assert_eq!(
-            SourceLanguage::from_path(Path::new("View.swift")),
-            SourceLanguage::Generic
-        );
     }
 
     #[test]

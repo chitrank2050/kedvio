@@ -65,6 +65,7 @@ pub fn run(
     let binary = paths.tools.join("rtk/current/rtk");
     let mut report = SavingsReport::from_events(&events)
         .with_ledger_status(ledger_status)
+        .with_skipped_lines(ledger.skipped_lines)
         .with_rtk_summary(rtk_summary)
         .with_cost_per_million(cost_per_million);
     if include_rtk_commands {
@@ -451,6 +452,10 @@ fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLe
         Ok(ledger) if ledger.events.is_empty() && !path.exists() => {
             (SavingsLedgerStatus::Missing, ledger)
         }
+        // Nothing readable is left, which isn't the same as a ledger without events.
+        Ok(ledger) if ledger.events.is_empty() && ledger.skipped_lines > 0 => {
+            (SavingsLedgerStatus::Corrupt, ledger)
+        }
         Ok(ledger) if ledger.events.is_empty() => (SavingsLedgerStatus::Empty, ledger),
         Ok(ledger) => (SavingsLedgerStatus::Available, ledger),
         Err(error) => {
@@ -781,6 +786,9 @@ pub fn matches_filters(
 pub struct SavingsReport {
     /// Availability of the local ledger used to build this report.
     pub ledger_status: SavingsLedgerStatus,
+    /// Damaged ledger lines left out of this report, whatever its filters; absent when zero.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub ledger_skipped_lines: usize,
     /// Number of matching events.
     pub event_count: usize,
     /// Matching events before MCP tool calls and configuration compaction are left out; text
@@ -898,6 +906,7 @@ impl SavingsReport {
             } else {
                 SavingsLedgerStatus::Available
             },
+            ledger_skipped_lines: 0,
             event_count: events.len(),
             recorded_events,
             input_bytes,
@@ -919,6 +928,12 @@ impl SavingsReport {
     /// Sets the ledger availability classification attached to this report.
     pub fn with_ledger_status(mut self, status: SavingsLedgerStatus) -> Self {
         self.ledger_status = status;
+        self
+    }
+
+    /// Sets how many damaged ledger lines were left out of this report.
+    pub fn with_skipped_lines(mut self, lines: usize) -> Self {
+        self.ledger_skipped_lines = lines;
         self
     }
 
@@ -959,6 +974,12 @@ impl SavingsReport {
             "Kedvio Savings Report".to_string(),
             format!("Ledger: {}", self.ledger_status.as_str()),
         ];
+        if self.ledger_skipped_lines > 0 {
+            lines.push(format!(
+                "Damaged ledger lines skipped: {} (see `kedvio doctor`)",
+                self.ledger_skipped_lines
+            ));
+        }
         lines.push(if self.recorded_events > self.event_count {
             format!(
                 "Events: {} counted of {} recorded (MCP tool calls and configuration compaction aren't counted as savings)",
@@ -1081,6 +1102,10 @@ impl SavingsReport {
             KedvioError::Other(format!("failed to serialize savings report: {error}"))
         })
     }
+}
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 fn aggregate_optional_counts(values: impl Iterator<Item = Option<u64>>) -> Option<u64> {

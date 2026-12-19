@@ -3,6 +3,7 @@
 mod redaction;
 mod selection;
 pub use selection::PackSelection;
+pub(crate) mod linked_worktree;
 pub(crate) mod traversal;
 
 use crate::core::error::KedvioError;
@@ -329,6 +330,7 @@ fn is_entrypoint(path: &str) -> bool {
                 | "index.js"
                 | "main.ts"
                 | "main.js"
+                | "main.swift"
         )
     )
 }

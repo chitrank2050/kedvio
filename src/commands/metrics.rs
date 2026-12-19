@@ -40,6 +40,12 @@ pub fn manage_with_interactive(
                 if enabled { "enabled" } else { "disabled" }
             );
             println!("Stored events: {}", ledger.events.len());
+            if ledger.skipped_lines > 0 {
+                println!(
+                    "Damaged ledger lines skipped: {} (see `kedvio doctor`)",
+                    ledger.skipped_lines
+                );
+            }
         }
         crate::cli::MetricsCommand::Enable => {
             MetricsLedger::set_recording_enabled(&paths.metrics, &paths.metrics_lock, true)?;

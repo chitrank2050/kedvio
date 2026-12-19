@@ -468,6 +468,18 @@ pub fn diagnose(
                         ));
                     }
                 }
+                if ledger.skipped_lines > 0 {
+                    issues.push(DriftIssue::new(
+                        "metrics",
+                        "ledger",
+                        DriftKind::ConfigDrift,
+                        format!(
+                            "Metrics ledger has {} damaged line(s); repair keeps a copy of the original and every readable event",
+                            ledger.skipped_lines
+                        ),
+                        true,
+                    ));
+                }
             }
             Err(e) => {
                 issues.push(DriftIssue::new(
@@ -475,7 +487,8 @@ pub fn diagnose(
                     "ledger",
                     DriftKind::ConfigDrift,
                     format!("Metrics ledger has integrity issues: {e}"),
-                    true,
+                    // A newer version's ledger isn't damaged, and repair would lose its data.
+                    e.kind() != std::io::ErrorKind::Unsupported,
                 ));
             }
         }

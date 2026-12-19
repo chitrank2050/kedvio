@@ -134,7 +134,7 @@ kedvio dashboard
 
 ### `kedvio map [DIR]`
 
-Ranks workspace source files by uniquely resolved static import dependencies and emits an approximate architectural digest.
+Ranks workspace source files by uniquely resolved static import dependencies (for Swift, by which files use the types others declare) and emits an approximate architectural digest.
 
 - `--max-tokens <N>`: Positive estimated budget for the complete digest; default 500, using ceil(UTF-8 bytes / 4).
 - `--json`: Bounded JSON digest with module/declaration/import omission counts.
@@ -167,7 +167,7 @@ Over-budget bundles fail before writing stdout or changing the destination. Only
 
 ### `kedvio outline <PATH>`
 
-Extracts a lexical symbol outline (types, structs, enums, interfaces, classes, functions, and signatures) with approximate line number ranges (`L<start>-L<end>`). Supports Rust, TypeScript, JavaScript, and Python.
+Extracts a lexical symbol outline (types, structs, enums, interfaces, classes, functions, and signatures) with approximate line number ranges (`L<start>-L<end>`). Supports Rust, TypeScript, JavaScript, Python, and Swift.
 
 - `--types-only`: Filter output to only show types, structs, enums, and interfaces.
 - `--json`: Emit machine-readable JSON output for automated agent tooling.
@@ -270,7 +270,7 @@ kedvio mcp enable serena --client claude
 Displays aggregate local token and byte savings.
 
 - `--watch`, `-w`: Continuously watch savings in the interactive terminal dashboard.
-- `--json`: Formats output as machine-readable JSON.
+- `--json`: Formats output as machine-readable JSON. `ledger_skipped_lines` counts damaged ledger lines left out of the report, whatever its filters; it is absent when there are none. A ledger with readable events keeps its usual `ledger_status`; `corrupt` means no event could be read.
 - `--include-rtk`: Queries RTK's global command reduction summary.
 - `--include-rtk-commands`: Reads RTK's local command history read-only and lists commands within `--since`/`--until`, labelled from fixed lists of programs and subcommands only (for example `cargo test`; unknown programs show as `other`), with a ranking by tokens saved. Arguments, script names and paths are never shown or stored.
 - `--client <CLIENT>`: Filters events by client name.
@@ -296,9 +296,9 @@ Manages the local aggregate savings ledger (`metrics.jsonl` in the [Kedvio data 
 
 - `kedvio metrics enable`: Turns on local aggregate event recording.
 - `kedvio metrics disable`: Stops future writes while preserving existing events.
-- `kedvio metrics status`: Displays current recording state and event count.
+- `kedvio metrics status`: Displays current recording state and event count, and any damaged ledger lines skipped.
 - `kedvio metrics reset [--yes] [--all]`: Deletes stored aggregate events; external RTK statistics are reset only with the explicit `--all` option. An unavailable, failed or timed-out RTK reset returns an error explaining that the local reset already completed; legacy shared `/tmp` databases are untouched.
-- `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp.
+- `kedvio metrics prune --before <ISO8601>`: Deletes events recorded before the specified timestamp. If the ledger has damaged lines, the original is kept first as `metrics.corrupt.<time>`.
 - `kedvio metrics tool-calls enable --client <claude|codex>`: Adds a `PostToolUse` hook for MCP tools (`mcp__*`) that records the server, tool, response size, duration (Claude Code reports it; Codex does not) and failures. Arguments and response content are never stored. Requires `kedvio metrics enable`. Codex runs a new hook only after you approve it (Review hooks in the Codex app's message box, or `/hooks` in the Codex CLI), and again after Kedvio rewrites it (for example after an upgrade moves the executable). `kedvio doctor` shows an advisory until Codex runs it.
 - `kedvio metrics tool-calls disable [--client <client>]`: Removes the hook from one client, or from both. Recorded events are kept.
 - `kedvio metrics tool-calls status [--json]`: Shows which clients record tool calls and whether metrics recording is on; installed hooks record nothing while it is off. When Kedvio's Codex hook is installed, it asks Codex whether it runs the hook and says so when it is waiting for approval, changed since approval, turned off or not listed. `--json` then adds `codex_hook`: `approved`, `not_approved`, `changed_since_approval`, `turned_off` or `not_listed`. It is left out when Codex can't be asked. Asking starts `codex app-server` briefly and waits at most 5 seconds.

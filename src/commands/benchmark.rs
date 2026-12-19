@@ -635,7 +635,7 @@ fn ledger_samples() -> Result<Vec<LedgerSample>, KedvioError> {
             let ledger = MetricsLedger {
                 schema_version: METRICS_SCHEMA_VERSION,
                 events: (0..event_count).map(|_| benchmark_event()).collect(),
-                extra: serde_json::Map::new(),
+                ..MetricsLedger::default()
             };
             let serialized = serde_json::to_vec(&ledger)
                 .map_err(|error| KedvioError::Other(error.to_string()))?;

@@ -1,15 +1,57 @@
 //! Static import requests; resolution and graph linking happen separately.
 use super::lexer::{Kind, Token};
 use crate::commands::outline::SourceLanguage;
+use std::collections::BTreeSet;
 
 #[derive(Debug)]
 pub(super) enum Import {
     Rust(Vec<String>),
     Script(String),
-    Python { module: String, names: Vec<String> },
+    Python {
+        module: String,
+        names: Vec<String>,
+    },
+    /// A type name used in Swift code.
+    SwiftType(String),
+}
+
+pub(super) fn declares_swift_type(keyword: &str) -> bool {
+    matches!(
+        keyword,
+        "struct" | "class" | "actor" | "enum" | "protocol" | "typealias"
+    )
+}
+
+/// Type names a Swift file uses but doesn't declare itself, at any depth.
+///
+/// Types are capitalized by convention, which separates them from functions, properties and
+/// cases. A name after a dot belongs to whatever precedes it, so `Outer.Row` isn't a `Row`.
+fn swift_types(tokens: &[Token]) -> Vec<Import> {
+    let mut used = BTreeSet::new();
+    let mut declared = BTreeSet::new();
+    for (i, token) in tokens.iter().enumerate() {
+        let previous = i.checked_sub(1).map_or("", |p| tokens[p].text.as_str());
+        if token.kind != Kind::Word
+            || previous == "."
+            || !token.text.starts_with(|c: char| c.is_ascii_uppercase())
+        {
+            continue;
+        }
+        if declares_swift_type(previous) || previous == "associatedtype" {
+            declared.insert(&token.text);
+        } else {
+            used.insert(&token.text);
+        }
+    }
+    used.difference(&declared)
+        .map(|name| Import::SwiftType((*name).clone()))
+        .collect()
 }
 
 pub(super) fn extract(tokens: &[Token], language: SourceLanguage) -> Vec<Import> {
+    if language == SourceLanguage::Swift {
+        return swift_types(tokens);
+    }
     let mut imports = Vec::new();
     let mut i = 0;
     while i < tokens.len() {

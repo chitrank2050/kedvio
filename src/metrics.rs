@@ -47,6 +47,9 @@ fn trim_events(events: &mut Vec<MetricEvent>) -> bool {
 /// Maximum serialized ledger size accepted for reads and writes (16 MiB).
 pub const MAX_METRICS_BYTES: usize = 16 * 1024 * 1024;
 
+/// Largest damaged ledger repair reads to recover its events (256 MiB).
+const MAX_REPAIR_BYTES: usize = 16 * MAX_METRICS_BYTES;
+
 /// Maximum serialized aggregate event size (4 KiB).
 pub const MAX_METRIC_EVENT_BYTES: usize = 4096;
 
@@ -183,6 +186,9 @@ pub struct MetricsLedger {
     /// Unknown future fields preserved across a read/write cycle.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+    /// Damaged lines left out of `events` when this ledger was read; never stored.
+    #[serde(skip)]
+    pub skipped_lines: usize,
 }
 
 impl Default for MetricsLedger {
@@ -191,6 +197,7 @@ impl Default for MetricsLedger {
             schema_version: METRICS_SCHEMA_VERSION,
             events: Vec::new(),
             extra: serde_json::Map::new(),
+            skipped_lines: 0,
         }
     }
 }
@@ -216,7 +223,22 @@ impl MetricsLedger {
             .write(true)
             .open(path.with_extension("lock"))
             .is_ok();
-        Self::snapshot_locked(path, writable)
+        match Self::snapshot_locked(path, writable) {
+            // Failing to save (or back up) must not hide events that can still be read. Every
+            // step of a promotion is resumable, so a read-only snapshot is complete after any
+            // of them.
+            Err(error)
+                if writable
+                    && !matches!(
+                        error.kind(),
+                        io::ErrorKind::InvalidData | io::ErrorKind::Unsupported
+                    ) =>
+            {
+                tracing::warn!(kind = ?error.kind(), "Could not save staged metrics; showing them without saving");
+                Self::snapshot_locked(path, false)
+            }
+            result => result,
+        }
     }
 
     fn snapshot_locked(path: &Path, persist: bool) -> io::Result<Self> {
@@ -224,6 +246,7 @@ impl MetricsLedger {
         let Some(pending) = pending_path(path, false)? else {
             return Ok(ledger);
         };
+        let mut skipped = ledger.skipped_lines;
         let batch = pending.with_extension("batch");
         // A sealed batch survives a restart between the durable save and unlink.
         // Its random ID is committed atomically with its events.
@@ -235,18 +258,23 @@ impl MetricsLedger {
                 staged
                     .extra
                     .insert("staging_batch".into(), hex::encode(nonce).into());
-                staged.save(&pending)?;
+                skipped += staged.skipped_lines;
+                staged.rewrite(&pending, path)?;
                 std::fs::rename(&pending, &batch)?;
             }
             if !batch.is_file() {
                 break;
             }
             let staged = Self::read_single_file(&batch, false)?;
+            skipped += staged.skipped_lines;
             let id = staged
                 .extra
                 .get("staging_batch")
                 .and_then(|v| v.as_str())
                 .ok_or_else(|| invalid_data("missing staging batch ID"))?;
+            if persist && staged.skipped_lines > 0 {
+                back_up(&std::fs::read(&batch)?, path)?;
+            }
             if ledger
                 .extra
                 .get("last_staging_batch")
@@ -256,7 +284,7 @@ impl MetricsLedger {
                 ledger.extra.insert("last_staging_batch".into(), id.into());
                 ledger.merge_events(staged.events);
                 if persist {
-                    ledger.save(path)?;
+                    ledger.rewrite(path, path)?;
                 }
             }
             if !persist {
@@ -265,8 +293,11 @@ impl MetricsLedger {
             std::fs::remove_file(&batch)?;
         }
         if pending.is_file() {
-            ledger.merge_events(Self::read_single_file(&pending, false)?.events);
+            let staged = Self::read_single_file(&pending, false)?;
+            skipped += staged.skipped_lines;
+            ledger.merge_events(staged.events);
         }
+        ledger.skipped_lines = skipped;
         Ok(ledger)
     }
 
@@ -295,9 +326,9 @@ impl MetricsLedger {
         let _first_lock = acquire_metrics_lock(first)?;
         let _second_lock = acquire_metrics_lock(second)?;
         let mut ledger = Self::read_single_file(path, false)?;
-        ledger
-            .events
-            .extend(Self::read_single_file(fallback, false)?.events);
+        let fallback = Self::read_single_file(fallback, false)?;
+        ledger.skipped_lines += fallback.skipped_lines;
+        ledger.events.extend(fallback.events);
         ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
         Ok(ledger)
     }
@@ -314,8 +345,12 @@ impl MetricsLedger {
                 if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
                     let legacy_path = path.with_extension("json");
                     if legacy_path.is_file() {
-                        let legacy = Self::load_single_file(&legacy_path)?;
+                        let mut legacy = Self::load_single_file(&legacy_path)?;
                         if migrate {
+                            if legacy.skipped_lines > 0 {
+                                back_up(&std::fs::read(&legacy_path)?, path)?;
+                                legacy.skipped_lines = 0;
+                            }
                             legacy.save(path)?;
                             let _ = std::fs::remove_file(&legacy_path);
                         }
@@ -333,15 +368,14 @@ impl MetricsLedger {
         if content.len() > MAX_METRICS_BYTES {
             return Err(invalid_data("metrics ledger exceeds size limit"));
         }
+        Self::parse(&content)
+    }
+
+    fn parse(content: &[u8]) -> Result<Self, io::Error> {
         if content.is_empty() {
             return Ok(Self::default());
         }
-
-        let content_str = std::str::from_utf8(&content)
-            .map_err(|_| invalid_data("invalid utf-8 in metrics ledger"))?;
-        let trimmed = content_str.trim();
-
-        if trimmed.starts_with('{') && trimmed.contains("\"events\"") {
+        if is_legacy_envelope(content) {
             #[derive(Deserialize)]
             struct LegacyLedger {
                 schema_version: u32,
@@ -350,7 +384,7 @@ impl MetricsLedger {
                 #[serde(flatten)]
                 extra: serde_json::Map<String, serde_json::Value>,
             }
-            let legacy: LegacyLedger = serde_json::from_str(trimmed).map_err(invalid_data)?;
+            let legacy: LegacyLedger = serde_json::from_slice(content).map_err(invalid_data)?;
             if legacy.schema_version > METRICS_SCHEMA_VERSION {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
@@ -368,65 +402,85 @@ impl MetricsLedger {
                 schema_version: METRICS_SCHEMA_VERSION,
                 events,
                 extra: legacy.extra,
+                skipped_lines: 0,
             });
         }
 
-        let mut schema_version = METRICS_SCHEMA_VERSION;
-        let mut extra = serde_json::Map::new();
-        let mut events = Vec::new();
+        Self::parse_lines(content, false)
+    }
 
-        let lines: Vec<&str> = content_str.lines().collect();
-        for (idx, line) in lines.iter().enumerate() {
-            let line = line.trim();
-            if line.is_empty() {
+    /// Reads JSON lines, skipping and counting damaged ones so that one costs only itself.
+    /// The first line identifies the file: unless `salvage` is set it must be readable, because
+    /// a ledger whose header is damaged may follow a schema this version doesn't know.
+    fn parse_lines(content: &[u8], salvage: bool) -> Result<Self, io::Error> {
+        let mut ledger = Self::default();
+        let lines = content
+            .split(|&byte| byte == b'\n')
+            .map(<[u8]>::trim_ascii)
+            .filter(|line| !line.is_empty());
+        for (index, line) in lines.enumerate() {
+            let header = serde_json::from_slice::<HeaderLine>(line).ok();
+            let version = match &header {
+                Some(line) => Some(u64::from(line.header.schema_version)),
+                None => serde_json::from_slice::<serde_json::Value>(line)
+                    .ok()
+                    .and_then(|value| value.get("schema_version")?.as_u64()),
+            };
+            if let Some(version) = version.filter(|&v| v > u64::from(METRICS_SCHEMA_VERSION)) {
+                return Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    format!("unsupported metrics schema version {version}"),
+                ));
+            }
+            if let Some(HeaderLine { header }) = header {
+                ledger.schema_version = header.schema_version;
+                ledger.extra = header.extra;
                 continue;
             }
-            if let Ok(hdr) = serde_json::from_str::<HeaderLine>(line) {
-                if hdr.header.schema_version > METRICS_SCHEMA_VERSION {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Unsupported,
-                        format!(
-                            "unsupported metrics schema version {}",
-                            hdr.header.schema_version
-                        ),
-                    ));
-                }
-                schema_version = hdr.header.schema_version;
-                extra = hdr.header.extra;
-                continue;
-            }
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(line) {
-                if let Some(ver) = val.get("schema_version").and_then(|v| v.as_u64()) {
-                    if ver as u32 > METRICS_SCHEMA_VERSION {
-                        return Err(io::Error::new(
-                            io::ErrorKind::Unsupported,
-                            format!("unsupported metrics schema version {ver}"),
-                        ));
-                    }
-                }
-            }
-            match serde_json::from_str::<MetricEvent>(line) {
-                Ok(mut event) => {
-                    event.timestamp = normalize_timestamp(&event.timestamp)?;
-                    events.push(event);
-                }
-                Err(err) => {
-                    // Only ignore an invalid line if it is the very last line of the file
-                    // and at least one valid event or header was already parsed (interrupted write).
-                    if idx == lines.len() - 1 && !events.is_empty() {
-                        tracing::debug!(error = %err, "ignoring truncated trailing line in metrics ledger");
-                    } else {
-                        return Err(invalid_data(err));
-                    }
+            match parse_event(line) {
+                Ok(event) => ledger.events.push(event),
+                Err(error) if index == 0 && !salvage => return Err(error),
+                Err(error) => {
+                    tracing::debug!(%error, "skipping damaged metrics ledger line");
+                    ledger.skipped_lines += 1;
                 }
             }
         }
+        Ok(ledger)
+    }
 
-        Ok(Self {
-            schema_version,
-            events,
-            extra,
-        })
+    /// Replaces a damaged ledger with every event that can still be read, after copying the
+    /// original to `metrics.corrupt.<time>` beside it. Nothing changes if the copy fails or the
+    /// ledger comes from a newer version.
+    pub(crate) fn repair(path: &Path) -> io::Result<()> {
+        let _lock = acquire_metrics_lock(path)?;
+        let mut content = Vec::new();
+        std::fs::File::open(path)?
+            .take(MAX_REPAIR_BYTES as u64 + 1)
+            .read_to_end(&mut content)?;
+        if content.len() > MAX_REPAIR_BYTES {
+            return Err(invalid_data("metrics ledger is too large to repair"));
+        }
+        let mut ledger = match Self::parse(&content) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                Self::parse_lines(&content, true)?
+            }
+            result => result?,
+        };
+        ledger.merge_events(Vec::new());
+        back_up(&content, path)?;
+        ledger.save(path)
+    }
+
+    /// Saves over the file this ledger was read from. Damaged lines aren't part of the ledger,
+    /// so the original is first copied next to `canonical`; nothing is replaced if that fails.
+    fn rewrite(&mut self, path: &Path, canonical: &Path) -> io::Result<()> {
+        if self.skipped_lines > 0 {
+            back_up(&std::fs::read(path)?, canonical)?;
+        }
+        self.save(path)?;
+        self.skipped_lines = 0;
+        Ok(())
     }
 
     /// Appends an event and atomically records it into the ledger.
@@ -445,14 +499,12 @@ impl MetricsLedger {
         };
         validate_append_boundary(path)?;
         current.events.push(event.clone());
-        if trim_events(&mut current.events) || !path.exists() {
+        if trim_events(&mut current.events) {
+            current.rewrite(path, path)?;
+        } else if !path.exists() {
             current.save(path)?;
         } else {
-            let is_legacy = std::fs::read_to_string(path)
-                .map(|content| {
-                    content.trim_start().starts_with('{') && content.contains("\"events\"")
-                })
-                .unwrap_or(false);
+            let is_legacy = std::fs::read(path).is_ok_and(|content| is_legacy_envelope(&content));
             if is_legacy {
                 current.save(path)?;
             } else {
@@ -546,14 +598,12 @@ impl MetricsLedger {
         };
         validate_append_boundary(path)?;
         current.events.push(event.clone());
-        if trim_events(&mut current.events) || !path.exists() {
+        if trim_events(&mut current.events) {
+            current.rewrite(path, path)?;
+        } else if !path.exists() {
             current.save(path)?;
         } else {
-            let is_legacy = std::fs::read_to_string(path)
-                .map(|content| {
-                    content.trim_start().starts_with('{') && content.contains("\"events\"")
-                })
-                .unwrap_or(false);
+            let is_legacy = std::fs::read(path).is_ok_and(|content| is_legacy_envelope(&content));
             if is_legacy {
                 current.save(path)?;
             } else {
@@ -604,7 +654,7 @@ impl MetricsLedger {
         current
             .events
             .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
-        current.save(path)?;
+        current.rewrite(path, path)?;
         *self = current;
         Ok(staged_removed + before - self.events.len())
     }
@@ -617,7 +667,8 @@ impl MetricsLedger {
     ) -> Result<usize, io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         check()?;
-        let mut current = Self::snapshot_locked(path, true)?;
+        Self::snapshot_locked(path, true)?;
+        let mut current = Self::read_single_file(path, false)?;
         let before = current.events.len();
         if let Some(cutoff) = cutoff {
             let cutoff = normalize_timestamp(cutoff)?;
@@ -625,10 +676,12 @@ impl MetricsLedger {
                 .events
                 .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
         } else {
+            // A reset deletes everything on purpose, damaged lines included.
             current.events.clear();
+            current.skipped_lines = 0;
         }
         // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
-        current.save(path)?;
+        current.rewrite(path, path)?;
         Ok(before - current.events.len() + edit_pending(path, cutoff)?)
     }
 
@@ -702,6 +755,64 @@ fn invalid_data(error: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error.to_string())
 }
 
+fn is_header(line: &[u8]) -> bool {
+    serde_json::from_slice::<HeaderLine>(line).is_ok()
+}
+
+fn parse_event(line: &[u8]) -> io::Result<MetricEvent> {
+    let mut event: MetricEvent = serde_json::from_slice(line).map_err(invalid_data)?;
+    event.timestamp = normalize_timestamp(&event.timestamp)?;
+    Ok(event)
+}
+
+/// Whether `content` is the single JSON object written before the ledger became JSON lines.
+fn is_legacy_envelope(content: &[u8]) -> bool {
+    let content = content.trim_ascii_start();
+    let first = content.split(|&byte| byte == b'\n').next().unwrap_or(&[]);
+    // The first line settles it for current ledgers, before the whole file has to be searched.
+    content.starts_with(b"{")
+        && !is_header(first)
+        && parse_event(first).is_err()
+        && content.windows(8).any(|bytes| bytes == b"\"events\"")
+}
+
+/// Copies damaged ledger bytes to a new private `metrics.corrupt.<time>` next to `canonical`.
+fn back_up(content: &[u8], canonical: &Path) -> io::Result<()> {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut backup = canonical.with_extension(format!("corrupt.{seconds}"));
+    let mut attempt = 0;
+    let result = loop {
+        match options.open(&backup) {
+            Ok(mut file) => break file.write_all(content).and_then(|()| file.sync_all()),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                attempt += 1;
+                backup = canonical.with_extension(format!("corrupt.{seconds}.{attempt}"));
+            }
+            Err(error) => return Err(backup_error(&error)),
+        }
+    };
+    if let Err(error) = result {
+        let _ = std::fs::remove_file(&backup);
+        return Err(backup_error(&error));
+    }
+    tracing::warn!(path = %backup.display(), "Kept a copy of the damaged metrics ledger");
+    Ok(())
+}
+
+fn backup_error(error: &io::Error) -> io::Error {
+    io::Error::new(
+        error.kind(),
+        format!("could not back up the damaged metrics ledger, so it was left unchanged: {error}"),
+    )
+}
+
 // The canonical lock serializes every staging writer and reader.
 fn edit_pending(path: &Path, cutoff: Option<&str>) -> io::Result<usize> {
     let Some(staged) = pending_path(path, false)?.filter(|p| p.is_file()) else {
@@ -712,7 +823,7 @@ fn edit_pending(path: &Path, cutoff: Option<&str>) -> io::Result<usize> {
     if let Some(cutoff) = cutoff {
         let cutoff = normalize_timestamp(cutoff)?;
         ledger.events.retain(|e| e.timestamp >= cutoff);
-        ledger.save(&staged)?;
+        ledger.rewrite(&staged, path)?;
     } else {
         std::fs::remove_file(staged)?;
         return Ok(before);
@@ -791,26 +902,25 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
 // Reads tolerate a final interrupted record for reporting; writes must not turn
 // that tail into interior corruption or silently discard it on replacement.
 fn validate_append_boundary(path: &Path) -> io::Result<()> {
-    let content = match std::fs::read_to_string(path) {
+    let content = match std::fs::read(path) {
         Ok(content) => content,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    if content.trim_start().starts_with('{')
-        && content.contains("\"events\"")
-        && serde_json::from_str::<serde_json::Value>(&content).is_ok()
+    if is_legacy_envelope(&content) && serde_json::from_slice::<serde_json::Value>(&content).is_ok()
     {
         return Ok(());
     }
-    let last = content.lines().rev().find(|line| !line.trim().is_empty());
-    if !content.ends_with('\n')
+    let last = content
+        .split(|&byte| byte == b'\n')
+        .rfind(|line| !line.trim_ascii().is_empty());
+    if !content.ends_with(b"\n")
         || last.is_none_or(|line| {
-            serde_json::from_str::<HeaderLine>(line).is_err()
-                && serde_json::from_str::<MetricEvent>(line).is_err()
+            !is_header(line) && serde_json::from_slice::<MetricEvent>(line).is_err()
         })
     {
         return Err(invalid_data(
-            "metrics ledger has an unfinished trailing record; preserve or reset it before recording",
+            "metrics ledger has an unfinished trailing record; run `kedvio repair --tool metrics` before recording",
         ));
     }
     Ok(())
@@ -863,4 +973,33 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
         )));
     }
     Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn promoting_damaged_staged_events_keeps_a_copy_beside_the_ledger() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metrics.jsonl");
+        let event = r#"{"timestamp":"2026-09-22T00:00:00Z","client":"codex","source":"rtk","input_bytes":2,"output_bytes":1,"failed_open":false}"#;
+        let staged =
+            format!("{{\"header\":{{\"schema_version\":2}}}}\n{event}\n{{\"cut\n{event}\n");
+        let pending = pending_path(&path, true).unwrap().unwrap();
+        std::fs::write(&pending, &staged).unwrap();
+
+        let ledger = MetricsLedger::checkpoint_snapshot(&path).unwrap();
+        assert_eq!((ledger.events.len(), ledger.skipped_lines), (2, 1));
+        assert!(!pending.exists());
+        assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 2);
+        let copies: Vec<_> = std::fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_string_lossy().contains("corrupt"))
+            .collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), staged);
+    }
 }
