@@ -23,6 +23,8 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
     let mut line = 1;
     let mut column = 0;
     let mut depth: usize = 0;
+    // End of the last run of `#` found not to open a Swift string.
+    let mut hashes_end = 0;
     while i < bytes.len() {
         let start = i;
         let start_line = line;
@@ -72,8 +74,12 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
                 column,
                 depth,
             });
-        } else if let Some(string) = (language == SourceLanguage::Swift)
-            .then(|| super::literals::swift_string(bytes, i))
+        } else if let Some(string) = (language == SourceLanguage::Swift && i >= hashes_end)
+            .then(|| {
+                super::literals::swift_string(bytes, i)
+                    .map_err(|end| hashes_end = end)
+                    .ok()
+            })
             .flatten()
         {
             i = string.end;

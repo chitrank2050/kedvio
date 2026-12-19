@@ -145,7 +145,8 @@ enum SwiftFrame {
 
 /// Reads a Swift string literal at `start`: plain, `"""` multi-line or `#"…"#` raw.
 /// A plain literal left open ends with its line, so a typo can't hide the rest of the file.
-pub(super) fn swift_string(bytes: &[u8], start: usize) -> Option<SwiftString> {
+/// Without a literal there, returns where its run of `#` ends: no literal opens before that.
+pub(super) fn swift_string(bytes: &[u8], start: usize) -> Result<SwiftString, usize> {
     let (opening, mut i) = swift_quote(bytes, start)?;
     let mut frames = vec![opening];
     let mut interpolations = Vec::new();
@@ -163,7 +164,7 @@ pub(super) fn swift_string(bytes: &[u8], start: usize) -> Option<SwiftString> {
                     frames.pop();
                     i += quotes + hashes;
                     if frames.is_empty() {
-                        return Some(SwiftString {
+                        return Ok(SwiftString {
                             end: i,
                             interpolations,
                         });
@@ -178,7 +179,7 @@ pub(super) fn swift_string(bytes: &[u8], start: usize) -> Option<SwiftString> {
                     }
                     i += 1;
                 } else if bytes[i] == b'\n' && !*multiline {
-                    return Some(SwiftString {
+                    return Ok(SwiftString {
                         end: i,
                         interpolations: Vec::new(),
                     });
@@ -187,10 +188,17 @@ pub(super) fn swift_string(bytes: &[u8], start: usize) -> Option<SwiftString> {
                 }
             }
             Some(SwiftFrame::Code { parens, start }) => {
-                if let Some((text, next)) = swift_quote(bytes, i) {
-                    frames.push(text);
-                    i = next;
-                    continue;
+                match swift_quote(bytes, i) {
+                    Ok((text, next)) => {
+                        frames.push(text);
+                        i = next;
+                        continue;
+                    }
+                    Err(run_end) if run_end > i => {
+                        i = run_end;
+                        continue;
+                    }
+                    Err(_) => {}
                 }
                 match bytes[i] {
                     b'(' => *parens += 1,
@@ -210,18 +218,22 @@ pub(super) fn swift_string(bytes: &[u8], start: usize) -> Option<SwiftString> {
             None => break,
         }
     }
-    Some(SwiftString {
+    Ok(SwiftString {
         end: bytes.len(),
         interpolations: Vec::new(),
     })
 }
 
-/// The string opened at `i`, if any, and the index after its opening quote.
-fn swift_quote(bytes: &[u8], i: usize) -> Option<(SwiftFrame, usize)> {
+/// The string opened at `i` and the index after its opening quote, or else the end of the run
+/// of `#` at `i`, so callers don't count a long run again from each of its bytes.
+fn swift_quote(bytes: &[u8], i: usize) -> Result<(SwiftFrame, usize), usize> {
     let hashes = bytes[i..].iter().take_while(|&&b| b == b'#').count();
     let quote = &bytes[i + hashes..];
     let multiline = quote.starts_with(b"\"\"\"");
-    quote.starts_with(b"\"").then_some((
+    if !quote.starts_with(b"\"") {
+        return Err(i + hashes);
+    }
+    Ok((
         SwiftFrame::Text { hashes, multiline },
         i + hashes + if multiline { 3 } else { 1 },
     ))

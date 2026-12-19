@@ -246,3 +246,36 @@ fn pack_reduces_swift_to_an_outline_under_a_budget() {
             .contains("func work()")
     );
 }
+
+/// Maps one file and fails if a long run of `#` is counted again from each of its bytes.
+fn assert_maps_quickly(source: &str) {
+    let started = std::time::Instant::now();
+    graph(&[("Run.swift", source)]);
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_secs() < 5, "{elapsed:?}");
+}
+
+#[test]
+fn a_long_run_of_hashes_is_read_once() {
+    assert_maps_quickly(&"#".repeat(100_000));
+}
+
+#[test]
+fn a_long_run_of_hashes_inside_an_interpolation_is_read_once() {
+    assert_maps_quickly(&format!("let a = \"\\({}", "#".repeat(100_000)));
+}
+
+#[test]
+fn raw_strings_after_a_run_of_hashes_keep_their_own_delimiter() {
+    let g = graph(&[
+        ("Theme.swift", "enum Theme {}\n"),
+        ("Hidden.swift", "enum Hidden {}\n"),
+        (
+            "Page.swift",
+            "### + ##\"a\"# \\(Hidden.a) \"##\nlet b = \"\\(### + ##\"\"# \\(Hidden.a) \"##)\"\nlet c = ## + #\"\\#(Theme.gap)\"#\nstruct Page {}\n",
+        ),
+    ]);
+    let page = module(&g, "Page.swift");
+    assert_eq!(page.imports, ["Theme.swift"]);
+    assert_eq!(page.symbols.len(), 1);
+}
