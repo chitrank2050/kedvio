@@ -1,5 +1,8 @@
 //! Workspace-local ignore matching and bounded text discovery.
-use super::{FileMode, PackedFile};
+use super::{
+    FileMode, PackedFile,
+    linked_worktree::{GIT_FILE_BYTES, is_linked_worktree},
+};
 use crate::core::error::KedvioError;
 use ignore::{WalkBuilder, gitignore::GitignoreBuilder};
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
@@ -255,7 +258,11 @@ fn collect_filtered(
                 continue;
             }
             if kind.is_dir() {
-                pending.push(path);
+                if holds_linked_worktree(&path) {
+                    observer.record(root, &path, "linked_worktree", kind)?;
+                } else {
+                    pending.push(path);
+                }
                 continue;
             }
             if let Some(reason) = selection.and_then(|selection| selection.omission_reason(rel)) {
@@ -335,6 +342,19 @@ fn collect_filtered(
     }
     files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     Ok(files)
+}
+
+/// Anything other than a readable regular `.git` file leaves the directory included.
+fn holds_linked_worktree(directory: &Path) -> bool {
+    let git_file = directory.join(".git");
+    if !fs::symlink_metadata(&git_file).is_ok_and(|meta| meta.is_file()) {
+        return false;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(&git_file)
+        .and_then(|file| file.take(GIT_FILE_BYTES as u64 + 1).read_to_end(&mut bytes))
+        .is_ok()
+        && is_linked_worktree(&bytes)
 }
 
 pub(crate) fn is_binary_extension(path: &Path) -> bool {
