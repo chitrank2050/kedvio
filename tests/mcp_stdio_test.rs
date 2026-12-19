@@ -399,6 +399,39 @@ fn ignores_are_local_deterministic_and_default_exclusions_can_be_overridden() {
     server.exit();
 }
 #[test]
+fn linked_worktrees_below_the_selected_path_are_skipped_but_submodules_are_kept() {
+    let (_tmp, root, state) = fixture();
+    for (directory, git_file) in [
+        ("worktrees/copy", "gitdir: /repo/.git/worktrees/copy\n"),
+        (
+            "worktrees/library",
+            "gitdir: ../../.git/modules/worktrees/library\n",
+        ),
+        ("malformed", "not a git file\n"),
+    ] {
+        let directory = root.join(directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join(".git"), git_file).unwrap();
+        std::fs::write(directory.join("a.rs"), "pub fn item() {}\n").unwrap();
+    }
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    for name in ["kedvio_pack", "kedvio_map"] {
+        let result = server.call(name, json!({}));
+        assert_ne!(result["result"]["isError"], true, "{name}: {result}");
+        assert!(text(&result).contains("worktrees/library/a.rs"), "{name}");
+        assert!(text(&result).contains("malformed/a.rs"), "{name}");
+        assert!(!text(&result).contains("worktrees/copy"), "{name}");
+    }
+    let selected = server.call(
+        "kedvio_pack",
+        json!({"path":"worktrees/copy","format":"json"}),
+    );
+    let files: Value = serde_json::from_str(text(&selected)).unwrap();
+    assert_eq!(files[0]["path"], "a.rs", "{files}");
+    server.exit();
+}
+#[test]
 fn startup_never_infers_roots_and_rejects_symlink_roots() {
     let (tmp, root, state) = fixture();
     for args in [
