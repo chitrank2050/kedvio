@@ -15,6 +15,8 @@ type RustTree = BTreeMap<Vec<String>, usize>;
 pub(super) struct Resolver<'a> {
     modules: &'a [SourceModule],
     files: BTreeMap<String, usize>,
+    /// For each Swift type, the file declaring it at or below a directory; `None` when several do.
+    swift_types: BTreeMap<&'a str, BTreeMap<&'a str, Option<usize>>>,
     rust: Vec<RustTree>,
     rust_bindings: Vec<rust::Bindings>,
 }
@@ -25,9 +27,24 @@ impl<'a> Resolver<'a> {
             .enumerate()
             .map(|(i, m)| (m.path.clone(), i))
             .collect();
+        let mut swift_types: BTreeMap<&str, BTreeMap<&str, Option<usize>>> = BTreeMap::new();
+        for (i, module) in modules.iter().enumerate() {
+            if module.language == SourceLanguage::Swift {
+                for name in &module.names {
+                    let owners = swift_types.entry(name).or_default();
+                    for directory in ancestors(&module.path) {
+                        owners
+                            .entry(directory)
+                            .and_modify(|owner| *owner = None)
+                            .or_insert(Some(i));
+                    }
+                }
+            }
+        }
         let mut resolver = Self {
             modules,
             files,
+            swift_types,
             rust: Vec::new(),
             rust_bindings: modules
                 .iter()
@@ -81,7 +98,19 @@ impl<'a> Resolver<'a> {
             Import::Script(path) => self.script(from, path).into_iter().collect(),
             Import::Rust(path) => self.rust(from, path).into_iter().collect(),
             Import::Python { module, names } => self.python(from, module, names),
+            Import::SwiftType(name) => self.swift(from, name).into_iter().collect(),
         }
+    }
+
+    /// Follows a Swift type to its declaration in the nearest enclosing directory that has one.
+    /// Separate targets and checked-out copies can reuse a name, which the compiler tells apart
+    /// by module; directories stand in for modules here. A tie stays unlinked.
+    fn swift(&self, from: usize, name: &str) -> Option<usize> {
+        let owners = self.swift_types.get(name)?;
+        ancestors(&self.modules[from].path)
+            .find_map(|directory| owners.get(directory))
+            .copied()
+            .flatten()
     }
 
     fn script(&self, from: usize, path: &str) -> Option<usize> {
@@ -230,6 +259,14 @@ impl<'a> Resolver<'a> {
             .then(|| known.into_iter().next())
             .flatten()
     }
+}
+
+/// Directories containing `path`, nearest first, ending with the workspace root (`""`).
+fn ancestors(path: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(path), |path| {
+        (!path.is_empty()).then(|| path.rsplit_once('/').map_or("", |(parent, _)| parent))
+    })
+    .skip(1)
 }
 
 fn rust_directory(path: &str) -> String {

@@ -72,9 +72,34 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
                 column,
                 depth,
             });
+        } else if let Some(string) = (language == SourceLanguage::Swift)
+            .then(|| super::literals::swift_string(bytes, i))
+            .flatten()
+        {
+            i = string.end;
+            tokens.push(Token {
+                text: String::new(),
+                kind: Kind::String,
+                line,
+                column,
+                depth,
+            });
+            // Interpolated code can use types, but nothing in it is a top-level declaration.
+            for range in string.interpolations {
+                tokens.extend(
+                    scan(&source[range], language)
+                        .into_iter()
+                        .map(|token| Token {
+                            line,
+                            column,
+                            depth: depth + token.depth + 1,
+                            ..token
+                        }),
+                );
+            }
         } else if matches!(
             language,
-            SourceLanguage::TypeScript | SourceLanguage::JavaScript
+            SourceLanguage::TypeScript | SourceLanguage::JavaScript | SourceLanguage::Swift
         ) && bytes[i] == b'/'
             && regex_context(&tokens)
             && super::literals::regex_end(bytes, i).is_some()
@@ -87,7 +112,10 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
                 column,
                 depth,
             });
-        } else if matches!(bytes[i], b'"' | b'\'' | b'`') && !is_lifetime(rest, language) {
+        } else if matches!(bytes[i], b'"' | b'\'' | b'`')
+            && !is_lifetime(rest, language)
+            && (language != SourceLanguage::Swift || bytes[i] == b'`')
+        {
             let quote = bytes[i];
             let triple = language == SourceLanguage::Python
                 && bytes[i..].starts_with(&[quote, quote, quote]);

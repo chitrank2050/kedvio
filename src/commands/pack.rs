@@ -329,6 +329,7 @@ fn is_entrypoint(path: &str) -> bool {
                 | "index.js"
                 | "main.ts"
                 | "main.js"
+                | "main.swift"
         )
     )
 }

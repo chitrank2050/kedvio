@@ -1,4 +1,4 @@
-//! Approximate import-based module graphs, file PageRank and bounded architectural digests.
+//! Approximate module graphs from imports (or, for Swift, type references), file PageRank and bounded architectural digests.
 mod imports;
 mod lexer;
 mod literals;
@@ -30,14 +30,15 @@ pub struct Declaration {
     /// Header without implementation, doc comments or initializer values.
     pub signature: String,
 }
-/// A source-file node ranked by incoming workspace imports.
+/// A source-file node ranked by incoming workspace dependencies.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ModuleNode {
     /// Workspace-relative path with targeted credential masking.
     pub path: String,
     /// PageRank score, normalized across the complete graph.
     pub rank: f64,
-    /// Unique resolved dependency paths; unknown imports are absent.
+    /// Unique resolved dependency paths; unknown imports are absent. Swift files in one module
+    /// don't import each other, so theirs are the files declaring the types they use.
     pub imports: Vec<String>,
     /// Recognized public or exported top-level declaration headers.
     pub symbols: Vec<Declaration>,
@@ -246,20 +247,26 @@ fn declarations(
         if token.kind != Kind::Word || token.depth != 0 {
             continue;
         }
-        if !matches!(
-            token.text.as_str(),
-            "fn" | "struct"
-                | "enum"
-                | "trait"
-                | "type"
-                | "const"
-                | "static"
-                | "mod"
-                | "function"
-                | "class"
-                | "interface"
-                | "def"
-        ) {
+        let declares = if language == SourceLanguage::Swift {
+            imports::declares_swift_type(&token.text)
+                || matches!(token.text.as_str(), "func" | "extension")
+        } else {
+            matches!(
+                token.text.as_str(),
+                "fn" | "struct"
+                    | "enum"
+                    | "trait"
+                    | "type"
+                    | "const"
+                    | "static"
+                    | "mod"
+                    | "function"
+                    | "class"
+                    | "interface"
+                    | "def"
+            )
+        };
+        if !declares {
             continue;
         }
         let Some(name) = tokens.get(i + 1).filter(|t| t.kind == Kind::Word) else {
@@ -274,7 +281,6 @@ fn declarations(
         {
             continue;
         }
-        names.insert(name.text.clone());
         let mut start = i;
         while start > 0
             && tokens[start - 1].line == token.line
@@ -290,15 +296,27 @@ fn declarations(
                 .iter()
                 .any(|t| t.text == "export" && t.kind == Kind::Word),
             SourceLanguage::Python => !name.text.starts_with('_'),
-            SourceLanguage::Swift | SourceLanguage::Generic => false,
+            // Swift declarations are visible across their module unless marked private.
+            SourceLanguage::Swift => !tokens[start..i]
+                .iter()
+                .any(|t| matches!(t.text.as_str(), "private" | "fileprivate")),
+            SourceLanguage::Generic => false,
         };
+        if language != SourceLanguage::Swift || public && imports::declares_swift_type(&token.text)
+        {
+            names.insert(name.text.clone());
+        }
         if !public {
             continue;
         }
         let mut end = i + 2;
         while end < tokens.len()
             && tokens[end].line <= token.line + 12
-            && !matches!(tokens[end].text.as_str(), "{" | ";" | "=")
+            && !matches!(tokens[end].text.as_str(), "{" | ";")
+            && (tokens[end].text != "="
+                // `where T == Int` is part of the header, not an initializer.
+                || tokens[end - 1].text == "="
+                || tokens.get(end + 1).is_some_and(|next| next.text == "="))
         {
             if language == SourceLanguage::Python
                 && (tokens[end].text == ":" || tokens[end].line > token.line)

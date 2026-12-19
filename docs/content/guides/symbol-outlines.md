@@ -61,5 +61,6 @@ kedvio outline --json src/worker.py
 - **Rust** (`.rs`)
 - **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`)
 - **Python** (`.py`)
+- **Swift** (`.swift`)
 
 This scanner does not use a language grammar or resolve cross-file calls. Braces in strings/comments and complex syntax can affect spans. Verify source slices before relying on a reported range.
