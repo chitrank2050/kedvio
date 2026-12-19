@@ -23,7 +23,7 @@ fn benchmark_ledger_operations_at_representative_sizes() {
             let ledger = MetricsLedger {
                 schema_version: kedvio::metrics::METRICS_SCHEMA_VERSION,
                 events: (0..size).map(|_| event()).collect(),
-                extra: serde_json::Map::new(),
+                ..MetricsLedger::default()
             };
             ledger.save(&path).unwrap();
             bytes = std::fs::metadata(&path).unwrap().len();

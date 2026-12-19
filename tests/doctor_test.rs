@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::PathBuf;
 
 use kedvio::catalog::schema::McpEntry;
 use kedvio::clients::shell::ShellManager;
@@ -294,6 +295,82 @@ fn test_doctor_and_repair_corrupt_metrics_ledger() {
     // Verify metrics ledger is now valid and readable
     let healed = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
     assert_eq!(healed.events.len(), 0);
+}
+
+fn metrics_backups(paths: &KedvioPaths) -> Vec<PathBuf> {
+    fs::read_dir(paths.metrics.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.to_string_lossy().contains("metrics.corrupt."))
+        .collect()
+}
+
+#[test]
+fn repair_keeps_the_original_ledger_and_every_readable_event() {
+    let event = r#"{"timestamp":"2026-09-22T00:00:00Z","client":"codex","source":"rtk","input_bytes":100,"output_bytes":40,"failed_open":false}"#;
+    for (header, kept_field) in [
+        (r#"{"header":{"schema_version":2,"future":"kept"}}"#, true),
+        (r#"{"header":{"sche"#, false),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let original = format!("{header}\n{event}\n{{\"timest\n{event}\n");
+        fs::write(&paths.metrics, &original).unwrap();
+
+        let report = diagnose(&paths, &[], &shell).unwrap();
+        let planned = scope_repairs(plan_repairs(&report), Some("metrics"));
+        assert_eq!(planned.len(), 1);
+        assert_eq!(apply_repairs(&paths, &planned, &[], &shell).unwrap(), 1);
+
+        let healed = kedvio::metrics::MetricsLedger::load(&paths.metrics).unwrap();
+        assert_eq!(healed.events.len(), 2);
+        assert_eq!(healed.extra.contains_key("future"), kept_field);
+        let backups = metrics_backups(&paths);
+        assert_eq!(backups.len(), 1);
+        assert_eq!(fs::read_to_string(&backups[0]).unwrap(), original);
+        let report = diagnose(&paths, &[], &shell).unwrap();
+        assert!(!report.issues.iter().any(|i| i.tool_id == "metrics"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_changes_nothing_when_the_ledger_backup_fails() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    fs::write(&paths.metrics, b"NOT VALID JSON LINES\n").unwrap();
+    let planned = scope_repairs(
+        plan_repairs(&diagnose(&paths, &[], &shell).unwrap()),
+        Some("metrics"),
+    );
+    let directory = paths.metrics.parent().unwrap();
+    // The lock already exists, so only creating the backup is refused.
+    fs::write(&paths.metrics_lock, b"").unwrap();
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = apply_repairs(&paths, &planned, &[], &shell);
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.unwrap_err().to_string().contains("back up"));
+    assert_eq!(fs::read(&paths.metrics).unwrap(), b"NOT VALID JSON LINES\n");
+    assert!(metrics_backups(&paths).is_empty());
+}
+
+#[test]
+fn repair_leaves_a_ledger_from_a_newer_version_alone() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let newer = "{\"header\":{\"schema_version\":99}}\n";
+    fs::write(&paths.metrics, newer).unwrap();
+    let report = diagnose(&paths, &[], &shell).unwrap();
+    let issue = report.issues.iter().find(|i| i.tool_id == "metrics");
+    assert!(!issue.unwrap().repairable);
+    let action = kedvio::health::repair::RepairAction {
+        tool_id: "metrics".into(),
+        component: "ledger".into(),
+        description: String::new(),
+    };
+    assert!(apply_repairs(&paths, &[action], &[], &shell).is_err());
+    assert_eq!(fs::read_to_string(&paths.metrics).unwrap(), newer);
 }
 
 #[test]

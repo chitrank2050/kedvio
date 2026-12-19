@@ -184,7 +184,10 @@ Provider-reported usage is labeled **measured**. If a future estimator is added,
 byte- or tokenizer-derived values must be labeled **estimated** and never
 presented as exact billing data. Ledger writes are best effort; a missing,
 locked, or corrupt ledger cannot block a hook, MCP server, client, or setup
-operation. The dashboard reads this
+operation. A damaged line costs only itself: readers skip and count it, recording
+appends after it, and any rewrite first copies the original to
+`metrics.corrupt.<time>`. A damaged first line still makes the ledger corrupt,
+because its schema is unknown. The dashboard reads this
 ledger on demand and is never placed in the MCP request path.
 
 ## V3 zero-daemon context optimization architecture
@@ -207,7 +210,7 @@ V3 transforms Kedvio into a high-performance context optimization control plane 
    - `src/optimizer/toon.rs` translates uniform JSON array responses from CLI/MCP tools into single-header TOON (Token-Oriented Object Notation) tabular structures, cutting output tokens by 40–60%.
 
 4. **AST-Aware Symbol Outline Engine (`src/commands/outline.rs`)**:
-   - Fast line-scanning outline extractor for Rust, TypeScript, JavaScript, and Python.
+   - Fast line-scanning outline extractor for Rust, TypeScript, JavaScript, Python, and Swift.
    - Emits exact line spans (`L<start>-L<end>`), signatures, and docstrings in sub-2ms with 0 MB background RAM.
 
 5. **Adaptive Failure Learning (`src/commands/learn.rs`)**:

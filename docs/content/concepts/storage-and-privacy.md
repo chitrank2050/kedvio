@@ -21,6 +21,7 @@ On macOS, Kedvio adheres to the platform standard application support directory 
 ├── cache/               # Verified download archives (keyed by SHA-256)
 ├── artifacts/           # Local breadcrumb store for folded tool outputs
 ├── metrics.jsonl        # Local bounded aggregate savings ledger
+├── metrics.corrupt.*    # Original of a damaged ledger, kept before a rewrite
 ├── metrics.lock         # Process exclusivity lock for atomic writes
 └── optimizer.enabled    # Opt-in marker for experimental output optimization
 ```

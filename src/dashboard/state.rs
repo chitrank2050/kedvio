@@ -306,6 +306,12 @@ impl DashboardState {
                 let total_event_count = ledger.events.len()
                     + self.report.rtk_summary.total_commands.unwrap_or(0) as usize;
                 self.status_message = format!("Updated: {now_str} (Events: {total_event_count})");
+                if ledger.skipped_lines > 0 {
+                    self.status_message.push_str(&format!(
+                        "; damaged ledger lines skipped: {}",
+                        ledger.skipped_lines
+                    ));
+                }
             }
             Err(e) => {
                 self.status_message = format!("Ledger read error: {e}");

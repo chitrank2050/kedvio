@@ -201,7 +201,15 @@ If a previous process was terminated forcefully (e.g. `kill -9` or a power loss)
 
 Kedvio stores offline metrics in an append-only ledger (`~/.local/state/kedvio/metrics.jsonl`).
 
-- If you notice ledger corruption or wish to prune historical events:
+- A damaged line costs only itself. Reports read every other event and say how many lines they skipped, and recording continues unless the last line is unfinished. `kedvio doctor` reports the damage. To rewrite the ledger with every readable event:
+
+  ```bash
+  kedvio repair --tool metrics
+  ```
+
+  The original is first copied to `metrics.corrupt.<time>` in the same folder; if that fails, nothing changes. The same copy is made whenever Kedvio has to rewrite a damaged ledger. `metrics reset` doesn't delete these copies; remove them yourself once you no longer need them. A ledger written by a newer Kedvio version isn't repaired; update Kedvio instead.
+
+- To prune or clear stored events:
 
   ```bash
   # Prune events older than a specific date
