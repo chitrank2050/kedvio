@@ -113,3 +113,109 @@ fn sensitive_quoted_source_keys_mask_json_scalars_without_partial_identifier_rew
     let source = r#"const c = {"api_key":trueValue};"#;
     assert_eq!(redact_source_credentials(source).unwrap(), source);
 }
+
+fn assert_stable(source: &str, expected: &str) {
+    use kedvio::commands::pack::redact_source_credentials;
+    let masked = redact_source_credentials(source).unwrap();
+    assert_eq!(masked, expected);
+    assert_eq!(redact_source_credentials(&masked).unwrap(), masked);
+}
+
+#[test]
+fn rust_paths_in_documentation_are_not_configuration_values() {
+    for source in [
+        "/// `input.peek(token::Brace)`\n",
+        "/// see [`winnow::token::one_of`][crate::token::one_of]\n",
+        "/// [`token::Brace`]: struct@token::Brace\n",
+        "/// - `input.peek(token::Brace)`\npub fn peek<T: Peek>(&self, token: T) -> bool {\n    peek_impl(self, T::Token::peek)\n}\n/// Uses `peek`.\n",
+    ] {
+        assert_stable(source, source);
+    }
+}
+
+#[test]
+fn a_path_does_not_hide_a_credential_that_follows_it() {
+    assert_stable(
+        "const dsn = `token::password=fixture-secret`;\n",
+        "const dsn = `token::password=[REDACTED_SECRET]`;\n",
+    );
+}
+
+#[test]
+fn masking_a_literal_keeps_its_closing_delimiter() {
+    let code = "function f(token: T) { return token; }\nconst after = `x`;\n";
+    for (literal, expected) in [
+        ("`password=fixture-secret`", "`password=[REDACTED_SECRET]`"),
+        ("`token: fixture-secret`", "`token: \"[REDACTED_SECRET]\"`"),
+        (
+            "`password: |\n  fixture-secret`",
+            "`password: \"[REDACTED_SECRET]\"\n`",
+        ),
+        (
+            "`-----BEGIN PRIVATE KEY-----\nfixture-secret`",
+            "`[REDACTED_SECRET]`",
+        ),
+        (
+            "'-----BEGIN PRIVATE KEY-----fixture-secret'",
+            "'[REDACTED_SECRET]'",
+        ),
+        (
+            "\"\"\"\npassword: |\n  fixture-secret\"\"\"",
+            "\"\"\"\npassword: \"[REDACTED_SECRET]\"\n\"\"\"",
+        ),
+    ] {
+        assert_stable(
+            &format!("const dsn = {literal};\n{code}"),
+            &format!("const dsn = {expected};\n{code}"),
+        );
+    }
+}
+
+#[test]
+fn escaped_quotes_around_a_value_survive_masking() {
+    let code = "f(token: T); after = \"x\";\n";
+    for (literal, expected) in [
+        (
+            r"'password=\'fixture-secret\''",
+            r"'password=\'[REDACTED_SECRET]\''",
+        ),
+        (
+            r"'dsn=\'password=fixture-secret\''",
+            r"'dsn=\'password=[REDACTED_SECRET]\''",
+        ),
+        (
+            r#""\x41 password=\"fixture \\\"secret\" z""#,
+            r#""\x41 password=\"[REDACTED_SECRET]\" z""#,
+        ),
+        (
+            r#""\x41 password=\"fixture-secret""#,
+            r#""\x41 password=\"[REDACTED_SECRET]""#,
+        ),
+        (
+            r#""\x41 token: fixture-secret""#,
+            r#""\x41 token: [REDACTED_SECRET]""#,
+        ),
+        (
+            r#""token: fixture-secret""#,
+            r#""token: \"[REDACTED_SECRET]\"""#,
+        ),
+        ("'password: |'", "'password: \"[REDACTED_SECRET]\"'"),
+    ] {
+        assert_stable(
+            &format!("a = {literal}; {code}"),
+            &format!("a = {expected}; {code}"),
+        );
+    }
+}
+
+#[test]
+fn masking_inside_a_json_string_keeps_the_document_valid() {
+    use kedvio::commands::pack::redact_credentials;
+    let source = r#"{"a":"token: fixture-secret","b":"password=\"fixture-secret\"","c":1}"#;
+    let masked = redact_credentials(source).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&masked).unwrap();
+    assert_eq!(value["a"], "token: \"[REDACTED_SECRET]\"");
+    assert_eq!(value["b"], "password=\"[REDACTED_SECRET]\"");
+    assert_eq!(value["c"], 1);
+    assert_eq!(redact_credentials(&masked).unwrap(), masked);
+}

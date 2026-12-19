@@ -14,6 +14,38 @@ struct Rules {
     yaml_block: Regex,
 }
 
+/// What the masked text is, which decides how an unquoted `name: value` reads.
+#[derive(Clone, Copy, PartialEq)]
+enum Text {
+    /// A configuration file, where a bare scalar is a value.
+    Configuration,
+    /// The contents of a source literal: configuration, except that `name::item` is a path.
+    Literal,
+    /// Code outside literals, where a bare scalar is an expression.
+    Code,
+}
+
+/// Finds where a value opened by an escaped quote ends, and whether the same quote closes it.
+/// `opener` is the backslashes and quote; fewer backslashes close an enclosing literal instead.
+fn escaped_value_end(opener: &str, body: &str) -> (usize, bool) {
+    let quote = opener.as_bytes()[opener.len() - 1];
+    let mut escapes = 0;
+    for (index, byte) in body.bytes().enumerate() {
+        if byte == b'\\' {
+            escapes += 1;
+            continue;
+        }
+        if byte == b'\n' || (byte == quote && escapes < opener.len()) {
+            return (
+                index - escapes,
+                escapes + 1 == opener.len() && byte == quote,
+            );
+        }
+        escapes = 0;
+    }
+    (body.len(), false)
+}
+
 fn sensitive_key(key: &str) -> bool {
     matches!(
         key.to_ascii_lowercase().as_str(),
@@ -75,8 +107,8 @@ impl Rules {
         })
     }
 
-    fn mask(&self, input: &str, source: bool) -> String {
-        let multiline = if source {
+    fn mask(&self, input: &str, text: Text) -> String {
+        let multiline = if text == Text::Code {
             input.to_owned()
         } else {
             self.mask_multiline(input)
@@ -113,32 +145,64 @@ impl Rules {
             let leading = caps.get(1).map_or("", |m| m.as_str());
             format!("{leading}[REDACTED_SECRET]")
         });
-        if source {
+        if text == Text::Code {
             return out.into_owned();
         }
-        self.assignments
-            .replace_all(&out, |caps: &Captures<'_>| {
-                let prefix = caps.get(1).map_or("", |m| m.as_str());
-                let value = caps.get(2).map_or("", |m| m.as_str());
-                if value.starts_with("[REDACTED_SECRET") {
-                    return format!("{prefix}{value}");
-                }
-                if prefix.trim_end().ends_with(':')
-                    && !value.starts_with('"')
-                    && !value.starts_with('\'')
-                {
-                    return format!("{prefix}\"[REDACTED_SECRET]\"");
-                }
-                if value.starts_with('"') {
-                    format!("{prefix}\"[REDACTED_SECRET]\"")
-                } else if value.starts_with('\'') {
-                    format!("{prefix}'[REDACTED_SECRET]'")
-                } else {
-                    format!("{prefix}[REDACTED_SECRET]")
-                }
-            })
-            .into_owned()
+        self.mask_assignments(&out, text)
     }
+
+    fn mask_assignments(&self, input: &str, text: Text) -> String {
+        let mut out = String::with_capacity(input.len());
+        let mut cursor = 0;
+        let mut search = 0;
+        while let Some(caps) = self.assignments.captures_at(input, search) {
+            let (Some(prefix), Some(matched)) = (caps.get(1), caps.get(2)) else {
+                break;
+            };
+            let value = matched.as_str();
+            let start = matched.start();
+            if text == Text::Literal && prefix.as_str().ends_with(':') && value.starts_with(':') {
+                // Resume inside the path, which may itself end in a sensitive assignment.
+                search = start + 1;
+                continue;
+            }
+            out.push_str(&input[cursor..start]);
+            cursor = matched.end();
+            if value.starts_with('"') {
+                out.push_str("\"[REDACTED_SECRET]\"");
+            } else if value.starts_with('\'') {
+                out.push_str("'[REDACTED_SECRET]'");
+            } else {
+                // An odd run of backslashes escapes the quote after it, so neither is the value.
+                let escapes = value.len() - value.trim_end_matches('\\').len();
+                let escaped = escapes % 2 == 1 && input[cursor..].starts_with(['"', '\'']);
+                if escaped && escapes == value.len() {
+                    let opener = &input[start..=cursor];
+                    let (length, closed) = escaped_value_end(opener, &input[cursor + 1..]);
+                    out.push_str(opener);
+                    out.push_str("[REDACTED_SECRET]");
+                    cursor += 1 + length;
+                    if closed {
+                        out.push_str(opener);
+                        cursor += opener.len();
+                    }
+                } else {
+                    if escaped {
+                        cursor -= escapes;
+                    }
+                    if prefix.as_str().trim_end().ends_with(':') {
+                        out.push_str("\"[REDACTED_SECRET]\"");
+                    } else {
+                        out.push_str("[REDACTED_SECRET]");
+                    }
+                }
+            }
+            search = cursor;
+        }
+        out.push_str(&input[cursor..]);
+        out
+    }
+
     fn mask_multiline(&self, input: &str) -> String {
         let mut out = String::with_capacity(input.len());
         let mut rest = input;
@@ -180,7 +244,10 @@ impl Rules {
             masked.push_str(&rest[..header.start()]);
             masked.push_str(caps.get(1).map_or("", |m| m.as_str()));
             masked.push_str(caps.get(2).map_or("", |m| m.as_str()));
-            masked.push_str("\"[REDACTED_SECRET]\"\n");
+            masked.push_str("\"[REDACTED_SECRET]\"");
+            if header.as_str().ends_with('\n') {
+                masked.push('\n');
+            }
             let tail = &rest[header.end()..];
             let mut end = 0;
             for line in tail.split_inclusive('\n') {
@@ -196,7 +263,27 @@ impl Rules {
         masked
     }
 
-    fn mask_literals(&self, input: &str, depth: usize) -> String {
+    /// Masks the contents of a source literal, leaving its delimiters in place.
+    /// A lost delimiter would make the code after the literal read as literal text.
+    fn mask_source_literal(&self, literal: &str) -> String {
+        if serde_json::from_str::<String>(literal).is_ok() {
+            return self.mask_literals(literal, 2, Text::Literal);
+        }
+        let triple = literal.len() >= 6 && ["\"\"\"", "'''"].iter().any(|q| literal.starts_with(q));
+        let width = if triple { 3 } else { 1 };
+        let (opening, rest) = literal.split_at(width);
+        let (body, closing) = rest.split_at(rest.len() - width);
+        let masked = if opening == "\"" {
+            // Quotes added around a masked value would end this literal.
+            self.mask(body, Text::Literal)
+                .replace("\"[REDACTED_SECRET]\"", "[REDACTED_SECRET]")
+        } else {
+            self.mask(&self.mask_literals(body, 2, Text::Literal), Text::Literal)
+        };
+        format!("{opening}{masked}{closing}")
+    }
+
+    fn mask_literals(&self, input: &str, depth: usize, text: Text) -> String {
         let mut out = String::with_capacity(input.len());
         let mut cursor = 0;
         for literal in self.strings.find_iter(input) {
@@ -240,11 +327,11 @@ impl Rules {
                 }
             }
             let nested = if depth > 0 {
-                self.mask_literals(&value, depth - 1)
+                self.mask_literals(&value, depth - 1, text)
             } else {
                 value.clone()
             };
-            let masked = self.mask(&nested, false);
+            let masked = self.mask(&nested, text);
             if masked == value {
                 out.push_str(literal.as_str());
             } else {
@@ -322,7 +409,7 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                 let delimiter = literal.chars().next().unwrap_or('"');
                 out.push_str(&format!("{delimiter}[REDACTED_SECRET]{delimiter}"));
             } else {
-                out.push_str(&rules.mask(&rules.mask_literals(literal, 2), false));
+                out.push_str(&rules.mask_source_literal(literal));
             }
             cursor = matched.end();
         }
@@ -331,10 +418,10 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
     } else {
         input.to_owned()
     };
-    let decoded = if source {
-        literals
+    Ok(if source {
+        rules.mask(&literals, Text::Code)
     } else {
-        rules.mask_literals(&literals, 2)
-    };
-    Ok(rules.mask(&decoded, source))
+        let decoded = rules.mask_literals(&literals, 2, Text::Configuration);
+        rules.mask(&decoded, Text::Configuration)
+    })
 }
