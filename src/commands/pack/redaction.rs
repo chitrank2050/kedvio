@@ -187,7 +187,7 @@ impl Rules {
             )?,
             aws: Regex::new(r"(^|[^A-Za-z0-9_])(?:AKIA|ASIA)[A-Z0-9]{16}")?,
             assignments: Regex::new(
-                r#"(?im)(\b(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)\b["']?[ \t]*[:=][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.|'')*'|[^\s,;#{}\[\]\"']+)"#,
+                r#"(?im)(\b(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)\b(\\*["'])?[ \t]*[:=][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.|'')*'|[^\s,;#{}\[\]\"']+)"#,
             )?,
             triple: Regex::new(
                 r#"(?im)(\b(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)\b["']?[ \t]*[:=][ \t]*)("""|'{3})"#,
@@ -247,9 +247,10 @@ impl Rules {
         let mut cursor = 0;
         let mut search = 0;
         while let Some(caps) = self.assignments.captures_at(input, search) {
-            let (Some(prefix), Some(matched)) = (caps.get(1), caps.get(2)) else {
+            let (Some(prefix), Some(matched)) = (caps.get(1), caps.get(3)) else {
                 break;
             };
+            let key_quote = caps.get(2).map_or("", |m| m.as_str());
             let value = matched.as_str();
             let start = matched.start();
             if text == Text::Literal && prefix.as_str().ends_with(':') && value.starts_with(':') {
@@ -266,7 +267,9 @@ impl Rules {
             } else {
                 // An odd run of backslashes escapes the quote after it, so neither is the value.
                 let escapes = value.len() - value.trim_end_matches('\\').len();
-                let escaped = escapes % 2 == 1 && input[cursor..].starts_with(['"', '\'']);
+                // The run that closed the key delimits its value too, whatever its length.
+                let escaped = input[cursor..].starts_with(['"', '\''])
+                    && (escapes % 2 == 1 || input[start..=cursor] == *key_quote);
                 if escaped && escapes == value.len() {
                     let opener = &input[start..=cursor];
                     let (length, closed) = escaped_value_end(opener, &input[cursor + 1..]);
@@ -282,7 +285,12 @@ impl Rules {
                         cursor -= escapes;
                     }
                     if prefix.as_str().trim_end().ends_with(':') {
-                        out.push_str("\"[REDACTED_SECRET]\"");
+                        let quote = if key_quote.starts_with('\\') {
+                            key_quote
+                        } else {
+                            "\""
+                        };
+                        out.push_str(&format!("{quote}[REDACTED_SECRET]{quote}"));
                     } else {
                         out.push_str("[REDACTED_SECRET]");
                     }

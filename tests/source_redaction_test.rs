@@ -311,3 +311,54 @@ fn masking_inside_a_json_string_keeps_the_document_valid() {
     assert_eq!(value["c"], 1);
     assert_eq!(redact_credentials(&masked).unwrap(), masked);
 }
+
+#[test]
+fn keys_closed_by_an_escaped_quote_are_masked() {
+    use kedvio::commands::pack::redact_credentials;
+    for (source, expected) in [
+        (
+            r#"log: {\"password\": \"fixture secret\", \"user\": \"bob\"}"#,
+            r#"log: {\"password\": \"[REDACTED_SECRET]\", \"user\": \"bob\"}"#,
+        ),
+        (
+            r#"{\"token\":\"fixture \\\"secret\",\"port\":80}"#,
+            r#"{\"token\":\"[REDACTED_SECRET]\",\"port\":80}"#,
+        ),
+        (
+            r#"{\\\"api_key\\\": \\\"fixture-secret\\\", \\\"a\\\": 1}"#,
+            r#"{\\\"api_key\\\": \\\"[REDACTED_SECRET]\\\", \\\"a\\\": 1}"#,
+        ),
+        (
+            r#"{\\"secret\\": \\"fixture-secret\\", \\"a\\": 1}"#,
+            r#"{\\"secret\\": \\"[REDACTED_SECRET]\\", \\"a\\": 1}"#,
+        ),
+        (
+            r#"{\"password\": 123456, \"port\": 80}"#,
+            r#"{\"password\": \"[REDACTED_SECRET]\", \"port\": 80}"#,
+        ),
+        (
+            r"{\'password\': \'fixture-secret\', \'a\': 1}",
+            r"{\'password\': \'[REDACTED_SECRET]\', \'a\': 1}",
+        ),
+        (
+            r#"{\"password\": \"fixture-secret\"} level="info""#,
+            r#"{\"password\": \"[REDACTED_SECRET]\"} level="info""#,
+        ),
+        (
+            "{\\\"password\\\": \\\"fixture-secret\nnext: \"kept\"\n",
+            "{\\\"password\\\": \\\"[REDACTED_SECRET]\nnext: \"kept\"\n",
+        ),
+        (
+            r#"{\"passwords\": \"kept\", \"token_count\": 3}"#,
+            r#"{\"passwords\": \"kept\", \"token_count\": 3}"#,
+        ),
+    ] {
+        let masked = redact_credentials(source).unwrap();
+        assert_eq!(masked, expected);
+        assert_eq!(redact_credentials(&masked).unwrap(), masked);
+    }
+    assert_stable(
+        "const body = `{\\\"password\\\": \\\"fixture-secret\\\"}`; f(token: T);\n",
+        "const body = `{\\\"password\\\": \\\"[REDACTED_SECRET]\\\"}`; f(token: T);\n",
+    );
+}
