@@ -183,6 +183,40 @@ fn swift_credentials_are_masked_like_other_sources_and_code_survives() {
 }
 
 #[test]
+fn typed_and_raw_swift_credentials_are_masked() {
+    for (source, expected) in [
+        (
+            "let password: String = \"typed-fixture\"\n",
+            "let password: String = \"[REDACTED_SECRET]\"\n",
+        ),
+        (
+            "let token: [String: Optional<String>]? = \"typed-fixture\"\n",
+            "let token: [String: Optional<String>]? = \"[REDACTED_SECRET]\"\n",
+        ),
+        (
+            "let password = #\"raw\"fixture\\\"#\nlet name = \"kept\"\n",
+            "let password = #\"[REDACTED_SECRET]\"#\nlet name = \"kept\"\n",
+        ),
+        (
+            "let secret: String = ##\"raw\"# fixture\"##\n",
+            "let secret: String = ##\"[REDACTED_SECRET]\"##\n",
+        ),
+        (
+            "let secret = #\"\"\"\n  one \"# two\n  \"\"\"#\n",
+            "let secret = #\"[REDACTED_SECRET]\"#\n",
+        ),
+        (
+            "let header = [\"token\": #\"raw-fixture\"#]\n",
+            "let header = [\"token\": #\"[REDACTED_SECRET]\"#]\n",
+        ),
+    ] {
+        let masked = redact_file_content("A.swift", source).unwrap();
+        assert_eq!(masked, expected);
+        assert_eq!(redact_file_content("A.swift", &masked).unwrap(), masked);
+    }
+}
+
+#[test]
 fn pack_reduces_swift_to_an_outline_under_a_budget() {
     let root = TempDir::new().unwrap();
     let body = "        print(\"a long enough line of body text\")\n".repeat(60);

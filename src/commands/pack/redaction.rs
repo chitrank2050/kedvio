@@ -1,7 +1,10 @@
 //! Bounded pattern masking; this is not a general-purpose secret detector.
 use crate::core::error::KedvioError;
 use regex::{Captures, Regex};
-use std::sync::OnceLock;
+use std::{collections::HashSet, sync::OnceLock};
+
+/// How far before a literal its declaration is read, so a long line stays linear to screen.
+const DECLARATION_WINDOW: usize = 1024;
 
 struct Rules {
     strings: Regex,
@@ -31,24 +34,112 @@ fn sensitive_key(key: &str) -> bool {
     )
 }
 
+/// Whether a literal directly after `prefix` is the value of a sensitive name.
 fn sensitive_assignment(prefix: &str) -> bool {
-    let prefix = prefix.trim_end_matches([' ', '\t']);
-    let Some(delimiter) = prefix.as_bytes().last() else {
+    let mut start = prefix.len().saturating_sub(DECLARATION_WINDOW);
+    while !prefix.is_char_boundary(start) {
+        start += 1;
+    }
+    let prefix = strip_literal_prefix(&prefix[start..]).trim_end_matches([' ', '\t']);
+    if let Some(key) = prefix.strip_suffix(':') {
+        return sensitive_key(trailing_name(key).1);
+    }
+    prefix
+        .strip_suffix('=')
+        .is_some_and(|key| sensitive_key(trailing_name(key).1) || sensitive_annotation(key))
+}
+
+/// Drops a byte, C or raw string marker that belongs to the literal, such as `r` or `br`.
+fn strip_literal_prefix(text: &str) -> &str {
+    let rest = text.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
+    let marker = text[rest.len()..].to_ascii_lowercase();
+    if matches!(marker.as_str(), "r" | "b" | "br" | "rb" | "c" | "cr") {
+        rest
+    } else {
+        text
+    }
+}
+
+/// Splits an optionally quoted name off the end of `text`.
+fn trailing_name(text: &str) -> (&str, &str) {
+    let text = text.trim_end_matches([' ', '\t']);
+    let (text, quote) = match text.as_bytes().last() {
+        Some(b'"') => (&text[..text.len() - 1], "\""),
+        Some(b'\'') => (&text[..text.len() - 1], "'"),
+        _ => (text, ""),
+    };
+    let rest = text.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
+    (
+        rest.strip_suffix(quote).unwrap_or(rest),
+        &text[rest.len()..],
+    )
+}
+
+/// Whether `text`, which ends before `=`, declares a sensitive name with a type annotation.
+fn sensitive_annotation(text: &str) -> bool {
+    let Some(colon) = annotation_colon(text) else {
         return false;
     };
-    if !matches!(delimiter, b':' | b'=') {
+    // `password?:` and `password!:` are optional and definite TypeScript properties.
+    let declared = text[..colon]
+        .trim_end_matches([' ', '\t'])
+        .trim_end_matches(['?', '!']);
+    let (before, name) = trailing_name(declared);
+    if !sensitive_key(name) {
         return false;
     }
-    let prefix = prefix[..prefix.len() - 1].trim_end_matches([' ', '\t']);
-    let prefix = prefix
-        .strip_suffix('"')
-        .or_else(|| prefix.strip_suffix('\''))
-        .unwrap_or(prefix);
-    let key = prefix
-        .rsplit(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+    // `.password:` is a case pattern, `? token :` a conditional and `|token: T|` a closure.
+    if before.trim_end().ends_with(['.', '?', '|']) {
+        return false;
+    }
+    let statement = before
+        .rsplit(['\n', ';', '{', '}'])
         .next()
-        .unwrap_or("");
-    sensitive_key(key)
+        .unwrap_or("")
+        .trim();
+    let mut words = statement.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_');
+    match words.next().unwrap_or("") {
+        "case" | "for" | "with" | "except" => false,
+        "if" | "elif" | "while" => matches!(words.next_back(), Some("let" | "var")),
+        _ => true,
+    }
+}
+
+/// Finds the colon that starts the type annotation at the end of `text`.
+fn annotation_colon(text: &str) -> Option<usize> {
+    let bytes = text.as_bytes();
+    // Comparison and compound assignment operators also end in `=`.
+    if matches!(
+        bytes.last()?,
+        b'=' | b'!' | b'+' | b'-' | b'*' | b'/' | b'%'
+    ) {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut index = bytes.len();
+    while index > 0 {
+        index -= 1;
+        let previous = index.checked_sub(1).map(|i| bytes[i]);
+        match bytes[index] {
+            b'>' if matches!(previous, Some(b'-' | b'=')) => index -= 1,
+            b')' | b']' | b'}' | b'>' => depth += 1,
+            b'(' | b'[' | b'{' | b'<' => depth = depth.checked_sub(1)?,
+            b':' if previous == Some(b':') => index -= 1,
+            b':' if depth == 0 => return Some(index),
+            b',' | b';' | b'=' | b'\n' if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether the quote at `start` opens a Rust lifetime such as `&'static str`, not a literal.
+fn is_lifetime(input: &str, start: usize) -> bool {
+    let Some(tail) = input[start..].strip_prefix('\'') else {
+        return false;
+    };
+    let rest = tail.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
+    input[..start].ends_with('&') && rest.len() < tail.len() && rest.starts_with(' ')
 }
 
 impl Rules {
@@ -56,7 +147,7 @@ impl Rules {
         Ok(Self {
             strings: Regex::new(r#""(?:[^"\\]|\\.)*""#)?,
             source_literals: Regex::new(
-                r####"(?s:""".*?"""|'''.*?''')|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`"####,
+                r####"#+"|(?s:""".*?"""|'''.*?''')|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|`(?:[^`\\]|\\.)*`"####,
             )?,
             pem: Regex::new(r"-----BEGIN ([A-Z ]*PRIVATE KEY)-----")?,
             tokens: Regex::new(
@@ -280,16 +371,43 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
     let literals = if source {
         let mut out = String::with_capacity(input.len());
         let mut cursor = 0;
+        let mut search = 0;
         let mut previous_key: Option<(usize, bool)> = None;
-        for matched in rules.source_literals.find_iter(input) {
-            if matched.start() < cursor {
+        let mut unclosed = HashSet::new();
+        while let Some(matched) = rules.source_literals.find_at(input, search) {
+            out.push_str(&input[cursor..matched.start()]);
+            cursor = matched.start();
+            if is_lifetime(input, matched.start()) {
+                search = matched.start() + 1;
                 continue;
             }
-            out.push_str(&input[cursor..matched.start()]);
             let literal = matched.as_str();
             let follows_key = previous_key.is_some_and(|(end, sensitive)| {
                 sensitive && input[end..matched.start()].trim() == ":"
             });
+            if let Some(hashes) = literal.strip_suffix('"').filter(|h| h.starts_with('#')) {
+                // Only a sensitive value is read as a raw string: `#"` can also open a comment.
+                let body = &input[matched.end()..];
+                let swift = !out.ends_with(['r', 'R']);
+                let quotes = if swift && body.starts_with("\"\"") {
+                    "\"\"\""
+                } else {
+                    "\""
+                };
+                let closing = format!("{quotes}{hashes}");
+                if (follows_key || sensitive_assignment(&out)) && !unclosed.contains(&closing) {
+                    if let Some(end) = body.find(&closing) {
+                        out.push_str(&format!("{hashes}\"[REDACTED_SECRET]\"{hashes}"));
+                        cursor = matched.end() + end + closing.len();
+                        search = cursor;
+                        previous_key = None;
+                        continue;
+                    }
+                    unclosed.insert(closing);
+                }
+                search = matched.end() - 1;
+                continue;
+            }
             let decoded_key = serde_json::from_str::<String>(literal).ok();
             let sensitive = decoded_key.as_deref().is_some_and(sensitive_key)
                 || (literal.starts_with('\'')
@@ -312,19 +430,21 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                             out.push_str(&input[matched.end()..start]);
                             out.push_str("\"[REDACTED_SECRET]\"");
                             cursor = start + end;
+                            search = cursor;
                             previous_key = None;
                             continue;
                         }
                     }
                 }
             }
-            if follows_key || sensitive_assignment(&input[..matched.start()]) {
+            if follows_key || sensitive_assignment(&out) {
                 let delimiter = literal.chars().next().unwrap_or('"');
                 out.push_str(&format!("{delimiter}[REDACTED_SECRET]{delimiter}"));
             } else {
                 out.push_str(&rules.mask(&rules.mask_literals(literal, 2), false));
             }
             cursor = matched.end();
+            search = cursor;
         }
         out.push_str(&input[cursor..]);
         out

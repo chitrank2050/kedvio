@@ -113,3 +113,95 @@ fn sensitive_quoted_source_keys_mask_json_scalars_without_partial_identifier_rew
     let source = r#"const c = {"api_key":trueValue};"#;
     assert_eq!(redact_source_credentials(source).unwrap(), source);
 }
+
+fn assert_masks(source: &str, expected: &str) {
+    use kedvio::commands::pack::redact_source_credentials;
+    let masked = redact_source_credentials(source).unwrap();
+    assert_eq!(masked, expected, "{source}");
+    assert_eq!(redact_source_credentials(&masked).unwrap(), masked);
+}
+
+#[test]
+fn literals_assigned_through_a_type_annotation_are_masked() {
+    for declaration in [
+        "const password: string = ",
+        "const password: string | undefined = ",
+        "const token: Array<Record<string, () => string>> = ",
+        "class A { private password?: string = ",
+        "class A { @Input() secret!: string = ",
+        "function f(name: string, token: { raw: string } = ",
+        "const PASSWORD: &str = ",
+        "pub const PASSWORD: &'static str = ",
+        "static TOKEN: std::borrow::Cow<'static, str> = ",
+        "let mut secret: [&str; 1] = ",
+        "api_key: Optional[str] = ",
+        "def f(user, *, password: str | None=",
+        "token: dict[\n    str, str\n] = ",
+        "let password: String = ",
+        "if let token: String? = ",
+    ] {
+        assert_masks(
+            &format!("{declaration}\"typed-fixture\";\n"),
+            &format!("{declaration}\"[REDACTED_SECRET]\";\n"),
+        );
+    }
+}
+
+#[test]
+fn an_apostrophe_after_a_lifetime_does_not_hide_the_literal() {
+    assert_masks(
+        "const PASSWORD: &'static str = \"don't-fixture\";\n",
+        "const PASSWORD: &'static str = \"[REDACTED_SECRET]\";\n",
+    );
+}
+
+#[test]
+fn prefixed_and_raw_literals_are_masked_to_their_own_closing_delimiter() {
+    for (source, expected) in [
+        (
+            "const PASSWORD: &str = r\"typed-fixture\";",
+            "const PASSWORD: &str = r\"[REDACTED_SECRET]\";",
+        ),
+        (
+            "const TOKEN: &[u8] = br##\"one\"# two\n\\\"##; let a = \"kept\";",
+            "const TOKEN: &[u8] = br##\"[REDACTED_SECRET]\"##; let a = \"kept\";",
+        ),
+        (
+            "let secret = r#\"\"\"#; let a = \"kept\";",
+            "let secret = r#\"[REDACTED_SECRET]\"#; let a = \"kept\";",
+        ),
+    ] {
+        assert_masks(source, expected);
+    }
+}
+
+#[test]
+fn colons_that_are_not_annotations_of_a_sensitive_name_leave_literals_alone() {
+    for source in [
+        "switch kind {\ncase .password: title = \"Password\"\ncase .name, .token: title = \"Token\"\n}\n",
+        "switch (kind) { case password: title = \"Password\"; case 'token': title = \"Token\"; }\n",
+        "if token: name = \"x\"\nwhile not token: name = \"x\"\nif user.token: name = \"x\"\n",
+        "const c = { token: kind == \"x\", secret: kind === \"y\", password: kind >= \"z\" };\n",
+        "const c = ready ? token : name = \"x\";\n",
+        "f(token: value, name = \"x\")\n",
+        "func f(token: Token) { name = \"x\" }\n",
+        "let password: String\nname = \"x\"\n",
+        "run(|token: Token| name = \"x\");\n",
+        "let previous_token: String = \"x\"\n",
+        "let names: [password: String] = \"x\"\n",
+        "const password: string = load(\"name\");\nlet token: Option<String> = None;\n",
+        "#\"note\" about names\npassword = str(password)\nname = \"a\"# end\n",
+    ] {
+        assert_masks(source, source);
+    }
+}
+
+#[test]
+fn long_unbalanced_annotations_stay_bounded() {
+    let source = ")>: token = \"a\" ".repeat(60_000);
+    let started = std::time::Instant::now();
+    kedvio::commands::pack::redact_source_credentials(&source).unwrap();
+    let source = ")>= \"a\"".repeat(120_000);
+    kedvio::commands::pack::redact_source_credentials(&source).unwrap();
+    assert!(started.elapsed().as_secs() < 30);
+}
