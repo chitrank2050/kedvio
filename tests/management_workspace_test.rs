@@ -145,7 +145,10 @@ fn learned_rules_preview_is_generated_and_stale_apply_preserves_edits() {
     );
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(fs::read_to_string(&target).unwrap(), original);
-    assert_eq!(value["data"]["rules"][0]["id"], "quality_gates");
+    let rule = &value["data"]["rules"][0];
+    assert_eq!(rule["id"], "quality_gates");
+    assert_eq!(rule.as_object().unwrap().len(), 3);
+    assert!(!rule["rule_text"].as_str().unwrap().contains("cargo"));
     let snapshot = value["data"]["snapshot_id"].as_str().unwrap();
     let output = command(
         &home,
