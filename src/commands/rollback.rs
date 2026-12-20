@@ -100,13 +100,24 @@ pub fn current_version(paths: &KedvioPaths, tool: &str) -> Result<Option<String>
 ///
 /// The pinned version's receipt wins, then the active version's, then the newest retained one.
 pub fn installed_receipt(paths: &KedvioPaths, tool: &str, pinned: &str) -> Option<Receipt> {
-    let load = |version: &str| Receipt::load(&paths.receipts, tool, version).ok();
+    let load = |version: &str| {
+        Receipt::load(&paths.receipts, tool, version)
+            .ok()
+            .filter(|receipt| receipt.tool == tool && receipt.version == version)
+    };
     load(pinned)
         .or_else(|| load(&current_version(paths, tool).ok()??))
         .or_else(|| {
             let versions = list_versions(paths, tool).ok()?;
             versions.iter().rev().find_map(|version| load(version))
         })
+}
+
+/// Whether an update to `pinned` switched `current` but failed before recording its receipt.
+pub fn update_unfinished(paths: &KedvioPaths, tool: &str, pinned: &str) -> bool {
+    let active = current_version(paths, tool).ok().flatten();
+    active.as_deref() == Some(pinned)
+        && installed_receipt(paths, tool, pinned).is_some_and(|receipt| receipt.version != pinned)
 }
 
 /// Swaps the `current` symlink of `tool` back to the previously retained version.

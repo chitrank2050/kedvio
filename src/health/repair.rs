@@ -60,6 +60,17 @@ pub fn scope_repairs(actions: Vec<RepairAction>, tool_id: Option<&str>) -> Vec<R
     }
 }
 
+/// Counts a restored RTK client file, reporting a failure without stopping the other repairs.
+fn restored(result: Result<bool, KedvioError>) -> usize {
+    match result {
+        Ok(restored) => usize::from(restored),
+        Err(error) => {
+            eprintln!("  ⚠ [rtk] Could not restore a client file: {error}");
+            0
+        }
+    }
+}
+
 /// Executes planned repairs, returning the count of successful repairs applied.
 ///
 /// # Errors
@@ -208,14 +219,13 @@ pub fn apply_repairs(
                 }
             }
             "codex_rtk_md" => {
-                RtkIntegration::sync_codex_instructions();
-                fixed_count += 1;
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == "codex") {
+                    fixed_count += restored(rtk.restore_codex_guidance(*adapter));
+                }
             }
             "opencode_plugin" => {
                 if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
-                    if rtk.restore_opencode_plugin(*adapter)? {
-                        fixed_count += 1;
-                    }
+                    fixed_count += restored(rtk.restore_opencode_plugin(*adapter));
                 }
             }
             "hook_script" => {
@@ -299,7 +309,7 @@ pub fn apply_repairs(
                     } else if action.tool_id == "rtk" {
                         adapter.write_tool_instructions("rtk", rtk.managed_instructions())?;
                         if adapter.id() == "codex" {
-                            RtkIntegration::sync_codex_instructions();
+                            restored(rtk.restore_codex_guidance(*adapter));
                         }
                         fixed_count += 1;
                     }

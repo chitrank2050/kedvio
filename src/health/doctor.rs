@@ -9,7 +9,7 @@ use crate::catalog::schema::McpEntry;
 use crate::clients::ClientAdapter;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
-use crate::commands::rollback::{current_version, installed_receipt};
+use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
@@ -194,6 +194,19 @@ pub fn diagnose(
 
         if let Some(receipt) = receipt_opt {
             let outdated = receipt.version != entry.version;
+            if update_unfinished(paths, tool_id, &entry.version) {
+                issues.push(DriftIssue::new(
+                    tool_id,
+                    "version",
+                    DriftKind::VersionMismatch,
+                    format!(
+                        "The update to v{} did not finish. Run `kedvio update {tool_id}`",
+                        entry.version
+                    ),
+                    false,
+                ));
+                tool_has_issues = true;
+            }
             if let Some(installed) = installed_version
                 .as_ref()
                 .filter(|version| **version != entry.version)
@@ -279,39 +292,32 @@ pub fn diagnose(
                     }
                 }
 
-                if let Some(base_dirs) = directories::BaseDirs::new() {
-                    let codex_dir = base_dirs.home_dir().join(".codex");
-                    if codex_dir.exists() {
-                        let rtk_md = codex_dir.join("RTK.md");
-                        let is_current_rtk_md = rtk_md.exists()
-                            && fs::read_to_string(&rtk_md)
-                                .map(|c| c.contains("kedvio outline"))
-                                .unwrap_or(false);
-                        if !is_current_rtk_md {
-                            issues.push(DriftIssue::new(
-                                tool_id,
-                                "codex_rtk_md",
-                                DriftKind::Missing,
-                                "Codex RTK instructions (~/.codex/RTK.md) missing or outdated",
-                                true,
-                            ));
-                            tool_has_issues = true;
-                        }
-                    }
-
-                    let opencode_dir = base_dirs.home_dir().join(".config/opencode");
-                    if opencode_dir.exists() && receipt.clients.contains_key("opencode") {
-                        let opencode_plugin = opencode_dir.join("plugins/rtk.ts");
-                        if !opencode_plugin.exists() {
-                            issues.push(DriftIssue::new(
-                                tool_id,
-                                "opencode_plugin",
-                                DriftKind::Missing,
-                                "OpenCode RTK plugin (~/.config/opencode/plugins/rtk.ts) missing",
-                                true,
-                            ));
-                            tool_has_issues = true;
-                        }
+                let rtk = RtkIntegration::new(paths.clone(), shell_manager.clone());
+                for (client, component, description) in [
+                    (
+                        "codex",
+                        "codex_rtk_md",
+                        "Codex RTK instructions (~/.codex/RTK.md) missing",
+                    ),
+                    (
+                        "opencode",
+                        "opencode_plugin",
+                        "OpenCode RTK plugin (~/.config/opencode/plugins/rtk.ts) missing",
+                    ),
+                ] {
+                    let missing = adapters
+                        .iter()
+                        .find(|adapter| adapter.id() == client)
+                        .is_some_and(|adapter| rtk.client_file_missing(*adapter));
+                    if missing {
+                        issues.push(DriftIssue::new(
+                            tool_id,
+                            component,
+                            DriftKind::Missing,
+                            description,
+                            true,
+                        ));
+                        tool_has_issues = true;
                     }
                 }
             }

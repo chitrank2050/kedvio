@@ -41,7 +41,7 @@ pub(crate) fn read(path: &Path) -> Result<Option<String>, KedvioError> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
             return Err(KedvioError::Other(
-                "Context7 guidance path is not a regular file; preserving it".into(),
+                "Guidance path is not a regular file; preserving it".into(),
             ));
         }
         Ok(_) => {}

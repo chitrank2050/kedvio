@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::load_catalog;
 use crate::commands::mcp::{McpClientAdapters, mcp_state};
-use crate::commands::rollback::{current_version, installed_receipt};
+use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 
@@ -129,7 +129,11 @@ pub fn report(
                             _ => buckets.configured.push(client_id.clone()),
                         }
                     }
-                    let status = buckets.status();
+                    let status = if update_unfinished(paths, tool_id, &entry.version) {
+                        "degraded".to_string()
+                    } else {
+                        buckets.status()
+                    };
                     let active = current_version(paths, tool_id).ok().flatten();
                     (Some(active.unwrap_or(receipt.version)), buckets, status)
                 }

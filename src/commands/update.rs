@@ -102,7 +102,9 @@ pub async fn update_single_tool(
     // Check currently active version via current symlink
     let active_ver = crate::commands::rollback::current_version(paths, tool_id)?;
     if let Some(ref active) = active_ver {
-        if active == &entry.version {
+        if active == &entry.version
+            && !crate::commands::rollback::update_unfinished(paths, tool_id, &entry.version)
+        {
             info!(tool = tool_id, version = %entry.version, "Tool is already at pinned version");
             return Ok(false);
         }
@@ -222,11 +224,8 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
                 let current_link = paths.tools.join(tool_id).join("current");
                 let is_installed = current_link.exists() || current_link.symlink_metadata().is_ok();
                 if is_installed {
-                    if let Some(entry) = catalog.tools.get(tool_id) {
-                        let active = crate::commands::rollback::current_version(paths, tool_id)?;
-                        if active.as_deref() != Some(&entry.version)
-                            && update_single_tool(paths, &adapters, &shell_manager, tool_id).await?
-                        {
+                    if catalog.tools.contains_key(tool_id) {
+                        if update_single_tool(paths, &adapters, &shell_manager, tool_id).await? {
                             updated_any = true;
                         }
                     }

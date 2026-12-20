@@ -14,7 +14,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::clients::{Capability, ClientAdapter, HookSpec, ShellManager};
-use crate::commands::rollback::{installed_receipt, version_order};
+use crate::commands::rollback::version_order;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::download;
@@ -343,21 +343,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         Ok(())
     }
 
-    /// Synchronizes Codex RTK instructions in `~/.codex/RTK.md`.
-    pub fn sync_codex_instructions() {
-        if let Some(base_dirs) = directories::BaseDirs::new() {
-            let codex_dir = base_dirs.home_dir().join(".codex");
-            if codex_dir.exists() {
-                let rtk_md = codex_dir.join("RTK.md");
-                let content = Self::codex_rtk_md_content();
-                if matches!(fs::symlink_metadata(&rtk_md), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-                {
-                    let _ = crate::config::atomic_write(&rtk_md, content.as_bytes());
-                }
-            }
-        }
-    }
-
     /// Content for Codex `~/.codex/RTK.md` managed by Kedvio.
     pub fn codex_rtk_md_content() -> &'static str {
         "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
@@ -433,10 +418,70 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             .find_map(|receipt| receipt.clients.get(client)?.entry_content.get(key).cloned())
     }
 
-    /// Recreates a missing OpenCode plugin and records its ownership in the installed version's receipt.
+    /// The RTK file Kedvio adds to `adapter`'s configuration, when the client has one.
+    fn client_file(adapter: &dyn ClientAdapter) -> Option<PathBuf> {
+        let name = match adapter.id() {
+            "codex" => "RTK.md",
+            "opencode" => "plugins/rtk.ts",
+            _ => return None,
+        };
+        Some(adapter.instructions_file_path()?.parent()?.join(name))
+    }
+
+    /// The newest receipt that set RTK up for `client`, if its record is well formed.
+    fn client_receipt(&self, client: &str) -> Option<Receipt> {
+        self.recorded_receipts()
+            .into_iter()
+            .find(|receipt| receipt.clients.contains_key(client))
+            .filter(|receipt| receipt.clients[client].entry_content.is_object())
+    }
+
+    /// Whether RTK was set up for this client but its Codex guidance or OpenCode plugin is gone.
     ///
-    /// Returns `false` without writing anything when the plugin already exists, RTK was not
-    /// installed for OpenCode, or the installed binary cannot generate the plugin.
+    /// Any existing path counts as present, including a broken link the user manages.
+    pub fn client_file_missing(&self, adapter: &dyn ClientAdapter) -> bool {
+        let Some(file) = Self::client_file(adapter) else {
+            return false;
+        };
+        let client_exists = adapter
+            .instructions_file_path()
+            .and_then(|path| path.parent().map(Path::is_dir))
+            .unwrap_or(false);
+        client_exists
+            && matches!(
+                fs::symlink_metadata(&file),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            )
+            && self.client_receipt(adapter.id()).is_some()
+    }
+
+    /// Recreates a missing Codex `RTK.md` with its include line and records their ownership.
+    ///
+    /// Returns `false` without writing anything when the file exists or RTK was not installed
+    /// for Codex.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the guidance or the receipt cannot be read or written.
+    pub fn restore_codex_guidance(&self, adapter: &dyn ClientAdapter) -> Result<bool, KedvioError> {
+        let (Some(agents), Some(rtk_md)) =
+            (adapter.instructions_file_path(), Self::client_file(adapter))
+        else {
+            return Ok(false);
+        };
+        if !self.client_file_missing(adapter) {
+            return Ok(false);
+        }
+        let prior = self.recorded_ownership(adapter.id(), "codex_guidance");
+        let owned = Self::write_codex_guidance(&agents, &rtk_md, prior.as_ref())?;
+        self.record_ownership(adapter.id(), "codex_guidance", owned)?;
+        Ok(true)
+    }
+
+    /// Recreates a missing OpenCode plugin and records its ownership.
+    ///
+    /// Returns `false` without writing anything when the plugin exists, RTK was not installed
+    /// for OpenCode, or the installed binary cannot generate the plugin.
     ///
     /// # Errors
     ///
@@ -445,28 +490,21 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         &self,
         adapter: &dyn ClientAdapter,
     ) -> Result<bool, KedvioError> {
-        let Some(agents) = adapter.instructions_file_path() else {
+        let Some(plugin) = Self::client_file(adapter) else {
             return Ok(false);
         };
-        let Some(plugin) = agents.parent().map(|config| config.join("plugins/rtk.ts")) else {
-            return Ok(false);
-        };
-        let Some(mut receipt) = installed_receipt(&self.paths, RTK_TOOL_ID, &self.version) else {
-            return Ok(false);
-        };
-        let Some(change) = receipt.clients.get_mut(adapter.id()) else {
-            return Ok(false);
-        };
-        if crate::clients::context7_guidance::read(&plugin)?.is_some() {
+        if !self.client_file_missing(adapter) {
             return Ok(false);
         }
         let Some(generated) = Self::generate_opencode_plugin(&self.binary_path())? else {
             return Ok(false);
         };
         // Record ownership first: a hash without a file is harmless, an unrecorded file is not.
-        change.entry_content["opencode_plugin"] =
-            json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())});
-        receipt.save(&self.paths.receipts)?;
+        self.record_ownership(
+            adapter.id(),
+            "opencode_plugin",
+            json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())}),
+        )?;
         crate::clients::context7_guidance::write_verified(
             &plugin,
             &generated,
@@ -474,6 +512,27 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             &plugin.with_extension("ts.kedvio-backup"),
         )?;
         Ok(true)
+    }
+
+    /// Stores `owned` under `key` in the newest receipt that set RTK up for `client`.
+    fn record_ownership(
+        &self,
+        client: &str,
+        key: &str,
+        owned: serde_json::Value,
+    ) -> Result<(), KedvioError> {
+        let mut receipt = self
+            .client_receipt(client)
+            .ok_or_else(|| KedvioError::Other(format!("No RTK receipt for {client}")))?;
+        if let Some(entry) = receipt
+            .clients
+            .get_mut(client)
+            .and_then(|change| change.entry_content.as_object_mut())
+        {
+            entry.insert(key.to_string(), owned);
+        }
+        receipt.save(&self.paths.receipts)?;
+        Ok(())
     }
 
     /// Generates RTK's OpenCode plugin in a throwaway home and returns its content.
