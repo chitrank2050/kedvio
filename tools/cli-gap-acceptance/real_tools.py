@@ -41,7 +41,7 @@ def main():
               "binary_sha256": sha256(binary), "installation_sha256": sha256(installation),
               "previous_archive_sha256": PREVIOUS_SHA256, "commands": [], "checks": [],
               "limitations": ["Previous version and ownership receipt are explicitly seeded fixtures from a verified official archive, not an old-version Kedvio install",
-                              "Only RTK 0.48.0 to embedded 0.49.0, macOS arm64 and Claude configuration; no live client/provider qualification"]}
+                              "Only RTK 0.48.0 to embedded 1.4.0, macOS arm64 and Claude configuration; no live client/provider qualification"]}
 
     def save():
         args.report.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,7 @@ def main():
     apply(plan("install-tool"))
     tool = root / "tools/rtk"
     current = tool / "current"
-    current_binary = tool / "versions/0.49.0/rtk-bin"
+    current_binary = tool / "versions/1.4.0/rtk-bin"
     expected = sha256(current_binary)
     report["current_binary_sha256"] = expected
     older = tool / "versions/0.48.0"

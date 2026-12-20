@@ -754,7 +754,7 @@ fn removing_instruction_tool_keeps_other_tool_and_custom_text() {
     adapter.write_managed_instructions("USER_KEEP").unwrap();
     for (tool, version, body) in [
         ("markitdown", "0.1.2", "document conversion"),
-        ("rtk", "0.49.0", "token compression"),
+        ("rtk", "1.4.0", "token compression"),
     ] {
         let version_dir = paths.tools.join(tool).join("versions").join(version);
         fs::create_dir_all(&version_dir).unwrap();
@@ -798,7 +798,7 @@ fn removing_instruction_tool_keeps_other_tool_and_custom_text() {
     assert!(body.contains("USER_KEEP"));
     assert!(body.contains("token compression"));
     assert!(!body.contains("document conversion"));
-    assert!(Receipt::load(&paths.receipts, "rtk", "0.49.0").is_ok());
+    assert!(Receipt::load(&paths.receipts, "rtk", "1.4.0").is_ok());
 }
 
 #[test]

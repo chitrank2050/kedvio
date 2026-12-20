@@ -185,7 +185,7 @@ fn test_status_command_reports_uninstalled_then_installed() {
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "rtk".to_string(),
-        version: "0.49.0".to_string(),
+        version: "1.4.0".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("rtk")],
@@ -217,7 +217,7 @@ async fn test_setup_empty_when_all_installed() {
         ("serena", "1.7.0"),
         ("codebase-memory", "0.10.8"),
         ("ponytail", "1.0.0"),
-        ("rtk", "0.49.0"),
+        ("rtk", "1.4.0"),
     ];
 
     for (tool, version) in all_tools {

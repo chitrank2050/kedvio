@@ -326,7 +326,7 @@ fn confirmed_setup_probes_only_selected_client_and_reports_actual_version() {
     Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "rtk".into(),
-        version: "0.49.0".into(),
+        version: "1.4.0".into(),
         checksum: "sha256:fixture".into(),
         installed_at: "2026-11-12T00:00:00Z".into(),
         paths: vec![],

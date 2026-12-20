@@ -109,7 +109,7 @@ fn rtk_paths_and_hook_spec() {
     assert_eq!(integration.tool_dir(), paths.tools.join("rtk"));
     assert_eq!(
         integration.version_dir(),
-        paths.tools.join("rtk/versions/0.49.0")
+        paths.tools.join("rtk/versions/1.4.0")
     );
     assert_eq!(
         integration.current_symlink(),
@@ -128,7 +128,7 @@ fn rtk_paths_and_hook_spec() {
     let hook_spec = integration.hook_spec();
     assert_eq!(hook_spec.id, RTK_TOOL_ID);
     assert_eq!(hook_spec.client, "claude");
-    assert_eq!(hook_spec.version, "0.49.0");
+    assert_eq!(hook_spec.version, "1.4.0");
 
     let script = integration.generate_hook_script();
     assert!(script.contains("BEGIN KEDVIO MANAGED: rtk"));
@@ -159,7 +159,7 @@ fn rtk_install_from_archive_and_receipt() {
         .expect("RTK installation should succeed");
 
     assert_eq!(receipt.tool, RTK_TOOL_ID);
-    assert_eq!(receipt.version, "0.49.0");
+    assert_eq!(receipt.version, "1.4.0");
 
     // Verify current symlink and binary existence
     assert!(integration.current_symlink().exists());
@@ -192,10 +192,10 @@ fn rtk_install_from_archive_and_receipt() {
     assert!(profile_content.contains(&integration.current_symlink().to_string_lossy().to_string()));
 
     // Verify receipt file
-    let loaded_receipt = Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.49.0")
+    let loaded_receipt = Receipt::load(&paths.receipts, RTK_TOOL_ID, "1.4.0")
         .expect("receipt should be loaded successfully");
     assert_eq!(loaded_receipt.tool, RTK_TOOL_ID);
-    assert_eq!(loaded_receipt.version, "0.49.0");
+    assert_eq!(loaded_receipt.version, "1.4.0");
     assert!(loaded_receipt.clients.contains_key("claude"));
     assert!(loaded_receipt.clients.contains_key("codex"));
     assert!(loaded_receipt.clients.contains_key("opencode"));
@@ -892,7 +892,12 @@ fn native_init_isolation_child() {
     let (paths, shell) = setup_env(&temp);
     let codex = CodexAdapter::new(selected.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(selected.clone(), paths.receipts.clone());
-    let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 0.49.0'; exit 0; fi\nif [ \"$1\" = init ]; then\nprintf MUTATION >> \"$RTK_DB_PATH\"\nprintf '%s\\n' \"$RTK_DB_PATH\" >> \"$HOME/init-databases\"\ncase \"$3\" in\n--codex) mkdir -p \"$CODEX_HOME\"; echo native > \"$CODEX_HOME/RTK.md\"; printf '@%s/RTK.md\\n' \"$CODEX_HOME\" >> \"$CODEX_HOME/AGENTS.md\";;\n--opencode) mkdir -p \"$XDG_CONFIG_HOME/opencode/plugins\"; echo native_plugin > \"$XDG_CONFIG_HOME/opencode/plugins/rtk.ts\";;\nesac\nfi\nexit 0\n";
+    let log = operator.join("init-homes");
+    // Like RTK 1.x, init also registers hooks and guidance for clients it was not asked about.
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 1.4.0'; exit 0; fi\nif [ \"$1\" = init ]; then\nprintf MUTATION >> \"$RTK_DB_PATH\"\nprintf '%s %s\\n' \"$3\" \"$HOME\" >> '{}'\nmkdir -p \"$CODEX_HOME\" \"$CLAUDE_CONFIG_DIR\" \"$XDG_CONFIG_HOME/opencode/plugins\"\necho hook > \"$CODEX_HOME/hooks.json\"\necho '@RTK.md' > \"$CLAUDE_CONFIG_DIR/CLAUDE.md\"\necho native_plugin > \"$XDG_CONFIG_HOME/opencode/plugins/rtk.ts\"\nfi\nexit 0\n",
+        log.display()
+    );
     let archive = temp.path().join("rtk.tar");
     create_test_tar(&archive, &[("rtk", script.as_bytes(), true)]);
     let integration = RtkIntegration::new(paths, shell);
@@ -918,24 +923,21 @@ fn native_init_isolation_child() {
             .get("opencode_plugin")
             .is_some()
     );
-    for database in fs::read_to_string(selected.join("init-databases"))
-        .unwrap()
-        .lines()
-    {
-        assert!(!std::path::Path::new(database).exists());
-        assert!(
-            !fs::read_to_string(selected.join(".config/opencode/plugins/rtk.ts"))
-                .unwrap()
-                .contains(database)
-        );
-        assert!(
-            !fs::read_to_string(selected.join(".codex/RTK.md"))
-                .unwrap()
-                .contains(database)
-        );
-    }
+    let runs = fs::read_to_string(&log).unwrap();
+    let [run] = runs.lines().collect::<Vec<_>>()[..] else {
+        panic!("expected one init run, got {runs:?}");
+    };
+    let init_home = run.strip_prefix("--opencode ").unwrap();
+    assert!(!std::path::Path::new(init_home).exists());
+    assert!(!selected.join(".codex/hooks.json").exists());
+    assert!(!selected.join(".claude").exists());
+    let include = format!("@{}", selected.join(".codex/RTK.md").display());
+    let agents = selected.join(".codex/AGENTS.md");
+    assert!(fs::read_to_string(&agents).unwrap().contains(&include));
     integration.uninstall(&[&codex, &opencode]).unwrap();
     assert!(!selected.join(".config/opencode/plugins/rtk.ts").exists());
+    assert!(!selected.join(".codex/RTK.md").exists());
+    assert!(!fs::read_to_string(&agents).unwrap().contains(&include));
 }
 
 #[test]
@@ -950,7 +952,7 @@ fn opencode_native_plugin_preserves_unowned_and_modified_but_removes_unchanged_o
             fs::create_dir_all(plugin.parent().unwrap()).unwrap();
             fs::write(&plugin, "USER_KEEP").unwrap();
         }
-        let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 0.49.0'; fi\nif [ \"$1\" = init ]; then mkdir -p \"$HOME/.config/opencode/plugins\"; echo generated > \"$HOME/.config/opencode/plugins/rtk.ts\"; fi\nexit 0\n";
+        let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 1.4.0'; fi\nif [ \"$1\" = init ]; then mkdir -p \"$HOME/.config/opencode/plugins\"; echo generated > \"$HOME/.config/opencode/plugins/rtk.ts\"; fi\nexit 0\n";
         let archive = temp.path().join("rtk.tar");
         create_test_tar(&archive, &[("rtk", script.as_bytes(), true)]);
         let integration = RtkIntegration::new(paths, shell);
@@ -983,4 +985,45 @@ fn opencode_native_plugin_preserves_unowned_and_modified_but_removes_unchanged_o
             _ => assert_eq!(fs::read_to_string(plugin).unwrap(), "USER_MODIFIED"),
         }
     }
+}
+
+#[test]
+fn update_keeps_ownership_of_generated_client_files() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("selected");
+    let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
+    let opencode = OpenCodeAdapter::new(home.clone(), paths.receipts.clone());
+    let adapters: [&dyn ClientAdapter; 2] = [&codex, &opencode];
+    let script = "#!/bin/sh\nif [ \"$1\" = init ]; then mkdir -p \"$XDG_CONFIG_HOME/opencode/plugins\"; echo generated > \"$XDG_CONFIG_HOME/opencode/plugins/rtk.ts\"; fi\nexit 0\n";
+    let archive = temp.path().join("rtk.tar");
+    create_test_tar(&archive, &[("rtk", script.as_bytes(), true)]);
+
+    RtkIntegration::with_archive(
+        paths.clone(),
+        shell.clone(),
+        "0.49.0",
+        "unused",
+        "sha256:old",
+    )
+    .install_from_archive(&archive, &adapters)
+    .unwrap();
+    let updated = RtkIntegration::new(paths, shell);
+    let receipt = updated.install_from_archive(&archive, &adapters).unwrap();
+    assert!(
+        receipt.clients["codex"]
+            .entry_content
+            .get("codex_guidance")
+            .is_some()
+    );
+    assert!(
+        receipt.clients["opencode"]
+            .entry_content
+            .get("opencode_plugin")
+            .is_some()
+    );
+
+    updated.uninstall(&adapters).unwrap();
+    assert!(!home.join(".codex/RTK.md").exists());
+    assert!(!home.join(".config/opencode/plugins/rtk.ts").exists());
 }

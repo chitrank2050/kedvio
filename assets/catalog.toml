@@ -110,7 +110,7 @@ install_strategy = "marketplace_plugin_install"
 id = "rtk"
 name = "RTK (Rust Token Killer)"
 description = "Filters verbose shell command output."
-version = "0.49.0"
+version = "1.4.0"
 type = "native"
 runtime = "none"
 health_check = ["rtk", "--version"]
@@ -119,8 +119,9 @@ supported_clients = ["claude_code", "codex", "opencode"]
 integration = "hook_and_instructions"
 install_strategy = "prebuilt_binary_download"
 
+# The Apache-2.0 build. The default `rtk-*` archives add a BUSL-1.1 engine Kedvio does not use.
 [tools.rtk.checksums]
-aarch64-apple-darwin = "sha256:bbbfebabb22686993a80da731aa4d5d35116fb8ae24abb00608efa028e13ae01"
+aarch64-apple-darwin = "sha256:a8914701b8b7406924b48f2427e819c79fc6e0a56c7f4ef871301cf4fe1b56cc"
 
 [tools.rtk.download_urls]
-aarch64-apple-darwin = "https://github.com/rtk-ai/rtk/releases/download/v0.49.0/rtk-aarch64-apple-darwin.tar.gz"
+aarch64-apple-darwin = "https://github.com/rtk-ai/rtk/releases/download/v1.4.0/rtk-oss-aarch64-apple-darwin.tar.gz"
