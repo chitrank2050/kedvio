@@ -7,6 +7,7 @@ use tracing::info;
 
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::state::receipt::Receipt;
 
 /// Atomically swaps a symlink to target `dest`.
 fn atomic_symlink_swap(dest: &Path, link_path: &Path) -> Result<(), KedvioError> {
@@ -92,6 +93,20 @@ pub fn current_version(paths: &KedvioPaths, tool: &str) -> Result<Option<String>
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(KedvioError::Io(e)),
     }
+}
+
+/// Returns the receipt of the installed `tool`, even when it predates the catalogue's `pinned`
+/// version because Kedvio itself was upgraded first.
+///
+/// The pinned version's receipt wins, then the active version's, then the newest retained one.
+pub fn installed_receipt(paths: &KedvioPaths, tool: &str, pinned: &str) -> Option<Receipt> {
+    let load = |version: &str| Receipt::load(&paths.receipts, tool, version).ok();
+    load(pinned)
+        .or_else(|| load(&current_version(paths, tool).ok()??))
+        .or_else(|| {
+            let versions = list_versions(paths, tool).ok()?;
+            versions.iter().rev().find_map(|version| load(version))
+        })
 }
 
 /// Swaps the `current` symlink of `tool` back to the previously retained version.

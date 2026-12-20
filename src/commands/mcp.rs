@@ -13,9 +13,9 @@ use crate::clients::{
     ClientAdapter, claude_code::ClaudeCodeAdapter, codex::CodexAdapter, detect_all_clients,
     normalize_client_id, opencode::OpenCodeAdapter, validate_client_id,
 };
+use crate::commands::rollback::installed_receipt;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::state::receipt::Receipt;
 
 /// MCP subcommand actions.
 #[derive(Debug, Clone)]
@@ -342,7 +342,7 @@ pub fn mcp_state(
     tool_id: &str,
     version: &str,
 ) -> Result<String, KedvioError> {
-    let tool_installed = Receipt::load(&paths.receipts, tool_id, version).is_ok();
+    let tool_installed = installed_receipt(paths, tool_id, version).is_some();
 
     match client_id {
         "opencode" => {
@@ -416,7 +416,7 @@ fn enable_mcp_server(
         ],
     };
 
-    let receipt = Receipt::load(&paths.receipts, tool_id, &tool_entry.version).ok();
+    let receipt = installed_receipt(paths, tool_id, &tool_entry.version);
 
     for client_id in &clients_to_update {
         match client_id.as_str() {
@@ -523,7 +523,7 @@ fn disable_mcp_server(
     };
 
     // Only an installed server can be disabled; anything else would mark absence as a choice.
-    let installed = Receipt::load(&paths.receipts, tool_id, &tool_entry.version).is_ok();
+    let installed = installed_receipt(paths, tool_id, &tool_entry.version).is_some();
     let mut retained = Vec::new();
     for client_id in &clients_to_update {
         match client_id.as_str() {

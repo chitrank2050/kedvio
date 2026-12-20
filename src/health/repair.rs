@@ -11,14 +11,13 @@ use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
 use crate::clients::ClientAdapter;
 use crate::clients::shell::ShellManager;
-use crate::commands::rollback::list_versions;
+use crate::commands::rollback::{installed_receipt, list_versions};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::DoctorReport;
 use crate::health::drift::DriftKind;
 use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::PythonRuntime;
-use crate::state::receipt::Receipt;
 
 /// An automated repair action planned by the repair engine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,6 +79,16 @@ pub fn apply_repairs(
         shell_manager.clone(),
     );
     let rtk = RtkIntegration::new(paths.clone(), shell_manager.clone());
+
+    // The installed version may predate the one this Kedvio pins.
+    let rtk_version_dir = catalog
+        .tools
+        .get("rtk")
+        .and_then(|entry| installed_receipt(paths, "rtk", &entry.version))
+        .map_or_else(
+            || rtk.version_dir(),
+            |receipt| rtk.versions_dir().join(receipt.version),
+        );
 
     for action in actions {
         info!(
@@ -194,7 +203,7 @@ pub fn apply_repairs(
             }
             "wrapper" => {
                 if action.tool_id == "rtk" {
-                    RtkIntegration::deploy_wrapper(&rtk.version_dir())?;
+                    RtkIntegration::deploy_wrapper(&rtk_version_dir)?;
                     fixed_count += 1;
                 }
             }
@@ -240,7 +249,7 @@ pub fn apply_repairs(
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
                     shell_manager.ensure_path_block(&rtk.current_symlink())?;
-                    let _ = RtkIntegration::deploy_wrapper(&rtk.version_dir());
+                    let _ = RtkIntegration::deploy_wrapper(&rtk_version_dir);
                     fixed_count += 1;
                 }
             }
@@ -262,8 +271,8 @@ pub fn apply_repairs(
                         continue;
                     }
                     if let Some(entry) = catalog.tools.get(&action.tool_id) {
-                        if let Ok(receipt) =
-                            Receipt::load(&paths.receipts, &action.tool_id, &entry.version)
+                        if let Some(receipt) =
+                            installed_receipt(paths, &action.tool_id, &entry.version)
                         {
                             if let Some(change) = receipt.clients.get(client_id) {
                                 if let Ok(mcp_entry) =

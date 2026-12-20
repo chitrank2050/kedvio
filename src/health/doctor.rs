@@ -9,12 +9,12 @@ use crate::catalog::schema::McpEntry;
 use crate::clients::ClientAdapter;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
+use crate::commands::rollback::{current_version, installed_receipt};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
 use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::{NodeRuntime, PythonRuntime};
-use crate::state::receipt::Receipt;
 
 /// Health status of a detected client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,7 +172,13 @@ pub fn diagnose(
             None => continue,
         };
 
-        let receipt_opt = Receipt::load(&paths.receipts, tool_id, &entry.version).ok();
+        let receipt_opt = installed_receipt(paths, tool_id, &entry.version);
+        let installed_version = receipt_opt.as_ref().map(|receipt| {
+            current_version(paths, tool_id)
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| receipt.version.clone())
+        });
         let is_installed = receipt_opt.is_some();
         let mut tool_has_issues = false;
         // Every client where the installed server is off, as `status` reports them.
@@ -187,6 +193,22 @@ pub fn diagnose(
         };
 
         if let Some(receipt) = receipt_opt {
+            let outdated = receipt.version != entry.version;
+            if let Some(installed) = installed_version
+                .as_ref()
+                .filter(|version| **version != entry.version)
+            {
+                issues.push(DriftIssue::new(
+                    tool_id,
+                    "version",
+                    DriftKind::Unverified,
+                    format!(
+                        "v{installed} is installed; this Kedvio uses v{}. Run `kedvio update {tool_id}`",
+                        entry.version
+                    ),
+                    false,
+                ));
+            }
             if tool_id == "ponytail"
                 && !crate::integrations::ponytail::receipt_source_is_pinned(&receipt, None)
             {
@@ -306,8 +328,10 @@ pub fn diagnose(
                         true,
                     ));
                     tool_has_issues = true;
-                } else if fs::read_to_string(&hook_path).ok().as_deref() != Some(expected.as_str())
+                } else if !outdated
+                    && fs::read_to_string(&hook_path).ok().as_deref() != Some(expected.as_str())
                 {
+                    // Updating an outdated tool rewrites its script, so only a current one is checked.
                     // The script is wholly Kedvio-generated, so any difference means it was
                     // written by an older (or different) Kedvio and must be regenerated.
                     issues.push(DriftIssue::new(
@@ -441,11 +465,7 @@ pub fn diagnose(
             id: tool_id.to_string(),
             name: entry.name.clone(),
             installed: is_installed,
-            version: if is_installed {
-                Some(entry.version.clone())
-            } else {
-                None
-            },
+            version: installed_version,
             healthy: is_installed && !tool_has_issues,
             disabled_clients,
         });

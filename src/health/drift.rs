@@ -18,7 +18,8 @@ pub enum DriftKind {
     /// Configuration was intentionally customized by the user; repair must not touch this.
     UserModified,
     /// Advisory: something could not be confirmed to work, such as recording on a client
-    /// version outside the tested list. Nothing to repair.
+    /// version outside the tested list, or a tool is older than the one this Kedvio uses.
+    /// Nothing to repair.
     Unverified,
 }
 

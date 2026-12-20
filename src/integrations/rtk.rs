@@ -14,7 +14,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::clients::{Capability, ClientAdapter, HookSpec, ShellManager};
-use crate::commands::rollback::version_order;
+use crate::commands::rollback::{installed_receipt, version_order};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::download;
@@ -433,7 +433,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             .find_map(|receipt| receipt.clients.get(client)?.entry_content.get(key).cloned())
     }
 
-    /// Recreates a missing OpenCode plugin and records its ownership in this version's receipt.
+    /// Recreates a missing OpenCode plugin and records its ownership in the installed version's receipt.
     ///
     /// Returns `false` without writing anything when the plugin already exists, RTK was not
     /// installed for OpenCode, or the installed binary cannot generate the plugin.
@@ -451,7 +451,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         let Some(plugin) = agents.parent().map(|config| config.join("plugins/rtk.ts")) else {
             return Ok(false);
         };
-        let mut receipt = Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version)?;
+        let Some(mut receipt) = installed_receipt(&self.paths, RTK_TOOL_ID, &self.version) else {
+            return Ok(false);
+        };
         let Some(change) = receipt.clients.get_mut(adapter.id()) else {
             return Ok(false);
         };
