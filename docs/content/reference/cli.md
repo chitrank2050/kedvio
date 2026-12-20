@@ -272,7 +272,7 @@ Displays aggregate local token and byte savings.
 - `--watch`, `-w`: Continuously watch savings in the interactive terminal dashboard.
 - `--json`: Formats output as machine-readable JSON. `ledger_skipped_lines` counts damaged ledger lines left out of the report, whatever its filters; it is absent when there are none. A ledger with readable events keeps its usual `ledger_status`; `corrupt` means no event could be read.
 - `--include-rtk`: Queries RTK's global command reduction summary.
-- `--include-rtk-commands`: Reads RTK's local command history read-only and lists commands within `--since`/`--until`, labelled from fixed lists of programs and subcommands only (for example `cargo test`; unknown programs show as `other`), with a ranking by tokens saved. Arguments, script names and paths are never shown or stored.
+- `--include-rtk-commands`: Reads RTK's local command history read-only and lists commands within `--since`/`--until`, labelled from fixed lists of programs and subcommands only (for example `cargo test`; unknown programs show as `other`), with a ranking by tokens saved. RTK 1.0.0 and later leave commands with more than 7,500 input tokens out of their totals. Those commands stay in the list with their recorded sizes, marked `excluded_from_totals` in JSON. They count as commands, but the ranking's token sums leave them out, as `--include-rtk` does. Arguments, script names and paths are never shown or stored.
 - `--client <CLIENT>`: Filters events by client name.
 - `--tool <TOOL>`: Filters events by tool identifier.
 - `--category <CAT>`: Filters events by command category (`cargo`, `git`, `python`, etc.).

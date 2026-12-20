@@ -22,6 +22,11 @@ const SCAN_LIMIT: usize = 200_000;
 pub const RANKING_LIMIT: usize = 25;
 /// How long a read waits for RTK to finish writing.
 const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+/// RTK's `HEADLINE_INPUT_CAP_TOKENS`: commands with more input tokens than this stay in its
+/// history but out of its totals. A command at exactly this size still counts.
+const RTK_INPUT_LIMIT: u64 = 7_500;
+/// First RTK release that applies [`RTK_INPUT_LIMIT`]; earlier ones count every command.
+const RTK_INPUT_LIMIT_SINCE: semver::Version = semver::Version::new(1, 0, 0);
 
 /// Programs a label may name. Anything else, including private tools and scripts, is `other`.
 const PROGRAMS: &[&str] = &[
@@ -229,14 +234,20 @@ pub struct RtkCommand {
     pub input_tokens: u64,
     /// RTK's estimate of tokens after filtering.
     pub output_tokens: u64,
-    /// RTK's estimate of tokens kept out of the model.
+    /// RTK's estimate of tokens kept out of the model; zero when filtering made output larger.
     pub saved_tokens: u64,
     /// How long the command ran, when RTK recorded it.
     pub duration_ms: u64,
     /// Recorded in Kedvio's private Codex sandbox database rather than RTK's own.
     pub codex_sandbox: bool,
+    /// The installed RTK leaves this command out of its totals, so the token sums in
+    /// [`RtkCommandReport::by_command`] do too. The sizes above are still the recorded ones.
+    pub excluded_from_totals: bool,
     #[serde(skip)]
     recorded: OffsetDateTime,
+    /// Savings as RTK recorded them: negative when filtering made the output larger.
+    #[serde(skip)]
+    net_saved: i64,
 }
 
 /// Totals for one label.
@@ -246,13 +257,13 @@ pub struct RtkCommandTotal {
     pub label: String,
     /// Coarse category of the label.
     pub category: &'static str,
-    /// Commands with this label.
+    /// Commands with this label, including those left out of the token sums.
     pub commands: u64,
-    /// Summed input estimate.
+    /// Summed input estimate, without commands RTK leaves out of its totals.
     pub input_tokens: u64,
-    /// Summed output estimate.
+    /// Summed output estimate, without commands RTK leaves out of its totals.
     pub output_tokens: u64,
-    /// Summed tokens saved.
+    /// Summed tokens saved, without commands RTK leaves out of its totals.
     pub saved_tokens: u64,
 }
 
@@ -324,13 +335,27 @@ fn default_database() -> Option<PathBuf> {
     Some(data.join("rtk/history.db"))
 }
 
+/// The input size above which the RTK at `binary` leaves a command out of its totals, or `None`
+/// when it counts every command or its version cannot be read. RTK applies the limit when it
+/// reports, not when it records, so the installed release decides for old rows too.
+pub fn input_limit(binary: &Path) -> Option<u64> {
+    let output = super::savings::run_rtk_command(binary, &["--version"], None)?;
+    let version = std::str::from_utf8(&output)
+        .ok()?
+        .split_whitespace()
+        .find_map(|word| semver::Version::parse(word.trim_start_matches('v')).ok())?;
+    (version >= RTK_INPUT_LIMIT_SINCE).then_some(RTK_INPUT_LIMIT)
+}
+
 /// Reads `databases` read-only and keeps commands recorded within `since..=until`
 /// (RFC 3339, inclusive). A missing or unreadable database is skipped; the report is
-/// unavailable only when none could be read.
+/// unavailable only when none could be read. Commands above `input_limit` are marked as
+/// excluded from RTK's totals; see [`input_limit`].
 pub fn load(
     databases: &[RtkDatabase],
     since: Option<&str>,
     until: Option<&str>,
+    input_limit: Option<u64>,
 ) -> RtkCommandReport {
     let bound =
         |value: Option<&str>| value.and_then(|text| OffsetDateTime::parse(text, &Rfc3339).ok());
@@ -339,7 +364,7 @@ pub fn load(
     let mut truncated = false;
     let mut commands = Vec::new();
     for database in databases {
-        if let Ok((rows, stopped)) = read_database(database, since, until) {
+        if let Ok((rows, stopped)) = read_database(database, since, until, input_limit) {
             read_any = true;
             truncated |= stopped;
             commands.extend(rows);
@@ -413,6 +438,7 @@ fn read_database(
     database: &RtkDatabase,
     since: Option<OffsetDateTime>,
     until: Option<OffsetDateTime>,
+    input_limit: Option<u64>,
 ) -> rusqlite::Result<(Vec<RtkCommand>, bool)> {
     let connection = open_read_only(&database.path)?;
     // Older RTK databases predate the duration column.
@@ -465,23 +491,29 @@ fn read_database(
         let Ok(timestamp) = at.to_offset(UtcOffset::UTC).format(&Rfc3339) else {
             continue;
         };
+        let input_tokens = count(2);
         commands.push(RtkCommand {
             timestamp,
             category: crate::metrics::command_category(&label),
             label,
-            input_tokens: count(2),
+            input_tokens,
             output_tokens: count(3),
             saved_tokens: count(4),
             duration_ms: count(5),
             codex_sandbox: database.codex_sandbox,
+            excluded_from_totals: input_limit.is_some_and(|limit| input_tokens > limit),
             recorded: at,
+            net_saved: row.get(4).unwrap_or(0),
         });
     }
     Ok((commands, false))
 }
 
+/// Sums commands per label. Like RTK's daily totals, savings are net of commands whose output
+/// grew, and a label that is negative overall shows zero.
 fn rank(commands: &[RtkCommand]) -> Vec<RtkCommandTotal> {
     let mut totals: Vec<RtkCommandTotal> = Vec::new();
+    let mut net_saved: Vec<i64> = Vec::new();
     for command in commands {
         let index = match totals.iter().position(|total| total.label == command.label) {
             Some(index) => index,
@@ -494,14 +526,21 @@ fn rank(commands: &[RtkCommand]) -> Vec<RtkCommandTotal> {
                     output_tokens: 0,
                     saved_tokens: 0,
                 });
+                net_saved.push(0);
                 totals.len() - 1
             }
         };
         let total = &mut totals[index];
         total.commands += 1;
+        if command.excluded_from_totals {
+            continue;
+        }
         total.input_tokens = total.input_tokens.saturating_add(command.input_tokens);
         total.output_tokens = total.output_tokens.saturating_add(command.output_tokens);
-        total.saved_tokens = total.saved_tokens.saturating_add(command.saved_tokens);
+        net_saved[index] = net_saved[index].saturating_add(command.net_saved);
+    }
+    for (total, net) in totals.iter_mut().zip(net_saved) {
+        total.saved_tokens = u64::try_from(net).unwrap_or(0);
     }
     totals.sort_by(|a, b| {
         b.saved_tokens

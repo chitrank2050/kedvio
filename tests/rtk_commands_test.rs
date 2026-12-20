@@ -368,3 +368,198 @@ fn commands_sort_by_instant_across_offsets_and_fractions() {
     );
     assert_eq!(window["truncated"], false);
 }
+
+/// Commands at, just over and far over RTK's 7,500-token input limit, and one whose output grew.
+const SIZED_ROWS: &[(&str, &str, i64, i64)] = &[
+    ("2026-12-01T10:00:00+00:00", "rtk git status", 7_500, 500),
+    ("2026-12-01T11:00:00+00:00", "rtk git status", 7_501, 1),
+    ("2026-12-02T08:00:00+00:00", "rtk cargo test", 10, 30),
+    ("2026-12-02T09:00:00+00:00", "rtk cargo test", 100, 40),
+    ("2026-12-02T10:00:00+00:00", "rtk grep x", 90_000, 10),
+];
+
+fn sized_database(path: &Path) {
+    small_database(path, false, &[]);
+    let connection = rusqlite::Connection::open(path).unwrap();
+    for (at, command, input, output) in SIZED_ROWS {
+        connection
+            .execute(
+                "INSERT INTO commands (timestamp, original_cmd, rtk_cmd, input_tokens, \
+                 output_tokens, saved_tokens, savings_pct) VALUES (?1, ?2, ?2, ?3, ?4, ?3 - ?4, 0)",
+                rusqlite::params![at, command, input, output],
+            )
+            .unwrap();
+    }
+}
+
+/// Installs a stand-in for the managed RTK that reports `version` and the daily totals that
+/// release would compute: with a limit, commands whose input is above it are left out.
+#[cfg(unix)]
+fn install_rtk(root: &Path, version: &str, limit: Option<i64>) {
+    use std::os::unix::fs::PermissionsExt;
+    let counted: Vec<_> = SIZED_ROWS
+        .iter()
+        .filter(|row| limit.is_none_or(|limit| row.2 <= limit))
+        .collect();
+    let totals = |rows: &[&&(&str, &str, i64, i64)]| {
+        let input: i64 = rows.iter().map(|row| row.2).sum();
+        let output: i64 = rows.iter().map(|row| row.3).sum();
+        (rows.len(), input, output, input - output)
+    };
+    let daily: Vec<_> = ["2026-12-01", "2026-12-02"]
+        .iter()
+        .map(|date| {
+            let rows: Vec<_> = counted.iter().filter(|r| r.0.starts_with(date)).collect();
+            let (commands, input, output, saved) = totals(&rows);
+            serde_json::json!({"date": date, "commands": commands, "input_tokens": input,
+                "output_tokens": output, "saved_tokens": saved})
+        })
+        .collect();
+    let (commands, input, output, saved) = totals(&counted.iter().collect::<Vec<_>>());
+    let gain = serde_json::json!({"summary": {"total_commands": commands, "total_input": input,
+        "total_output": output, "total_saved": saved, "avg_savings_pct": 50.0}, "daily": daily});
+    let directory = root.join("tools/rtk/current");
+    std::fs::create_dir_all(&directory).unwrap();
+    let binary = directory.join("rtk");
+    std::fs::write(
+        &binary,
+        format!(
+            "#!/bin/sh\ncase \"$1\" in\n  --version) echo 'rtk {version}' ;;\n  \
+             gain) echo '{gain}' ;;\n  *) exit 2 ;;\nesac\n"
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+fn sized_report(version: &str, limit: Option<i64>) -> (serde_json::Value, String) {
+    let temp = tempfile::tempdir().unwrap();
+    let database = temp.path().join("history.db");
+    sized_database(&database);
+    install_rtk(temp.path(), version, limit);
+    let report = json(&savings(
+        temp.path(),
+        Some(&database),
+        &["--json", "--include-rtk", "--include-rtk-commands"],
+    ));
+    let text = savings(temp.path(), Some(&database), &["--include-rtk-commands"]);
+    (report, String::from_utf8_lossy(&text.stdout).to_string())
+}
+
+/// The ranking must sum to RTK's daily totals, and so must the listed commands that count. A
+/// listed command never shows negative savings, so only the ranking is compared for those.
+#[cfg(unix)]
+fn assert_totals_agree(report: &serde_json::Value) {
+    let sum = |rows: &serde_json::Value, field: &str| -> u64 {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["excluded_from_totals"] != true)
+            .map(|row| row[field].as_u64().unwrap())
+            .sum()
+    };
+    let commands = &report["rtk_commands"];
+    for field in ["input_tokens", "output_tokens", "saved_tokens"] {
+        let daily = sum(&report["rtk_summary"]["daily"], field);
+        assert_eq!(sum(&commands["by_command"], field), daily, "{field}");
+        if field != "saved_tokens" {
+            assert_eq!(sum(&commands["commands"], field), daily, "{field}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn commands_over_rtks_input_limit_are_marked_and_left_out_of_token_sums() {
+    for version in ["1.0.0", "1.4.0"] {
+        let (report, text) = sized_report(version, Some(7_500));
+        assert_totals_agree(&report);
+        let commands = &report["rtk_commands"];
+        let marked: Vec<_> = commands["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                (
+                    c["input_tokens"].as_u64().unwrap(),
+                    c["excluded_from_totals"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            marked,
+            [
+                (90_000, true),
+                (100, false),
+                (10, false),
+                (7_501, true),
+                (7_500, false)
+            ],
+            "rows keep their real sizes; exactly 7,500 still counts"
+        );
+        assert_eq!(commands["total_commands"], 5);
+        let ranking = &commands["by_command"];
+        assert_eq!(ranking[0]["label"], "git status");
+        assert_eq!(ranking[0]["commands"], 2);
+        assert_eq!(ranking[0]["saved_tokens"], 7_000);
+        assert_eq!(ranking[2]["label"], "grep");
+        assert_eq!(ranking[2]["commands"], 1);
+        assert_eq!(ranking[2]["saved_tokens"], 0);
+        assert!(text.contains("7000 tokens saved"), "{text}");
+        assert!(!text.contains("89990"), "{text}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn rtk_releases_without_the_limit_exclude_nothing() {
+    for version in ["0.49.0", "0.52.0"] {
+        let (report, text) = sized_report(version, None);
+        assert_totals_agree(&report);
+        for command in report["rtk_commands"]["commands"].as_array().unwrap() {
+            assert_eq!(command["excluded_from_totals"], false, "{version}");
+        }
+        assert_eq!(report["rtk_commands"]["by_command"][0]["label"], "grep");
+        assert!(text.contains("89990 tokens saved"), "{text}");
+    }
+}
+
+#[test]
+fn an_unknown_rtk_version_excludes_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let database = temp.path().join("history.db");
+    sized_database(&database);
+    let report = json(&savings(
+        temp.path(),
+        Some(&database),
+        &["--json", "--include-rtk-commands"],
+    ));
+    for command in report["rtk_commands"]["commands"].as_array().unwrap() {
+        assert_eq!(command["excluded_from_totals"], false);
+    }
+}
+
+#[test]
+fn codex_sandbox_commands_follow_the_same_limit() {
+    use kedvio::commands::rtk_commands::{RtkDatabase, load};
+    let temp = tempfile::tempdir().unwrap();
+    let databases = [("own.db", false), ("sandbox.db", true)].map(|(name, codex_sandbox)| {
+        let path = temp.path().join(name);
+        sized_database(&path);
+        RtkDatabase {
+            path,
+            codex_sandbox,
+        }
+    });
+    let excluded = |limit, sandbox| {
+        load(&databases, None, None, limit)
+            .commands
+            .iter()
+            .filter(|c| c.codex_sandbox == sandbox && c.excluded_from_totals)
+            .count()
+    };
+    assert_eq!(excluded(Some(7_500), true), 2);
+    assert_eq!(excluded(Some(7_500), false), 2);
+    assert_eq!(excluded(None, true), 0);
+}

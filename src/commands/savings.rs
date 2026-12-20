@@ -73,6 +73,7 @@ pub fn run(
             &super::rtk_commands::databases(&binary),
             since.as_deref(),
             until.as_deref(),
+            super::rtk_commands::input_limit(&binary),
         ));
     }
     if json {
@@ -403,7 +404,11 @@ pub(crate) fn sandbox_rtk_database(_: &Path) -> Option<std::path::PathBuf> {
     None
 }
 
-fn run_rtk_command(binary: &Path, args: &[&str], database: Option<&Path>) -> Option<Vec<u8>> {
+pub(crate) fn run_rtk_command(
+    binary: &Path,
+    args: &[&str],
+    database: Option<&Path>,
+) -> Option<Vec<u8>> {
     let mut command = Command::new(binary);
     if let Some(database) = database {
         command.env("RTK_DB_PATH", database);
