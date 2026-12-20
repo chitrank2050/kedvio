@@ -384,3 +384,45 @@ async fn codebase_memory_health_check() {
     let uninstalled_integration = CodebaseMemoryIntegration::new(uninstalled_paths);
     assert!(uninstalled_integration.health_check().is_err());
 }
+
+#[test]
+fn keeping_switched_off_clients_leaves_them_off_and_records_the_new_entry() {
+    use kedvio::integrations::SwitchedOff;
+    let temp = TempDir::new().unwrap();
+    let paths = setup_env(&temp);
+    let (claude, _, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
+    let archive = temp.path().join("codebase-memory-mcp.tar");
+    create_test_tar(
+        &archive,
+        &[("codebase-memory-mcp", mock_binary_script(), true)],
+    );
+    let version = |version: &str| {
+        CodebaseMemoryIntegration::with_source(paths.clone(), version, "unused", "unused")
+    };
+    version("0.10.7")
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+    claude.disable_mcp_entry("codebase-memory").unwrap();
+    opencode.set_mcp_enabled("codebase-memory", false).unwrap();
+    let config = temp.path().join("claude_home/.claude.json");
+    let before = fs::read(&config).unwrap();
+
+    let updated = version("0.10.8").with_switched_off(SwitchedOff::Keep);
+    let receipt = updated.install_from_archive(&archive, &adapters).unwrap();
+
+    assert_eq!(fs::read(&config).unwrap(), before);
+    assert!(claude.is_mcp_disabled("codebase-memory").unwrap());
+    assert!(opencode.mcp_switched_off("codebase-memory").unwrap());
+    assert!(!codex.mcp_switched_off("codebase-memory").unwrap());
+    assert_eq!(
+        receipt.clients["claude"].entry_content,
+        serde_json::to_value(updated.mcp_entry()).unwrap()
+    );
+
+    version("0.10.8")
+        .install_from_archive(&archive, &adapters)
+        .unwrap();
+    assert!(!claude.is_mcp_disabled("codebase-memory").unwrap());
+    assert!(claude.read_mcp_entry("codebase-memory").unwrap().is_some());
+}

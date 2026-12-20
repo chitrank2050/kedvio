@@ -75,7 +75,12 @@ pub(super) fn apply(
                     result,
                     tool_plan::recipe(paths, *client, &entry)?,
                     false,
+                    intent.action.switched_off(),
                 )?;
+                let left_off = entry.integration == "mcp"
+                    && super::setup::adapter(paths, home, *client)?
+                        .is_mcp_disabled(intent.tool)
+                        .map_err(|_| Error::Recovery)?;
                 let mut receipt =
                     tools::receipt(paths, intent.tool, &entry.version)?.ok_or(Error::Recovery)?;
                 if let Some(previous) = &previous {
@@ -87,7 +92,7 @@ pub(super) fn apply(
                     }
                 }
                 receipt.save(&paths.receipts).map_err(|_| Error::Storage)?;
-                if entry.integration == "mcp" {
+                if entry.integration == "mcp" && !left_off {
                     let (_, change) = recorded(&receipt, *client).ok_or(Error::Recovery)?;
                     if tools::client_entry(home, *client, intent.tool)?
                         .and_then(|value| serde_json::to_value(value).ok())
@@ -97,7 +102,7 @@ pub(super) fn apply(
                         return Err(Error::Recovery);
                     }
                 }
-                if entry.integration != "plugin" {
+                if entry.integration != "plugin" && !left_off {
                     let refreshed = tool_plan::selected(paths, home, intent.tool)?;
                     if !refreshed
                         .clients

@@ -416,6 +416,8 @@ fn enable_mcp_server(
         ],
     };
 
+    // A tool can be updated while it is off, so the installed version's entry comes before one
+    // recorded when the client was last registered.
     let receipt = installed_receipt(paths, tool_id, &tool_entry.version);
 
     for client_id in &clients_to_update {
@@ -448,12 +450,12 @@ fn enable_mcp_server(
                     adapters.claude.sync_mcp_guidance(tool_id)?;
                     adapters.claude.clear_mcp_disablement(tool_id)?;
                     println!("  • {} is already active for Claude Code", tool_entry.name);
-                } else if let Some(saved) = adapters.claude.load_receipt(tool_id).or_else(|| {
-                    receipt
-                        .as_ref()
-                        .and_then(|r| r.clients.get("claude"))
-                        .and_then(|c| serde_json::from_value(c.entry_content.clone()).ok())
-                }) {
+                } else if let Some(saved) = receipt
+                    .as_ref()
+                    .and_then(|r| r.clients.get("claude"))
+                    .and_then(|c| serde_json::from_value(c.entry_content.clone()).ok())
+                    .or_else(|| adapters.claude.load_receipt(tool_id))
+                {
                     adapters.claude.write_mcp_entry(tool_id, &saved)?;
                     println!("  ✓ Enabled {} for Claude Code", tool_entry.name);
                 } else {
@@ -468,12 +470,12 @@ fn enable_mcp_server(
                     adapters.codex.sync_mcp_guidance(tool_id)?;
                     adapters.codex.clear_mcp_disablement(tool_id)?;
                     println!("  • {} is already active for Codex CLI", tool_entry.name);
-                } else if let Some(saved) = adapters.codex.load_receipt(tool_id).or_else(|| {
-                    receipt
-                        .as_ref()
-                        .and_then(|r| r.clients.get("codex"))
-                        .and_then(|c| serde_json::from_value(c.entry_content.clone()).ok())
-                }) {
+                } else if let Some(saved) = receipt
+                    .as_ref()
+                    .and_then(|r| r.clients.get("codex"))
+                    .and_then(|c| serde_json::from_value(c.entry_content.clone()).ok())
+                    .or_else(|| adapters.codex.load_receipt(tool_id))
+                {
                     adapters.codex.write_mcp_entry(tool_id, &saved)?;
                     println!("  ✓ Enabled {} for Codex CLI", tool_entry.name);
                 } else {

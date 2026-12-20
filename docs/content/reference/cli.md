@@ -337,6 +337,8 @@ kedvio benchmark
 
 Updates installed tools and runtimes to newly pinned catalog versions.
 
+An MCP tool that you switched off for a client stays off there, with no change to that client's registration or guidance files. `kedvio mcp enable <tool>` then registers the updated version. OpenCode keeps a switched-off server in its own config, so its entry is updated but stays `enabled: false`. If Kedvio cannot read whether a tool is switched off, the update stops before changing anything.
+
 - `[TOOL]`: Target a specific tool for update (default: all).
 - `-c`, `--check`: Check for a newer **Kedvio CLI release**, without installing. This does not check individual tools; a tool argument does not scope this release check.
 

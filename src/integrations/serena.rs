@@ -16,6 +16,7 @@ use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::integrations::SwitchedOff;
 use crate::platform;
 use crate::runtime::PythonRuntime;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
@@ -39,6 +40,7 @@ pub struct SerenaIntegration {
     python_runtime: PythonRuntime,
     version: String,
     package: String,
+    switched_off: SwitchedOff,
 }
 
 impl SerenaIntegration {
@@ -49,6 +51,7 @@ impl SerenaIntegration {
             python_runtime,
             version: DEFAULT_SERENA_VERSION.to_string(),
             package: DEFAULT_SERENA_PACKAGE.to_string(),
+            switched_off: SwitchedOff::default(),
         }
     }
 
@@ -63,7 +66,14 @@ impl SerenaIntegration {
             python_runtime,
             version: version.into(),
             package: DEFAULT_SERENA_PACKAGE.to_string(),
+            switched_off: SwitchedOff::default(),
         }
+    }
+
+    /// Chooses what happens for clients where the user switched this server off.
+    pub fn with_switched_off(mut self, switched_off: SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the root directory for Serena (`tools/serena`).
@@ -197,7 +207,7 @@ impl SerenaIntegration {
             return Err(e);
         }
 
-        let mut configured_adapters: Vec<&dyn ClientAdapter> = Vec::new();
+        let mut configured_adapters: Vec<(&dyn ClientAdapter, Option<McpEntry>)> = Vec::new();
         let mut client_changes = BTreeMap::new();
 
         for adapter in adapters {
@@ -208,9 +218,16 @@ impl SerenaIntegration {
                     context = self.context_for_client(adapter.id()),
                     "Registering Serena MCP entry with client"
                 );
-                if let Err(e) = adapter.write_mcp_entry(SERENA_TOOL_ID, &mcp) {
-                    for undo_adapter in &configured_adapters {
-                        let _ = undo_adapter.remove_mcp_entry(SERENA_TOOL_ID);
+                let previous_entry = adapter.read_mcp_entry(SERENA_TOOL_ID)?;
+                let registered = self.switched_off.register(*adapter, SERENA_TOOL_ID, &mcp);
+                if let Err(e) = registered {
+                    for (undo_adapter, previous) in configured_adapters.iter().rev() {
+                        let _ = match previous {
+                            Some(previous) => {
+                                undo_adapter.write_mcp_entry(SERENA_TOOL_ID, previous)
+                            }
+                            None => undo_adapter.remove_mcp_entry(SERENA_TOOL_ID),
+                        };
                     }
                     if let Some(ref prev) = prev_symlink_target {
                         let _ = create_atomic_symlink(prev, &self.current_symlink());
@@ -220,7 +237,9 @@ impl SerenaIntegration {
                     let _ = fs::remove_dir_all(self.version_dir());
                     return Err(e);
                 }
-                configured_adapters.push(*adapter);
+                if matches!(registered, Ok(true)) {
+                    configured_adapters.push((*adapter, previous_entry));
+                }
 
                 let entry_value = serde_json::to_value(&mcp)
                     .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
@@ -251,8 +270,11 @@ impl SerenaIntegration {
             .save(&self.paths.receipts)
             .map_err(|e| KedvioError::Other(format!("Failed to save install receipt: {e}")))
         {
-            for undo_adapter in &configured_adapters {
-                let _ = undo_adapter.remove_mcp_entry(SERENA_TOOL_ID);
+            for (undo_adapter, previous) in configured_adapters.iter().rev() {
+                let _ = match previous {
+                    Some(previous) => undo_adapter.write_mcp_entry(SERENA_TOOL_ID, previous),
+                    None => undo_adapter.remove_mcp_entry(SERENA_TOOL_ID),
+                };
             }
             if let Some(ref prev) = prev_symlink_target {
                 let _ = create_atomic_symlink(prev, &self.current_symlink());
@@ -406,8 +428,10 @@ impl SerenaIntegration {
         new_version: &str,
         adapters: &[&dyn ClientAdapter],
     ) -> Result<Receipt, KedvioError> {
+        super::check_switched_off_records(adapters, SERENA_TOOL_ID)?;
         let new_integration =
-            Self::with_version(self.paths.clone(), self.python_runtime.clone(), new_version);
+            Self::with_version(self.paths.clone(), self.python_runtime.clone(), new_version)
+                .with_switched_off(SwitchedOff::Keep);
 
         let new_venv = new_integration.venv_dir();
         self.python_runtime.create_venv_at(&new_venv)?;

@@ -57,7 +57,7 @@ kedvio manage apply --id <reviewed-id> --json
 
 The preview's `tools` array lists exact catalogue pins and marks each tool `ready` or `skipped` with a reason. Only managed, already installed tools with a newer embedded pin and intact existing registrations qualify. Missing tools, disabled integrations, and client-owned plugins are skipped. Planning records a private, expiring review; it does not download or install tools.
 
-Apply reports per-tool `updated`, `skipped`, or `failed` results. Changes after review can cause a skip. This includes shared client files changed by an earlier tool in the batch; review again to update any remaining tools. An earlier successful update is not rolled back when another tool fails. Read `manage operation --id <reviewed-id> --json` for the persisted result. Use `update-tool` for a review with explicitly selected clients.
+Apply reports per-tool `updated`, `skipped`, or `failed` results. Changes after review can cause a skip. This includes shared client files changed by an earlier tool in the batch; review again to update any remaining tools. An earlier successful update is not rolled back when another tool fails. Read `manage operation --id <reviewed-id> --json` for the persisted result. Use `update-tool` for a review with explicitly selected clients. `update-tool` and `repair-tool` leave an MCP tool off for a selected client where it is switched off; `install-tool` switches it on.
 
 ## Measurement and artifact contracts
 

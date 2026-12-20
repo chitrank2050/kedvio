@@ -17,6 +17,7 @@ use crate::clients::{Capability, ClientAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::download;
+use crate::integrations::SwitchedOff;
 use crate::platform;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 
@@ -49,6 +50,7 @@ pub struct CodebaseMemoryIntegration {
     version: String,
     url: String,
     sha256: String,
+    switched_off: SwitchedOff,
 }
 
 impl CodebaseMemoryIntegration {
@@ -59,6 +61,7 @@ impl CodebaseMemoryIntegration {
             version: DEFAULT_CODEBASE_MEMORY_VERSION.to_string(),
             url: DEFAULT_DOWNLOAD_URL.to_string(),
             sha256: DEFAULT_SHA256.to_string(),
+            switched_off: SwitchedOff::default(),
         }
     }
 
@@ -74,7 +77,14 @@ impl CodebaseMemoryIntegration {
             version: version.into(),
             url: url.into(),
             sha256: sha256.into(),
+            switched_off: SwitchedOff::default(),
         }
+    }
+
+    /// Chooses what happens for clients where the user switched this server off.
+    pub fn with_switched_off(mut self, switched_off: SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the root directory for Codebase Memory (`tools/codebase-memory`).
@@ -233,7 +243,8 @@ impl CodebaseMemoryIntegration {
                     client = adapter.id(),
                     "Registering Codebase Memory MCP entry"
                 );
-                adapter.write_mcp_entry(CODEBASE_MEMORY_TOOL_ID, &mcp)?;
+                self.switched_off
+                    .register(*adapter, CODEBASE_MEMORY_TOOL_ID, &mcp)?;
 
                 let entry_value = serde_json::to_value(&mcp)
                     .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
@@ -412,8 +423,10 @@ impl CodebaseMemoryIntegration {
         new_sha256: &str,
         adapters: &[&dyn ClientAdapter],
     ) -> Result<Receipt, KedvioError> {
+        super::check_switched_off_records(adapters, CODEBASE_MEMORY_TOOL_ID)?;
         let new_integration =
-            Self::with_source(self.paths.clone(), new_version, new_url, new_sha256);
+            Self::with_source(self.paths.clone(), new_version, new_url, new_sha256)
+                .with_switched_off(SwitchedOff::Keep);
 
         info!(
             from = %self.version,

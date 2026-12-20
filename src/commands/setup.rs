@@ -20,7 +20,7 @@ use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
     CodebaseMemoryIntegration, Context7Integration, MarkItDownIntegration, PonytailIntegration,
-    RtkIntegration, SerenaIntegration,
+    RtkIntegration, SerenaIntegration, SwitchedOff,
 };
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
@@ -529,6 +529,7 @@ async fn run_with_adapters_selected(
             &shell_manager,
             None,
             None,
+            SwitchedOff::Enable,
         )
         .await?;
         pb.finish_and_clear();
@@ -838,6 +839,7 @@ pub(crate) async fn install_tool_step(
     shell_manager: &ShellManager,
     client_executable: Option<&std::path::Path>,
     stop: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
+    switched_off: SwitchedOff,
 ) -> Result<(), KedvioError> {
     let tool = match name {
         "MarkItDown" => "markitdown",
@@ -866,15 +868,18 @@ pub(crate) async fn install_tool_step(
                 integration.install(adapters).await?;
             }
             "Context7" => {
-                let integration = Context7Integration::new(paths.clone(), node_runtime.clone());
+                let integration = Context7Integration::new(paths.clone(), node_runtime.clone())
+                    .with_switched_off(switched_off);
                 integration.install(adapters).await?;
             }
             "Serena" => {
-                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone());
+                let integration = SerenaIntegration::new(paths.clone(), python_runtime.clone())
+                    .with_switched_off(switched_off);
                 integration.install(adapters).await?;
             }
             "Codebase Memory" => {
-                let integration = CodebaseMemoryIntegration::new(paths.clone());
+                let integration =
+                    CodebaseMemoryIntegration::new(paths.clone()).with_switched_off(switched_off);
                 integration.install(adapters).await?;
             }
             "Ponytail" => {
