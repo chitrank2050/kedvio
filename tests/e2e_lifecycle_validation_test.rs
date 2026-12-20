@@ -121,7 +121,7 @@ async fn test_full_lifecycle_sequence() {
     let rtk = kedvio::integrations::rtk::RtkIntegration::new(paths.clone(), shell.clone());
     // MarkItDown, Ponytail, and RTK receipts
     for (tool_id, version) in [
-        ("markitdown", "0.1.2"),
+        ("markitdown", "0.1.10"),
         ("ponytail", "1.0.0"),
         ("rtk", "1.4.0"),
     ] {

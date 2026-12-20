@@ -25,10 +25,10 @@ use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 pub const MARKITDOWN_TOOL_ID: &str = "markitdown";
 
 /// Default pinned version for MarkItDown.
-pub const DEFAULT_MARKITDOWN_VERSION: &str = "0.1.2";
+pub const DEFAULT_MARKITDOWN_VERSION: &str = "0.1.10";
 
-/// Default pip package name for MarkItDown.
-pub const DEFAULT_MARKITDOWN_PACKAGE: &str = "markitdown";
+/// Default pip requirement for MarkItDown. Without the extras it cannot read Office or PDF files.
+pub const DEFAULT_MARKITDOWN_PACKAGE: &str = "markitdown[docx,pdf,pptx,xlsx]";
 
 /// Default smoke test timeout in seconds (Gatekeeper cold start allowance).
 pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 60;

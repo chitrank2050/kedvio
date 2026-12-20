@@ -65,7 +65,7 @@ if [ "$1" = "-m" ] && [ "$2" = "pip" ]; then
         cat << 'EOF' > "$BIN"
 #!/bin/sh
 if [ "$1" = "--version" ]; then
-    echo "markitdown 0.1.2"
+    echo "markitdown 0.1.10"
     exit 0
 fi
 echo "# Converted Document"
@@ -115,11 +115,11 @@ fn markitdown_paths_derivation() {
     assert_eq!(integration.tool_dir(), paths.tools.join("markitdown"));
     assert_eq!(
         integration.version_dir(),
-        paths.tools.join("markitdown/versions/0.1.2")
+        paths.tools.join("markitdown/versions/0.1.10")
     );
     assert_eq!(
         integration.venv_dir(),
-        paths.tools.join("markitdown/versions/0.1.2/venv")
+        paths.tools.join("markitdown/versions/0.1.10/venv")
     );
     assert_eq!(
         integration.current_symlink(),
@@ -193,13 +193,13 @@ async fn markitdown_install_and_receipt() {
 
     // Verify Receipt
     assert_eq!(receipt.tool, "markitdown");
-    assert_eq!(receipt.version, "0.1.2");
+    assert_eq!(receipt.version, "0.1.10");
     assert_eq!(receipt.clients.len(), 2);
     assert_eq!(receipt.clients["claude"].entry_type, "hook");
     assert_eq!(receipt.clients["codex"].entry_type, "instructions");
 
     // Verify receipt saved to disk
-    let loaded = Receipt::load(&paths.receipts, "markitdown", "0.1.2").unwrap();
+    let loaded = Receipt::load(&paths.receipts, "markitdown", "0.1.10").unwrap();
     assert_eq!(loaded.tool, "markitdown");
     assert_eq!(loaded.clients["claude"].entry_type, "hook");
     assert_eq!(loaded.clients["codex"].entry_type, "instructions");
@@ -555,7 +555,7 @@ async fn markitdown_update_atomic_symlink() {
     );
 
     // Old receipt removed, new receipt exists
-    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.10").is_err());
     assert!(Receipt::load(&paths.receipts, "markitdown", "0.2.0").is_ok());
 }
 
@@ -596,7 +596,7 @@ async fn markitdown_uninstall_cleans_up() {
     assert!(!profile_content.contains(&integration.venv_bin_dir().to_string_lossy().to_string()));
 
     // Verify receipt removed
-    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.2").is_err());
+    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.10").is_err());
 }
 
 /// Measures the local non-document hook fast path without imposing a timing

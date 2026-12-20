@@ -753,7 +753,7 @@ fn removing_instruction_tool_keeps_other_tool_and_custom_text() {
     let adapter = CodexAdapter::new(home.clone(), paths.receipts.clone());
     adapter.write_managed_instructions("USER_KEEP").unwrap();
     for (tool, version, body) in [
-        ("markitdown", "0.1.2", "document conversion"),
+        ("markitdown", "0.1.10", "document conversion"),
         ("rtk", "1.4.0", "token compression"),
     ] {
         let version_dir = paths.tools.join(tool).join("versions").join(version);

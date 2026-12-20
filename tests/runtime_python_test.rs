@@ -166,19 +166,19 @@ echo "Python 3.12.14"
         fs::set_permissions(&python_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let venv_dir = runtime.create_venv("markitdown", "0.1.2").unwrap();
+    let venv_dir = runtime.create_venv("markitdown", "0.1.10").unwrap();
     let expected = paths
         .tools
         .join("markitdown")
         .join("versions")
-        .join("0.1.2")
+        .join("0.1.10")
         .join("venv");
 
     assert_eq!(venv_dir, expected);
     assert!(venv_dir.join("bin").join("python3").is_file());
 
     // Second call is idempotent and succeeds without rewriting
-    let venv_second = runtime.create_venv("markitdown", "0.1.2").unwrap();
+    let venv_second = runtime.create_venv("markitdown", "0.1.10").unwrap();
     assert_eq!(venv_second, expected);
 }
 

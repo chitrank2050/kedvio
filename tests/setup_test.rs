@@ -212,7 +212,7 @@ async fn test_setup_empty_when_all_installed() {
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
 
     let all_tools = [
-        ("markitdown", "0.1.2"),
+        ("markitdown", "0.1.10"),
         ("context7", "4.0.6"),
         ("serena", "1.7.0"),
         ("codebase-memory", "0.10.8"),
