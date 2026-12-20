@@ -170,3 +170,125 @@ fn deeply_nested_and_unbalanced_values_stay_bounded() {
     }
     assert!(started.elapsed().as_secs() < 30);
 }
+
+#[test]
+fn labelled_arguments_of_a_wrapping_call_are_masked() {
+    for source in [
+        "password = SecretStr(secret_value=\"@fixture@\")\n",
+        "let token = Token(value: \"@fixture@\")\nlet name = \"kept\"\n",
+        "let password = Secret(rawValue: \"@fixture@\", label: \"kept\")\n",
+        "password = os.getenv(\"DB_PASSWORD\", default=\"@fixture@\")\n",
+        "let token = Token(kind: \"kept\", name: \"kept\", value: \"@fixture@\")\n",
+    ] {
+        assert_source(source);
+    }
+}
+
+#[test]
+fn key_types_wrap_their_argument() {
+    for source in [
+        "let api_key = ApiKey::new(\"@fixture@\");\n",
+        "private_key = PrivateKey.from(\"@fixture@\")\n",
+    ] {
+        assert_source(source);
+    }
+}
+
+#[test]
+fn wrapped_raw_strings_are_masked_to_their_own_closing_delimiter() {
+    for source in [
+        "let secret = Some(r#\"@fix\"ture@\"#); let a = \"kept\";\n",
+        "let secret = Some(br##\"@fix\"#ture@\"##); let a = \"kept\";\n",
+        "let token = Optional(#\"@fix\"ture@\"#)\nlet a = \"kept\"\n",
+    ] {
+        assert_source(source);
+    }
+}
+
+#[test]
+fn dictionary_values_are_masked_and_their_keys_kept() {
+    for source in [
+        "let secret = [\"name\": \"@one@\", \"region\": \"@two@\"]\nlet a = [\"name\": \"kept\"]\n",
+        "let secret: [String: String] = [\n    \"name\": load(\"kept\"),\n    \"region\": \"@two@\",\n]\n",
+        "const secret = [ready ? \"@one@\" : \"@two@\"];\n",
+    ] {
+        assert_source(source);
+    }
+}
+
+#[test]
+fn type_assertions_before_a_value_are_not_comparisons() {
+    for source in [
+        "const secret = <string>\"@fixture@\";\n",
+        "const secret = <Array<string>>[\"@fixture@\"];\n",
+        "const secret = kind < \"kept\";\n",
+        "const token = <Field label=\"kept\">{a}</Field>;\n",
+    ] {
+        assert_source(source);
+    }
+}
+
+#[test]
+fn an_open_parenthesis_in_a_password_keeps_the_following_lines() {
+    for source in [
+        "PASSWORD=@ab(cd@\nNAME=visible\nURL=http://x\n1) first step\n",
+        "PASSWORD=@ab(@\nNAME=visible\n1) first step\n",
+        "password = @ab(cd@\nname = visible\n1) first step\n",
+        "password = @ab(it@'s\nname = visible's)\n",
+        "token = @wrap(\n    \"one\",\n    \"two\"\n)@;\nname = \"kept\"\n",
+    ] {
+        assert_configuration(source);
+    }
+}
+
+#[test]
+fn a_secret_below_nested_sensitive_names_is_masked() {
+    for (source, expected) in [
+        (
+            "secret:\n  password:\n    fixture\nnext: kept\n",
+            "secret:\n  password:\n    \"[REDACTED_SECRET]\"\nnext: kept\n",
+        ),
+        (
+            "secret:\n  token:\n    password:\n      fixture\n",
+            "secret:\n  token:\n    password:\n      \"[REDACTED_SECRET]\"\n",
+        ),
+    ] {
+        let masked = redact_credentials(source).unwrap();
+        assert_eq!(masked, expected);
+        assert_eq!(redact_credentials(&masked).unwrap(), masked);
+    }
+}
+
+#[test]
+fn prefixed_strings_in_configuration_text_are_masked() {
+    for (source, expected) in [
+        (
+            "var password = @\"fixture one\";\n",
+            "var password = [REDACTED_SECRET];\n",
+        ),
+        (
+            "var password = @\"fix\"\"ture\";\n",
+            "var password = [REDACTED_SECRET];\n",
+        ),
+        (
+            "var password = $\"fixture\" + name;\n",
+            "var password = [REDACTED_SECRET] + name;\n",
+        ),
+        (
+            "password = b\"fixture two\"\nname = \"kept\"\n",
+            "password = [REDACTED_SECRET]\nname = \"kept\"\n",
+        ),
+        (
+            "wchar_t password = L\"fixture\";\n",
+            "wchar_t password = [REDACTED_SECRET];\n",
+        ),
+        (
+            "- 'password: b'\n- 'kept'\n",
+            "- 'password: \"[REDACTED_SECRET]\"'\n- 'kept'\n",
+        ),
+    ] {
+        let masked = redact_credentials(source).unwrap();
+        assert_eq!(masked, expected);
+        assert_eq!(redact_credentials(&masked).unwrap(), masked);
+    }
+}

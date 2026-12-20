@@ -58,15 +58,26 @@ const CALL_WINDOW: usize = 1024;
 
 /// Length of the call that starts `text`, or zero when `value` does not leave one open.
 /// Cutting a call at its first quote or comma would keep the arguments that follow.
-fn call_length(text: &str, value: &str) -> usize {
+/// A password may also contain a parenthesis, so a line ends the value unless it plainly
+/// continues, and always does so when `one_line` is set.
+fn call_length(text: &str, value: &str, one_line: bool) -> usize {
     if value.starts_with(['"', '\'']) || value.matches('(').count() <= value.matches(')').count() {
         return 0;
     }
     let mut depth = 0usize;
     let mut quote = None;
     let mut escaped = false;
+    let mut previous = b' ';
     for (index, byte) in text.bytes().enumerate().take(CALL_WINDOW) {
         match (quote, byte) {
+            (_, b'\n') => {
+                let continues = matches!(previous, b'(' | b')' | b',' | b'[' | b'{')
+                    || text[index..].trim_start().starts_with([')', '.']);
+                if one_line || quote.is_some() || !continues {
+                    return 0;
+                }
+                escaped = false;
+            }
             _ if escaped => escaped = false,
             (_, b'\\') => escaped = true,
             (Some(open), _) if byte == open => quote = None,
@@ -77,6 +88,60 @@ fn call_length(text: &str, value: &str) -> usize {
             (None, b')') => depth = depth.saturating_sub(1),
             _ => {}
         }
+        if !byte.is_ascii_whitespace() {
+            previous = byte;
+        }
+    }
+    0
+}
+
+/// Length of the string that starts `text` when `value` is only its prefix, such as `@` or
+/// `b`, or zero. Languages without source handling are read as configuration.
+fn prefixed_string_length(text: &str, value: &str) -> usize {
+    let prefix = value.to_ascii_lowercase();
+    if !matches!(
+        prefix.as_str(),
+        "@" | "$"
+            | "$@"
+            | "@$"
+            | "b"
+            | "c"
+            | "e"
+            | "f"
+            | "l"
+            | "n"
+            | "r"
+            | "u"
+            | "u8"
+            | "br"
+            | "rb"
+    ) {
+        return 0;
+    }
+    let Some(quote) = text[value.len()..]
+        .bytes()
+        .next()
+        .filter(|b| b"\"'".contains(b))
+    else {
+        return 0;
+    };
+    // Only a verbatim string keeps backslashes; doubling the quote escapes it in any of them.
+    let verbatim = prefix.contains('@');
+    let bytes = text.as_bytes();
+    let mut index = value.len() + 1;
+    while let Some(&byte) = bytes.get(index) {
+        match byte {
+            b'\r' | b'\n' => return 0,
+            b'\\' if !verbatim => index += 1,
+            _ if byte == quote => {
+                if bytes.get(index + 1) != Some(&quote) {
+                    return index + 1;
+                }
+                index += 1;
+            }
+            _ => {}
+        }
+        index += 1;
     }
     0
 }
@@ -311,9 +376,15 @@ impl Rules {
                 continue;
             }
             out.push_str(&input[cursor..start]);
-            cursor = matched
-                .end()
-                .max(start + call_length(&input[start..], value));
+            // `NAME=value` without spaces is an environment file, whose values end with the line.
+            let one_line = prefix.as_str().ends_with('=')
+                && !prefix.as_str().trim_end_matches('=').ends_with([' ', '\t']);
+            let tail = &input[start..];
+            cursor = start
+                + value
+                    .len()
+                    .max(call_length(tail, value, one_line))
+                    .max(prefixed_string_length(tail, value));
             if value.starts_with('"') {
                 out.push_str("\"[REDACTED_SECRET]\"");
             } else if value.starts_with('\'') {
@@ -429,7 +500,7 @@ impl Rules {
                 continue;
             }
             // Backticks quote code and fences in documents.
-            let in_value = values.reaches(matched.start())
+            let in_value = values.reaches(matched.start(), matched.end())
                 && !literal.starts_with('`')
                 && may_be_credential(literal);
             let name = &literal[1..literal.len() - 1];
@@ -447,27 +518,38 @@ impl Rules {
 
     /// Masks a scalar on the line after its name, when it is indented below that name.
     fn mask_next_line(&self, input: &str) -> String {
-        self.next_line
-            .replace_all(input, |caps: &Captures<'_>| {
-                let part = |index| caps.get(index).map_or("", |m| m.as_str());
-                let (indent, head, value_indent, value) = (part(1), part(2), part(3), part(4));
-                let nested = value.ends_with(':')
-                    || value.split_once('=').is_some_and(|(name, rest)| {
-                        !rest.trim_start_matches('=').is_empty()
-                            && name
-                                .chars()
-                                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-                    });
-                if value_indent.len() <= indent.len() || nested {
-                    return part(0).to_string();
-                }
-                let masked = match value.as_bytes().first() {
-                    Some(b'\'') => "'[REDACTED_SECRET]'",
-                    _ => "\"[REDACTED_SECRET]\"",
-                };
-                format!("{indent}{head}{value_indent}{masked}{}", part(5))
-            })
-            .into_owned()
+        let mut out = String::with_capacity(input.len());
+        let mut cursor = 0;
+        while let Some(caps) = self.next_line.captures_at(input, cursor) {
+            let (Some(indent), Some(value_indent), Some(value)) =
+                (caps.get(1), caps.get(3), caps.get(4))
+            else {
+                break;
+            };
+            let scalar = value.as_str();
+            let nested = scalar.ends_with(':')
+                || scalar.split_once('=').is_some_and(|(name, rest)| {
+                    !rest.trim_start_matches('=').is_empty()
+                        && name
+                            .chars()
+                            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                });
+            if value_indent.len() <= indent.len() || nested {
+                // The line may itself name a value on the line after it.
+                out.push_str(&input[cursor..value_indent.start()]);
+                cursor = value_indent.start();
+                continue;
+            }
+            out.push_str(&input[cursor..value.start()]);
+            out.push_str(if scalar.starts_with('\'') {
+                "'[REDACTED_SECRET]'"
+            } else {
+                "\"[REDACTED_SECRET]\""
+            });
+            cursor = value.end();
+        }
+        out.push_str(&input[cursor..]);
+        out
     }
 
     /// Masks the contents of a source literal, leaving its delimiters in place.
@@ -586,7 +668,8 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                 continue;
             }
             let literal = matched.as_str();
-            let in_value = values.reaches(matched.start()) && may_be_credential(literal);
+            let in_value =
+                values.reaches(matched.start(), matched.end()) && may_be_credential(literal);
             let follows_key = previous_key.is_some_and(|(end, sensitive)| {
                 sensitive && input[end..matched.start()].trim() == ":"
             });

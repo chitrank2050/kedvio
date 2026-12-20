@@ -81,7 +81,6 @@ const DESCRIPTIVE: &[&str] = &[
     "identifier",
     "injection",
     "input",
-    "key",
     "label",
     "load",
     "lookup",
@@ -105,6 +104,33 @@ const DESCRIPTIVE: &[&str] = &[
     "url",
     "var",
     "variable",
+];
+
+/// Words in an argument label that describe a wrapped value instead of holding it.
+const DESCRIPTIVE_LABELS: &[&str] = &[
+    "algorithm",
+    "alg",
+    "comment",
+    "description",
+    "desc",
+    "encoding",
+    "format",
+    "help",
+    "hint",
+    "host",
+    "id",
+    "kind",
+    "message",
+    "mode",
+    "prompt",
+    "region",
+    "scheme",
+    "scope",
+    "service",
+    "title",
+    "type",
+    "user",
+    "username",
 ];
 
 /// Words that start a declaration or branch whose colon does not introduce a value.
@@ -233,8 +259,15 @@ impl<'a> Values<'a> {
     }
 
     /// Reads the code before a literal and returns whether the literal is part of a value.
-    pub(super) fn reaches(&mut self, literal: usize) -> bool {
-        self.advance(literal);
+    pub(super) fn reaches(&mut self, start: usize, end: usize) -> bool {
+        self.advance(start);
+        // `["name": value]` is a Swift dictionary, whose keys are not part of the value.
+        if self.frame().close == Some(b']')
+            && self.frame().conditionals == 0
+            && self.input[end..].trim_start().starts_with(':')
+        {
+            return false;
+        }
         if self.frame().line_ended {
             self.end_expression();
         }
@@ -345,7 +378,9 @@ impl<'a> Values<'a> {
         // A marker such as `r` or `f` belongs to the literal it touches.
         if self.position == end
             && is_literal_prefix(word)
-            && self.input[end..].starts_with(['"', '\''])
+            && self.input[end..]
+                .trim_start_matches('#')
+                .starts_with(['"', '\''])
         {
             return;
         }
@@ -407,13 +442,17 @@ impl<'a> Values<'a> {
                 }
             }
             b'=' => {
-                let sensitive = sensitive_assignment(&self.input[..=at]);
+                let sensitive =
+                    sensitive_assignment(&self.input[..=at]) || self.labels_wrapped_value(at);
                 self.frame().start(sensitive);
             }
             b'!' | b'<' | b'>' if next == b'=' => {
                 self.position += 1;
                 self.last = Last::Comparison;
                 return;
+            }
+            b'<' if self.last == Last::Operator && self.type_assertion_end(at).is_some() => {
+                self.position = self.type_assertion_end(at).unwrap_or(self.position);
             }
             b'<' | b'>' => {
                 self.last = Last::Comparison;
@@ -425,7 +464,7 @@ impl<'a> Values<'a> {
             b'?' => self.frame().conditionals += 1,
             b':' if self.frame().conditionals > 0 => self.frame().conditionals -= 1,
             b':' => {
-                let sensitive = self.labels_value(at);
+                let sensitive = self.labels_value(at) || self.labels_wrapped_value(at);
                 self.frame().start(sensitive);
             }
             _ => {}
@@ -452,6 +491,48 @@ impl<'a> Values<'a> {
                 .unwrap_or("")
                 .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
                 .any(|word| HEADERS.contains(&word))
+    }
+
+    /// Whether the `=` or `:` at `at` follows a label inside a wrapping call or a dictionary
+    /// that is itself the value of a sensitive name.
+    fn labels_wrapped_value(&self, at: usize) -> bool {
+        let Some(frame) = self.frames.last() else {
+            return false;
+        };
+        if frame.close == Some(b']') {
+            return frame.base;
+        }
+        if frame.close != Some(b')') || !(frame.base || frame.default_second) {
+            return false;
+        }
+        let (before, label) = trailing_name(window(&self.input[..at]));
+        if label.is_empty() || !before.trim_end().ends_with(['(', ',']) {
+            return false;
+        }
+        let mut words = words(label);
+        if frame.base {
+            !words.any(|word| {
+                DESCRIPTIVE.contains(&word.as_str()) || DESCRIPTIVE_LABELS.contains(&word.as_str())
+            })
+        } else {
+            words.any(|word| word == "default" || word == "fallback")
+        }
+    }
+
+    /// Finds the end of a type assertion such as `<string>` that opens an operand at `at`.
+    fn type_assertion_end(&self, at: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (index, byte) in (at..).zip(self.input[at..].bytes().take(CALLEE_WINDOW)) {
+            match byte {
+                b'<' => depth += 1,
+                b'>' if depth == 1 => return Some(index + 1),
+                b'>' => depth -= 1,
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => {}
+                b'_' | b'.' | b',' | b' ' | b'|' | b'&' | b'[' | b']' | b':' => {}
+                _ => return None,
+            }
+        }
+        None
     }
 
     fn open_bracket(&mut self, at: usize, byte: u8) {
