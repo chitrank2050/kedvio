@@ -215,7 +215,8 @@ pub(super) fn learn_preview(
         .map_err(|_| Error::InvalidPlan)?;
     let (subjects, mut warnings) = git_subjects(&canonical, commit_count);
     let messages: Vec<_> = subjects.iter().map(String::as_str).collect();
-    let mut rules = learn::analyze_commit_messages(&messages);
+    let commands = learn::ProjectCommands::detect(&canonical);
+    let mut rules = learn::analyze_commit_messages(&messages, &commands);
     let mut aggregate = subjects.iter().map(String::len).sum::<usize>();
     for id in super::artifact_actions::recent_ids(paths, 20)? {
         let value = match super::artifact_actions::artifact(paths, &id) {
@@ -233,9 +234,9 @@ pub(super) fn learn_preview(
             warnings.push("The eight MiB analysis input limit was reached; remaining artifacts were not analyzed".into());
             break;
         }
-        rules.extend(learn::analyze_log_content(content));
+        rules.extend(learn::analyze_log_content(content, &commands));
     }
-    let rules = learn::filter_new_rules(rules, existing_text);
+    let rules = learn::filter_new_rules(rules, existing_text, &commands);
     let metadata = directory.metadata().map_err(|_| Error::Storage)?;
     let store = Store::open(paths)?;
     let id = super::storage::random_id()?;

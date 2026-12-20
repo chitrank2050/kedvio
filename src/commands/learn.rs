@@ -4,6 +4,8 @@
 //! to detect recurring failure signatures and synthesize actionable, high-impact rules
 //! into `AGENTS.md` and `CLAUDE.md`.
 
+mod project;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,6 +15,8 @@ use crate::clients::instructions::{
 use crate::config::atomic_write;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use project::ProjectCommand;
+pub use project::ProjectCommands;
 
 /// Synthesized guideline generated from failure pattern analysis.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -25,9 +29,80 @@ pub struct LearnedRule {
     pub rule_text: String,
 }
 
+/// Text around the commands in each generated rule that names them.
+const COMMAND_RULES: [(&str, &str, &str); 4] = [
+    (
+        "quality_gates",
+        "- **Quality Gates**: Always run ",
+        " before committing to prevent lint fixup cycles.",
+    ),
+    (
+        "pre_commit_tests",
+        "- **Verification**: Execute targeted tests",
+        " to verify changes locally before committing.",
+    ),
+    (
+        "fast_diagnostics",
+        "- **Fast Diagnostics**: Run fast compiler checks",
+        " frequently during implementation to catch errors early.",
+    ),
+    (
+        "rust_type_safety",
+        "- **Compiler Feedback**: Check types and borrowing",
+        " before running full builds or test suites.",
+    ),
+];
+
+/// Builds the text of a rule in [`COMMAND_RULES`] around its commands.
+fn command_rule(id: &str, commands: &str) -> LearnedRule {
+    let (start, end) = COMMAND_RULES
+        .iter()
+        .find(|rule| rule.0 == id)
+        .map_or(("", ""), |rule| (rule.1, rule.2));
+    LearnedRule {
+        id: id.to_string(),
+        reason: String::new(),
+        rule_text: format!("{start}{commands}{end}"),
+    }
+}
+
+/// Whether `line` is an earlier version of `rule` that Kedvio wrote with other commands.
+fn is_earlier_version(line: &str, rule: &LearnedRule) -> bool {
+    COMMAND_RULES.iter().any(|(id, start, end)| {
+        *id == rule.id && line.trim().starts_with(start) && line.trim().ends_with(end)
+    })
+}
+
+/// Joins commands as inline code, such as "`a`, `b` and `c`".
+fn code_list(commands: &[ProjectCommand]) -> String {
+    let mut text = String::new();
+    for (index, command) in commands.iter().enumerate() {
+        if index > 0 {
+            text.push_str(if index + 1 == commands.len() {
+                " and "
+            } else {
+                ", "
+            });
+        }
+        text.push_str(&format!("`{}`", command.text));
+    }
+    text
+}
+
+/// Formats commands as a parenthesised aside, or nothing when none is known.
+fn aside(commands: &[ProjectCommand]) -> String {
+    if commands.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", code_list(commands))
+    }
+}
+
 /// Analyzes git commit messages to identify recurring failure and fixup patterns.
+///
+/// Rules name the quality commands in `commands`, or no command where none is known.
 #[must_use]
-pub fn analyze_commit_messages(messages: &[&str]) -> Vec<LearnedRule> {
+pub fn analyze_commit_messages(messages: &[&str], commands: &ProjectCommands) -> Vec<LearnedRule> {
     let mut rules = Vec::new();
 
     let mut lint_fixups = 0;
@@ -64,35 +139,34 @@ pub fn analyze_commit_messages(messages: &[&str]) -> Vec<LearnedRule> {
     }
 
     if lint_fixups > 0 {
+        let linters = if commands.lint.is_empty() {
+            "the project's linter and formatter".to_string()
+        } else {
+            code_list(&commands.lint)
+        };
         rules.push(LearnedRule {
-            id: "quality_gates".to_string(),
             reason: format!(
                 "Detected {lint_fixups} commit(s) fixing formatting or lint issues in recent history."
             ),
-            rule_text: "- **Quality Gates**: Always run `cargo clippy --all-targets` and `cargo fmt --check` before committing to prevent lint fixup cycles."
-                .to_string(),
+            ..command_rule("quality_gates", &linters)
         });
     }
 
     if test_fixups > 0 {
         rules.push(LearnedRule {
-            id: "pre_commit_tests".to_string(),
             reason: format!(
                 "Detected {test_fixups} commit(s) addressing test regressions in recent history."
             ),
-            rule_text: "- **Verification**: Execute targeted tests (`cargo test <target>`) to verify changes locally before committing."
-                .to_string(),
+            ..command_rule("pre_commit_tests", &aside(&commands.test))
         });
     }
 
     if build_fixups > 0 {
         rules.push(LearnedRule {
-            id: "fast_diagnostics".to_string(),
             reason: format!(
                 "Detected {build_fixups} commit(s) resolving build or compiler errors."
             ),
-            rule_text: "- **Fast Diagnostics**: Run fast compiler checks (`cargo check`) frequently during implementation to catch errors early."
-                .to_string(),
+            ..command_rule("fast_diagnostics", &aside(&commands.check))
         });
     }
 
@@ -109,8 +183,10 @@ pub fn analyze_commit_messages(messages: &[&str]) -> Vec<LearnedRule> {
 }
 
 /// Analyzes tool and error log text to identify recurring runtime and tool failure patterns.
+///
+/// Logs can come from another project, so Rust errors name `cargo` only in a Cargo project.
 #[must_use]
-pub fn analyze_log_content(content: &str) -> Vec<LearnedRule> {
+pub fn analyze_log_content(content: &str, commands: &ProjectCommands) -> Vec<LearnedRule> {
     let mut rules = Vec::new();
 
     // Check for Rust compiler errors
@@ -120,11 +196,16 @@ pub fn analyze_log_content(content: &str) -> Vec<LearnedRule> {
         || content.contains("borrow of moved value")
     {
         rules.push(LearnedRule {
-            id: "rust_type_safety".to_string(),
             reason: "Detected recurring Rust type or borrow checker errors in recent logs."
                 .to_string(),
-            rule_text: "- **Compiler Feedback**: Check types and borrowing with `cargo check` before running full builds or test suites."
-                .to_string(),
+            ..command_rule(
+                "rust_type_safety",
+                if commands.cargo {
+                    " with `cargo check`"
+                } else {
+                    ""
+                },
+            )
         });
     }
 
@@ -216,9 +297,38 @@ fn resolve_target_file(specified: Option<&str>) -> PathBuf {
     }
 }
 
+/// Whether `text` names the command `stem`, and not only a longer one such as `cargo test`
+/// for `go test`. `pnpm test` runs the same script as `npm test`, so it counts.
+fn names_command(text: &str, stem: &str) -> bool {
+    text.match_indices(stem).any(|(index, _)| {
+        stem.starts_with("npm")
+            || !text[..index].ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-'))
+    })
+}
+
 /// Filters out candidate rules that are already present in existing instruction content.
+///
+/// Rules about quality commands match on the commands of this project. Without a known
+/// command only the rule's own text counts as already present.
 #[must_use]
-pub fn filter_new_rules(candidates: Vec<LearnedRule>, existing_content: &str) -> Vec<LearnedRule> {
+pub fn filter_new_rules(
+    candidates: Vec<LearnedRule>,
+    existing_content: &str,
+    commands: &ProjectCommands,
+) -> Vec<LearnedRule> {
+    // Kedvio's own paragraph on wrapping verbose output names commands only as examples.
+    let unix_content = existing_content.replace("\r\n", "\n");
+    let guidance: Vec<&str> = unix_content
+        .split("\n\n")
+        .filter(|paragraph| !paragraph.contains("verbose CLI commands"))
+        .collect();
+    let mentions_stem = |stem: &str| {
+        guidance
+            .iter()
+            .any(|paragraph| names_command(paragraph, stem))
+    };
+    let mentions =
+        |commands: &[ProjectCommand]| commands.iter().all(|command| mentions_stem(command.stem));
     let mut filtered = Vec::new();
     let mut seen_ids = std::collections::HashSet::new();
 
@@ -229,18 +339,16 @@ pub fn filter_new_rules(candidates: Vec<LearnedRule>, existing_content: &str) ->
 
         // Check if existing content already contains key distinctive phrases
         let already_present = match rule.id.as_str() {
-            "quality_gates" => {
-                existing_content.contains("cargo clippy") && existing_content.contains("cargo fmt")
+            "quality_gates" if !commands.lint.is_empty() => mentions(&commands.lint),
+            "pre_commit_tests" if !commands.test.is_empty() => {
+                mentions(&commands.test) && existing_content.contains("verify")
             }
-            "pre_commit_tests" => {
-                existing_content.contains("cargo test") && existing_content.contains("verify")
-            }
-            "fast_diagnostics" => existing_content.contains("cargo check"),
+            "fast_diagnostics" if !commands.check.is_empty() => mentions(&commands.check),
             "incremental_changes" => {
                 existing_content.contains("incremental") || existing_content.contains("surgical")
             }
-            "rust_type_safety" => {
-                existing_content.contains("cargo check") && existing_content.contains("type")
+            "rust_type_safety" if commands.cargo => {
+                mentions_stem("cargo check") && existing_content.contains("type")
             }
             "python_venv_deps" => {
                 existing_content.contains("virtualenv") || existing_content.contains("venv")
@@ -264,12 +372,20 @@ pub fn filter_new_rules(candidates: Vec<LearnedRule>, existing_content: &str) ->
 }
 
 /// Formats a list of learned rules into markdown lines for managed instructions.
+///
+/// A new rule replaces the line Kedvio generated earlier for it, so corrected commands do not
+/// stand beside the old ones. Edited lines no longer match and stay.
 #[must_use]
 pub fn format_rules_block(existing_managed: Option<&str>, new_rules: &[LearnedRule]) -> String {
     let mut body = existing_managed
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
+        .map(|body| {
+            let kept = body.lines().filter(|line| {
+                !new_rules.iter().any(|rule| is_earlier_version(line, rule))
+            });
+            kept.collect::<Vec<_>>().join("\n").trim_end().to_string()
+        })
         .unwrap_or_else(|| {
             "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).\n\nFor files over 150 lines, run `kedvio outline <path>` to inspect symbol signatures\nand line number ranges before full file read.".to_string()
         });
@@ -302,14 +418,15 @@ pub fn run(
     println!("Analyzing recent failure patterns...");
 
     // 1. Scan git history
+    let commands = ProjectCommands::detect(Path::new("."));
     let commit_messages = fetch_git_commits(commit_count);
     let commit_refs: Vec<&str> = commit_messages.iter().map(String::as_str).collect();
-    let mut candidate_rules = analyze_commit_messages(&commit_refs);
+    let mut candidate_rules = analyze_commit_messages(&commit_refs, &commands);
 
     // 2. Scan recent artifacts
     let artifact_contents = scan_recent_artifacts(paths, 10);
     for content in &artifact_contents {
-        candidate_rules.extend(analyze_log_content(content));
+        candidate_rules.extend(analyze_log_content(content, &commands));
     }
 
     // 3. Resolve target file and existing content
@@ -321,7 +438,7 @@ pub fn run(
     };
 
     // 4. Filter out rules already present
-    let new_rules = filter_new_rules(candidate_rules, &existing_content);
+    let new_rules = filter_new_rules(candidate_rules, &existing_content, &commands);
 
     if new_rules.is_empty() {
         println!("\nNo recurring failure patterns detected in recent activity.");
@@ -395,6 +512,10 @@ pub fn run(
 mod tests {
     use super::*;
 
+    fn cargo_commands() -> ProjectCommands {
+        ProjectCommands::detect(Path::new(env!("CARGO_MANIFEST_DIR")))
+    }
+
     #[test]
     fn test_analyze_commit_messages_detects_patterns() {
         let messages = vec![
@@ -405,7 +526,7 @@ mod tests {
             "fix build syntax error",
         ];
 
-        let rules = analyze_commit_messages(&messages);
+        let rules = analyze_commit_messages(&messages, &cargo_commands());
         let ids: Vec<&str> = rules.iter().map(|r| r.id.as_str()).collect();
 
         assert!(ids.contains(&"quality_gates"));
@@ -417,19 +538,19 @@ mod tests {
     #[test]
     fn test_analyze_log_content_detects_signatures() {
         let rust_log = "error[E0308]: mismatched types\nexpected u64, found usize";
-        let rules = analyze_log_content(rust_log);
+        let rules = analyze_log_content(rust_log, &cargo_commands());
         assert!(rules.iter().any(|r| r.id == "rust_type_safety"));
 
         let py_log = "Traceback:\nModuleNotFoundError: No module named 'requests'";
-        let rules = analyze_log_content(py_log);
+        let rules = analyze_log_content(py_log, &cargo_commands());
         assert!(rules.iter().any(|r| r.id == "python_venv_deps"));
 
         let node_log = "Error: Cannot find module 'express'";
-        let rules = analyze_log_content(node_log);
+        let rules = analyze_log_content(node_log, &cargo_commands());
         assert!(rules.iter().any(|r| r.id == "node_deps"));
 
         let large_log = "output\n".repeat(400);
-        let rules = analyze_log_content(&large_log);
+        let rules = analyze_log_content(&large_log, &cargo_commands());
         assert!(rules.iter().any(|r| r.id == "surgical_reads"));
     }
 
@@ -449,7 +570,7 @@ mod tests {
             },
         ];
 
-        let filtered = filter_new_rules(candidates, existing);
+        let filtered = filter_new_rules(candidates, existing, &cargo_commands());
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].id, "fast_diagnostics");
     }

@@ -22,7 +22,8 @@ AI coding agents often make the same mistake repeatedly within a session:
 
 1. **Commit Message & Diff Mining:** Inspects the last 20 git commits to identify bugfix patterns (e.g. commits starting with `fix:`, `chore:`, or containing compiler error messages).
 2. **Rule Synthesis:** Distills high-frequency failure resolutions into compact markdown bullets.
-3. **Managed Injection:** Appends synthesized rules to the managed block in `AGENTS.md` or `CLAUDE.md`.
+3. **Project Commands:** Names the lint, test and build commands of the nearest `Cargo.toml`, `Package.swift`, `package.json`, `pyproject.toml` or `go.mod`, up to the repository root. Without a recognised manifest the guidelines name no command.
+4. **Managed Injection:** Appends synthesized rules to the managed block in `AGENTS.md` or `CLAUDE.md`.
 
 ---
 
