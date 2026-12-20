@@ -1,5 +1,8 @@
 //! Bounded pattern masking; this is not a general-purpose secret detector.
+mod expression;
+
 use crate::core::error::KedvioError;
+use expression::{Values, may_be_credential};
 use regex::{Captures, Regex};
 use std::{collections::HashSet, sync::OnceLock};
 
@@ -15,6 +18,7 @@ struct Rules {
     assignments: Regex,
     triple: Regex,
     yaml_block: Regex,
+    next_line: Regex,
 }
 
 /// What the masked text is, which decides how an unquoted `name: value` reads.
@@ -49,6 +53,34 @@ fn escaped_value_end(opener: &str, body: &str) -> (usize, bool) {
     (body.len(), false)
 }
 
+/// How far a call that continues past the scalar `value` is followed.
+const CALL_WINDOW: usize = 1024;
+
+/// Length of the call that starts `text`, or zero when `value` does not leave one open.
+/// Cutting a call at its first quote or comma would keep the arguments that follow.
+fn call_length(text: &str, value: &str) -> usize {
+    if value.starts_with(['"', '\'']) || value.matches('(').count() <= value.matches(')').count() {
+        return 0;
+    }
+    let mut depth = 0usize;
+    let mut quote = None;
+    let mut escaped = false;
+    for (index, byte) in text.bytes().enumerate().take(CALL_WINDOW) {
+        match (quote, byte) {
+            _ if escaped => escaped = false,
+            (_, b'\\') => escaped = true,
+            (Some(open), _) if byte == open => quote = None,
+            (Some(_), _) => {}
+            (None, b'"' | b'\'') => quote = Some(byte),
+            (None, b'(') => depth += 1,
+            (None, b')') if depth == 1 => return index + 1,
+            (None, b')') => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    0
+}
+
 fn sensitive_key(key: &str) -> bool {
     matches!(
         key.to_ascii_lowercase().as_str(),
@@ -68,24 +100,37 @@ fn sensitive_key(key: &str) -> bool {
 
 /// Whether a literal directly after `prefix` is the value of a sensitive name.
 fn sensitive_assignment(prefix: &str) -> bool {
-    let mut start = prefix.len().saturating_sub(DECLARATION_WINDOW);
-    while !prefix.is_char_boundary(start) {
-        start += 1;
-    }
-    let prefix = strip_literal_prefix(&prefix[start..]).trim_end_matches([' ', '\t']);
+    let prefix = strip_literal_prefix(window(prefix)).trim_end_matches([' ', '\t']);
     if let Some(key) = prefix.strip_suffix(':') {
         return sensitive_key(trailing_name(key).1);
     }
-    prefix
-        .strip_suffix('=')
-        .is_some_and(|key| sensitive_key(trailing_name(key).1) || sensitive_annotation(key))
+    let Some(key) = prefix.strip_suffix('=') else {
+        return false;
+    };
+    let target = ["||", "&&", "??", "+"]
+        .iter()
+        .find_map(|operator| key.strip_suffix(operator))
+        .unwrap_or(key);
+    sensitive_key(trailing_name(target).1) || sensitive_annotation(key)
+}
+
+/// The end of `text` in which a declaration is looked for.
+fn window(text: &str) -> &str {
+    let mut start = text.len().saturating_sub(DECLARATION_WINDOW);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
 }
 
 /// Drops a byte, C or raw string marker that belongs to the literal, such as `r` or `br`.
 fn strip_literal_prefix(text: &str) -> &str {
     let rest = text.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
     let marker = text[rest.len()..].to_ascii_lowercase();
-    if matches!(marker.as_str(), "r" | "b" | "br" | "rb" | "c" | "cr") {
+    if matches!(
+        marker.as_str(),
+        "r" | "b" | "br" | "rb" | "c" | "cr" | "f" | "fr" | "rf" | "u"
+    ) {
         rest
     } else {
         text
@@ -117,11 +162,15 @@ fn sensitive_annotation(text: &str) -> bool {
         .trim_end_matches([' ', '\t'])
         .trim_end_matches(['?', '!']);
     let (before, name) = trailing_name(declared);
-    if !sensitive_key(name) {
-        return false;
-    }
+    sensitive_key(name) && annotation_allows(before)
+}
+
+/// Whether the text before `name:` leaves the colon to declare the name.
+fn annotation_allows(before: &str) -> bool {
     // `.password:` is a case pattern, `? token :` a conditional and `|token: T|` a closure.
-    if before.trim_end().ends_with(['.', '?', '|']) {
+    // `-> Token:` ends a Python signature.
+    let preceding = before.trim_end();
+    if preceding.ends_with(['.', '?', '|']) || preceding.ends_with("->") {
         return false;
     }
     let statement = before
@@ -195,6 +244,9 @@ impl Rules {
             yaml_block: Regex::new(
                 r#"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)["']?[ \t]*:[ \t]*)([|>](?:[+-][1-9]?|[1-9][+-]?)?)[ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)"#,
             )?,
+            next_line: Regex::new(
+                r##"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)["']?[ \t]*[:=][ \t]*(?:#[^\r\n]*)?\r?\n)([ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.|'')*'|[^\s"'{}\[\]()#,;&*!|>%@`\\-][^\s"'{}\[\]()#,;\\]*)([,;]?[ \t]*(?:#[^\r\n]*)?\r?)$"##,
+            )?,
         })
     }
 
@@ -202,7 +254,7 @@ impl Rules {
         let multiline = if text == Text::Code {
             input.to_owned()
         } else {
-            self.mask_multiline(input)
+            self.mask_next_line(&self.mask_multiline(input))
         };
         let input = multiline.as_str();
         let mut out = String::with_capacity(input.len());
@@ -259,13 +311,16 @@ impl Rules {
                 continue;
             }
             out.push_str(&input[cursor..start]);
-            cursor = matched.end();
+            cursor = matched
+                .end()
+                .max(start + call_length(&input[start..], value));
             if value.starts_with('"') {
                 out.push_str("\"[REDACTED_SECRET]\"");
             } else if value.starts_with('\'') {
                 out.push_str("'[REDACTED_SECRET]'");
             } else {
                 // An odd run of backslashes escapes the quote after it, so neither is the value.
+                let value = &input[start..cursor];
                 let escapes = value.len() - value.trim_end_matches('\\').len();
                 // The run that closed the key delimits its value too, whatever its length.
                 let escaped = input[cursor..].starts_with(['"', '\''])
@@ -360,6 +415,59 @@ impl Rules {
         }
         masked.push_str(rest);
         masked
+    }
+
+    /// Masks quoted parts of a value that masking the scalar after the name leaves behind.
+    fn mask_values(&self, input: &str) -> String {
+        let mut out = String::with_capacity(input.len());
+        let mut cursor = 0;
+        // Arrays are structure in configuration, so their elements stay.
+        let mut values = Values::new(input, false);
+        for matched in self.source_literals.find_iter(input) {
+            let literal = matched.as_str();
+            if literal.starts_with('#') {
+                continue;
+            }
+            // Backticks quote code and fences in documents.
+            let in_value = values.reaches(matched.start())
+                && !literal.starts_with('`')
+                && may_be_credential(literal);
+            let name = &literal[1..literal.len() - 1];
+            values.literal(matched.start(), matched.end(), sensitive_key(name));
+            if in_value {
+                let delimiter = &literal[..1];
+                out.push_str(&input[cursor..matched.start()]);
+                out.push_str(&format!("{delimiter}[REDACTED_SECRET]{delimiter}"));
+                cursor = matched.end();
+            }
+        }
+        out.push_str(&input[cursor..]);
+        out
+    }
+
+    /// Masks a scalar on the line after its name, when it is indented below that name.
+    fn mask_next_line(&self, input: &str) -> String {
+        self.next_line
+            .replace_all(input, |caps: &Captures<'_>| {
+                let part = |index| caps.get(index).map_or("", |m| m.as_str());
+                let (indent, head, value_indent, value) = (part(1), part(2), part(3), part(4));
+                let nested = value.ends_with(':')
+                    || value.split_once('=').is_some_and(|(name, rest)| {
+                        !rest.trim_start_matches('=').is_empty()
+                            && name
+                                .chars()
+                                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    });
+                if value_indent.len() <= indent.len() || nested {
+                    return part(0).to_string();
+                }
+                let masked = match value.as_bytes().first() {
+                    Some(b'\'') => "'[REDACTED_SECRET]'",
+                    _ => "\"[REDACTED_SECRET]\"",
+                };
+                format!("{indent}{head}{value_indent}{masked}{}", part(5))
+            })
+            .into_owned()
     }
 
     /// Masks the contents of a source literal, leaving its delimiters in place.
@@ -469,6 +577,7 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
         let mut search = 0;
         let mut previous_key: Option<(usize, bool)> = None;
         let mut unclosed = HashSet::new();
+        let mut values = Values::new(input, true);
         while let Some(matched) = rules.source_literals.find_at(input, search) {
             out.push_str(&input[cursor..matched.start()]);
             cursor = matched.start();
@@ -477,6 +586,7 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                 continue;
             }
             let literal = matched.as_str();
+            let in_value = values.reaches(matched.start()) && may_be_credential(literal);
             let follows_key = previous_key.is_some_and(|(end, sensitive)| {
                 sensitive && input[end..matched.start()].trim() == ":"
             });
@@ -490,12 +600,15 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                     "\""
                 };
                 let closing = format!("{quotes}{hashes}");
-                if (follows_key || sensitive_assignment(&out)) && !unclosed.contains(&closing) {
+                if (in_value || follows_key || sensitive_assignment(&out))
+                    && !unclosed.contains(&closing)
+                {
                     if let Some(end) = body.find(&closing) {
                         out.push_str(&format!("{hashes}\"[REDACTED_SECRET]\"{hashes}"));
                         cursor = matched.end() + end + closing.len();
                         search = cursor;
                         previous_key = None;
+                        values.literal(matched.start(), cursor, false);
                         continue;
                     }
                     unclosed.insert(closing);
@@ -527,12 +640,14 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
                             cursor = start + end;
                             search = cursor;
                             previous_key = None;
+                            values.masked_scalar(cursor);
                             continue;
                         }
                     }
                 }
             }
-            if follows_key || sensitive_assignment(&out) {
+            values.literal(matched.start(), matched.end(), sensitive);
+            if in_value || follows_key || sensitive_assignment(&out) {
                 let delimiter = literal.chars().next().unwrap_or('"');
                 out.push_str(&format!("{delimiter}[REDACTED_SECRET]{delimiter}"));
             } else {
@@ -550,6 +665,6 @@ fn redact(input: &str, source: bool) -> Result<String, KedvioError> {
         rules.mask(&literals, Text::Code)
     } else {
         let decoded = rules.mask_literals(&literals, 2, Text::Configuration);
-        rules.mask(&decoded, Text::Configuration)
+        rules.mask_values(&rules.mask(&decoded, Text::Configuration))
     })
 }
