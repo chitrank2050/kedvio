@@ -183,14 +183,14 @@ exit 0
         fs::set_permissions(&npm_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let dest = temp.path().join("tools/context7/versions/4.0.6");
+    let dest = temp.path().join("tools/context7/versions/4.9.15");
     runtime
-        .npm_install("@upstash/context7-mcp", "4.0.6", &dest)
+        .npm_install("@upstash/context7-mcp", "4.9.15", &dest)
         .unwrap();
 
     let installed_file = dest
         .join("node_modules")
-        .join("@upstash/context7-mcp@4.0.6")
+        .join("@upstash/context7-mcp@4.9.15")
         .join("package.json");
     assert!(installed_file.is_file());
 }
@@ -203,7 +203,7 @@ fn test_npm_install_fails_when_runtime_missing() {
 
     let dest = temp.path().join("tools/context7");
     let err = runtime
-        .npm_install("@upstash/context7-mcp", "4.0.6", &dest)
+        .npm_install("@upstash/context7-mcp", "4.9.15", &dest)
         .unwrap_err();
 
     assert!(err.to_string().contains("Node runtime is not installed"));

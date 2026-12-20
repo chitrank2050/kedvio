@@ -74,7 +74,14 @@ pub fn run_scoped(
         println!();
         match tool {
             Some(tool) => println!("No repairable issues detected for {tool}."),
-            None => println!("No repairable issues detected. Everything is healthy!"),
+            None if report.is_healthy() => {
+                println!("No repairable issues detected. Everything is healthy!");
+            }
+            None => {
+                println!(
+                    "No repairable issues detected. Run `kedvio doctor` for the remaining ones."
+                );
+            }
         }
         return Ok(());
     }

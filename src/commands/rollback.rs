@@ -7,6 +7,7 @@ use tracing::info;
 
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::state::receipt::Receipt;
 
 /// Atomically swaps a symlink to target `dest`.
 fn atomic_symlink_swap(dest: &Path, link_path: &Path) -> Result<(), KedvioError> {
@@ -42,7 +43,14 @@ fn atomic_symlink_swap(dest: &Path, link_path: &Path) -> Result<(), KedvioError>
     Ok(())
 }
 
-/// Discovers all installed version directories for a given tool.
+/// Sort key that orders versions numerically, so `0.1.10` follows `0.1.2`.
+///
+/// Names that are not semantic versions come first, in text order.
+pub(crate) fn version_order(version: &str) -> (Option<semver::Version>, String) {
+    (semver::Version::parse(version).ok(), version.to_string())
+}
+
+/// Discovers all installed version directories for a given tool, oldest first.
 ///
 /// # Errors
 ///
@@ -63,8 +71,7 @@ pub fn list_versions(paths: &KedvioPaths, tool: &str) -> Result<Vec<String>, Ked
         }
     }
 
-    // Sort versions so ordering is predictable
-    versions.sort();
+    versions.sort_by_cached_key(|version| version_order(version));
     Ok(versions)
 }
 
@@ -86,6 +93,31 @@ pub fn current_version(paths: &KedvioPaths, tool: &str) -> Result<Option<String>
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(KedvioError::Io(e)),
     }
+}
+
+/// Returns the receipt of the installed `tool`, even when it predates the catalogue's `pinned`
+/// version because Kedvio itself was upgraded first.
+///
+/// The pinned version's receipt wins, then the active version's, then the newest retained one.
+pub fn installed_receipt(paths: &KedvioPaths, tool: &str, pinned: &str) -> Option<Receipt> {
+    let load = |version: &str| {
+        Receipt::load(&paths.receipts, tool, version)
+            .ok()
+            .filter(|receipt| receipt.tool == tool && receipt.version == version)
+    };
+    load(pinned)
+        .or_else(|| load(&current_version(paths, tool).ok()??))
+        .or_else(|| {
+            let versions = list_versions(paths, tool).ok()?;
+            versions.iter().rev().find_map(|version| load(version))
+        })
+}
+
+/// Whether an update to `pinned` switched `current` but failed before recording its receipt.
+pub fn update_unfinished(paths: &KedvioPaths, tool: &str, pinned: &str) -> bool {
+    let active = current_version(paths, tool).ok().flatten();
+    active.as_deref() == Some(pinned)
+        && installed_receipt(paths, tool, pinned).is_some_and(|receipt| receipt.version != pinned)
 }
 
 /// Swaps the `current` symlink of `tool` back to the previously retained version.

@@ -118,7 +118,7 @@ fn test_existing_claude_config_preserves_user_entries_and_hooks() {
     let hook_spec = HookSpec {
         id: "rtk-hook".to_string(),
         name: "RTK Hook".to_string(),
-        version: "0.49.0".to_string(),
+        version: "1.4.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
         event: "PreToolUse".into(),
@@ -281,7 +281,7 @@ fn test_modified_config_ledger_protection() {
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![],

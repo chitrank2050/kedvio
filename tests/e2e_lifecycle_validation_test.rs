@@ -59,7 +59,7 @@ async fn test_full_lifecycle_sequence() {
 
     // 2. Simulate complete installation of tools & receipts across Claude and Codex
     let mcp_tools = [
-        ("context7", "4.0.6"),
+        ("context7", "4.9.15"),
         ("serena", "1.7.0"),
         ("codebase-memory", "0.10.8"),
     ];
@@ -121,9 +121,9 @@ async fn test_full_lifecycle_sequence() {
     let rtk = kedvio::integrations::rtk::RtkIntegration::new(paths.clone(), shell.clone());
     // MarkItDown, Ponytail, and RTK receipts
     for (tool_id, version) in [
-        ("markitdown", "0.1.2"),
+        ("markitdown", "0.1.10"),
         ("ponytail", "1.0.0"),
-        ("rtk", "0.49.0"),
+        ("rtk", "1.4.0"),
     ] {
         let tool_dir = paths.tools.join(tool_id).join("versions").join(version);
         fs::create_dir_all(&tool_dir).unwrap();
@@ -170,7 +170,7 @@ async fn test_full_lifecycle_sequence() {
     let hook_spec = HookSpec {
         id: "rtk-hook".to_string(),
         name: "RTK Hook".to_string(),
-        version: "0.49.0".to_string(),
+        version: "1.4.0".to_string(),
         client: "claude".to_string(),
         matcher: "Bash".into(),
         event: "PreToolUse".into(),

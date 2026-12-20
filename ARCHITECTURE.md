@@ -401,7 +401,7 @@ Clients always reference `tools/<tool>/current`. Updates install a new version d
 Python tools with conflicting dependencies get separate venvs:
 
 ```text
-tools/markitdown/versions/0.1.2/venv/   # MarkItDown's venv
+tools/markitdown/versions/0.1.10/venv/   # MarkItDown's venv
 tools/serena/versions/1.7.0/venv/        # Serena's venv (MUST be isolated)
 ```
 

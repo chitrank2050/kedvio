@@ -2,8 +2,7 @@
 //! while strictly preserving user customizations.
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -12,13 +11,13 @@ use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
 use crate::clients::ClientAdapter;
 use crate::clients::shell::ShellManager;
+use crate::commands::rollback::{installed_receipt, list_versions};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::DoctorReport;
 use crate::health::drift::DriftKind;
 use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::PythonRuntime;
-use crate::state::receipt::Receipt;
 
 /// An automated repair action planned by the repair engine.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,6 +60,17 @@ pub fn scope_repairs(actions: Vec<RepairAction>, tool_id: Option<&str>) -> Vec<R
     }
 }
 
+/// Counts a restored RTK client file, reporting a failure without stopping the other repairs.
+fn restored(result: Result<bool, KedvioError>) -> usize {
+    match result {
+        Ok(restored) => usize::from(restored),
+        Err(error) => {
+            eprintln!("  ⚠ [rtk] Could not restore a client file: {error}");
+            0
+        }
+    }
+}
+
 /// Executes planned repairs, returning the count of successful repairs applied.
 ///
 /// # Errors
@@ -80,6 +90,16 @@ pub fn apply_repairs(
         shell_manager.clone(),
     );
     let rtk = RtkIntegration::new(paths.clone(), shell_manager.clone());
+
+    // The installed version may predate the one this Kedvio pins.
+    let rtk_version_dir = catalog
+        .tools
+        .get("rtk")
+        .and_then(|entry| installed_receipt(paths, "rtk", &entry.version))
+        .map_or_else(
+            || rtk.version_dir(),
+            |receipt| rtk.versions_dir().join(receipt.version),
+        );
 
     for action in actions {
         info!(
@@ -185,36 +205,28 @@ pub fn apply_repairs(
         match action.component.as_str() {
             "current_symlink" => {
                 let tool_dir = paths.tools.join(&action.tool_id);
-                let versions_dir = tool_dir.join("versions");
-                if let Ok(entries) = fs::read_dir(&versions_dir) {
-                    let mut version_dirs: Vec<PathBuf> = entries
-                        .flatten()
-                        .filter(|e| e.path().is_dir())
-                        .map(|e| e.path())
-                        .collect();
-                    version_dirs.sort();
-                    if let Some(latest_version_dir) = version_dirs.last() {
-                        let current_symlink = tool_dir.join("current");
-                        create_atomic_symlink(latest_version_dir, &current_symlink)?;
-                        fixed_count += 1;
-                    }
+                let versions = list_versions(paths, &action.tool_id)?;
+                if let Some(latest) = versions.last() {
+                    let latest_version_dir = tool_dir.join("versions").join(latest);
+                    create_atomic_symlink(&latest_version_dir, &tool_dir.join("current"))?;
+                    fixed_count += 1;
                 }
             }
             "wrapper" => {
                 if action.tool_id == "rtk" {
-                    RtkIntegration::deploy_wrapper(&rtk.version_dir())?;
+                    RtkIntegration::deploy_wrapper(&rtk_version_dir)?;
                     fixed_count += 1;
                 }
             }
             "codex_rtk_md" => {
-                RtkIntegration::sync_codex_instructions();
-                fixed_count += 1;
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == "codex") {
+                    fixed_count += restored(rtk.restore_codex_guidance(*adapter));
+                }
             }
             "opencode_plugin" => {
-                let _ = Command::new(rtk.binary_path())
-                    .args(["init", "-g", "--opencode"])
-                    .status();
-                fixed_count += 1;
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
+                    fixed_count += restored(rtk.restore_opencode_plugin(*adapter));
+                }
             }
             "hook_script" => {
                 if action.tool_id == "markitdown" {
@@ -247,7 +259,7 @@ pub fn apply_repairs(
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
                     shell_manager.ensure_path_block(&rtk.current_symlink())?;
-                    let _ = RtkIntegration::deploy_wrapper(&rtk.version_dir());
+                    let _ = RtkIntegration::deploy_wrapper(&rtk_version_dir);
                     fixed_count += 1;
                 }
             }
@@ -269,8 +281,8 @@ pub fn apply_repairs(
                         continue;
                     }
                     if let Some(entry) = catalog.tools.get(&action.tool_id) {
-                        if let Ok(receipt) =
-                            Receipt::load(&paths.receipts, &action.tool_id, &entry.version)
+                        if let Some(receipt) =
+                            installed_receipt(paths, &action.tool_id, &entry.version)
                         {
                             if let Some(change) = receipt.clients.get(client_id) {
                                 if let Ok(mcp_entry) =
@@ -297,7 +309,7 @@ pub fn apply_repairs(
                     } else if action.tool_id == "rtk" {
                         adapter.write_tool_instructions("rtk", rtk.managed_instructions())?;
                         if adapter.id() == "codex" {
-                            RtkIntegration::sync_codex_instructions();
+                            restored(rtk.restore_codex_guidance(*adapter));
                         }
                         fixed_count += 1;
                     }

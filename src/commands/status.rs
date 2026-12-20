@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::load_catalog;
 use crate::commands::mcp::{McpClientAdapters, mcp_state};
+use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::state::receipt::Receipt;
 
 #[derive(Default)]
 struct ClientBuckets {
@@ -109,7 +109,7 @@ pub fn report(
 
     for tool_id in ordered_ids {
         if let Some(entry) = catalog.tools.get(tool_id) {
-            let receipt_opt = Receipt::load(&paths.receipts, tool_id, &entry.version).ok();
+            let receipt_opt = installed_receipt(paths, tool_id, &entry.version);
 
             let (installed_version, configured_clients, status) = match receipt_opt {
                 Some(receipt) => {
@@ -129,8 +129,13 @@ pub fn report(
                             _ => buckets.configured.push(client_id.clone()),
                         }
                     }
-                    let status = buckets.status();
-                    (Some(receipt.version), buckets, status)
+                    let status = if update_unfinished(paths, tool_id, &entry.version) {
+                        "degraded".to_string()
+                    } else {
+                        buckets.status()
+                    };
+                    let active = current_version(paths, tool_id).ok().flatten();
+                    (Some(active.unwrap_or(receipt.version)), buckets, status)
                 }
                 None => (None, ClientBuckets::default(), "missing".to_string()),
             };

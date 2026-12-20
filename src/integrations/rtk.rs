@@ -14,6 +14,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::clients::{Capability, ClientAdapter, HookSpec, ShellManager};
+use crate::commands::rollback::version_order;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::download;
@@ -24,7 +25,7 @@ use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 pub const RTK_TOOL_ID: &str = "rtk";
 
 /// Default pinned version for RTK.
-pub const DEFAULT_RTK_VERSION: &str = "0.49.0";
+pub const DEFAULT_RTK_VERSION: &str = "1.4.0";
 
 /// Binary name for RTK executable.
 pub const DEFAULT_BINARY_NAME: &str = "rtk";
@@ -34,11 +35,11 @@ pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
 
 /// Default prebuilt release archive URL for macOS Apple Silicon.
 pub const DEFAULT_DOWNLOAD_URL: &str =
-    "https://github.com/rtk-ai/rtk/releases/download/v0.49.0/rtk-aarch64-apple-darwin.tar.gz";
+    "https://github.com/rtk-ai/rtk/releases/download/v1.4.0/rtk-oss-aarch64-apple-darwin.tar.gz";
 
 /// Expected SHA-256 digest of the prebuilt release archive.
 pub const DEFAULT_SHA256: &str =
-    "sha256:bbbfebabb22686993a80da731aa4d5d35116fb8ae24abb00608efa028e13ae01";
+    "sha256:a8914701b8b7406924b48f2427e819c79fc6e0a56c7f4ef871301cf4fe1b56cc";
 
 /// Manages installation, updates, shell profile configuration, hooks, and removal of RTK.
 #[derive(Debug, Clone)]
@@ -342,21 +343,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         Ok(())
     }
 
-    /// Synchronizes Codex RTK instructions in `~/.codex/RTK.md`.
-    pub fn sync_codex_instructions() {
-        if let Some(base_dirs) = directories::BaseDirs::new() {
-            let codex_dir = base_dirs.home_dir().join(".codex");
-            if codex_dir.exists() {
-                let rtk_md = codex_dir.join("RTK.md");
-                let content = Self::codex_rtk_md_content();
-                if matches!(fs::symlink_metadata(&rtk_md), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
-                {
-                    let _ = crate::config::atomic_write(&rtk_md, content.as_bytes());
-                }
-            }
-        }
-    }
-
     /// Content for Codex `~/.codex/RTK.md` managed by Kedvio.
     pub fn codex_rtk_md_content() -> &'static str {
         "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
@@ -397,26 +383,168 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         self.install_from_archive(&archive_path, adapters)
     }
 
-    fn prior_client_change(&self, client: &str) -> Option<ClientChange> {
-        Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version)
-            .ok()
-            .filter(|receipt| {
-                receipt.schema_version == RECEIPT_SCHEMA_VERSION
-                    && receipt.tool == RTK_TOOL_ID
-                    && receipt.version == self.version
-                    && receipt.checksum == self.sha256
+    /// Every readable RTK receipt: this version's first, then the others from newest to oldest.
+    fn recorded_receipts(&self) -> Vec<Receipt> {
+        let Ok(entries) = fs::read_dir(&self.paths.receipts) else {
+            return Vec::new();
+        };
+        let mut receipts: Vec<Receipt> = entries
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("rtk-") && name.ends_with(".json")
             })
-            .and_then(|receipt| receipt.clients.get(client).cloned())
+            .filter_map(|entry| serde_json::from_slice(&fs::read(entry.path()).ok()?).ok())
+            .filter(|receipt: &Receipt| {
+                receipt.tool == RTK_TOOL_ID && receipt.schema_version == RECEIPT_SCHEMA_VERSION
+            })
+            .collect();
+        receipts.sort_by_cached_key(|receipt| {
+            std::cmp::Reverse((
+                receipt.version == self.version,
+                version_order(&receipt.version),
+            ))
+        });
+        receipts
     }
 
-    fn initialize_native(
-        binary: &Path,
-        home: &Path,
+    /// The latest ownership record stored under `key` for `client` by any retained version, so
+    /// files Kedvio created stay owned across updates, including one client at a time.
+    fn recorded_ownership(&self, client: &str, key: &str) -> Option<serde_json::Value> {
+        self.recorded_receipts()
+            .iter()
+            .filter(|receipt| receipt.version != self.version || receipt.checksum == self.sha256)
+            .find_map(|receipt| receipt.clients.get(client)?.entry_content.get(key).cloned())
+    }
+
+    /// The RTK file Kedvio adds to `adapter`'s configuration, when the client has one.
+    fn client_file(adapter: &dyn ClientAdapter) -> Option<PathBuf> {
+        let name = match adapter.id() {
+            "codex" => "RTK.md",
+            "opencode" => "plugins/rtk.ts",
+            _ => return None,
+        };
+        Some(adapter.instructions_file_path()?.parent()?.join(name))
+    }
+
+    /// The newest receipt that set RTK up for `client`, if its record is well formed.
+    fn client_receipt(&self, client: &str) -> Option<Receipt> {
+        self.recorded_receipts()
+            .into_iter()
+            .find(|receipt| receipt.clients.contains_key(client))
+            .filter(|receipt| receipt.clients[client].entry_content.is_object())
+    }
+
+    /// Whether RTK was set up for this client but its Codex guidance or OpenCode plugin is gone.
+    ///
+    /// Any existing path counts as present, including a broken link the user manages.
+    pub fn client_file_missing(&self, adapter: &dyn ClientAdapter) -> bool {
+        let Some(file) = Self::client_file(adapter) else {
+            return false;
+        };
+        let client_exists = adapter
+            .instructions_file_path()
+            .and_then(|path| path.parent().map(Path::is_dir))
+            .unwrap_or(false);
+        client_exists
+            && matches!(
+                fs::symlink_metadata(&file),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound
+            )
+            && self.client_receipt(adapter.id()).is_some()
+    }
+
+    /// Recreates a missing Codex `RTK.md` with its include line and records their ownership.
+    ///
+    /// Returns `false` without writing anything when the file exists or RTK was not installed
+    /// for Codex.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the guidance or the receipt cannot be read or written.
+    pub fn restore_codex_guidance(&self, adapter: &dyn ClientAdapter) -> Result<bool, KedvioError> {
+        let (Some(agents), Some(rtk_md)) =
+            (adapter.instructions_file_path(), Self::client_file(adapter))
+        else {
+            return Ok(false);
+        };
+        if !self.client_file_missing(adapter) {
+            return Ok(false);
+        }
+        let prior = self.recorded_ownership(adapter.id(), "codex_guidance");
+        let owned = Self::write_codex_guidance(&agents, &rtk_md, prior.as_ref())?;
+        self.record_ownership(adapter.id(), "codex_guidance", owned)?;
+        Ok(true)
+    }
+
+    /// Recreates a missing OpenCode plugin and records its ownership.
+    ///
+    /// Returns `false` without writing anything when the plugin exists, RTK was not installed
+    /// for OpenCode, or the installed binary cannot generate the plugin.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the plugin or the receipt cannot be read or written.
+    pub fn restore_opencode_plugin(
+        &self,
+        adapter: &dyn ClientAdapter,
+    ) -> Result<bool, KedvioError> {
+        let Some(plugin) = Self::client_file(adapter) else {
+            return Ok(false);
+        };
+        if !self.client_file_missing(adapter) {
+            return Ok(false);
+        }
+        let Some(generated) = Self::generate_opencode_plugin(&self.binary_path())? else {
+            return Ok(false);
+        };
+        // Record ownership first: a hash without a file is harmless, an unrecorded file is not.
+        self.record_ownership(
+            adapter.id(),
+            "opencode_plugin",
+            json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())}),
+        )?;
+        crate::clients::context7_guidance::write_verified(
+            &plugin,
+            &generated,
+            None,
+            &plugin.with_extension("ts.kedvio-backup"),
+        )?;
+        Ok(true)
+    }
+
+    /// Stores `owned` under `key` in the newest receipt that set RTK up for `client`.
+    fn record_ownership(
+        &self,
         client: &str,
-    ) -> Result<(std::process::Output, tempfile::TempDir), KedvioError> {
-        // Native initialization creates RTK's database schema even without a workload.
-        // Keep that incidental state ephemeral and discard inherited storage overrides.
+        key: &str,
+        owned: serde_json::Value,
+    ) -> Result<(), KedvioError> {
+        let mut receipt = self
+            .client_receipt(client)
+            .ok_or_else(|| KedvioError::Other(format!("No RTK receipt for {client}")))?;
+        if let Some(entry) = receipt
+            .clients
+            .get_mut(client)
+            .and_then(|change| change.entry_content.as_object_mut())
+        {
+            entry.insert(key.to_string(), owned);
+        }
+        receipt.save(&self.paths.receipts)?;
+        Ok(())
+    }
+
+    /// Generates RTK's OpenCode plugin in a throwaway home and returns its content.
+    ///
+    /// `rtk init` also registers hooks and guidance for other clients, creates a user filter
+    /// template and opens its history database. None of that belongs to this installation, so
+    /// only the plugin leaves the temporary directory.
+    fn generate_opencode_plugin(binary: &Path) -> Result<Option<String>, KedvioError> {
         let private = tempfile::tempdir()?;
+        let home = private.path();
+        fs::create_dir_all(home.join(".claude"))?;
+        fs::create_dir_all(home.join(".config/opencode"))?;
         let output = Command::new(binary)
             .env_clear()
             .env(
@@ -430,30 +558,73 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             .env("XDG_DATA_HOME", home.join(".local/share"))
             .env("XDG_CACHE_HOME", home.join(".cache"))
             .env("XDG_STATE_HOME", home.join(".local/state"))
-            .env("TMPDIR", private.path())
-            .env("RTK_DB_PATH", private.path().join("init.db"))
+            .env("TMPDIR", home)
+            .env("RTK_DB_PATH", home.join("init.db"))
             .env("RTK_TELEMETRY_DISABLED", "1")
             .current_dir(home)
-            .args(["init", "-g", client])
+            .args(["init", "-g", "--opencode"])
             .output()?;
-        Ok((output, private))
-    }
-
-    fn native_guidance(
-        path: &Path,
-        private: &tempfile::TempDir,
-    ) -> Result<Option<String>, KedvioError> {
-        let text = crate::clients::context7_guidance::read(path)?;
-        if text
+        if !output.status.success() {
+            return Ok(None);
+        }
+        let plugin =
+            crate::clients::context7_guidance::read(&home.join(".config/opencode/plugins/rtk.ts"))?;
+        if plugin
             .as_ref()
-            .is_some_and(|text| text.contains(private.path().to_string_lossy().as_ref()))
+            .is_some_and(|text| text.contains(home.to_string_lossy().as_ref()))
         {
             return Err(KedvioError::Other(
                 "Native RTK guidance embeds temporary initialization state; refusing ownership"
                     .into(),
             ));
         }
-        Ok(text)
+        Ok(plugin)
+    }
+
+    /// Writes Codex `RTK.md` and its include line, returning the ownership record.
+    ///
+    /// An include line that `prior` already recorded as Kedvio's stays owned.
+    fn write_codex_guidance(
+        agents: &Path,
+        rtk_md: &Path,
+        prior: Option<&serde_json::Value>,
+    ) -> Result<serde_json::Value, KedvioError> {
+        let content = Self::codex_rtk_md_content();
+        let previous = crate::clients::context7_guidance::read(agents)?;
+        crate::clients::context7_guidance::write_verified(
+            rtk_md,
+            content,
+            None,
+            &rtk_md.with_extension("md.kedvio-backup"),
+        )?;
+        let include = format!("@{}", rtk_md.display());
+        let text = previous.as_deref().unwrap_or_default();
+        let added = !text.lines().any(|line| line.trim() == include);
+        if added {
+            let separator = match text {
+                "" => "",
+                text if text.ends_with('\n') => "\n",
+                _ => "\n\n",
+            };
+            if let Err(error) = crate::clients::context7_guidance::write_verified(
+                agents,
+                &format!("{text}{separator}{include}\n"),
+                previous.as_deref(),
+                &agents.with_extension("md.kedvio-backup"),
+            ) {
+                // Without a receipt, a retry would mistake the new file for the user's.
+                let _ = fs::remove_file(rtk_md);
+                return Err(error);
+            }
+        }
+        let owned_before = prior.is_some_and(|prior| {
+            prior["include_owned"] == json!(true) && prior["include"] == json!(include)
+        });
+        Ok(json!({
+            "content": content,
+            "include": include,
+            "include_owned": added || owned_before,
+        }))
     }
 
     /// Installs RTK directly from a local archive path.
@@ -575,37 +746,13 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                         let codex = agents.parent().ok_or_else(|| {
                             KedvioError::Other("Missing Codex instructions directory".into())
                         })?;
-                        let home = codex
-                            .parent()
-                            .ok_or_else(|| KedvioError::Other("Missing Codex home".into()))?;
                         let rtk_md = codex.join("RTK.md");
                         let before = crate::clients::context7_guidance::read(&rtk_md)?;
-                        let old_agents =
-                            crate::clients::context7_guidance::read(&agents)?.unwrap_or_default();
-                        let prior = self.prior_client_change(adapter.id());
+                        let prior = self.recorded_ownership(adapter.id(), "codex_guidance");
                         if before.is_none() {
-                            let (output, private) =
-                                Self::initialize_native(&version_binary, home, "--codex")?;
-                            if output.status.success() {
-                                let native = Self::native_guidance(&rtk_md, &private)?;
-                                Self::native_guidance(&agents, &private)?;
-                                crate::clients::context7_guidance::write_verified(
-                                    &rtk_md,
-                                    Self::codex_rtk_md_content(),
-                                    native.as_deref(),
-                                    &rtk_md.with_extension("md.kedvio-backup"),
-                                )?;
-                                let include = format!("@{}", rtk_md.display());
-                                let added = !old_agents.lines().any(|line| line.trim() == include)
-                                    && crate::clients::context7_guidance::read(&agents)?
-                                        .unwrap_or_default()
-                                        .lines()
-                                        .any(|line| line.trim() == include);
-                                instruction_entry["codex_guidance"] = json!({"content":Self::codex_rtk_md_content(), "include":include, "include_owned":added});
-                            }
-                        } else if let Some(owned) = prior
-                            .and_then(|change| change.entry_content.get("codex_guidance").cloned())
-                        {
+                            instruction_entry["codex_guidance"] =
+                                Self::write_codex_guidance(&agents, &rtk_md, prior.as_ref())?;
+                        } else if let Some(owned) = prior {
                             instruction_entry["codex_guidance"] = owned;
                         }
                     }
@@ -614,23 +761,22 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                         let config = agents.parent().ok_or_else(|| {
                             KedvioError::Other("Missing OpenCode instructions directory".into())
                         })?;
-                        let home = config
-                            .parent()
-                            .and_then(Path::parent)
-                            .ok_or_else(|| KedvioError::Other("Missing OpenCode home".into()))?;
                         let plugin = config.join("plugins/rtk.ts");
                         let before = crate::clients::context7_guidance::read(&plugin)?;
                         if before.is_none() {
-                            let (output, private) =
-                                Self::initialize_native(&version_binary, home, "--opencode")?;
-                            if output.status.success() {
-                                if let Some(generated) = Self::native_guidance(&plugin, &private)? {
-                                    instruction_entry["opencode_plugin"] = json!({"sha256":download::checksum::sha256_bytes(generated.as_bytes())});
-                                }
+                            if let Some(generated) =
+                                Self::generate_opencode_plugin(&version_binary)?
+                            {
+                                crate::clients::context7_guidance::write_verified(
+                                    &plugin,
+                                    &generated,
+                                    None,
+                                    &plugin.with_extension("ts.kedvio-backup"),
+                                )?;
+                                instruction_entry["opencode_plugin"] = json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())});
                             }
-                        } else if let Some(owned) = self
-                            .prior_client_change(adapter.id())
-                            .and_then(|change| change.entry_content.get("opencode_plugin").cloned())
+                        } else if let Some(owned) =
+                            self.recorded_ownership(adapter.id(), "opencode_plugin")
                         {
                             instruction_entry["opencode_plugin"] = owned;
                         }
@@ -790,10 +936,15 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
         let hook_spec = self.hook_spec();
 
-        // Check receipt to determine what was installed
-        if let Ok(receipt) = Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version) {
+        // Every retained receipt counts: the installed version may predate the pinned one, and
+        // clients may have been set up by different versions.
+        let receipts = self.recorded_receipts();
+        if !receipts.is_empty() {
             for adapter in adapters {
-                if let Some(change) = receipt.clients.get(adapter.id()) {
+                for change in receipts
+                    .iter()
+                    .filter_map(|receipt| receipt.clients.get(adapter.id()))
+                {
                     match change.entry_type.as_str() {
                         "hook" => {
                             info!(client = adapter.id(), "Removing RTK hook");

@@ -16,7 +16,7 @@ use kedvio::commands::repair;
 use kedvio::core::paths::KedvioPaths;
 use kedvio::health::doctor::diagnose;
 use kedvio::health::drift::DriftKind;
-use kedvio::health::repair::{apply_repairs, plan_repairs, scope_repairs};
+use kedvio::health::repair::{RepairAction, apply_repairs, plan_repairs, scope_repairs};
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 use tempfile::TempDir;
 
@@ -246,6 +246,27 @@ fn test_repair_restores_symlink() {
     assert!(symlink.exists());
     let target = fs::read_link(&symlink).unwrap();
     assert!(target.ends_with("0.10.8"));
+}
+
+#[test]
+fn repair_restores_the_numerically_latest_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let tool = paths.tools.join("markitdown");
+    for version in ["0.1.2", "0.1.10"] {
+        fs::create_dir_all(tool.join("versions").join(version)).unwrap();
+    }
+    let action = RepairAction {
+        tool_id: "markitdown".into(),
+        component: "current_symlink".into(),
+        description: String::new(),
+    };
+    assert_eq!(apply_repairs(&paths, &[action], &[], &shell).unwrap(), 1);
+    assert!(
+        fs::read_link(tool.join("current"))
+            .unwrap()
+            .ends_with("0.1.10")
+    );
 }
 
 #[test]
@@ -694,7 +715,7 @@ fn scoped_repair_rewrites_stale_hook_and_leaves_other_tools_alone() {
 fn disabled_mcp_entries_are_not_repaired_but_deleted_entries_are() {
     use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
     for client in ["claude", "codex"] {
-        for (tool, version) in [("context7", "4.0.6"), ("serena", "1.7.0")] {
+        for (tool, version) in [("context7", "4.9.15"), ("serena", "1.7.0")] {
             let temp = TempDir::new().unwrap();
             let (paths, shell) = setup_env(&temp);
             let home = temp.path().join("home");
@@ -766,7 +787,7 @@ fn unreadable_mcp_state_is_reported_without_automatic_repair() {
         for adapter in [&claude as &dyn ClientAdapter, &codex] {
             // A separate tool receipt avoids replacing the other client's fixture.
             let (tool, version) = if adapter.id() == "claude" {
-                ("context7", "4.0.6")
+                ("context7", "4.9.15")
             } else {
                 ("serena", "1.7.0")
             };
@@ -902,4 +923,115 @@ fn doctor_json_lists_disabled_clients_only_when_present() {
         .find(|t| t["id"] == "serena")
         .unwrap();
     assert!(serena.get("disabled_clients").is_none());
+}
+
+#[test]
+fn a_tool_older_than_its_pin_is_reported_as_installed() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.9.0", &claude);
+
+    let check = || {
+        let report = diagnose(&paths, &adapters, &shell).unwrap();
+        let tool = report
+            .tools
+            .iter()
+            .find(|tool| tool.id == "codebase-memory")
+            .unwrap()
+            .clone();
+        assert!(tool.installed);
+        assert_eq!(tool.version.as_deref(), Some("0.9.0"));
+        let advice = report
+            .issues
+            .iter()
+            .find(|issue| issue.component == "version")
+            .unwrap();
+        assert_eq!(advice.kind, DriftKind::Unverified);
+        assert!(advice.description.contains("v0.9.0 is installed"));
+        assert!(advice.description.contains("kedvio update codebase-memory"));
+        (tool.healthy, plan_repairs(&report))
+    };
+    let (healthy, planned) = check();
+    assert!(healthy);
+    assert!(planned.is_empty());
+
+    // Drift on the older version is still found and repaired from its own receipt.
+    claude.remove_mcp_entry("codebase-memory").unwrap();
+    fs::remove_file(paths.tools.join("codebase-memory/current")).unwrap();
+    let (healthy, planned) = check();
+    assert!(!healthy);
+    assert_eq!(planned.len(), 2);
+    assert_eq!(
+        apply_repairs(&paths, &planned, &adapters, &shell).unwrap(),
+        2
+    );
+    assert!(check().0);
+    assert!(claude.read_mcp_entry("codebase-memory").unwrap().is_some());
+}
+
+#[test]
+fn doctor_reports_the_active_version_after_a_rollback() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.10.8", &claude);
+    fs::create_dir_all(paths.tools.join("codebase-memory/versions/0.9.0")).unwrap();
+    kedvio::commands::rollback::rollback_tool(&paths, "codebase-memory").unwrap();
+
+    let report = diagnose(&paths, &adapters, &shell).unwrap();
+    let tool = report
+        .tools
+        .iter()
+        .find(|tool| tool.id == "codebase-memory")
+        .unwrap();
+    assert_eq!(tool.version.as_deref(), Some("0.9.0"));
+}
+
+#[test]
+fn rtk_wrapper_repair_targets_the_installed_older_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
+    let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
+    mock_installed_mcp_tool(&paths, "rtk", "0.49.0", &claude);
+    let wrapper = paths.tools.join("rtk/versions/0.49.0/rtk");
+    fs::write(&wrapper, "#!/bin/sh\n# older wrapper\n").unwrap();
+
+    let planned: Vec<_> = plan_repairs(&diagnose(&paths, &adapters, &shell).unwrap())
+        .into_iter()
+        .filter(|action| action.component == "wrapper")
+        .collect();
+    assert_eq!(planned.len(), 1);
+    assert_eq!(
+        apply_repairs(&paths, &planned, &adapters, &shell).unwrap(),
+        1
+    );
+    assert!(
+        fs::read_to_string(wrapper)
+            .unwrap()
+            .contains("kedvio|node|sed|cat")
+    );
+}
+
+#[test]
+fn status_and_mcp_state_recognise_an_older_installed_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, _) = setup_env(&temp);
+    let home = temp.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    mock_installed_mcp_tool(&paths, "codebase-memory", "0.9.0", &claude);
+    let adapters = kedvio::commands::mcp::McpClientAdapters::with_home(home, &paths);
+    let report = kedvio::commands::status::report(&paths, &adapters).unwrap();
+    let tool = report
+        .tools
+        .iter()
+        .find(|tool| tool.id == "codebase-memory")
+        .unwrap();
+    assert_eq!(tool.status, "ok");
+    assert_eq!(tool.installed_version.as_deref(), Some("0.9.0"));
+    assert_eq!(tool.expected_version, "0.10.8");
 }

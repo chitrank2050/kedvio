@@ -31,7 +31,7 @@ CACHE_DIR="${KEDVIO_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/Library/Caches}/Kedvio}/m
 mkdir -p "$CACHE_DIR" 2>/dev/null
 
 # MarkItDown version for cache invalidation
-MARKITDOWN_VER="${KEDVIO_MARKITDOWN_VERSION:-0.1.2}"
+MARKITDOWN_VER="${KEDVIO_MARKITDOWN_VERSION:-0.1.10}"
 
 # Fail-open if file cannot be read or is a directory
 if [ -d "$FILE" ] || [ ! -r "$FILE" ]; then

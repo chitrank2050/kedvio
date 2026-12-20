@@ -85,7 +85,7 @@ fn test_context7_paths_and_mcp_entry() {
     assert_eq!(integration.tool_dir(), paths.tools.join("context7"));
     assert_eq!(
         integration.version_dir(),
-        paths.tools.join("context7/versions/4.0.6")
+        paths.tools.join("context7/versions/4.9.15")
     );
     assert_eq!(
         integration.current_symlink(),
@@ -118,11 +118,11 @@ async fn test_context7_install_creates_symlink_and_receipt() {
     let receipt = integration.install(&adapters).await.unwrap();
 
     assert_eq!(receipt.tool, "context7");
-    assert_eq!(receipt.version, "4.0.6");
+    assert_eq!(receipt.version, "4.9.15");
     assert!(receipt.clients.contains_key("claude"));
     assert!(receipt.clients.contains_key("codex"));
 
-    // Verify current symlink exists and points to versions/4.0.6
+    // Verify current symlink exists and points to versions/4.9.15
     let current = integration.current_symlink();
     assert!(current.is_symlink() || current.exists());
     assert!(integration.entrypoint_js().is_file());
@@ -137,7 +137,7 @@ async fn test_context7_install_creates_symlink_and_receipt() {
     assert!(codex_entry.is_some());
 
     // Verify saved receipt on disk
-    let loaded = Receipt::load(&paths.receipts, "context7", "4.0.6");
+    let loaded = Receipt::load(&paths.receipts, "context7", "4.9.15");
     assert!(loaded.is_ok());
     assert_eq!(loaded.unwrap().tool, "context7");
 }
@@ -163,7 +163,7 @@ async fn test_context7_uninstall_removes_mcp_and_cleans_dirs() {
     // Verify files removed
     assert!(!integration.current_symlink().exists());
     assert!(!integration.version_dir().exists());
-    assert!(Receipt::load(&paths.receipts, "context7", "4.0.6").is_err());
+    assert!(Receipt::load(&paths.receipts, "context7", "4.9.15").is_err());
 }
 
 #[tokio::test]

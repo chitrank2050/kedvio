@@ -181,6 +181,9 @@ struct RtkGainValues {
     total_output: u64,
     total_saved: u64,
     avg_savings_pct: f64,
+    /// Commands RTK recorded but leaves out of the totals above. Older releases counted them.
+    #[serde(default)]
+    oversized_excluded: u64,
 }
 
 pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
@@ -246,11 +249,19 @@ pub(crate) fn reset_rtk_statistics(binary: &Path) -> bool {
 }
 
 impl RtkGainValues {
+    /// Every command in the database, whether or not it counts towards the totals.
+    fn recorded_commands(&self) -> u64 {
+        self.total_commands.saturating_add(self.oversized_excluded)
+    }
+
     fn add(&mut self, other: &Self) {
         self.total_commands = self.total_commands.saturating_add(other.total_commands);
         self.total_input = self.total_input.saturating_add(other.total_input);
         self.total_output = self.total_output.saturating_add(other.total_output);
         self.total_saved = self.total_saved.saturating_add(other.total_saved);
+        self.oversized_excluded = self
+            .oversized_excluded
+            .saturating_add(other.oversized_excluded);
         self.avg_savings_pct = if self.total_input == 0 {
             0.0
         } else {
@@ -268,7 +279,11 @@ struct SandboxRtkCheckpoint {
 
 impl SandboxRtkCheckpoint {
     fn observe(&mut self, generation: String, summary: RtkGainValues) {
-        if self.generation != generation || summary.total_commands < self.current.total_commands {
+        // Compare recorded commands: an RTK release that excludes oversized output lowers the
+        // totals of the same database, which is not a reset.
+        if self.generation != generation
+            || summary.recorded_commands() < self.current.recorded_commands()
+        {
             self.previous.add(&self.current);
         }
         self.generation = generation;
@@ -1135,6 +1150,36 @@ mod sandbox_checkpoint_tests {
         let saved = serde_json::to_vec(&checkpoint)?;
         let restored: SandboxRtkCheckpoint = serde_json::from_slice(&saved)?;
         assert_eq!(restored.total().total_commands, 7);
+        Ok(())
+    }
+
+    #[test]
+    fn excluding_oversized_commands_is_not_a_database_reset() -> serde_json::Result<()> {
+        // A checkpoint written before RTK reported `oversized_excluded`.
+        let mut checkpoint: SandboxRtkCheckpoint = serde_json::from_str(
+            r#"{"generation":"one","previous":{"total_commands":0,"total_input":0,"total_output":0,"total_saved":0,"avg_savings_pct":0.0},"current":{"total_commands":11,"total_input":500330,"total_output":1226,"total_saved":499104,"avg_savings_pct":99.7}}"#,
+        )?;
+        let after_upgrade = RtkGainValues {
+            total_commands: 10,
+            total_input: 330,
+            total_output: 226,
+            total_saved: 104,
+            avg_savings_pct: 31.5,
+            oversized_excluded: 1,
+        };
+        checkpoint.observe("one".into(), after_upgrade);
+        assert_eq!(checkpoint.total().total_commands, 10);
+        assert_eq!(checkpoint.total().total_saved, 104);
+
+        // Fewer recorded commands in the same file still means RTK's history was reset.
+        checkpoint.observe(
+            "one".into(),
+            RtkGainValues {
+                total_commands: 2,
+                ..Default::default()
+            },
+        );
+        assert_eq!(checkpoint.total().total_commands, 12);
         Ok(())
     }
 

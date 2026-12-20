@@ -29,7 +29,7 @@ use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 pub const CONTEXT7_TOOL_ID: &str = "context7";
 
 /// Default pinned version for Context7.
-pub const DEFAULT_CONTEXT7_VERSION: &str = "4.0.6";
+pub const DEFAULT_CONTEXT7_VERSION: &str = "4.9.15";
 
 /// Default npm package name for Context7.
 pub const DEFAULT_CONTEXT7_PACKAGE: &str = "@upstash/context7-mcp";

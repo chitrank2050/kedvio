@@ -111,3 +111,37 @@ fn linter_forbids_latest_anywhere() {
         catalog::CATALOG_SOURCE.find(needle).unwrap()
     );
 }
+
+#[test]
+fn installers_use_the_catalogued_packages_and_versions() {
+    use kedvio::integrations::{context7, markitdown, serena};
+    let catalog = catalog::load_catalog().expect("catalog should parse");
+    let python = |id: &str| {
+        let tool = &catalog.tools[id];
+        let options = tool.python.as_ref().expect("python options");
+        (options.pip_package.as_str(), tool.version.as_str())
+    };
+    assert_eq!(
+        python("markitdown"),
+        (
+            markitdown::DEFAULT_MARKITDOWN_PACKAGE,
+            markitdown::DEFAULT_MARKITDOWN_VERSION
+        )
+    );
+    assert_eq!(
+        python("serena"),
+        (
+            serena::DEFAULT_SERENA_PACKAGE,
+            serena::DEFAULT_SERENA_VERSION
+        )
+    );
+    let tool = &catalog.tools["context7"];
+    let options = tool.node.as_ref().expect("node options");
+    assert_eq!(
+        (options.npm_package.as_str(), tool.version.as_str()),
+        (
+            context7::DEFAULT_CONTEXT7_PACKAGE,
+            context7::DEFAULT_CONTEXT7_VERSION
+        )
+    );
+}

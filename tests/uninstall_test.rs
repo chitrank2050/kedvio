@@ -61,14 +61,14 @@ fn test_uninstall_dry_run_leaves_files_untouched() {
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &desktop, &codex, &opencode];
 
     // Create mock tool, runtime, and receipt
-    let tool_dir = paths.tools.join("context7/versions/4.0.6");
+    let tool_dir = paths.tools.join("context7/versions/4.9.15");
     fs::create_dir_all(&tool_dir).unwrap();
-    fs::write(tool_dir.join("marker"), "v4.0.6").unwrap();
+    fs::write(tool_dir.join("marker"), "v4.9.15").unwrap();
 
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
@@ -269,7 +269,7 @@ fn test_uninstall_preserves_user_customized_config() {
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
@@ -322,7 +322,7 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
     fs::write(paths.cache.join("retained-cache"), "retained data").unwrap();
 
     // Seed a tool installation and receipt
-    let tool_dir = paths.tools.join("context7/versions/4.0.6");
+    let tool_dir = paths.tools.join("context7/versions/4.9.15");
     fs::create_dir_all(&tool_dir).unwrap();
     let mut clients = BTreeMap::new();
     clients.insert(
@@ -336,7 +336,7 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
@@ -358,7 +358,7 @@ fn test_uninstall_partial_failure_retains_receipt_and_reports_error() {
     );
 
     // The receipt for context7 MUST be retained on disk for safe later cleanup/recovery
-    let loaded = Receipt::load(&paths.receipts, "context7", "4.0.6");
+    let loaded = Receipt::load(&paths.receipts, "context7", "4.9.15");
     assert!(
         loaded.is_ok(),
         "Receipt must be retained when cleanup fails"
