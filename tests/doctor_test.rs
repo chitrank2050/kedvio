@@ -16,7 +16,7 @@ use kedvio::commands::repair;
 use kedvio::core::paths::KedvioPaths;
 use kedvio::health::doctor::diagnose;
 use kedvio::health::drift::DriftKind;
-use kedvio::health::repair::{apply_repairs, plan_repairs, scope_repairs};
+use kedvio::health::repair::{RepairAction, apply_repairs, plan_repairs, scope_repairs};
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 use tempfile::TempDir;
 
@@ -246,6 +246,27 @@ fn test_repair_restores_symlink() {
     assert!(symlink.exists());
     let target = fs::read_link(&symlink).unwrap();
     assert!(target.ends_with("0.10.8"));
+}
+
+#[test]
+fn repair_restores_the_numerically_latest_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let tool = paths.tools.join("markitdown");
+    for version in ["0.1.2", "0.1.10"] {
+        fs::create_dir_all(tool.join("versions").join(version)).unwrap();
+    }
+    let action = RepairAction {
+        tool_id: "markitdown".into(),
+        component: "current_symlink".into(),
+        description: String::new(),
+    };
+    assert_eq!(apply_repairs(&paths, &[action], &[], &shell).unwrap(), 1);
+    assert!(
+        fs::read_link(tool.join("current"))
+            .unwrap()
+            .ends_with("0.1.10")
+    );
 }
 
 #[test]

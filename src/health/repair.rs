@@ -2,8 +2,7 @@
 //! while strictly preserving user customizations.
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -12,6 +11,7 @@ use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
 use crate::clients::ClientAdapter;
 use crate::clients::shell::ShellManager;
+use crate::commands::rollback::list_versions;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::DoctorReport;
@@ -185,19 +185,11 @@ pub fn apply_repairs(
         match action.component.as_str() {
             "current_symlink" => {
                 let tool_dir = paths.tools.join(&action.tool_id);
-                let versions_dir = tool_dir.join("versions");
-                if let Ok(entries) = fs::read_dir(&versions_dir) {
-                    let mut version_dirs: Vec<PathBuf> = entries
-                        .flatten()
-                        .filter(|e| e.path().is_dir())
-                        .map(|e| e.path())
-                        .collect();
-                    version_dirs.sort();
-                    if let Some(latest_version_dir) = version_dirs.last() {
-                        let current_symlink = tool_dir.join("current");
-                        create_atomic_symlink(latest_version_dir, &current_symlink)?;
-                        fixed_count += 1;
-                    }
+                let versions = list_versions(paths, &action.tool_id)?;
+                if let Some(latest) = versions.last() {
+                    let latest_version_dir = tool_dir.join("versions").join(latest);
+                    create_atomic_symlink(&latest_version_dir, &tool_dir.join("current"))?;
+                    fixed_count += 1;
                 }
             }
             "wrapper" => {
@@ -211,10 +203,11 @@ pub fn apply_repairs(
                 fixed_count += 1;
             }
             "opencode_plugin" => {
-                let _ = Command::new(rtk.binary_path())
-                    .args(["init", "-g", "--opencode"])
-                    .status();
-                fixed_count += 1;
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
+                    if rtk.restore_opencode_plugin(*adapter)? {
+                        fixed_count += 1;
+                    }
+                }
             }
             "hook_script" => {
                 if action.tool_id == "markitdown" {

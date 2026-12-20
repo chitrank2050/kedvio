@@ -42,7 +42,14 @@ fn atomic_symlink_swap(dest: &Path, link_path: &Path) -> Result<(), KedvioError>
     Ok(())
 }
 
-/// Discovers all installed version directories for a given tool.
+/// Sort key that orders versions numerically, so `0.1.10` follows `0.1.2`.
+///
+/// Names that are not semantic versions come first, in text order.
+pub(crate) fn version_order(version: &str) -> (Option<semver::Version>, String) {
+    (semver::Version::parse(version).ok(), version.to_string())
+}
+
+/// Discovers all installed version directories for a given tool, oldest first.
 ///
 /// # Errors
 ///
@@ -63,8 +70,7 @@ pub fn list_versions(paths: &KedvioPaths, tool: &str) -> Result<Vec<String>, Ked
         }
     }
 
-    // Sort versions so ordering is predictable
-    versions.sort();
+    versions.sort_by_cached_key(|version| version_order(version));
     Ok(versions)
 }
 

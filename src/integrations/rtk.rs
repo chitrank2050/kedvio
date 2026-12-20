@@ -14,6 +14,7 @@ use serde_json::json;
 use tracing::info;
 
 use crate::clients::{Capability, ClientAdapter, HookSpec, ShellManager};
+use crate::commands::rollback::version_order;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::download;
@@ -48,16 +49,12 @@ pub struct RtkIntegration {
     version: String,
     url: String,
     sha256: String,
-    /// Version that was active when this manager was created.
-    previous_version: Option<String>,
 }
 
 impl RtkIntegration {
     /// Creates an RTK integration manager with default pinned release and checksum.
     pub fn new(paths: KedvioPaths, shell_manager: ShellManager) -> Self {
-        let previous_version = active_version(&paths);
         Self {
-            previous_version,
             paths,
             shell_manager,
             version: DEFAULT_RTK_VERSION.to_string(),
@@ -74,9 +71,7 @@ impl RtkIntegration {
         url: impl Into<String>,
         sha256: impl Into<String>,
     ) -> Self {
-        let previous_version = active_version(&paths);
         Self {
-            previous_version,
             paths,
             shell_manager,
             version: version.into(),
@@ -403,21 +398,80 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         self.install_from_archive(&archive_path, adapters)
     }
 
-    /// The latest recorded change for `client`: this version's receipt, else the active version's,
-    /// so files Kedvio created stay owned across an update.
-    fn prior_client_change(&self, client: &str) -> Option<ClientChange> {
-        let change = |version: &str| {
-            Receipt::load(&self.paths.receipts, RTK_TOOL_ID, version)
-                .ok()
-                .filter(|receipt| {
-                    receipt.schema_version == RECEIPT_SCHEMA_VERSION
-                        && receipt.tool == RTK_TOOL_ID
-                        && receipt.version == version
-                        && (version != self.version || receipt.checksum == self.sha256)
-                })
-                .and_then(|receipt| receipt.clients.get(client).cloned())
+    /// Every readable RTK receipt: this version's first, then the others from newest to oldest.
+    fn recorded_receipts(&self) -> Vec<Receipt> {
+        let Ok(entries) = fs::read_dir(&self.paths.receipts) else {
+            return Vec::new();
         };
-        change(&self.version).or_else(|| change(self.previous_version.as_deref()?))
+        let mut receipts: Vec<Receipt> = entries
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with("rtk-") && name.ends_with(".json")
+            })
+            .filter_map(|entry| serde_json::from_slice(&fs::read(entry.path()).ok()?).ok())
+            .filter(|receipt: &Receipt| {
+                receipt.tool == RTK_TOOL_ID && receipt.schema_version == RECEIPT_SCHEMA_VERSION
+            })
+            .collect();
+        receipts.sort_by_cached_key(|receipt| {
+            std::cmp::Reverse((
+                receipt.version == self.version,
+                version_order(&receipt.version),
+            ))
+        });
+        receipts
+    }
+
+    /// The latest ownership record stored under `key` for `client` by any retained version, so
+    /// files Kedvio created stay owned across updates, including one client at a time.
+    fn recorded_ownership(&self, client: &str, key: &str) -> Option<serde_json::Value> {
+        self.recorded_receipts()
+            .iter()
+            .filter(|receipt| receipt.version != self.version || receipt.checksum == self.sha256)
+            .find_map(|receipt| receipt.clients.get(client)?.entry_content.get(key).cloned())
+    }
+
+    /// Recreates a missing OpenCode plugin and records its ownership in this version's receipt.
+    ///
+    /// Returns `false` without writing anything when the plugin already exists, RTK was not
+    /// installed for OpenCode, or the installed binary cannot generate the plugin.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the plugin or the receipt cannot be read or written.
+    pub fn restore_opencode_plugin(
+        &self,
+        adapter: &dyn ClientAdapter,
+    ) -> Result<bool, KedvioError> {
+        let Some(agents) = adapter.instructions_file_path() else {
+            return Ok(false);
+        };
+        let Some(plugin) = agents.parent().map(|config| config.join("plugins/rtk.ts")) else {
+            return Ok(false);
+        };
+        let mut receipt = Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version)?;
+        let Some(change) = receipt.clients.get_mut(adapter.id()) else {
+            return Ok(false);
+        };
+        if crate::clients::context7_guidance::read(&plugin)?.is_some() {
+            return Ok(false);
+        }
+        let Some(generated) = Self::generate_opencode_plugin(&self.binary_path())? else {
+            return Ok(false);
+        };
+        // Record ownership first: a hash without a file is harmless, an unrecorded file is not.
+        change.entry_content["opencode_plugin"] =
+            json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())});
+        receipt.save(&self.paths.receipts)?;
+        crate::clients::context7_guidance::write_verified(
+            &plugin,
+            &generated,
+            None,
+            &plugin.with_extension("ts.kedvio-backup"),
+        )?;
+        Ok(true)
     }
 
     /// Generates RTK's OpenCode plugin in a throwaway home and returns its content.
@@ -467,11 +521,15 @@ exec "$(dirname "$0")/rtk-bin" "$@"
     }
 
     /// Writes Codex `RTK.md` and its include line, returning the ownership record.
+    ///
+    /// An include line that `prior` already recorded as Kedvio's stays owned.
     fn write_codex_guidance(
         agents: &Path,
         rtk_md: &Path,
+        prior: Option<&serde_json::Value>,
     ) -> Result<serde_json::Value, KedvioError> {
         let content = Self::codex_rtk_md_content();
+        let previous = crate::clients::context7_guidance::read(agents)?;
         crate::clients::context7_guidance::write_verified(
             rtk_md,
             content,
@@ -479,7 +537,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             &rtk_md.with_extension("md.kedvio-backup"),
         )?;
         let include = format!("@{}", rtk_md.display());
-        let previous = crate::clients::context7_guidance::read(agents)?;
         let text = previous.as_deref().unwrap_or_default();
         let added = !text.lines().any(|line| line.trim() == include);
         if added {
@@ -488,14 +545,25 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                 text if text.ends_with('\n') => "\n",
                 _ => "\n\n",
             };
-            crate::clients::context7_guidance::write_verified(
+            if let Err(error) = crate::clients::context7_guidance::write_verified(
                 agents,
                 &format!("{text}{separator}{include}\n"),
                 previous.as_deref(),
                 &agents.with_extension("md.kedvio-backup"),
-            )?;
+            ) {
+                // Without a receipt, a retry would mistake the new file for the user's.
+                let _ = fs::remove_file(rtk_md);
+                return Err(error);
+            }
         }
-        Ok(json!({"content": content, "include": include, "include_owned": added}))
+        let owned_before = prior.is_some_and(|prior| {
+            prior["include_owned"] == json!(true) && prior["include"] == json!(include)
+        });
+        Ok(json!({
+            "content": content,
+            "include": include,
+            "include_owned": added || owned_before,
+        }))
     }
 
     /// Installs RTK directly from a local archive path.
@@ -619,13 +687,11 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                         })?;
                         let rtk_md = codex.join("RTK.md");
                         let before = crate::clients::context7_guidance::read(&rtk_md)?;
-                        let prior = self.prior_client_change(adapter.id());
+                        let prior = self.recorded_ownership(adapter.id(), "codex_guidance");
                         if before.is_none() {
                             instruction_entry["codex_guidance"] =
-                                Self::write_codex_guidance(&agents, &rtk_md)?;
-                        } else if let Some(owned) = prior
-                            .and_then(|change| change.entry_content.get("codex_guidance").cloned())
-                        {
+                                Self::write_codex_guidance(&agents, &rtk_md, prior.as_ref())?;
+                        } else if let Some(owned) = prior {
                             instruction_entry["codex_guidance"] = owned;
                         }
                     }
@@ -648,9 +714,8 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                                 )?;
                                 instruction_entry["opencode_plugin"] = json!({"sha256": download::checksum::sha256_bytes(generated.as_bytes())});
                             }
-                        } else if let Some(owned) = self
-                            .prior_client_change(adapter.id())
-                            .and_then(|change| change.entry_content.get("opencode_plugin").cloned())
+                        } else if let Some(owned) =
+                            self.recorded_ownership(adapter.id(), "opencode_plugin")
                         {
                             instruction_entry["opencode_plugin"] = owned;
                         }
@@ -810,10 +875,15 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
         let hook_spec = self.hook_spec();
 
-        // Check receipt to determine what was installed
-        if let Ok(receipt) = Receipt::load(&self.paths.receipts, RTK_TOOL_ID, &self.version) {
+        // Every retained receipt counts: the installed version may predate the pinned one, and
+        // clients may have been set up by different versions.
+        let receipts = self.recorded_receipts();
+        if !receipts.is_empty() {
             for adapter in adapters {
-                if let Some(change) = receipt.clients.get(adapter.id()) {
+                for change in receipts
+                    .iter()
+                    .filter_map(|receipt| receipt.clients.get(adapter.id()))
+                {
                     match change.entry_type.as_str() {
                         "hook" => {
                             info!(client = adapter.id(), "Removing RTK hook");
@@ -1012,13 +1082,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
         Ok(new_receipt)
     }
-}
-
-/// The installed version `current` points to, if any.
-fn active_version(paths: &KedvioPaths) -> Option<String> {
-    crate::commands::rollback::current_version(paths, RTK_TOOL_ID)
-        .ok()
-        .flatten()
 }
 
 /// Recursively searches for a binary named `target` within `dir`.

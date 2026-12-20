@@ -278,7 +278,7 @@ pub fn diagnose(
                     }
 
                     let opencode_dir = base_dirs.home_dir().join(".config/opencode");
-                    if opencode_dir.exists() {
+                    if opencode_dir.exists() && receipt.clients.contains_key("opencode") {
                         let opencode_plugin = opencode_dir.join("plugins/rtk.ts");
                         if !opencode_plugin.exists() {
                             issues.push(DriftIssue::new(
