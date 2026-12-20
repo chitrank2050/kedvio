@@ -694,7 +694,7 @@ fn scoped_repair_rewrites_stale_hook_and_leaves_other_tools_alone() {
 fn disabled_mcp_entries_are_not_repaired_but_deleted_entries_are() {
     use kedvio::commands::mcp::{McpAction, McpClientAdapters, run_with_adapters};
     for client in ["claude", "codex"] {
-        for (tool, version) in [("context7", "4.0.6"), ("serena", "1.7.0")] {
+        for (tool, version) in [("context7", "4.9.15"), ("serena", "1.7.0")] {
             let temp = TempDir::new().unwrap();
             let (paths, shell) = setup_env(&temp);
             let home = temp.path().join("home");
@@ -766,7 +766,7 @@ fn unreadable_mcp_state_is_reported_without_automatic_repair() {
         for adapter in [&claude as &dyn ClientAdapter, &codex] {
             // A separate tool receipt avoids replacing the other client's fixture.
             let (tool, version) = if adapter.id() == "claude" {
-                ("context7", "4.0.6")
+                ("context7", "4.9.15")
             } else {
                 ("serena", "1.7.0")
             };

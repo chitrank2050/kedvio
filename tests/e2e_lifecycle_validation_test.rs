@@ -59,7 +59,7 @@ async fn test_full_lifecycle_sequence() {
 
     // 2. Simulate complete installation of tools & receipts across Claude and Codex
     let mcp_tools = [
-        ("context7", "4.0.6"),
+        ("context7", "4.9.15"),
         ("serena", "1.7.0"),
         ("codebase-memory", "0.10.8"),
     ];

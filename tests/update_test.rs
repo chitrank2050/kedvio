@@ -96,13 +96,13 @@ fn list_versions_and_current_version() {
     #[cfg(unix)]
     {
         install_version(&paths, "context7", "4.0.5", false);
-        install_version(&paths, "context7", "4.0.6", true);
+        install_version(&paths, "context7", "4.9.15", true);
 
         let versions = rollback::list_versions(&paths, "context7").unwrap();
-        assert_eq!(versions, vec!["4.0.5", "4.0.6"]);
+        assert_eq!(versions, vec!["4.0.5", "4.9.15"]);
 
         let active = rollback::current_version(&paths, "context7").unwrap();
-        assert_eq!(active.as_deref(), Some("4.0.6"));
+        assert_eq!(active.as_deref(), Some("4.9.15"));
     }
 }
 
@@ -122,14 +122,14 @@ fn update_active_version_detects_rolled_back_state_despite_pinned_receipt() {
     let temp = TempDir::new().unwrap();
     let paths = paths(&temp);
 
-    // Simulate tool was at 4.0.6 with receipt, but rolled back to 4.0.5
+    // Simulate tool was at 4.9.15 with receipt, but rolled back to 4.0.5
     install_version(&paths, "context7", "4.0.5", true);
-    install_version(&paths, "context7", "4.0.6", false);
+    install_version(&paths, "context7", "4.9.15", false);
 
     let receipt = kedvio::state::receipt::Receipt {
         schema_version: kedvio::state::receipt::RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: String::new(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![paths.tools.join("context7")],
@@ -138,10 +138,10 @@ fn update_active_version_detects_rolled_back_state_despite_pinned_receipt() {
     };
     receipt.save(&paths.receipts).unwrap();
 
-    // The active version must correctly be 4.0.5 (not 4.0.6)
+    // The active version must correctly be 4.0.5 (not 4.9.15)
     let active = rollback::current_version(&paths, "context7").unwrap();
     assert_eq!(active.as_deref(), Some("4.0.5"));
-    assert_ne!(active.as_deref(), Some("4.0.6"));
+    assert_ne!(active.as_deref(), Some("4.9.15"));
 }
 
 #[test]

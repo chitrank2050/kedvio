@@ -173,7 +173,7 @@ fn empty_plan_dry_run_and_missing_confirmation_preserve_configuration() {
     Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".into(),
-        version: "4.0.6".into(),
+        version: "4.9.15".into(),
         checksum: "sha256:fixture".into(),
         installed_at: "2026-11-12T00:00:00Z".into(),
         paths: vec![],

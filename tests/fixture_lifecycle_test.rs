@@ -281,7 +281,7 @@ fn test_modified_config_ledger_protection() {
     let receipt = Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".to_string(),
-        version: "4.0.6".to_string(),
+        version: "4.9.15".to_string(),
         checksum: "sha256:dummy".to_string(),
         installed_at: "2026-09-22T00:00:00Z".to_string(),
         paths: vec![],

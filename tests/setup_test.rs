@@ -213,7 +213,7 @@ async fn test_setup_empty_when_all_installed() {
 
     let all_tools = [
         ("markitdown", "0.1.10"),
-        ("context7", "4.0.6"),
+        ("context7", "4.9.15"),
         ("serena", "1.7.0"),
         ("codebase-memory", "0.10.8"),
         ("ponytail", "1.0.0"),

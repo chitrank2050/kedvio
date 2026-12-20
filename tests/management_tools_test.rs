@@ -73,7 +73,7 @@ fn owned_context7() -> (
     let home = temp.path().join("home");
     fs::create_dir(&home).unwrap();
     let paths = KedvioPaths::from_root(temp.path().join("state"));
-    let version = paths.tools.join("context7/versions/4.0.6");
+    let version = paths.tools.join("context7/versions/4.9.15");
     fs::create_dir_all(&version).unwrap();
     fs::write(version.join("fixture"), "owned bytes").unwrap();
     std::os::unix::fs::symlink(&version, paths.tools.join("context7/current")).unwrap();
@@ -95,7 +95,7 @@ fn owned_context7() -> (
     let receipt = Receipt {
         schema_version: 1,
         tool: "context7".into(),
-        version: "4.0.6".into(),
+        version: "4.9.15".into(),
         checksum: "fixture".into(),
         installed_at: "2026-11-10T00:00:00Z".into(),
         paths: vec![paths.tools.join("context7")],
@@ -153,7 +153,7 @@ fn tool_removal_preserves_manual_entries_and_measurements() {
     assert!(!paths.tools.join("context7").exists());
     assert_eq!(
         fs::read(paths.backups.join(format!(
-            "tool-removal-{}/context7/versions/4.0.6/fixture",
+            "tool-removal-{}/context7/versions/4.9.15/fixture",
             preview.id
         )))
         .unwrap(),
@@ -201,16 +201,16 @@ fn rollback_requires_retained_owned_version_and_pins_the_target() {
         client_executable: None,
     };
     assert!(plan::plan(&paths, &home, request.clone()).is_err());
-    fs::create_dir(paths.tools.join("context7/versions/4.0.7")).unwrap();
+    fs::create_dir(paths.tools.join("context7/versions/4.9.16")).unwrap();
     let mut newer =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
-    newer.version = "4.0.7".into();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
+    newer.version = "4.9.16".into();
     newer.save(&paths.receipts).unwrap();
     assert!(plan::plan(&paths, &home, request.clone()).is_err());
     let previous = paths.tools.join("context7/versions/4.0.5");
     fs::create_dir(&previous).unwrap();
     let mut receipt =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     receipt.version = "4.0.5".into();
     receipt.save(&paths.receipts).unwrap();
     let preview = plan::plan(&paths, &home, request.clone()).unwrap();
@@ -282,7 +282,7 @@ fn removing_one_client_keeps_a_shared_installation_and_other_client() {
     let entry = codex.read_mcp_entry("context7").unwrap().unwrap();
     opencode.write_mcp_entry("context7", &entry).unwrap();
     let mut receipt =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     receipt
         .clients
         .insert("opencode".into(), receipt.clients["codex"].clone());
@@ -301,7 +301,7 @@ fn removing_one_client_keeps_a_shared_installation_and_other_client() {
     assert!(codex.read_mcp_entry("context7").unwrap().is_none());
     assert!(opencode.read_mcp_entry("context7").unwrap().is_some());
     let receipt =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     assert_eq!(
         receipt.clients.keys().cloned().collect::<Vec<_>>(),
         ["opencode"]
@@ -318,7 +318,7 @@ fn tool_update_is_pinned_at_review_and_cancel_does_not_download() {
     let old = paths.tools.join("context7/versions/4.0.5");
     fs::create_dir(&old).unwrap();
     let mut receipt =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     receipt.version = "4.0.5".into();
     receipt.save(&paths.receipts).unwrap();
     fs::remove_file(paths.tools.join("context7/current")).unwrap();
@@ -337,7 +337,7 @@ fn tool_update_is_pinned_at_review_and_cancel_does_not_download() {
         preview
             .effects
             .iter()
-            .any(|effect| effect.change.contains("4.0.6") && effect.network)
+            .any(|effect| effect.change.contains("4.9.15") && effect.network)
     );
     apply::cancel(&paths, &home, &preview.id).unwrap();
     assert_eq!(
@@ -491,7 +491,7 @@ fn retained_receipts_preserve_legacy_shared_client_ownership() {
     opencode.write_mcp_entry("context7", &entry).unwrap();
     fs::create_dir(paths.tools.join("context7/versions/4.0.5")).unwrap();
     let mut older =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     older.version = "4.0.5".into();
     let older_change = older.clients.remove("codex").unwrap();
     older.clients.insert("opencode".into(), older_change);
@@ -668,7 +668,8 @@ fn selected_native_tool_install_uses_only_the_reviewed_client_command() {
 fn completed_client_setup_still_reconciles_context7_guidance() {
     use kedvio::clients::{ClientAdapter, CodexAdapter};
     let (_temporary, home, paths) = owned_context7();
-    let base = kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let base =
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     for entry in kedvio::catalog::load_catalog().unwrap().tools.values() {
         if entry.id == "context7" {
             continue;
@@ -811,7 +812,7 @@ fn update_all_reports_pins_and_skips_config_changed_after_review() {
     let old = paths.tools.join("context7/versions/4.0.5");
     fs::create_dir(&old).unwrap();
     let mut receipt =
-        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+        kedvio::state::receipt::Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     receipt.version = "4.0.5".into();
     receipt.save(&paths.receipts).unwrap();
     fs::remove_file(paths.tools.join("context7/current")).unwrap();
@@ -825,7 +826,7 @@ fn update_all_reports_pins_and_skips_config_changed_after_review() {
         .unwrap();
     assert_eq!(row.status, "ready", "{:?}", row.reason);
     assert_eq!(row.current_version.as_deref(), Some("4.0.5"));
-    assert_eq!(row.target_version, "4.0.6");
+    assert_eq!(row.target_version, "4.9.15");
     assert!(
         preview
             .tools

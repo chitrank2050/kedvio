@@ -41,7 +41,7 @@ async fn sequential_direct_setup_preserves_both_clients_and_guidance() {
     .await
     .unwrap();
     let first_entry = claude.read_mcp_entry("context7").unwrap();
-    let mut first = Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let mut first = Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     first.extra.insert(
         "earlier_backup_reference".into(),
         serde_json::json!("fixture-recovery-reference"),
@@ -61,7 +61,7 @@ async fn sequential_direct_setup_preserves_both_clients_and_guidance() {
     )
     .await
     .unwrap();
-    let both = Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let both = Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     assert_eq!(both.clients["claude"], first.clients["claude"]);
     assert!(both.clients.contains_key("codex"));
     assert_eq!(

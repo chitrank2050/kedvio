@@ -8,8 +8,8 @@ fn receipt(client: &str, command: &str) -> Receipt {
     Receipt {
         schema_version: RECEIPT_SCHEMA_VERSION,
         tool: "context7".into(),
-        version: "4.0.6".into(),
-        checksum: "npm:@upstash/context7-mcp@4.0.6".into(),
+        version: "4.9.15".into(),
+        checksum: "npm:@upstash/context7-mcp@4.9.15".into(),
         installed_at: "2026-11-13T00:00:00Z".into(),
         paths: vec![PathBuf::from("owned-tool")],
         clients: BTreeMap::from([(
@@ -39,7 +39,7 @@ async fn sequential_selected_clients_retain_registration_guidance_and_recovery_o
         "guidance_backup".into(),
         serde_json::json!("private-claude-skill.backup"),
     );
-    install_preserving_receipt(&paths, "context7", "4.0.6", async {
+    install_preserving_receipt(&paths, "context7", "4.9.15", async {
         first.save(&paths.receipts)?;
         Ok(())
     })
@@ -47,13 +47,13 @@ async fn sequential_selected_clients_retain_registration_guidance_and_recovery_o
     .unwrap();
     let mut second = receipt("codex", "new-codex");
     second.paths.push(PathBuf::from("codex-owned-hook"));
-    install_preserving_receipt(&paths, "context7", "4.0.6", async {
+    install_preserving_receipt(&paths, "context7", "4.9.15", async {
         second.save(&paths.receipts)?;
         Ok(())
     })
     .await
     .unwrap();
-    let retained = Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let retained = Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     assert_eq!(retained.clients["claude"], first.clients["claude"]);
     assert_eq!(retained.clients["codex"], second.clients["codex"]);
     assert_eq!(
@@ -76,13 +76,13 @@ async fn successful_selected_client_replaces_prior_alias_and_preserves_other_cli
     old.clients.extend(receipt("codex", "keep-codex").clients);
     old.save(&paths.receipts).unwrap();
     let current = receipt("claude", "selected-command");
-    install_preserving_receipt(&paths, "context7", "4.0.6", async {
+    install_preserving_receipt(&paths, "context7", "4.9.15", async {
         current.save(&paths.receipts)?;
         Ok(())
     })
     .await
     .unwrap();
-    let result = Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let result = Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     assert_eq!(result.clients["claude"], current.clients["claude"]);
     assert!(!result.clients.contains_key("claude_code"));
     assert_eq!(result.clients["codex"], old.clients["codex"]);
@@ -93,7 +93,7 @@ async fn failed_installer_restores_prior_receipt_and_keeps_partial_evidence() {
     let (_temp, paths) = fixture();
     let path = receipt("claude", "keep").save(&paths.receipts).unwrap();
     let before = fs::read(&path).unwrap();
-    let error = install_preserving_receipt(&paths, "context7", "4.0.6", async {
+    let error = install_preserving_receipt(&paths, "context7", "4.9.15", async {
         receipt("codex", "unverified").save(&paths.receipts)?;
         Err(KedvioError::Other("fixture failure".into()))
     })
@@ -118,9 +118,9 @@ async fn changed_checksum_does_not_adopt_prior_clients_or_replace_old_evidence()
     let path = receipt("claude", "keep").save(&paths.receipts).unwrap();
     let before = fs::read(&path).unwrap();
     let mut different = receipt("codex", "different-source");
-    different.checksum = "npm:different-source@4.0.6".into();
+    different.checksum = "npm:different-source@4.9.15".into();
     assert!(
-        install_preserving_receipt(&paths, "context7", "4.0.6", async {
+        install_preserving_receipt(&paths, "context7", "4.9.15", async {
             different.save(&paths.receipts)?;
             Ok(())
         })
@@ -141,7 +141,7 @@ async fn invalid_existing_receipt_rejects_before_any_installer_mutation() {
             "version" => old.version = "9.9.9".into(),
             _ => {}
         }
-        let path = paths.receipts.join("context7-4_0_6.json");
+        let path = paths.receipts.join("context7-4_9_15.json");
         fs::write(
             &path,
             if field == "corrupt" {
@@ -154,7 +154,7 @@ async fn invalid_existing_receipt_rejects_before_any_installer_mutation() {
         let before = fs::read(&path).unwrap();
         let mut ran = false;
         assert!(
-            install_preserving_receipt(&paths, "context7", "4.0.6", async {
+            install_preserving_receipt(&paths, "context7", "4.9.15", async {
                 ran = true;
                 Ok(())
             })
@@ -172,44 +172,44 @@ async fn explicit_removal_never_resurrects_a_retained_client() {
     receipt("claude", "remove-this")
         .save(&paths.receipts)
         .unwrap();
-    install_preserving_receipt(&paths, "context7", "4.0.6", async {
+    install_preserving_receipt(&paths, "context7", "4.9.15", async {
         receipt("codex", "keep-this").save(&paths.receipts)?;
         Ok(())
     })
     .await
     .unwrap();
-    let mut reduced = Receipt::load(&paths.receipts, "context7", "4.0.6").unwrap();
+    let mut reduced = Receipt::load(&paths.receipts, "context7", "4.9.15").unwrap();
     reduced.clients.remove("claude");
     reduced.save(&paths.receipts).unwrap();
     assert!(
-        !Receipt::load(&paths.receipts, "context7", "4.0.6")
+        !Receipt::load(&paths.receipts, "context7", "4.9.15")
             .unwrap()
             .clients
             .contains_key("claude")
     );
-    Receipt::remove(&paths.receipts, "context7", "4.0.6").unwrap();
+    Receipt::remove(&paths.receipts, "context7", "4.9.15").unwrap();
     assert!(
-        install_preserving_receipt(&paths, "context7", "4.0.6", async {
+        install_preserving_receipt(&paths, "context7", "4.9.15", async {
             Err(KedvioError::Other("failed fresh install".into()))
         })
         .await
         .is_err()
     );
-    assert!(Receipt::load(&paths.receipts, "context7", "4.0.6").is_err());
+    assert!(Receipt::load(&paths.receipts, "context7", "4.9.15").is_err());
 }
 
 #[tokio::test]
 async fn failed_fresh_installer_keeps_evidence_without_adopting_unverified_clients() {
     let (_temp, paths) = fixture();
     assert!(
-        install_preserving_receipt(&paths, "context7", "4.0.6", async {
+        install_preserving_receipt(&paths, "context7", "4.9.15", async {
             receipt("codex", "partial-unverified").save(&paths.receipts)?;
             Err(KedvioError::Other("fixture partial failure".into()))
         })
         .await
         .is_err()
     );
-    assert!(Receipt::load(&paths.receipts, "context7", "4.0.6").is_err());
+    assert!(Receipt::load(&paths.receipts, "context7", "4.9.15").is_err());
     let evidence = fs::read_dir(paths.backups.join("setup-receipts"))
         .unwrap()
         .next()
