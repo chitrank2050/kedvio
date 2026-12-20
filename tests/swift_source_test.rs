@@ -247,22 +247,25 @@ fn pack_reduces_swift_to_an_outline_under_a_budget() {
     );
 }
 
-/// Maps one file and fails if a long run of `#` is counted again from each of its bytes.
-fn assert_maps_quickly(source: &str) {
+/// Maps one file and fails if a literal that never closes is searched again from each opening.
+fn assert_maps_quickly(path: &str, source: &str) {
     let started = std::time::Instant::now();
-    graph(&[("Run.swift", source)]);
+    graph(&[(path, source)]);
     let elapsed = started.elapsed();
     assert!(elapsed.as_secs() < 5, "{elapsed:?}");
 }
 
 #[test]
 fn a_long_run_of_hashes_is_read_once() {
-    assert_maps_quickly(&"#".repeat(100_000));
+    assert_maps_quickly("Run.swift", &"#".repeat(100_000));
 }
 
 #[test]
 fn a_long_run_of_hashes_inside_an_interpolation_is_read_once() {
-    assert_maps_quickly(&format!("let a = \"\\({}", "#".repeat(100_000)));
+    assert_maps_quickly(
+        "Run.swift",
+        &format!("let a = \"\\({}", "#".repeat(100_000)),
+    );
 }
 
 #[test]
@@ -278,4 +281,30 @@ fn raw_strings_after_a_run_of_hashes_keep_their_own_delimiter() {
     let page = module(&g, "Page.swift");
     assert_eq!(page.imports, ["Theme.swift"]);
     assert_eq!(page.symbols.len(), 1);
+}
+
+#[test]
+fn slashes_that_open_no_regular_expression_are_read_once() {
+    for path in ["run.ts", "Run.swift"] {
+        assert_maps_quickly(path, &"[/".repeat(100_000));
+    }
+}
+
+#[test]
+fn slashes_that_alternate_around_a_class_are_read_once() {
+    assert_maps_quickly("run.ts", &"[/]".repeat(66_666));
+}
+
+#[test]
+fn slashes_inside_a_template_interpolation_are_read_once() {
+    for run in ["[/", "=/["] {
+        let source = format!("const a=`${{{}", run.repeat(80_000));
+        assert_maps_quickly("run.ts", &source);
+    }
+}
+
+#[test]
+fn raw_strings_without_a_closing_marker_are_read_once() {
+    assert_maps_quickly("run.rs", &"r#\"".repeat(200_000));
+    assert_maps_quickly("run.rs", &"r##\"x\"# ".repeat(100_000));
 }

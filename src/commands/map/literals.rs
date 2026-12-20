@@ -1,34 +1,112 @@
 //! Literal boundaries, including nested template interpolation and regular expressions.
 
-pub(super) fn regex_end(bytes: &[u8], start: usize) -> Option<usize> {
-    let mut i = start + 1;
-    let mut class = false;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\n' | b'\r' => return None,
-            b'\\' => i += 2,
-            b'[' => {
-                class = true;
-                i += 1;
-            }
-            b']' => {
-                class = false;
-                i += 1;
-            }
-            b'/' if !class => {
-                i += 1;
-                while bytes.get(i).is_some_and(u8::is_ascii_alphabetic) {
-                    i += 1;
-                }
-                return Some(i);
-            }
-            _ => i += 1,
-        }
-    }
-    None
+/// Finds where regular expressions end, reading each part of a line at most twice.
+///
+/// Where a scan goes next depends only on its position and whether it is inside `[…]`, so one
+/// that reaches a state from which an earlier scan never closed can't close either.
+#[derive(Default)]
+pub(super) struct RegexScanner {
+    /// By position, whether a scan outside and inside a class is known not to close.
+    unclosed: Vec<[bool; 2]>,
+    path: Vec<(usize, bool)>,
 }
 
-pub(super) fn template_end(bytes: &[u8], start: usize) -> usize {
+impl RegexScanner {
+    /// The end of the expression opened by the slash at `start`, flags included.
+    /// Every call on one scanner must pass the same `bytes`.
+    pub(super) fn end(&mut self, bytes: &[u8], start: usize) -> Option<usize> {
+        self.path.clear();
+        let mut i = start + 1;
+        let mut class = false;
+        while i < bytes.len() {
+            if self
+                .unclosed
+                .get(i)
+                .is_some_and(|known| known[usize::from(class)])
+            {
+                break;
+            }
+            self.path.push((i, class));
+            match bytes[i] {
+                b'\n' | b'\r' => break,
+                b'\\' => i += 2,
+                b'[' => {
+                    class = true;
+                    i += 1;
+                }
+                b']' => {
+                    class = false;
+                    i += 1;
+                }
+                b'/' if !class => {
+                    i += 1;
+                    while bytes.get(i).is_some_and(u8::is_ascii_alphabetic) {
+                        i += 1;
+                    }
+                    return Some(i);
+                }
+                _ => i += 1,
+            }
+        }
+        if !self.path.is_empty() {
+            self.unclosed.resize(bytes.len(), [false; 2]);
+        }
+        for &(at, class) in &self.path {
+            self.unclosed[at][usize::from(class)] = true;
+        }
+        None
+    }
+}
+
+/// Finds where Rust raw strings end, without searching for a closing marker that isn't there.
+#[derive(Default)]
+pub(super) struct RawStringScanner {
+    /// For growing runs of `#`, the run and the last quote followed by at least that many.
+    closings: Option<Vec<(usize, usize)>>,
+}
+
+impl RawStringScanner {
+    /// The end and contents of the raw string whose `r` is at `start`.
+    /// Every call on one scanner must pass the same `source`.
+    pub(super) fn end<'a>(&mut self, source: &'a str, start: usize) -> Option<(usize, &'a str)> {
+        let bytes = source.as_bytes();
+        let hashes = bytes[start + 1..]
+            .iter()
+            .take_while(|&&b| b == b'#')
+            .count();
+        let quote = start + 1 + hashes;
+        if bytes.get(quote) != Some(&b'"') {
+            return None;
+        }
+        let closings = self.closings.get_or_insert_with(|| last_closings(bytes));
+        let (_, last) = closings.get(closings.partition_point(|&(run, _)| run < hashes))?;
+        if *last <= quote {
+            return None;
+        }
+        let marker = format!("\"{}", "#".repeat(hashes));
+        let tail = &source[quote + 1..];
+        let inner = &tail[..tail.find(&marker)?];
+        Some((quote + 1 + inner.len() + marker.len(), inner))
+    }
+}
+
+fn last_closings(bytes: &[u8]) -> Vec<(usize, usize)> {
+    let mut closings: Vec<(usize, usize)> = Vec::new();
+    let mut run = 0;
+    for (at, byte) in bytes.iter().enumerate().rev() {
+        if *byte == b'#' {
+            run += 1;
+            continue;
+        }
+        if *byte == b'"' && closings.last().is_none_or(|&(longest, _)| run > longest) {
+            closings.push((run, at));
+        }
+        run = 0;
+    }
+    closings
+}
+
+pub(super) fn template_end(bytes: &[u8], start: usize, regexes: &mut RegexScanner) -> usize {
     // Zero denotes a template frame; nonzero denotes interpolation brace depth.
     let mut frames = vec![0usize];
     let mut i = start + 1;
@@ -69,7 +147,7 @@ pub(super) fn template_end(bytes: &[u8], start: usize) -> usize {
                     }
                     i = (i + 2).min(bytes.len());
                 }
-                b'/' if regex_start(bytes, i) => i = regex_end(bytes, i).unwrap_or(i + 1),
+                b'/' if regex_start(bytes, i) => i = regexes.end(bytes, i).unwrap_or(i + 1),
                 b'{' => {
                     *frame += 1;
                     i += 1;

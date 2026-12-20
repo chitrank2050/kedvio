@@ -1,4 +1,5 @@
 //! Conservative lexical tokens for static declarations, excluding comments and literal bodies.
+use super::literals::{RawStringScanner, RegexScanner};
 use crate::commands::outline::SourceLanguage;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +26,8 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
     let mut depth: usize = 0;
     // End of the last run of `#` found not to open a Swift string.
     let mut hashes_end = 0;
+    let mut regexes = RegexScanner::default();
+    let mut raw_strings = RawStringScanner::default();
     while i < bytes.len() {
         let start = i;
         let start_line = line;
@@ -50,23 +53,24 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
                     i += 1;
                 }
             }
-        } else if language == SourceLanguage::Rust && bytes[i] == b'r' && raw_end(rest).is_some() {
-            if let Some((end, inner)) = raw_end(rest) {
-                i += end;
-                tokens.push(Token {
-                    text: inner.into(),
-                    kind: Kind::String,
-                    line,
-                    column,
-                    depth,
-                });
-            }
+        } else if let Some((end, inner)) = (language == SourceLanguage::Rust && bytes[i] == b'r')
+            .then(|| raw_strings.end(source, i))
+            .flatten()
+        {
+            i = end;
+            tokens.push(Token {
+                text: inner.into(),
+                kind: Kind::String,
+                line,
+                column,
+                depth,
+            });
         } else if matches!(
             language,
             SourceLanguage::TypeScript | SourceLanguage::JavaScript
         ) && bytes[i] == b'`'
         {
-            i = super::literals::template_end(bytes, i);
+            i = super::literals::template_end(bytes, i, &mut regexes);
             tokens.push(Token {
                 text: String::new(),
                 kind: Kind::String,
@@ -103,14 +107,15 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
                         }),
                 );
             }
-        } else if matches!(
+        } else if let Some(end) = (matches!(
             language,
             SourceLanguage::TypeScript | SourceLanguage::JavaScript | SourceLanguage::Swift
         ) && bytes[i] == b'/'
-            && regex_context(&tokens)
-            && super::literals::regex_end(bytes, i).is_some()
+            && regex_context(&tokens))
+        .then(|| regexes.end(bytes, i))
+        .flatten()
         {
-            i = super::literals::regex_end(bytes, i).unwrap_or(bytes.len());
+            i = end;
             tokens.push(Token {
                 text: String::new(),
                 kind: Kind::String,
@@ -199,22 +204,6 @@ pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
     tokens
 }
 
-fn raw_end(text: &str) -> Option<(usize, &str)> {
-    let hashes = text
-        .as_bytes()
-        .iter()
-        .skip(1)
-        .take_while(|&&b| b == b'#')
-        .count();
-    let start = 1 + hashes;
-    if text.as_bytes().get(start) != Some(&b'"') {
-        return None;
-    }
-    let end_marker = format!("\"{}", "#".repeat(hashes));
-    let tail = &text[start + 1..];
-    let end = tail.find(&end_marker)?;
-    Some((start + 1 + end + end_marker.len(), &tail[..end]))
-}
 fn is_lifetime(text: &str, language: SourceLanguage) -> bool {
     if language != SourceLanguage::Rust || !text.starts_with('\'') {
         return false;
@@ -236,4 +225,35 @@ fn regex_context(tokens: &[Token]) -> bool {
             "=" | "(" | "[" | "," | ":" | ";" | "!" | "?" | "return" | "case" | "=>" | ">"
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, SourceLanguage, scan};
+
+    fn strings(source: &str, language: SourceLanguage) -> Vec<String> {
+        scan(source, language)
+            .into_iter()
+            .filter(|token| token.kind == Kind::String)
+            .map(|token| format!("{}:{}", token.column, token.text))
+            .collect()
+    }
+
+    #[test]
+    fn a_slash_can_close_after_an_earlier_one_on_its_line_did_not() {
+        // The first slash reads the second inside a class; the second starts outside it.
+        let source = "(/[(/ x/ word";
+        let tokens = scan(source, SourceLanguage::TypeScript);
+        assert_eq!(strings(source, SourceLanguage::TypeScript), ["4:"]);
+        assert_eq!(tokens.last().map(|t| t.text.as_str()), Some("word"));
+    }
+
+    #[test]
+    fn a_raw_string_can_close_after_one_with_more_hashes_did_not() {
+        let source = "r##\"a\"# r#\"b\"# r\"c\"";
+        assert_eq!(
+            strings(source, SourceLanguage::Rust),
+            ["3:a", "8:b", "15:c"]
+        );
+    }
 }
