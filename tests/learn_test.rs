@@ -388,3 +388,81 @@ fn rust_errors_name_cargo_only_in_a_cargo_project() {
         assert!(filter_new_rules(rules, &existing, &commands).is_empty());
     }
 }
+
+const OLD_CARGO_RULES: &str = "<!-- BEGIN KEDVIO MANAGED -->
+Keep this line.
+- **Quality Gates**: Always run `cargo clippy --all-targets` and `cargo fmt --check` before committing to prevent lint fixup cycles.
+- **Verification**: Execute targeted tests (`cargo test <target>`) to verify changes locally before committing.
+- **Verification**: Ask Sam about `cargo test` first.
+- **Fast Diagnostics**: Run fast compiler checks (`cargo check`) frequently during implementation to catch errors early.
+<!-- END KEDVIO MANAGED -->
+";
+
+#[test]
+fn corrected_rules_replace_earlier_generated_ones() {
+    for (manifest, test, check) in [
+        (
+            "Package.swift",
+            "`swift test --filter <target>`",
+            "`swift build`",
+        ),
+        ("go.mod", "`go test ./<package>`", "`go build ./...`"),
+    ] {
+        let user_text = "- **Verification**: Execute targeted tests (`cargo test <target>`) to verify changes locally before committing.\n\n";
+        let project = repository(&[
+            (manifest, ""),
+            ("AGENTS.md", &format!("{user_text}{OLD_CARGO_RULES}")),
+        ]);
+        learn(project.path(), &["--yes"]);
+        let content = fs::read_to_string(project.path().join("AGENTS.md")).unwrap();
+        assert!(content.starts_with(user_text), "{content}");
+        let managed = &content[user_text.len()..];
+        assert!(
+            managed.contains(test) && managed.contains(check),
+            "{managed}"
+        );
+        for stale in ["cargo clippy", "cargo check", "cargo test <target>"] {
+            assert!(!managed.contains(stale), "{stale}\n{managed}");
+        }
+        assert!(managed.contains("Keep this line."));
+        assert!(managed.contains("Ask Sam about `cargo test` first."));
+    }
+}
+
+#[test]
+fn unrelated_command_mentions_do_not_hide_a_rule() {
+    let standard = format_rules_block(None, &[]);
+    for (manifest, guidance) in [
+        (
+            "go.mod",
+            "Run `cargo test` to verify and `cargo build` often.\n".to_string(),
+        ),
+        (
+            "pyproject.toml",
+            format!("{standard}\nPlease verify links.\n"),
+        ),
+        ("Cargo.toml", format!("{standard}\nPlease verify links.\n")),
+    ] {
+        let project = repository(&[(manifest, ""), ("AGENTS.md", &guidance)]);
+        let output = learn(project.path(), &["--dry-run"]);
+        for id in ["[pre_commit_tests]", "[fast_diagnostics]"] {
+            assert!(output.contains(id), "{manifest}: {id}\n{output}");
+        }
+    }
+}
+
+#[test]
+fn applied_rules_are_recognised_with_windows_line_endings() {
+    let project = repository(&[("Cargo.toml", ""), ("Package.swift", "")]);
+    learn(project.path(), &["--yes"]);
+    let path = project.path().join("AGENTS.md");
+    let content = fs::read_to_string(&path).unwrap().replace('\n', "\r\n");
+    fs::write(&path, content).unwrap();
+    let output = learn(project.path(), &["--dry-run"]);
+    assert!(output.contains("No recurring failure patterns"), "{output}");
+
+    let commands = ProjectCommands::detect(project.path());
+    let rules = analyze_log_content("error[E0308]: mismatched types", &commands);
+    let existing = rules[0].rule_text.clone();
+    assert!(filter_new_rules(rules, &existing, &commands).is_empty());
+}

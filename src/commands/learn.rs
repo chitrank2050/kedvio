@@ -29,6 +29,50 @@ pub struct LearnedRule {
     pub rule_text: String,
 }
 
+/// Text around the commands in each generated rule that names them.
+const COMMAND_RULES: [(&str, &str, &str); 4] = [
+    (
+        "quality_gates",
+        "- **Quality Gates**: Always run ",
+        " before committing to prevent lint fixup cycles.",
+    ),
+    (
+        "pre_commit_tests",
+        "- **Verification**: Execute targeted tests",
+        " to verify changes locally before committing.",
+    ),
+    (
+        "fast_diagnostics",
+        "- **Fast Diagnostics**: Run fast compiler checks",
+        " frequently during implementation to catch errors early.",
+    ),
+    (
+        "rust_type_safety",
+        "- **Compiler Feedback**: Check types and borrowing",
+        " before running full builds or test suites.",
+    ),
+];
+
+/// Builds the text of a rule in [`COMMAND_RULES`] around its commands.
+fn command_rule(id: &str, commands: &str) -> LearnedRule {
+    let (start, end) = COMMAND_RULES
+        .iter()
+        .find(|rule| rule.0 == id)
+        .map_or(("", ""), |rule| (rule.1, rule.2));
+    LearnedRule {
+        id: id.to_string(),
+        reason: String::new(),
+        rule_text: format!("{start}{commands}{end}"),
+    }
+}
+
+/// Whether `line` is an earlier version of `rule` that Kedvio wrote with other commands.
+fn is_earlier_version(line: &str, rule: &LearnedRule) -> bool {
+    COMMAND_RULES.iter().any(|(id, start, end)| {
+        *id == rule.id && line.trim().starts_with(start) && line.trim().ends_with(end)
+    })
+}
+
 /// Joins commands as inline code, such as "`a`, `b` and `c`".
 fn code_list(commands: &[ProjectCommand]) -> String {
     let mut text = String::new();
@@ -101,39 +145,28 @@ pub fn analyze_commit_messages(messages: &[&str], commands: &ProjectCommands) ->
             code_list(&commands.lint)
         };
         rules.push(LearnedRule {
-            id: "quality_gates".to_string(),
             reason: format!(
                 "Detected {lint_fixups} commit(s) fixing formatting or lint issues in recent history."
             ),
-            rule_text: format!(
-                "- **Quality Gates**: Always run {linters} before committing to prevent lint fixup cycles."
-            ),
+            ..command_rule("quality_gates", &linters)
         });
     }
 
     if test_fixups > 0 {
         rules.push(LearnedRule {
-            id: "pre_commit_tests".to_string(),
             reason: format!(
                 "Detected {test_fixups} commit(s) addressing test regressions in recent history."
             ),
-            rule_text: format!(
-                "- **Verification**: Execute targeted tests{} to verify changes locally before committing.",
-                aside(&commands.test)
-            ),
+            ..command_rule("pre_commit_tests", &aside(&commands.test))
         });
     }
 
     if build_fixups > 0 {
         rules.push(LearnedRule {
-            id: "fast_diagnostics".to_string(),
             reason: format!(
                 "Detected {build_fixups} commit(s) resolving build or compiler errors."
             ),
-            rule_text: format!(
-                "- **Fast Diagnostics**: Run fast compiler checks{} frequently during implementation to catch errors early.",
-                aside(&commands.check)
-            ),
+            ..command_rule("fast_diagnostics", &aside(&commands.check))
         });
     }
 
@@ -163,13 +196,16 @@ pub fn analyze_log_content(content: &str, commands: &ProjectCommands) -> Vec<Lea
         || content.contains("borrow of moved value")
     {
         rules.push(LearnedRule {
-            id: "rust_type_safety".to_string(),
             reason: "Detected recurring Rust type or borrow checker errors in recent logs."
                 .to_string(),
-            rule_text: format!(
-                "- **Compiler Feedback**: Check types and borrowing{} before running full builds or test suites.",
-                if commands.cargo { " with `cargo check`" } else { "" }
-            ),
+            ..command_rule(
+                "rust_type_safety",
+                if commands.cargo {
+                    " with `cargo check`"
+                } else {
+                    ""
+                },
+            )
         });
     }
 
@@ -261,6 +297,15 @@ fn resolve_target_file(specified: Option<&str>) -> PathBuf {
     }
 }
 
+/// Whether `text` names the command `stem`, and not only a longer one such as `cargo test`
+/// for `go test`. `pnpm test` runs the same script as `npm test`, so it counts.
+fn names_command(text: &str, stem: &str) -> bool {
+    text.match_indices(stem).any(|(index, _)| {
+        stem.starts_with("npm")
+            || !text[..index].ends_with(|ch: char| ch.is_alphanumeric() || matches!(ch, '_' | '-'))
+    })
+}
+
 /// Filters out candidate rules that are already present in existing instruction content.
 ///
 /// Rules about quality commands match on the commands of this project. Without a known
@@ -271,11 +316,19 @@ pub fn filter_new_rules(
     existing_content: &str,
     commands: &ProjectCommands,
 ) -> Vec<LearnedRule> {
-    let mentions = |commands: &[ProjectCommand]| {
-        commands
+    // Kedvio's own paragraph on wrapping verbose output names commands only as examples.
+    let unix_content = existing_content.replace("\r\n", "\n");
+    let guidance: Vec<&str> = unix_content
+        .split("\n\n")
+        .filter(|paragraph| !paragraph.contains("verbose CLI commands"))
+        .collect();
+    let mentions_stem = |stem: &str| {
+        guidance
             .iter()
-            .all(|command| existing_content.contains(command.stem))
+            .any(|paragraph| names_command(paragraph, stem))
     };
+    let mentions =
+        |commands: &[ProjectCommand]| commands.iter().all(|command| mentions_stem(command.stem));
     let mut filtered = Vec::new();
     let mut seen_ids = std::collections::HashSet::new();
 
@@ -295,7 +348,7 @@ pub fn filter_new_rules(
                 existing_content.contains("incremental") || existing_content.contains("surgical")
             }
             "rust_type_safety" if commands.cargo => {
-                existing_content.contains("cargo check") && existing_content.contains("type")
+                mentions_stem("cargo check") && existing_content.contains("type")
             }
             "python_venv_deps" => {
                 existing_content.contains("virtualenv") || existing_content.contains("venv")
@@ -319,12 +372,20 @@ pub fn filter_new_rules(
 }
 
 /// Formats a list of learned rules into markdown lines for managed instructions.
+///
+/// A new rule replaces the line Kedvio generated earlier for it, so corrected commands do not
+/// stand beside the old ones. Edited lines no longer match and stay.
 #[must_use]
 pub fn format_rules_block(existing_managed: Option<&str>, new_rules: &[LearnedRule]) -> String {
     let mut body = existing_managed
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(ToString::to_string)
+        .map(|body| {
+            let kept = body.lines().filter(|line| {
+                !new_rules.iter().any(|rule| is_earlier_version(line, rule))
+            });
+            kept.collect::<Vec<_>>().join("\n").trim_end().to_string()
+        })
         .unwrap_or_else(|| {
             "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).\n\nFor files over 150 lines, run `kedvio outline <path>` to inspect symbol signatures\nand line number ranges before full file read.".to_string()
         });
