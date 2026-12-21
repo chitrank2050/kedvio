@@ -111,6 +111,8 @@ kedvio tools --json
 
 Displays a read-only preview of the recommended bundle by default. Select another bundle with `--preset full` or `--preset focused`. It does not apply setup or create Kedvio state directories. Use `setup --tools ... --dry-run` to preview an exact selection.
 
+- `--client <CLIENT>`: Target a specific client (`claude`, `codex`, or `opencode`).
+
 ```bash
 kedvio plan
 ```

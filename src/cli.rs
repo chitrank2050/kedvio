@@ -61,7 +61,7 @@ pub enum Command {
         /// Catalogue preset for compatible clients.
         #[arg(long, value_parser = preset_parser(), conflicts_with = "tools")]
         preset: Option<String>,
-        /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
+        /// Target a specific client: `claude`, `codex` or `opencode`.
         #[arg(short, long)]
         client: Option<String>,
         /// Automatically compact MCP tool schemas to minimize base token usage.
@@ -372,7 +372,7 @@ pub enum Command {
         /// Catalogue preset to preview.
         #[arg(long, default_value = "recommended", value_parser = preset_parser())]
         preset: String,
-        /// Target a specific client (e.g. `codex`, `claude`, `claude-desktop`, `opencode`).
+        /// Target a specific client: `claude`, `codex` or `opencode`.
         #[arg(short, long)]
         client: Option<String>,
         /// Emit machine-readable output.
