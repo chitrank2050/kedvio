@@ -69,20 +69,7 @@ pub(super) fn review(paths: &KedvioPaths, home: &Path) -> Result<(Vec<Item>, Vec
             // Only existing receipt-backed registrations are candidates. In
             // particular, a missing or disabled registration must stay that way.
             let receipts = tools::owned_receipts(paths, &snapshot).map_err(|e| e.to_string())?;
-            let clients: Vec<_> = [
-                ManagedClient::Claude,
-                ManagedClient::Codex,
-                ManagedClient::Opencode,
-            ]
-            .into_iter()
-            .filter(|c| {
-                receipts.iter().any(|r| {
-                    r.clients
-                        .keys()
-                        .any(|id| crate::clients::matches_client(id, c.id()))
-                })
-            })
-            .collect();
+            let clients = tools::recorded_clients(&receipts);
             if clients.is_empty()
                 || clients.iter().any(|c| {
                     !snapshot

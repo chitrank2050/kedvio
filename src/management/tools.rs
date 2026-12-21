@@ -528,15 +528,62 @@ pub(super) fn owned_receipts(
     paths: &KedvioPaths,
     snapshot: &ToolSnapshot,
 ) -> Result<Vec<Receipt>, Error> {
-    let mut versions = snapshot.installed_versions.clone();
-    if let Some(current) = &snapshot.current_version {
+    version_receipts(
+        paths,
+        &snapshot.id,
+        snapshot.current_version.as_deref(),
+        snapshot.installed_versions.clone(),
+        &snapshot.catalog_version,
+    )
+}
+
+/// Receipts of the active version and every retained one, or of the pinned version when no
+/// version directory exists. Fails when any of them is unreadable.
+fn version_receipts(
+    paths: &KedvioPaths,
+    tool: &str,
+    current: Option<&str>,
+    mut versions: Vec<String>,
+    pinned: &str,
+) -> Result<Vec<Receipt>, Error> {
+    if let Some(current) = current {
         versions.retain(|version| version != current);
-        versions.insert(0, current.clone());
+        versions.insert(0, current.to_owned());
     }
     if versions.is_empty() {
-        versions.push(snapshot.catalog_version.clone());
+        versions.push(pinned.to_owned());
     }
-    records(paths, &snapshot.id, &versions)
+    records(paths, tool, &versions)
+}
+
+/// Clients that `receipts` record a tool for.
+pub(super) fn recorded_clients(receipts: &[Receipt]) -> Vec<ManagedClient> {
+    [
+        ManagedClient::Claude,
+        ManagedClient::Codex,
+        ManagedClient::Opencode,
+    ]
+    .into_iter()
+    .filter(|client| {
+        receipts
+            .iter()
+            .flat_map(|receipt| receipt.clients.keys())
+            .any(|id| crate::clients::matches_client(id, client.id()))
+    })
+    .collect()
+}
+
+/// Clients that `tool` is set up for according to its receipts, whether or not it is switched
+/// off there. Empty when no receipt lists a supported client.
+pub(crate) fn chosen_clients(
+    paths: &KedvioPaths,
+    tool: &str,
+    pinned: &str,
+) -> Result<Vec<ManagedClient>, crate::core::error::KedvioError> {
+    let current = crate::commands::rollback::current_version(paths, tool)?;
+    let versions = crate::commands::rollback::list_versions(paths, tool)?;
+    let receipts = version_receipts(paths, tool, current.as_deref(), versions, pinned)?;
+    Ok(recorded_clients(&receipts))
 }
 
 pub(super) fn owned_change(
