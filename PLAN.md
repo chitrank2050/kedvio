@@ -1,6 +1,6 @@
 # Kedvio CLI release contract
 
-Written for v0.4.0, released on November 18, 2026. The 0.4.x releases since then follow the same contract; [CHANGELOG.md](CHANGELOG.md) records what each one changed.
+Written for v0.4.0, released on November 18, 2026. The 0.4.x releases since then follow the same contract, and their GitHub release notes say what each one changed. Tool versions below are the ones v0.4.0 shipped with; `kedvio tools` lists the current ones.
 
 Approved in chat on November 12, 2026. This is the sole active release plan. “v4” means **v0.4.0**, not 4.0.0. The Codebase Memory exception below was explicitly approved on November 13, 2026. Apart from that amendment, its scope is fixed during implementation; Git commits and the existing release record track execution. Earlier plans and receipts are historical evidence, not additional checklists. The previous master plan is preserved in Git through `ddd7669:PLAN.md`.
 
