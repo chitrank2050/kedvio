@@ -376,3 +376,24 @@ fn missing_required_argument_rejected() {
     let result = Cli::try_parse_from(["kedvio", "update", "--check", "a", "b"]);
     assert!(result.is_err(), "extra positional should be rejected");
 }
+
+#[test]
+fn setup_and_plan_help_lists_exactly_the_clients_they_accept() -> Result<(), String> {
+    for name in ["setup", "plan"] {
+        let command = Cli::command();
+        let help = command
+            .find_subcommand(name)
+            .and_then(|sub| sub.get_arguments().find(|arg| arg.get_id() == "client"))
+            .and_then(|arg| arg.get_help())
+            .ok_or(name)?
+            .to_string();
+        // Names are the text between each pair of backticks.
+        let listed: Vec<_> = help.split('`').skip(1).step_by(2).collect();
+        assert_eq!(listed, ["claude", "codex", "opencode"], "{name}: {help}");
+        for client in listed {
+            kedvio::clients::validate_client_id(client).map_err(|error| error.to_string())?;
+        }
+        assert!(kedvio::clients::validate_client_id("claude-desktop").is_err());
+    }
+    Ok(())
+}

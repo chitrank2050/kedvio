@@ -388,7 +388,7 @@ mod tests {
         let replaced_stdout = result["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
             .as_str()
             .unwrap();
-        assert!(replaced_stdout.contains("items[8]{id,service,state,uptime}:"));
+        assert!(replaced_stdout.starts_with("[8]{id,service,state,uptime}:\n"));
         assert!(replaced_stdout.contains("101,\"auth\",\"healthy\",3600"));
         assert!(replaced_stdout.contains("[Kedvio: TOON-compacted 8 records"));
         assert!(replaced_stdout.contains("Retrieve full output with 'kedvio expand"));

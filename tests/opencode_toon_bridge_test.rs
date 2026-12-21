@@ -67,6 +67,7 @@ fn generated_plugin_uses_pinned_core_and_retains_unsupported_json() {
         serde_json::to_string(env!("CARGO_BIN_EXE_kedvio")).unwrap(), source)).unwrap();
     for input in [
         r#"[{"name":"alpha","enabled":true},{"name":"beta","enabled":false}]"#,
+        r#"{"items":[{"name":"alpha","enabled":true},{"name":"beta","enabled":false}]}"#,
         r#"[{"a":1},{"a":2,"extra":"must stay"}]"#,
     ] {
         let output = Command::new("node")

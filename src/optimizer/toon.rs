@@ -1,8 +1,10 @@
 //! Token-Oriented Object Notation (TOON) encoder for transient tool output compacting.
 //!
 //! Converts uniform JSON arrays into compact, single-header tabular representations
-//! (`items[N]{col1,col2,...}:\nval1,val2\n...`) to reduce LLM context token consumption
-//! only for validated flat scalar tables. Unsupported shapes retain their original output.
+//! (`[N]{col1,col2,...}:\nval1,val2\n...`) to reduce LLM context token consumption
+//! only for validated flat scalar tables. An array that is the only field of an object has that
+//! field's name before the count (`items[N]{...}:`); a root array has no name. Unsupported shapes
+//! retain their original output.
 
 use serde_json::Value;
 
@@ -92,7 +94,7 @@ pub fn try_encode_toon(input: &str) -> Option<ToonResult> {
     }
 
     let mut out = String::with_capacity(trimmed.len() / 2);
-    // Header: label[N]{col1,col2,...}:
+    // Header: label[N]{col1,col2,...}:, without a label for a root array
     out.push_str(&format!(
         "{}[{}]{{{}}}:\n",
         label,
@@ -184,16 +186,17 @@ fn validate_source_values(input: &str) -> Option<()> {
     Some(())
 }
 
-/// Identifies an array suitable for tabular conversion.
-fn extract_target_array(val: &Value) -> Option<(String, &Vec<Value>)> {
+/// Identifies an array suitable for tabular conversion, with the name of the field holding it.
+/// The name is empty only for a root array, so that the two stay distinguishable.
+fn extract_target_array(val: &Value) -> Option<(&str, &Vec<Value>)> {
     match val {
-        Value::Array(arr) => Some(("items".to_string(), arr)),
+        Value::Array(arr) => Some(("", arr)),
         Value::Object(map) if map.len() == 1 => {
             let (label, value) = map.iter().next()?;
             if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 return None;
             }
-            Some((label.clone(), value.as_array()?))
+            Some((label, value.as_array()?))
         }
         _ => None,
     }
@@ -224,7 +227,7 @@ mod tests {
         let result = try_encode_toon(json).expect("should encode uniform array to TOON");
         assert_eq!(result.record_count, 3);
         assert!(result.toon_bytes < result.original_bytes);
-        assert!(result.formatted.starts_with("items[3]{id,name,status}:\n"));
+        assert!(result.formatted.starts_with("[3]{id,name,status}:\n"));
         assert!(
             result
                 .formatted
