@@ -1,4 +1,4 @@
-//! Updating a tool must not switch it back on for clients where the user turned it off.
+//! Updating a tool must leave alone clients where the user turned it off or never set it up.
 //!
 //! Runs the real CLI in a temporary home with stand-ins for the managed Node and Python
 //! runtimes, so nothing is downloaded and no real client configuration is read.
@@ -13,15 +13,17 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::ShellManager;
 use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use kedvio::core::paths::KedvioPaths;
-use kedvio::integrations::{Context7Integration, SerenaIntegration};
+use kedvio::integrations::{Context7Integration, MarkItDownIntegration, SerenaIntegration};
 use kedvio::runtime::{NodeRuntime, PythonRuntime};
 use kedvio::state::receipt::Receipt;
 
 const OLD: &str = "1.0.0";
 const CONTEXT7: &str = "4.9.15";
 const SERENA: &str = "1.7.0";
+const MARKITDOWN: &str = "0.1.10";
 
 const NODE: &str = "#!/bin/sh\necho 'context7 v22.0.0'\n";
 const NPM: &str = "#!/bin/sh
@@ -33,6 +35,7 @@ if [ "$2" = venv ]; then
     mkdir -p "$3/bin" && cp "$0" "$3/bin/python3"
 elif [ "$2" = pip ]; then
     cp "$0" "$(dirname "$0")/serena"
+    cp "$0" "$(dirname "$0")/markitdown"
 else
     echo 'Python 3.12.8 serena'
 fi
@@ -108,11 +111,60 @@ impl Env {
         }
     }
 
+    /// Installs `version` of one tool for the given clients only.
+    async fn install(&self, tool: &str, version: &str, adapters: &[&dyn ClientAdapter]) {
+        let python = PythonRuntime::new(self.paths.clone());
+        match tool {
+            "context7" => self.context7(version).install(adapters).await,
+            "serena" => {
+                SerenaIntegration::with_version(self.paths.clone(), python, version)
+                    .install(adapters)
+                    .await
+            }
+            "markitdown" => {
+                let shell = ShellManager::from_home(&self.home);
+                MarkItDownIntegration::with_version(self.paths.clone(), python, shell, version)
+                    .install(adapters)
+                    .await
+            }
+            other => panic!("no stand-in for {other}"),
+        }
+        .unwrap();
+    }
+
+    /// Clients listed in the receipt of an installed version.
+    fn chosen(&self, tool: &str, version: &str) -> Vec<String> {
+        let receipt = Receipt::load(&self.paths.receipts, tool, version).unwrap();
+        receipt.clients.into_keys().collect()
+    }
+
+    fn manage(&self, action: &str, tool: &str, client: &str) {
+        let preview: serde_json::Value = serde_json::from_str(&self.run(&[
+            "manage",
+            "plan",
+            "--action",
+            action,
+            "--tool-id",
+            tool,
+            "--managed-client",
+            client,
+            "--json",
+        ]))
+        .unwrap();
+        let id = preview["id"].as_str().unwrap();
+        let result: serde_json::Value =
+            serde_json::from_str(&self.run(&["manage", "apply", "--id", id, "--json"])).unwrap();
+        assert_eq!(result["status"], "completed", "{action}: {result}");
+    }
+
     fn kedvio(&self, args: &[&str]) -> Output {
+        let bin = self.paths.root.join("test-bin");
         Command::new(env!("CARGO_BIN_EXE_kedvio"))
             .env("HOME", &self.home)
             // No client installed on this machine may run and write into the test home.
-            .env("PATH", "/usr/bin:/bin")
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            // Nothing may be downloaded.
+            .env("HTTPS_PROXY", "http://127.0.0.1:9")
             .env("CODEX_HOME", self.home.join(".codex"))
             .env("CLAUDE_CONFIG_DIR", self.home.join(".claude"))
             .env("KEDVIO_ROOT", &self.paths.root)
@@ -175,6 +227,9 @@ impl Env {
 const CLAUDE: &[&str] = &[".claude.json", ".claude"];
 const CODEX: &[&str] = &[".codex", ".agents"];
 const CLAUDE_AND_CODEX: &[&str] = &[".claude.json", ".claude", ".codex", ".agents"];
+const OPENCODE: &[&str] = &[".config"];
+const CODEX_AND_OPENCODE: &[&str] = &[".codex", ".agents", ".config"];
+const ALL: &[&str] = &[".claude.json", ".claude", ".codex", ".agents", ".config"];
 
 #[tokio::test]
 async fn update_leaves_switched_off_tools_off_and_enable_registers_the_new_version() {
@@ -426,4 +481,190 @@ async fn a_damaged_disablement_record_stops_a_reviewed_update() {
     assert!(!output.status.success());
     assert_eq!(env.files(CODEX), before);
     assert_eq!(env.active("context7"), OLD);
+}
+
+#[tokio::test]
+async fn update_changes_only_the_clients_a_tool_was_set_up_for() {
+    let tools = [
+        ("context7", CONTEXT7),
+        ("serena", SERENA),
+        ("markitdown", MARKITDOWN),
+    ];
+    for (tool, version) in tools {
+        let env = Env::new();
+        env.install(tool, OLD, &[&env.claude]).await;
+        let before = env.files(CODEX_AND_OPENCODE);
+        env.run(&["update", tool]);
+        assert_eq!(env.active(tool), version);
+        assert_eq!(env.files(CODEX_AND_OPENCODE), before, "{tool}");
+        assert_eq!(env.chosen(tool, version), ["claude"], "{tool}");
+    }
+
+    let env = Env::new();
+    for (tool, _) in tools {
+        env.install(tool, OLD, &[&env.codex]).await;
+    }
+    let before = env.files(&[".claude.json", ".claude", ".config"]);
+    env.run(&["update"]);
+    assert_eq!(env.files(&[".claude.json", ".claude", ".config"]), before);
+    for (tool, version) in tools {
+        assert_eq!(env.active(tool), version);
+        assert_eq!(env.chosen(tool, version), ["codex"], "{tool}");
+    }
+}
+
+#[tokio::test]
+async fn update_keeps_clients_that_were_set_up_with_different_versions() {
+    let env = Env::new();
+    env.install("context7", "0.9.0", &[&env.claude]).await;
+    env.install("context7", OLD, &[&env.codex]).await;
+    let before = env.files(OPENCODE);
+    env.run(&["update", "context7"]);
+    assert_eq!(env.chosen("context7", CONTEXT7), ["claude", "codex"]);
+    assert_eq!(env.files(OPENCODE), before);
+}
+
+#[test]
+fn updating_ponytail_runs_only_the_client_it_was_set_up_for() {
+    let env = Env::new();
+    let log = env.paths.root.join("client-runs");
+    for client in ["claude", "codex"] {
+        let text = format!("#!/bin/sh\necho {client} >> '{}'\nexit 1\n", log.display());
+        script(&env.paths.root.join("test-bin").join(client), &text);
+    }
+    let receipt = serde_json::json!({
+        "schema_version": 1, "tool": "ponytail", "version": "1.0.0",
+        "checksum": "source-git:old", "installed_at": "2026-01-01T00:00:00Z", "paths": [],
+        "clients": {"codex": {
+            "entry_type": "plugin", "entry_name": "ponytail", "entry_content": {}
+        }}
+    });
+    fs::write(
+        env.paths.receipts.join("ponytail-1_0_0.json"),
+        receipt.to_string(),
+    )
+    .unwrap();
+    env.kedvio(&["update", "ponytail"]);
+    let runs = fs::read_to_string(log).unwrap();
+    assert!(runs.lines().all(|client| client == "codex"), "{runs}");
+}
+
+#[tokio::test]
+async fn update_does_not_bring_back_a_tool_removed_from_one_client() {
+    let env = Env::new();
+    env.install("context7", OLD, &env.adapters()).await;
+    env.manage("remove-tool", "context7", "codex");
+    let before = env.files(CODEX);
+    env.run(&["update", "context7"]);
+    assert_eq!(env.files(CODEX), before);
+    assert_eq!(env.codex.read_mcp_entry("context7").unwrap(), None);
+    assert_eq!(env.chosen("context7", CONTEXT7), ["claude", "opencode"]);
+}
+
+#[tokio::test]
+async fn update_tells_a_switched_off_client_from_one_never_set_up() {
+    let env = Env::new();
+    env.install("context7", OLD, &[&env.claude, &env.codex])
+        .await;
+    env.run(&["mcp", "disable", "context7", "--client", "claude"]);
+    let (claude, opencode) = (env.files(CLAUDE), env.files(OPENCODE));
+
+    env.run(&["update", "context7"]);
+
+    assert_eq!(env.files(CLAUDE), claude);
+    assert_eq!(env.files(OPENCODE), opencode);
+    assert_eq!(env.chosen("context7", CONTEXT7), ["claude", "codex"]);
+    env.run(&["mcp", "enable", "context7", "--client", "claude"]);
+    assert_eq!(
+        env.claude.read_mcp_entry("context7").unwrap(),
+        Some(env.recorded("context7", CONTEXT7, "claude"))
+    );
+    assert!(!env.home.join(".config").exists());
+}
+
+#[tokio::test]
+async fn resuming_an_unfinished_update_uses_the_same_clients() {
+    let env = Env::new();
+    env.install("context7", OLD, &[&env.codex]).await;
+    // An update that stopped after switching versions: active, but without a receipt.
+    let tool = env.paths.tools.join("context7");
+    fs::create_dir_all(tool.join("versions").join(CONTEXT7)).unwrap();
+    fs::remove_file(tool.join("current")).unwrap();
+    std::os::unix::fs::symlink(tool.join("versions").join(CONTEXT7), tool.join("current")).unwrap();
+    env.run(&["update"]);
+    assert_eq!(env.chosen("context7", CONTEXT7), ["codex"]);
+    assert!(env.claude.read_mcp_entry("context7").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn update_stops_before_any_change_when_it_cannot_tell_which_clients_use_a_tool() {
+    for damage in ["unreadable", "missing", "no clients"] {
+        for update in [&["update", "serena"][..], &["update"]] {
+            let env = Env::new();
+            env.install("context7", OLD, &[&env.claude]).await;
+            env.install("serena", OLD, &[&env.claude]).await;
+            let path = env.paths.receipts.join("serena-1_0_0.json");
+            match damage {
+                "unreadable" => fs::write(&path, "{").unwrap(),
+                "missing" => fs::remove_file(&path).unwrap(),
+                _ => {
+                    let mut receipt = Receipt::load(&env.paths.receipts, "serena", OLD).unwrap();
+                    receipt.clients.clear();
+                    receipt.save(&env.paths.receipts).unwrap();
+                }
+            }
+            let before = env.files(ALL);
+
+            let output = env.kedvio(update);
+
+            let text = String::from_utf8_lossy(&output.stderr).into_owned();
+            assert!(!output.status.success(), "{damage} {update:?}");
+            assert!(text.contains("kedvio setup --tools serena"), "{text}");
+            assert_eq!(env.files(ALL), before, "{damage} {update:?}");
+            assert_eq!(env.active("context7"), OLD);
+            assert_eq!(env.active("serena"), OLD);
+            assert!(
+                !env.paths
+                    .tools
+                    .join("serena/versions")
+                    .join(SERENA)
+                    .exists()
+            );
+
+            // The advice works.
+            if damage == "unreadable" {
+                fs::remove_file(&path).unwrap();
+            }
+            env.run(&[
+                "setup", "--tools", "serena", "--client", "claude", "--yes", "--json",
+            ]);
+            env.run(&["update"]);
+            assert_eq!(env.active("serena"), SERENA);
+            assert_eq!(env.chosen("serena", SERENA), ["claude"]);
+        }
+    }
+}
+
+#[test]
+fn updating_a_tool_that_was_never_installed_sets_nothing_up() {
+    for tool in [
+        "markitdown",
+        "context7",
+        "serena",
+        "codebase-memory",
+        "ponytail",
+        "rtk",
+    ] {
+        let env = Env::new();
+        let before = env.files(ALL);
+        let output = env.kedvio(&["update", tool]);
+        let text = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(!output.status.success(), "{tool}");
+        assert!(
+            text.contains(&format!("kedvio setup --tools {tool}")),
+            "{text}"
+        );
+        assert_eq!(env.files(ALL), before, "{tool}");
+        assert!(!env.paths.tools.join(tool).exists(), "{tool}");
+    }
 }

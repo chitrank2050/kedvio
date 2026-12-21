@@ -89,12 +89,49 @@ fn needs_update(paths: &KedvioPaths, tool_id: &str, pinned: &str) -> Result<bool
         || crate::commands::rollback::update_unfinished(paths, tool_id, pinned))
 }
 
-/// Updates an individual tool to its catalog-pinned version. Clients where the user switched
-/// the tool off keep it off.
+/// The clients to update `tool_id` for: only those its receipts record. Checks everything that
+/// must be readable for that, so that an update can stop before it changes anything.
+fn update_targets<'a>(
+    paths: &KedvioPaths,
+    adapters: &[&'a dyn ClientAdapter],
+    tool_id: &str,
+    pinned: &str,
+) -> Result<Vec<&'a dyn ClientAdapter>, KedvioError> {
+    let setup = format!(
+        "run `kedvio setup --tools {tool_id} --client <client>` for each client that should have it"
+    );
+    let chosen =
+        crate::management::tools::chosen_clients(paths, tool_id, pinned).map_err(|error| {
+            KedvioError::Other(format!(
+                "Cannot read which clients {tool_id} is set up for: {error}. Nothing was changed; move the damaged {tool_id}-<version>.json out of {}, then {setup}",
+                paths.receipts.display()
+            ))
+        })?;
+    let targets: Vec<_> = adapters
+        .iter()
+        .copied()
+        .filter(|adapter| {
+            chosen
+                .iter()
+                .any(|client| crate::clients::matches_client(adapter.id(), client.id()))
+        })
+        .collect();
+    if targets.is_empty() {
+        return Err(KedvioError::Other(format!(
+            "Kedvio has no record of a client that uses {tool_id}. Nothing was changed; {setup}"
+        )));
+    }
+    check_switched_off_records(&targets, tool_id)?;
+    Ok(targets)
+}
+
+/// Updates an individual tool to its catalog-pinned version, for the clients among `adapters`
+/// that it is set up for. Clients where the user switched the tool off keep it off.
 ///
 /// # Errors
 ///
-/// Returns [`KedvioError`] if installation or client configuration fails.
+/// Returns [`KedvioError`] if Kedvio cannot tell which clients use the tool, or if installation
+/// or client configuration fails.
 pub async fn update_single_tool(
     paths: &KedvioPaths,
     adapters: &[&dyn ClientAdapter],
@@ -111,7 +148,7 @@ pub async fn update_single_tool(
         info!(tool = tool_id, version = %entry.version, "Tool is already at pinned version");
         return Ok(false);
     }
-    check_switched_off_records(adapters, tool_id)?;
+    let adapters = &update_targets(paths, adapters, tool_id, &entry.version)?;
 
     println!("  Updating {tool_id} to v{}...", entry.version);
 
@@ -237,7 +274,7 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
             // Check every tool first, so one unreadable record does not leave half of them updated.
             for (tool_id, entry) in &installed {
                 if needs_update(paths, tool_id, &entry.version)? {
-                    check_switched_off_records(&adapters, tool_id)?;
+                    update_targets(paths, &adapters, tool_id, &entry.version)?;
                 }
             }
             for (tool_id, _) in installed {
@@ -253,4 +290,57 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
+
+    #[test]
+    fn every_tool_is_updated_only_for_its_recorded_clients() {
+        let temp = tempfile::tempdir().unwrap();
+        let (home, receipts) = (temp.path().join("home"), temp.path().join("state/receipts"));
+        let claude = ClaudeCodeAdapter::new(home.clone(), receipts.clone());
+        let codex = CodexAdapter::new(home.clone(), receipts.clone());
+        let opencode = OpenCodeAdapter::new(home, receipts);
+        let adapters: [&dyn ClientAdapter; 3] = [&claude, &codex, &opencode];
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        paths.ensure_dirs().unwrap();
+
+        for (tool, entry) in load_catalog().unwrap().tools {
+            // The client id that v0.1.0 used for the desktop app is no longer supported.
+            for (recorded, expected) in [
+                (&["codex"][..], &["codex"][..]),
+                (&["claude_code", "claude_desktop"], &["claude"]),
+                (&["claude_desktop"], &[]),
+            ] {
+                let change = ClientChange {
+                    entry_type: "test".into(),
+                    entry_name: tool.clone(),
+                    entry_content: serde_json::Value::Null,
+                };
+                Receipt {
+                    schema_version: RECEIPT_SCHEMA_VERSION,
+                    tool: tool.clone(),
+                    version: entry.version.clone(),
+                    checksum: "test".into(),
+                    installed_at: "2026-01-01T00:00:00Z".into(),
+                    paths: vec![],
+                    clients: recorded
+                        .iter()
+                        .map(|id| ((*id).to_string(), change.clone()))
+                        .collect(),
+                    extra: Default::default(),
+                }
+                .save(&paths.receipts)
+                .unwrap();
+                let targets = update_targets(&paths, &adapters, &tool, &entry.version);
+                let ids: Vec<_> = targets.iter().flatten().map(|a| a.id()).collect();
+                assert_eq!(ids, expected, "{tool}");
+                assert_eq!(targets.is_err(), expected.is_empty(), "{tool}");
+            }
+        }
+    }
 }
