@@ -262,6 +262,10 @@ fn execute(order: Order) -> Result<String, Error> {
         &order.operation,
         Operation::Outline { .. } | Operation::Map { .. }
     );
+    let map_budget = match &order.operation {
+        Operation::Map { max_tokens, .. } => Some(*max_tokens),
+        _ => None,
+    };
     let text = match order.operation {
         Operation::Outline { path, .. } => {
             let content = access::text(source()?, &path, &order.reserved)?;
@@ -309,6 +313,20 @@ fn execute(order: Order) -> Result<String, Error> {
     if text.len() > 512 * 1024 {
         return Err(Error::Limit);
     }
+    let text = if source_operation {
+        // Joining comments into one line can pair their apostrophes around code, which then
+        // reads as text. Return what screening leaves, provided that it is final.
+        let screened = pack::redact_source_credentials(&text).map_err(|_| Error::Invalid)?;
+        if screened.len() > 512 * 1024 {
+            return Err(Error::Limit);
+        }
+        if map_budget.is_some_and(|budget| pack::estimate_tokens(&screened) > budget) {
+            return Err(Error::Budget);
+        }
+        screened
+    } else {
+        text
+    };
     let screened = if source_operation {
         pack::redact_source_credentials(&text)
     } else if pack_values_verified {

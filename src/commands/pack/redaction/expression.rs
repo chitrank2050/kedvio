@@ -4,7 +4,8 @@
 //! in calls count only when the call wraps its argument, such as `Some("...")`: the argument of
 //! `load("...")` names a value instead of holding one. Unknown lowercase functions are lookups.
 
-use super::{annotation_allows, sensitive_assignment, sensitive_key, trailing_name, window};
+use super::names::{is_credential_name, sensitive_key, words};
+use super::{annotation_allows, sensitive_assignment, trailing_name, window};
 
 /// How far before a call its name is read.
 const CALLEE_WINDOW: usize = 256;
@@ -611,7 +612,8 @@ impl<'a> Values<'a> {
 }
 
 /// Whether a literal found inside a value can hold a credential, rather than a separator,
-/// padding, an encoding name or the sensitive name itself.
+/// padding, an encoding name or a plain credential name. A longer one such as
+/// `prod-db-password` may be the credential.
 pub(super) fn may_be_credential(literal: &str) -> bool {
     // A raw string opener does not include its contents.
     if literal.starts_with('#') {
@@ -621,7 +623,7 @@ pub(super) fn may_be_credential(literal: &str) -> bool {
     let single_escape = content.starts_with('\\') && content.len() <= 4;
     content.chars().filter(|ch| ch.is_alphanumeric()).count() > 1
         && !single_escape
-        && !sensitive_key(content)
+        && !is_credential_name(content)
         && !matches!(
             content.to_ascii_lowercase().as_str(),
             "utf8"
@@ -672,23 +674,4 @@ fn callee(text: &str) -> String {
     }
     parts.reverse();
     parts.concat().trim_end_matches([':', '?', '.']).to_string()
-}
-
-/// Splits a name into lowercase words at separators and camel case boundaries.
-fn words(path: &str) -> impl Iterator<Item = String> + '_ {
-    path.split(|ch: char| !ch.is_ascii_alphanumeric())
-        .flat_map(|segment| {
-            let mut words: Vec<String> = Vec::new();
-            let mut after_lowercase = true;
-            for ch in segment.chars() {
-                if ch.is_ascii_uppercase() && after_lowercase || words.is_empty() {
-                    words.push(String::new());
-                }
-                after_lowercase = !ch.is_ascii_uppercase();
-                if let Some(word) = words.last_mut() {
-                    word.push(ch.to_ascii_lowercase());
-                }
-            }
-            words
-        })
 }

@@ -703,3 +703,16 @@ fn source_expressions_are_not_reinterpreted_as_configuration_secrets() {
     }
     server.exit();
 }
+
+#[test]
+fn prose_that_reads_like_an_assignment_does_not_fail_an_outline() {
+    let (_temp, root, state) = fixture();
+    // Joined into one line, the apostrophes enclose the declaration between them.
+    let source = "/// It isn't stored.\n/// Pass reset_token: ResetToken here.\n/// That's all.\npub fn reset() {}\n";
+    std::fs::write(root.join("reset.rs"), source).unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    let response = server.call("kedvio_outline", json!({"path":"reset.rs"}));
+    assert!(text(&response).contains("pub fn reset()"), "{response}");
+    server.exit();
+}
