@@ -1,8 +1,10 @@
 //! Bounded pattern masking; this is not a general-purpose secret detector.
 mod expression;
+mod names;
 
 use crate::core::error::KedvioError;
 use expression::{Values, may_be_credential};
+use names::{STEM, sensitive_key};
 use regex::{Captures, Regex};
 use std::{collections::HashSet, sync::OnceLock};
 
@@ -15,7 +17,9 @@ struct Rules {
     pem: Regex,
     tokens: Regex,
     aws: Regex,
+    address: Regex,
     assignments: Regex,
+    value: Regex,
     triple: Regex,
     yaml_block: Regex,
     next_line: Regex,
@@ -146,21 +150,143 @@ fn prefixed_string_length(text: &str, value: &str) -> usize {
     0
 }
 
-fn sensitive_key(key: &str) -> bool {
-    matches!(
-        key.to_ascii_lowercase().as_str(),
-        "aws_secret_access_key"
-            | "aws_secret_key"
-            | "api_key"
-            | "apikey"
-            | "secret_key"
-            | "secret"
-            | "password"
-            | "auth_token"
-            | "access_token"
-            | "token"
-            | "private_key"
-    )
+/// Finds the brace that closes a `${` before `body`.
+fn closing_brace(body: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    body.bytes().position(|byte| {
+        match byte {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        depth == 0
+    })
+}
+
+/// Length of a bare value that contains `${...}`, and whether it is only references.
+/// `${NAME}` and `${{ secrets.NAME }}` name a credential; `${NAME:-value}` may hold one.
+fn reference_length(text: &str) -> Option<(usize, bool)> {
+    let line = text.split(['\r', '\n']).next().unwrap_or("");
+    let mut index = 0;
+    let mut only_references = true;
+    while index < line.len() {
+        let rest = &line[index..];
+        if let Some(body) = rest.strip_prefix("${") {
+            let Some(length) = closing_brace(body) else {
+                // What follows an unclosed reference may still be its default.
+                return Some((line.len(), false));
+            };
+            only_references &= names_only(&body[..length]);
+            index += length + 3;
+        } else if index > 0 && only_references && rest.starts_with('@') {
+            // `x-access-token:${TOKEN}@host` continues with the host of a URL.
+            break;
+        } else {
+            let length = rest
+                .find(|ch: char| ch.is_whitespace() || ",;#{}[]\"'".contains(ch))
+                .unwrap_or(rest.len());
+            // Leave the `$` of a following reference to the next step.
+            let length = rest[..length].find("${").unwrap_or(length);
+            let dollar = rest[..length].ends_with('$') && rest[length..].starts_with('{');
+            let length = length - usize::from(dollar);
+            if length == 0 {
+                break;
+            }
+            only_references = false;
+            index += length;
+        }
+    }
+    Some((index, only_references))
+}
+
+/// Whether a value only names credentials held elsewhere, such as `${NAME}` or `$NAME`.
+/// A password can start with `$` too, so the short form counts only in capitals.
+fn is_reference(value: &str) -> bool {
+    if let Some(name) = value.strip_prefix('$') {
+        if name.starts_with(|ch: char| ch.is_ascii_uppercase() || ch == '_')
+            && name
+                .chars()
+                .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+        {
+            return true;
+        }
+    }
+    value.starts_with("${") && reference_length(value) == Some((value.len(), true))
+}
+
+/// Whether `tail` is the rest of a format placeholder such as `{name:?}` or `{name:>8}`.
+fn is_format_spec(tail: &str) -> bool {
+    tail.split_once('}').is_some_and(|(spec, _)| {
+        spec.len() <= 8
+            && spec.starts_with(['?', '#', '.', '<', '>', '^', '+'])
+            && spec
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || "?#.<>^+-".contains(ch))
+    })
+}
+
+/// Whether the inside of `${...}` holds names without a default value.
+fn names_only(body: &str) -> bool {
+    let name = |ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.');
+    if let Some(expression) = body.strip_prefix('{').and_then(|b| b.strip_suffix('}')) {
+        return expression
+            .chars()
+            .all(|ch| name(ch) || matches!(ch, ' ' | '-' | '|' | '&'));
+    }
+    let body = body.strip_prefix("env:").unwrap_or(body);
+    let rest = body.trim_start_matches(name);
+    if rest.len() == body.len() {
+        return false;
+    }
+    let default = rest.strip_prefix(":-").or_else(|| rest.strip_prefix('-'));
+    // `${NAME:?message}` stops when the name is missing.
+    rest.is_empty()
+        || rest.starts_with('?')
+        || rest.starts_with(":?")
+        || default.is_some_and(|value| value.is_empty() || is_reference(value))
+}
+
+/// Whether the text between `user:` and `@` in an address is a password, not a placeholder
+/// for one, a port or an image tag.
+fn address_password(password: &str, host: &str) -> bool {
+    if password == "[REDACTED_SECRET]"
+        || is_reference(password)
+        || host.starts_with("sha256:")
+        || host.starts_with("sha512:")
+    {
+        return false;
+    }
+    // `http://host:8080?mail=a@b` has a port.
+    let after_digits = password.trim_start_matches(|ch: char| ch.is_ascii_digit());
+    if after_digits.len() < password.len()
+        && after_digits.starts_with(['?', '#', ',', ';', ')', ']', '&', '|'])
+    {
+        return false;
+    }
+    if matches!(password, "%s" | "%v" | "%d") {
+        return false;
+    }
+    let body = password
+        .strip_prefix('$')
+        .unwrap_or(password)
+        .strip_prefix('{')
+        .and_then(|body| body.strip_suffix('}'));
+    let Some(body) = body.filter(|body| !body.contains("${")) else {
+        return true;
+    };
+    if names_only(body) {
+        return false;
+    }
+    // Interpolated code, such as `{pw}`, `{}`, `{pw!r}` or `${encode(pw)}`, is no default.
+    let rest = body.trim_start_matches(|ch: char| ch.is_ascii_alphanumeric() || "_.".contains(ch));
+    !(rest.is_empty() || rest.starts_with(['(', '[', '!']))
+}
+
+/// Extends the part of a name found by its stem back to the start of the name.
+fn whole_name(input: &str, start: usize, end: usize) -> &str {
+    let before = input[..start]
+        .trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'));
+    &input[before.len()..end]
 }
 
 /// Whether a literal directly after `prefix` is the value of a sensitive name.
@@ -210,7 +336,9 @@ fn trailing_name(text: &str) -> (&str, &str) {
         Some(b'\'') => (&text[..text.len() - 1], "'"),
         _ => (text, ""),
     };
-    let rest = text.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || ch == '_');
+    // `client-secret` is one name in configuration; code never assigns to a subtraction.
+    let rest =
+        text.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'));
     (
         rest.strip_suffix(quote).unwrap_or(rest),
         &text[rest.len()..],
@@ -300,18 +428,25 @@ impl Rules {
                 r"(^|[^A-Za-z0-9_-])(?:sk-ant-[A-Za-z0-9_-]{32,}|sk-proj-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9_-]{36,}|github_pat_[A-Za-z0-9_-]{36,}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,}=*)",
             )?,
             aws: Regex::new(r"(^|[^A-Za-z0-9_])(?:AKIA|ASIA)[A-Z0-9]{16}")?,
-            assignments: Regex::new(
-                r#"(?im)(\b(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)\b(\\*["'])?[ \t]*[:=][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.|'')*'|[^\s,;#{}\[\]\"']+)"#,
+            // The user, then the password up to the last `@` before a path.
+            address: Regex::new(
+                r#"://((?:\$?\{[^}\s]*\}|[^\s/:@"'<>`\\{}])*):((?:\$?\{[^}\r\n"']*\}|[^\s/@"'<>`\\])+(?:@(?:\$?\{[^}\r\n"']*\}|[^\s/@"'<>`\\,])+)*)@"#,
             )?,
-            triple: Regex::new(
-                r#"(?im)(\b(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)\b["']?[ \t]*[:=][ \t]*)("""|'{3})"#,
+            assignments: Regex::new(&format!(
+                r#"(?i)(?P<name>{STEM}[a-z0-9_-]*)(?P<quote>\\*["'])?[ \t]*(?::=|=>|[:=])[ \t]*"#,
+            ))?,
+            value: Regex::new(
+                r#"\A(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.|'')*'|[^\s,;#{}\[\]\"']+)"#,
             )?,
-            yaml_block: Regex::new(
-                r#"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)["']?[ \t]*:[ \t]*)([|>](?:[+-][1-9]?|[1-9][+-]?)?)[ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)"#,
-            )?,
-            next_line: Regex::new(
-                r##"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?:aws_secret_access_key|aws_secret_key|api_key|apikey|secret_key|secret|password|auth_token|access_token|token|private_key)["']?[ \t]*[:=][ \t]*(?:#[^\r\n]*)?\r?\n)([ \t]+)("(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.|'')*'|[^\s"'{}\[\]()#,;&*!|>%@`\\-][^\s"'{}\[\]()#,;\\]*)([,;]?[ \t]*(?:#[^\r\n]*)?\r?)$"##,
-            )?,
+            triple: Regex::new(&format!(
+                r#"(?im)((?P<name>{STEM}[a-z0-9_-]*)["']?[ \t]*[:=][ \t]*)(?P<quote>"""|''')"#,
+            ))?,
+            yaml_block: Regex::new(&format!(
+                r#"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?P<name>[a-z0-9_.-]*{STEM}[a-z0-9_-]*)["']?[ \t]*:[ \t]*)([|>](?:[+-][1-9]?|[1-9][+-]?)?)[ \t]*(?:#[^\r\n]*)?(?:\r?\n|$)"#,
+            ))?,
+            next_line: Regex::new(&format!(
+                r##"(?im)^([ \t]*(?:-[ \t]+)?)(["']?(?P<name>[a-z0-9_.-]*{STEM}[a-z0-9_-]*)["']?[ \t]*[:=][ \t]*(?:#[^\r\n]*)?\r?\n)(?P<indent>[ \t]+)(?P<value>"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.|'')*'|[^\s"'{{}}\[\]()#,;&*!|>%@`\\-][^\s"'{{}}\[\]()#,;\\]*)([,;]?[ \t]*(?:#[^\r\n]*)?\r?)$"##,
+            ))?,
         })
     }
 
@@ -353,10 +488,31 @@ impl Rules {
             let leading = caps.get(1).map_or("", |m| m.as_str());
             format!("{leading}[REDACTED_SECRET]")
         });
+        let out = self.mask_addresses(&out);
         if text == Text::Code {
-            return out.into_owned();
+            return out;
         }
         self.mask_assignments(&out, text)
+    }
+
+    /// Masks the password of `scheme://user:password@host`, whatever name the address has.
+    fn mask_addresses(&self, input: &str) -> String {
+        let mut out = String::with_capacity(input.len());
+        let mut cursor = 0;
+        for caps in self.address.captures_iter(input) {
+            let (Some(whole), Some(password)) = (caps.get(0), caps.get(2)) else {
+                break;
+            };
+            let has_scheme = input[..whole.start()]
+                .ends_with(|ch: char| ch.is_ascii_alphanumeric() || "+-.".contains(ch));
+            if has_scheme && address_password(password.as_str(), &input[whole.end()..]) {
+                out.push_str(&input[cursor..password.start()]);
+                out.push_str("[REDACTED_SECRET]");
+                cursor = password.end();
+            }
+        }
+        out.push_str(&input[cursor..]);
+        out
     }
 
     fn mask_assignments(&self, input: &str, text: Text) -> String {
@@ -364,27 +520,80 @@ impl Rules {
         let mut cursor = 0;
         let mut search = 0;
         while let Some(caps) = self.assignments.captures_at(input, search) {
-            let (Some(prefix), Some(matched)) = (caps.get(1), caps.get(3)) else {
+            let (Some(prefix), Some(name)) = (caps.get(0), caps.name("name")) else {
                 break;
             };
-            let key_quote = caps.get(2).map_or("", |m| m.as_str());
-            let value = matched.as_str();
-            let start = matched.start();
-            if text == Text::Literal && prefix.as_str().ends_with(':') && value.starts_with(':') {
+            let key_quote = caps.name("quote").map_or("", |m| m.as_str());
+            let start = prefix.end();
+            search = start;
+            // Reading a value only after its name keeps a line of other names linear.
+            let whole = whole_name(input, name.start(), name.end());
+            if !sensitive_key(whole) {
+                continue;
+            }
+            let tail = &input[start..];
+            let path = prefix.as_str().ends_with(':')
+                && tail.strip_prefix(':').is_some_and(|item| {
+                    text == Text::Literal
+                        || item.starts_with(|ch: char| {
+                            ch.is_ascii_alphabetic() || matches!(ch, '_' | '{' | '<' | '*')
+                        })
+                });
+            // `==` compares, and so does not give the name a value.
+            let compares = prefix.as_str().ends_with('=')
+                && tail.trim_start_matches('=').starts_with([' ', '\t'])
+                && tail.starts_with('=');
+            if path || compares {
                 // Resume inside the path, which may itself end in a sensitive assignment.
-                search = start + 1;
+                search += 1;
+                continue;
+            }
+            let Some(value) = self.value.find(tail).map(|matched| matched.as_str()) else {
+                continue;
+            };
+            let quoted = value.strip_prefix('"').and_then(|v| v.strip_suffix('"'));
+            if is_reference(quoted.unwrap_or(value)) {
+                search = start + value.len();
+                continue;
+            }
+            let before = &input[..name.start() + name.len() - whole.len()];
+            if before.ends_with('{') && prefix.as_str().ends_with(':') {
+                if is_format_spec(tail) {
+                    continue;
+                }
+                // `${NAME:-value}` may hold a default; the other operators hold none.
+                if before.ends_with("${") && value.starts_with(['?', '+', '-']) {
+                    let line = input[before.len()..].split('\n').next().unwrap_or("");
+                    let end = closing_brace(line).unwrap_or(line.len());
+                    let kept = !value.starts_with('-')
+                        || names_only(&line[..end])
+                        || line[..end].ends_with(":-[REDACTED_SECRET]");
+                    if !kept {
+                        out.push_str(&input[cursor..=start]);
+                        out.push_str("[REDACTED_SECRET]");
+                        cursor = before.len() + end;
+                        search = cursor;
+                    }
+                    continue;
+                }
+            }
+            let reference = (value.ends_with('$') && tail[value.len()..].starts_with('{'))
+                .then(|| reference_length(tail))
+                .flatten();
+            if let Some((length, true)) = reference {
+                search = start + length;
                 continue;
             }
             out.push_str(&input[cursor..start]);
             // `NAME=value` without spaces is an environment file, whose values end with the line.
             let one_line = prefix.as_str().ends_with('=')
                 && !prefix.as_str().trim_end_matches('=').ends_with([' ', '\t']);
-            let tail = &input[start..];
             cursor = start
                 + value
                     .len()
                     .max(call_length(tail, value, one_line))
-                    .max(prefixed_string_length(tail, value));
+                    .max(prefixed_string_length(tail, value))
+                    .max(reference.map_or(0, |(length, _)| length));
             if value.starts_with('"') {
                 out.push_str("\"[REDACTED_SECRET]\"");
             } else if value.starts_with('\'') {
@@ -430,17 +639,21 @@ impl Rules {
 
     fn mask_multiline(&self, input: &str) -> String {
         let mut out = String::with_capacity(input.len());
-        let mut rest = input;
-        while let Some(caps) = self.triple.captures(rest) {
-            let Some(header) = caps.get(0) else {
+        let mut cursor = 0;
+        let mut search = 0;
+        while let Some(caps) = self.triple.captures_at(input, search) {
+            let (Some(name), Some(quote)) = (caps.name("name"), caps.name("quote")) else {
                 break;
             };
-            let delimiter = caps.get(2).map_or("", |m| m.as_str());
-            out.push_str(&rest[..header.start()]);
-            out.push_str(caps.get(1).map_or("", |m| m.as_str()));
+            search = quote.end();
+            if !sensitive_key(whole_name(input, name.start(), name.end())) {
+                continue;
+            }
+            out.push_str(&input[cursor..quote.start()]);
             out.push_str("\"[REDACTED_SECRET]\"");
-            let tail = &rest[header.end()..];
-            rest = tail
+            let delimiter = quote.as_str();
+            let tail = &input[quote.end()..];
+            cursor = tail
                 .char_indices()
                 .find_map(|(i, _)| {
                     if !tail[i..].starts_with(delimiter) {
@@ -454,37 +667,45 @@ impl Rules {
                         .take_while(|&b| b == delimiter.as_bytes()[0])
                         .take(2)
                         .count();
-                    (!escaped).then_some(&tail[end + extra..])
+                    (!escaped).then_some(quote.end() + end + extra)
                 })
-                .unwrap_or("");
+                .unwrap_or(input.len());
+            search = cursor;
         }
-        out.push_str(rest);
+        out.push_str(&input[cursor..]);
         let mut masked = String::with_capacity(out.len());
-        let mut rest = out.as_str();
-        while let Some(caps) = self.yaml_block.captures(rest) {
-            let Some(header) = caps.get(0) else {
+        let mut cursor = 0;
+        let mut search = 0;
+        while let Some(caps) = self.yaml_block.captures_at(&out, search) {
+            let (Some(header), Some(name), Some(key)) =
+                (caps.get(0), caps.name("name"), caps.get(2))
+            else {
                 break;
             };
+            search = header.end();
+            if !sensitive_key(name.as_str()) {
+                if search == out.len() {
+                    break;
+                }
+                continue;
+            }
             let indent = caps.get(1).map_or(0, |m| m.as_str().len());
-            masked.push_str(&rest[..header.start()]);
-            masked.push_str(caps.get(1).map_or("", |m| m.as_str()));
-            masked.push_str(caps.get(2).map_or("", |m| m.as_str()));
+            masked.push_str(&out[cursor..key.end()]);
             masked.push_str("\"[REDACTED_SECRET]\"");
             if header.as_str().ends_with('\n') {
                 masked.push('\n');
             }
-            let tail = &rest[header.end()..];
-            let mut end = 0;
-            for line in tail.split_inclusive('\n') {
+            cursor = header.end();
+            for line in out[header.end()..].split_inclusive('\n') {
                 let leading = line.len() - line.trim_start_matches([' ', '\t']).len();
                 if !line.trim().is_empty() && leading <= indent {
                     break;
                 }
-                end += line.len();
+                cursor += line.len();
             }
-            rest = &tail[end..];
+            search = cursor;
         }
-        masked.push_str(rest);
+        masked.push_str(&out[cursor..]);
         masked
     }
 
@@ -502,7 +723,8 @@ impl Rules {
             // Backticks quote code and fences in documents.
             let in_value = values.reaches(matched.start(), matched.end())
                 && !literal.starts_with('`')
-                && may_be_credential(literal);
+                && may_be_credential(literal)
+                && !(literal.starts_with('"') && is_reference(literal.trim_matches('"')));
             let name = &literal[1..literal.len() - 1];
             values.literal(matched.start(), matched.end(), sensitive_key(name));
             if in_value {
@@ -521,9 +743,12 @@ impl Rules {
         let mut out = String::with_capacity(input.len());
         let mut cursor = 0;
         while let Some(caps) = self.next_line.captures_at(input, cursor) {
-            let (Some(indent), Some(value_indent), Some(value)) =
-                (caps.get(1), caps.get(3), caps.get(4))
-            else {
+            let (Some(indent), Some(name), Some(value_indent), Some(value)) = (
+                caps.get(1),
+                caps.name("name"),
+                caps.name("indent"),
+                caps.name("value"),
+            ) else {
                 break;
             };
             let scalar = value.as_str();
@@ -534,7 +759,7 @@ impl Rules {
                             .chars()
                             .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
                 });
-            if value_indent.len() <= indent.len() || nested {
+            if value_indent.len() <= indent.len() || nested || !sensitive_key(name.as_str()) {
                 // The line may itself name a value on the line after it.
                 out.push_str(&input[cursor..value_indent.start()]);
                 cursor = value_indent.start();
@@ -585,26 +810,14 @@ impl Rules {
                 out.push_str(literal.as_str());
                 continue;
             };
-            if matches!(
-                value.to_ascii_lowercase().as_str(),
-                "aws_secret_access_key"
-                    | "aws_secret_key"
-                    | "api_key"
-                    | "apikey"
-                    | "secret_key"
-                    | "secret"
-                    | "password"
-                    | "auth_token"
-                    | "access_token"
-                    | "token"
-                    | "private_key"
-            ) {
+            if sensitive_key(&value) {
                 if let Some(value_tail) = input[literal.end()..].trim_start().strip_prefix(':') {
                     let value_tail = value_tail.trim_start();
                     let mut stream = serde_json::Deserializer::from_str(value_tail)
                         .into_iter::<serde_json::Value>();
                     if let Some(Ok(parsed)) = stream.next() {
-                        if !parsed.is_object() && !parsed.is_array() {
+                        let reference = parsed.as_str().is_some_and(is_reference);
+                        if !parsed.is_object() && !parsed.is_array() && !reference {
                             let start = input.len() - value_tail.len();
                             out.push_str(literal.as_str());
                             out.push_str(&input[literal.end()..start]);
