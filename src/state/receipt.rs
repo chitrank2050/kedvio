@@ -110,8 +110,7 @@ fn sanitize_component(s: &str) -> String {
 /// # Errors
 ///
 /// Returns [`std::io::Error`] if the schema version is newer than supported or migration fails.
-#[allow(unused_mut)]
-pub fn migrate_receipt(mut receipt: Receipt) -> Result<Receipt, std::io::Error> {
+pub fn migrate_receipt(receipt: Receipt) -> Result<Receipt, std::io::Error> {
     if receipt.schema_version < RECEIPT_SCHEMA_VERSION {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,

@@ -1,7 +1,5 @@
-//! Smoke tests for the kedvio CLI (Phase 1).
-//!
-//! Validates the Phase 1 acceptance criteria: version output, help rendering,
-//! and parsing of every subcommand with its arguments.
+//! Smoke tests for the kedvio CLI: version output, help rendering, and parsing of
+//! every subcommand with its arguments.
 
 use clap::CommandFactory;
 use clap::Parser;

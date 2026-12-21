@@ -2,8 +2,7 @@
 
 use sha2::Sha256;
 
-#[allow(unused_imports)]
-use sha2::digest::{Digest, Update};
+use sha2::digest::Digest;
 
 use crate::core::error::KedvioError;
 

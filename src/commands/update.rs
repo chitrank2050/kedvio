@@ -231,8 +231,6 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
         .unwrap_or_else(|| PathBuf::from("."));
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
-    // @TODO: Claude Desktop app adapter commented out; targeting CLI clients only
-    // let desktop = ClaudeDesktopAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(home, paths.receipts.clone());
     let shell_manager = ShellManager::from_paths(paths)?;
