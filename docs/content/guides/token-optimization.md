@@ -59,7 +59,7 @@ Verbose test runners (e.g. `npm test`), build failures, and database queries oft
 Kedvio deploys bounded transient output processing that:
 
 1. **Folds Repetitive Lines**: Collapses repeating failure logs (e.g., identical retry errors or progress loops) into compact counts (`... [42 repeated lines folded] ...`).
-2. **Tabular TOON Encoding**: Converts only homogeneous flat scalar tables with safe headers when the result is smaller. Strings retain JSON quoting and escapes; nulls and scalar types remain distinct. Nested values, heterogeneous rows, duplicate keys, numbers whose serialized representation changes during parsing, and wrapper objects with sibling metadata retain their original output. This hook optimization is not a general reversible codec; `pack` does not use it.
+2. **Tabular TOON Encoding**: Converts only homogeneous flat scalar tables with safe headers when the result is smaller. The header is `[N]{columns}:` for a root array and `name[N]{columns}:` for an object whose only field `name` holds the array. Strings retain JSON quoting and escapes; nulls and scalar types remain distinct. Nested values, heterogeneous rows, duplicate keys, numbers whose serialized representation changes during parsing, and wrapper objects with sibling metadata retain their original output. This hook optimization is not a general reversible codec; `pack` does not use it.
 3. **Reversible Breadcrumb Store**: Successful artifact storage persists raw outputs under `<Kedvio root>/artifacts/` (by default `~/Library/Application Support/Kedvio/artifacts/` on macOS). The agent receives a compact handle:
 
    ```text

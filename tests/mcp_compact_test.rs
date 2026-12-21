@@ -246,7 +246,7 @@ fn test_toon_tabular_transformer_fact_preservation_and_roundtrip() {
     assert!(
         toon_res
             .formatted
-            .starts_with("items[3]{active,id,name,notes,score}:\n")
+            .starts_with("[3]{active,id,name,notes,score}:\n")
     );
 
     // Verify row contents preserve facts
@@ -313,7 +313,7 @@ fn test_toon_hook_transient_compaction_and_artifact_retrieval() {
         .unwrap();
 
     // Verify TOON header and records
-    assert!(compacted_stdout.contains("items[12]{id,latency_ms,node,region,status}:"));
+    assert!(compacted_stdout.starts_with("[12]{id,latency_ms,node,region,status}:\n"));
     assert!(compacted_stdout.contains("cluster-node-01"));
     assert!(compacted_stdout.contains("cluster-node-12"));
     assert!(compacted_stdout.len() < original_json.len());
