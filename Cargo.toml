@@ -23,7 +23,7 @@ include = [
 ]
 
 [dependencies]
-rmcp = { version = "=3.8.0", default-features = false, features = ["server", "transport-async-rw"] }
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-async-rw"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 clap = { version = "4.6", features = ["derive"] }
 directories = "6"
