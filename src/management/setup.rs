@@ -13,6 +13,7 @@ use crate::{
     },
     commands::plan::{SetupPlan, build_plan_for_tools, resolve_tools},
     core::paths::KedvioPaths,
+    integrations::SwitchedOff,
     runtime::{NodeRuntime, PythonRuntime},
 };
 use sha2::{Digest, Sha256};
@@ -352,9 +353,11 @@ pub(super) fn apply(
         selected_tools(client, selection.0, selection.1)?
             .iter()
             .any(|tool| tool == "context7"),
+        SwitchedOff::Enable,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn apply_plan(
     paths: &KedvioPaths,
     home: &Path,
@@ -363,6 +366,7 @@ pub(super) fn apply_plan(
     result: &mut OperationResult,
     plan: SetupPlan,
     reconcile_guidance: bool,
+    switched_off: SwitchedOff,
 ) -> Result<(), Error> {
     if tokio::runtime::Handle::try_current().is_ok() {
         return Err(Error::Unsupported);
@@ -442,6 +446,7 @@ pub(super) fn apply_plan(
                 &shell,
                 client_executable,
                 Some(stop),
+                switched_off,
             )
             .await
             .map_err(|_| Error::Storage)?;

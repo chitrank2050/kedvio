@@ -21,6 +21,7 @@ use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::integrations::SwitchedOff;
 use crate::platform;
 use crate::runtime::NodeRuntime;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
@@ -44,6 +45,7 @@ pub struct Context7Integration {
     node_runtime: NodeRuntime,
     version: String,
     package: String,
+    switched_off: SwitchedOff,
 }
 
 impl Context7Integration {
@@ -54,6 +56,7 @@ impl Context7Integration {
             node_runtime,
             version: DEFAULT_CONTEXT7_VERSION.to_string(),
             package: DEFAULT_CONTEXT7_PACKAGE.to_string(),
+            switched_off: SwitchedOff::default(),
         }
     }
 
@@ -68,7 +71,14 @@ impl Context7Integration {
             node_runtime,
             version: version.into(),
             package: DEFAULT_CONTEXT7_PACKAGE.to_string(),
+            switched_off: SwitchedOff::default(),
         }
+    }
+
+    /// Chooses what happens for clients where the user switched this server off.
+    pub fn with_switched_off(mut self, switched_off: SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the root directory for Context7 (`tools/context7`).
@@ -193,7 +203,8 @@ impl Context7Integration {
             if adapter.capabilities().contains(&Capability::Mcp) {
                 info!(client = adapter.id(), "Registering Context7 MCP entry");
                 let previous_entry = adapter.read_mcp_entry(CONTEXT7_TOOL_ID)?;
-                if let Err(e) = adapter.write_mcp_entry(CONTEXT7_TOOL_ID, &mcp) {
+                let registered = self.switched_off.register(*adapter, CONTEXT7_TOOL_ID, &mcp);
+                if let Err(e) = registered {
                     for (undo_adapter, previous) in configured_adapters.iter().rev() {
                         if let Some(previous) = previous {
                             let _ = undo_adapter.write_mcp_entry(CONTEXT7_TOOL_ID, previous);
@@ -209,7 +220,9 @@ impl Context7Integration {
                     let _ = fs::remove_dir_all(&version_dir);
                     return Err(e);
                 }
-                configured_adapters.push((*adapter, previous_entry));
+                if matches!(registered, Ok(true)) {
+                    configured_adapters.push((*adapter, previous_entry));
+                }
                 let entry_value =
                     serde_json::to_value(&mcp).map_err(|e| KedvioError::Other(e.to_string()))?;
 
@@ -358,8 +371,10 @@ impl Context7Integration {
         new_version: &str,
         adapters: &[&dyn ClientAdapter],
     ) -> Result<Receipt, KedvioError> {
+        super::check_switched_off_records(adapters, CONTEXT7_TOOL_ID)?;
         let new_integration =
-            Self::with_version(self.paths.clone(), self.node_runtime.clone(), new_version);
+            Self::with_version(self.paths.clone(), self.node_runtime.clone(), new_version)
+                .with_switched_off(SwitchedOff::Keep);
 
         let new_version_dir = new_integration.version_dir();
         fs::create_dir_all(&new_version_dir)?;

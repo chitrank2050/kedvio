@@ -9,6 +9,7 @@ use crate::{
     catalog::schema::ToolEntry,
     commands::plan::{PlanStep, SetupPlan},
     core::paths::KedvioPaths,
+    integrations::SwitchedOff,
     runtime::{NodeRuntime, PythonRuntime},
 };
 use sha2::{Digest, Sha256};
@@ -30,6 +31,13 @@ impl Action {
             Self::Repair => "repair-tool",
             Self::Rollback => "rollback-tool",
             Self::Remove => "remove-tool",
+        }
+    }
+    /// Only installing a tool for a client asks to switch it on there.
+    pub(super) fn switched_off(self) -> SwitchedOff {
+        match self {
+            Self::Install => SwitchedOff::Enable,
+            _ => SwitchedOff::Keep,
         }
     }
     pub(super) fn network(self) -> bool {
@@ -249,6 +257,11 @@ pub(super) fn preflight(
             "unmanaged" | "drifted" | "unavailable"
         ) {
             return Err(Error::StalePlan);
+        }
+        if matches!(intent.action, Action::Update | Action::Repair) && entry.integration == "mcp" {
+            super::setup::adapter(paths, home, *client)?
+                .is_mcp_disabled(intent.tool)
+                .map_err(|_| Error::Storage)?;
         }
         let plan = recipe(paths, *client, &entry)?;
         // Native plugin lifecycle needs a selected, fingerprinted client command for every action.

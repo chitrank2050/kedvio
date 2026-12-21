@@ -21,3 +21,64 @@ pub use schema::{
     minify_tool_definition, minify_tools_collection,
 };
 pub use serena::SerenaIntegration;
+
+use crate::catalog::schema::McpEntry;
+use crate::clients::{Capability, ClientAdapter};
+use crate::core::error::KedvioError;
+
+/// What an installation does for a client where the user switched the MCP server off.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SwitchedOff {
+    /// Register it again: the user selected the tool in setup.
+    #[default]
+    Enable,
+    /// Leave the client alone: an update or repair is not a request to switch the tool on.
+    Keep,
+}
+
+impl SwitchedOff {
+    /// Registers `tool` with the client unless it is off there and must stay off. Returns
+    /// whether the client was written.
+    ///
+    /// OpenCode keeps its own off switch in the entry, so its entry is still refreshed.
+    pub(crate) fn register(
+        self,
+        adapter: &dyn ClientAdapter,
+        tool: &str,
+        entry: &McpEntry,
+    ) -> Result<bool, KedvioError> {
+        if self == Self::Keep && adapter.is_mcp_disabled(tool)? {
+            tracing::info!(
+                client = adapter.id(),
+                tool,
+                "Leaving MCP server switched off"
+            );
+            return Ok(false);
+        }
+        adapter.write_mcp_entry(tool, entry)?;
+        Ok(true)
+    }
+}
+
+/// Fails when a client's record of whether `tool` is switched off cannot be read, so that an
+/// update stops before it changes anything.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] naming the client whose configuration or record is unreadable.
+pub fn check_switched_off_records(
+    adapters: &[&dyn ClientAdapter],
+    tool: &str,
+) -> Result<(), KedvioError> {
+    for adapter in adapters {
+        if adapter.capabilities().contains(&Capability::Mcp) {
+            adapter.is_mcp_disabled(tool).map_err(|error| {
+                KedvioError::Other(format!(
+                    "Cannot tell whether {tool} is switched off for {}: {error}. Nothing was changed; run `kedvio mcp enable {tool}` or `kedvio mcp disable {tool}` for that client, then retry",
+                    adapter.name()
+                ))
+            })?;
+        }
+    }
+    Ok(())
+}

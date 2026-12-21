@@ -13,7 +13,7 @@ use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
     CodebaseMemoryIntegration, Context7Integration, MarkItDownIntegration, PonytailIntegration,
-    RtkIntegration, SerenaIntegration,
+    RtkIntegration, SerenaIntegration, SwitchedOff, check_switched_off_records,
 };
 use crate::runtime::{NodeRuntime, PythonRuntime};
 
@@ -82,7 +82,15 @@ pub async fn check_self_update() -> Result<Option<(String, String)>, KedvioError
     }
 }
 
-/// Updates an individual tool to its catalog-pinned version.
+/// Whether `tool_id` is not at `pinned` yet, or its last update did not finish.
+fn needs_update(paths: &KedvioPaths, tool_id: &str, pinned: &str) -> Result<bool, KedvioError> {
+    let active = crate::commands::rollback::current_version(paths, tool_id)?;
+    Ok(active.as_deref() != Some(pinned)
+        || crate::commands::rollback::update_unfinished(paths, tool_id, pinned))
+}
+
+/// Updates an individual tool to its catalog-pinned version. Clients where the user switched
+/// the tool off keep it off.
 ///
 /// # Errors
 ///
@@ -99,16 +107,11 @@ pub async fn update_single_tool(
         .get(tool_id)
         .ok_or_else(|| KedvioError::Other(format!("Tool '{tool_id}' not found in catalog")))?;
 
-    // Check currently active version via current symlink
-    let active_ver = crate::commands::rollback::current_version(paths, tool_id)?;
-    if let Some(ref active) = active_ver {
-        if active == &entry.version
-            && !crate::commands::rollback::update_unfinished(paths, tool_id, &entry.version)
-        {
-            info!(tool = tool_id, version = %entry.version, "Tool is already at pinned version");
-            return Ok(false);
-        }
+    if !needs_update(paths, tool_id, &entry.version)? {
+        info!(tool = tool_id, version = %entry.version, "Tool is already at pinned version");
+        return Ok(false);
     }
+    check_switched_off_records(adapters, tool_id)?;
 
     println!("  Updating {tool_id} to v{}...", entry.version);
 
@@ -124,16 +127,19 @@ pub async fn update_single_tool(
         }
         "context7" => {
             node_runtime.ensure_installed().await?;
-            let integration = Context7Integration::new(paths.clone(), node_runtime);
+            let integration = Context7Integration::new(paths.clone(), node_runtime)
+                .with_switched_off(SwitchedOff::Keep);
             integration.install(adapters).await?;
         }
         "serena" => {
             python_runtime.ensure_installed().await?;
-            let integration = SerenaIntegration::new(paths.clone(), python_runtime);
+            let integration = SerenaIntegration::new(paths.clone(), python_runtime)
+                .with_switched_off(SwitchedOff::Keep);
             integration.install(adapters).await?;
         }
         "codebase-memory" => {
-            let integration = CodebaseMemoryIntegration::new(paths.clone());
+            let integration =
+                CodebaseMemoryIntegration::new(paths.clone()).with_switched_off(SwitchedOff::Keep);
             integration.install(adapters).await?;
         }
         "ponytail" => {
@@ -219,16 +225,24 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
                 "rtk",
             ];
 
-            for tool_id in ordered_tool_ids {
-                // Only update tools that are currently installed
-                let current_link = paths.tools.join(tool_id).join("current");
-                let is_installed = current_link.exists() || current_link.symlink_metadata().is_ok();
-                if is_installed {
-                    if catalog.tools.contains_key(tool_id) {
-                        if update_single_tool(paths, &adapters, &shell_manager, tool_id).await? {
-                            updated_any = true;
-                        }
-                    }
+            // Only update tools that are currently installed
+            let installed: Vec<_> = ordered_tool_ids
+                .into_iter()
+                .filter_map(|tool_id| Some((tool_id, catalog.tools.get(tool_id)?)))
+                .filter(|(tool_id, _)| {
+                    let current_link = paths.tools.join(tool_id).join("current");
+                    current_link.symlink_metadata().is_ok()
+                })
+                .collect();
+            // Check every tool first, so one unreadable record does not leave half of them updated.
+            for (tool_id, entry) in &installed {
+                if needs_update(paths, tool_id, &entry.version)? {
+                    check_switched_off_records(&adapters, tool_id)?;
+                }
+            }
+            for (tool_id, _) in installed {
+                if update_single_tool(paths, &adapters, &shell_manager, tool_id).await? {
+                    updated_any = true;
                 }
             }
 
