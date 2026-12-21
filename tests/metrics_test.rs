@@ -613,3 +613,31 @@ fn read_only_recording_lock_preserves_consent_and_visible_history() {
             .is_empty()
     );
 }
+
+#[test]
+fn recording_gets_its_turn_between_back_to_back_prunes() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.json");
+    let recent = "2026-09-22T00:00:00Z";
+    MetricsLedger::record(&path, &path.with_extension("lock"), event(recent)).unwrap();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let results: Vec<_> = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            // The lock is free only for an instant between two prunes.
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = MetricsLedger::default().prune_before(&path, "2026-09-01T00:00:00Z");
+            }
+        });
+        let results = (0..40)
+            .map(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                MetricsLedger::record(&path, &path.with_extension("lock"), event(recent))
+            })
+            .collect();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        results
+    });
+    let failed: Vec<_> = results.iter().filter_map(|r| r.as_ref().err()).collect();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 41);
+}
