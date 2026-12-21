@@ -39,8 +39,8 @@ pub(crate) fn unprobed_cli_clients() -> Vec<DetectedClient> {
     .collect()
 }
 
-/// Detect all installed clients by scanning common locations. CLI clients only: the Claude
-/// Desktop app is not supported.
+/// Detect all installed CLI clients by scanning common locations. The Claude Desktop app is
+/// left out: it is set up only when named in `kedvio mcp connect`.
 pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
     let mut clients = Vec::new();
 
