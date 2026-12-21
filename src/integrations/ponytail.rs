@@ -985,14 +985,7 @@ fn current_timestamp() -> String {
 
 fn stop_client(child: &mut std::process::Child) {
     #[cfg(unix)]
-    {
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", &format!("-{}", child.id())])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
+    crate::core::process_group::kill(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }

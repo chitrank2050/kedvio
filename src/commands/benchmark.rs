@@ -718,12 +718,7 @@ fn wait_for_child(
 
 fn stop_process(child: &mut Child, process_group_id: u32) {
     #[cfg(unix)]
-    {
-        let process_group = format!("-{process_group_id}");
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", process_group.as_str()])
-            .status();
-    }
+    crate::core::process_group::kill(process_group_id);
     let _ = child.kill();
     let _ = child.wait();
 }

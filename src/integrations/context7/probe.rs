@@ -77,11 +77,7 @@ pub async fn check(
     // Kill the isolated process group before reaping its leader, including on success.
     #[cfg(unix)]
     if let Some(pid) = pid {
-        let _ = std::process::Command::new("/bin/kill")
-            .args(["-KILL", &format!("-{pid}")])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        crate::core::process_group::kill(pid);
     }
     let _ = child.kill().await;
     let _ = child.wait().await;
