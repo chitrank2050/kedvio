@@ -462,6 +462,56 @@ fn test_doctor_and_repair_stale_artifacts() {
 }
 
 #[test]
+fn artifact_warning_names_only_the_limit_that_was_passed() {
+    for (old, large, expected) in [
+        (
+            true,
+            false,
+            "Artifact store has 1 artifact(s) older than the recommended 7 days",
+        ),
+        (
+            false,
+            true,
+            "Artifact store uses 60.0 MB, more than the recommended 50 MB",
+        ),
+        (
+            true,
+            true,
+            "Artifact store has 1 artifact(s) older than the recommended 7 days and uses 60.0 MB, more than the recommended 50 MB",
+        ),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        fs::create_dir_all(&paths.artifacts).unwrap();
+        let file = fs::File::create(paths.artifacts.join("sample.log")).unwrap();
+        if large {
+            file.set_len(60 * 1024 * 1024).unwrap();
+        }
+        if old {
+            let modified = std::time::SystemTime::now() - std::time::Duration::from_secs(8 * 86400);
+            file.set_times(fs::FileTimes::new().set_modified(modified))
+                .unwrap();
+        }
+        let report = diagnose(&paths, &[], &shell).unwrap();
+        let issue = report
+            .issues
+            .iter()
+            .find(|issue| issue.tool_id == "artifacts")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_value(issue).unwrap(),
+            serde_json::json!({
+                "tool_id": "artifacts",
+                "component": "store",
+                "kind": "ConfigDrift",
+                "description": expected,
+                "repairable": true
+            })
+        );
+    }
+}
+
+#[test]
 fn test_doctor_and_repair_cache_alignment() {
     let temp = TempDir::new().unwrap();
     let (paths, shell) = setup_env(&temp);
