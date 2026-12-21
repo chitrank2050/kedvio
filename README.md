@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/logo.svg" width="140" height="auto" alt="Kedvio Logo">
+  <img src="assets/brand/app-icon.svg" width="128" height="128" alt="Kedvio">
   <h1>Kedvio</h1>
   <p><strong>Context optimization control plane with a zero-daemon core.</strong></p>
 
