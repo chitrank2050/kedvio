@@ -89,7 +89,36 @@ impl Selection {
 fn invalid(message: &str) -> KedvioError {
     KedvioError::InvalidConfig(message.into())
 }
-fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, KedvioError> {
+/// Settings that switch off every filter program the repository's own configuration names.
+///
+/// `git diff` hashes an edited file through its clean filter, which is a command. They travel
+/// as environment variables because a driver name may contain `=`, which `-c` can't express.
+fn without_filters(root: &Path) -> Result<Vec<(String, String)>, KedvioError> {
+    let names = git(root, &["config", "--name-only", "-z", "--list"], &[])?;
+    let names = std::str::from_utf8(&names).map_err(|_| invalid("Git settings are not UTF-8"))?;
+    let drivers: BTreeSet<&str> = names
+        .split('\0')
+        .filter_map(|name| Some(name.strip_prefix("filter.")?.rsplit_once('.')?.0))
+        .collect();
+    let settings = drivers.iter().flat_map(|driver| {
+        [("clean", ""), ("process", ""), ("required", "false")]
+            .map(|(key, value)| (format!("filter.{driver}.{key}"), value))
+    });
+    let mut environment = Vec::new();
+    let mut count = 0;
+    for (key, value) in settings {
+        environment.push((format!("GIT_CONFIG_KEY_{count}"), key));
+        environment.push((format!("GIT_CONFIG_VALUE_{count}"), value.to_owned()));
+        count += 1;
+    }
+    environment.push(("GIT_CONFIG_COUNT".to_owned(), count.to_string()));
+    Ok(environment)
+}
+fn git(
+    root: &Path,
+    args: &[&str],
+    environment: &[(String, String)],
+) -> Result<Vec<u8>, KedvioError> {
     let mut child = Command::new("git")
         .arg("--no-optional-locks")
         .arg("-C")
@@ -106,7 +135,9 @@ fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, KedvioError> {
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(environment.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -154,7 +185,7 @@ fn changed_files(root: &Path, reference: &str) -> Result<BTreeSet<String>, Kedvi
     {
         return Err(invalid("Expected a local commit reference"));
     }
-    let top = git(root, &["rev-parse", "--show-toplevel"])?;
+    let top = git(root, &["rev-parse", "--show-toplevel"], &[])?;
     let top = std::str::from_utf8(&top)
         .map_err(|_| invalid("Git workspace path is not UTF-8"))?
         .trim_end_matches('\n');
@@ -169,6 +200,7 @@ fn changed_files(root: &Path, reference: &str) -> Result<BTreeSet<String>, Kedvi
             "--end-of-options",
             &format!("{reference}^{{commit}}"),
         ],
+        &[],
     )?;
     let commit = std::str::from_utf8(&commit)
         .map_err(|_| invalid("Invalid local commit"))?
@@ -182,6 +214,8 @@ fn changed_files(root: &Path, reference: &str) -> Result<BTreeSet<String>, Kedvi
             "diff",
             "--no-ext-diff",
             "--no-textconv",
+            // A dirty check would run Git inside the submodule, under its own configuration.
+            "--ignore-submodules=dirty",
             "--name-only",
             "-z",
             "--diff-filter=ACMRT",
@@ -189,6 +223,7 @@ fn changed_files(root: &Path, reference: &str) -> Result<BTreeSet<String>, Kedvi
             "--",
             ".",
         ],
+        &without_filters(root)?,
     )?;
     output
         .split(|byte| *byte == 0)

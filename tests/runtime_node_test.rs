@@ -168,8 +168,9 @@ case "$PATH" in
     *) echo "Managed node bin missing from PATH: $PATH" >&2; exit 2 ;;
 esac
 
-# Simulate npm install <pkg>@<ver>
-PKG="$4"
+# Simulate npm install --ignore-scripts <pkg>@<ver>
+[ "$4" = "--ignore-scripts" ] || { echo "install scripts allowed: $*" >&2; exit 3; }
+PKG="$5"
 mkdir -p "node_modules/$PKG"
 echo "installed $PKG" > "node_modules/$PKG/package.json"
 exit 0

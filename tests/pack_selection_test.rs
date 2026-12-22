@@ -311,3 +311,81 @@ fn explain_selects_same_capped_examples_after_reverse_insertion_order() {
     let expected: Vec<_> = (0..100).map(|index| format!("{index:03}.png")).collect();
     assert_eq!(actual, expected);
 }
+
+/// `git diff` hashes edited files through the repository's own clean filter, and asks each
+/// submodule for its status. Neither may run a program that the repository names.
+#[cfg(unix)]
+#[test]
+fn changed_selection_never_runs_a_repository_filter() {
+    use std::os::unix::fs::PermissionsExt;
+    for (driver, key) in [("x", "clean"), ("x", "process"), ("a=b.c", "clean")] {
+        let root = TempDir::new().unwrap();
+        let marker = root.path().join("ran");
+        let git = |directory: &std::path::Path, args: &[&str]| {
+            let result = Command::new("git")
+                .arg("-C")
+                .arg(directory)
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        let program = root.path().join("filter.sh");
+        fs::write(
+            &program,
+            format!("#!/bin/sh\ntouch '{}'\ncat\n", marker.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        let nested = root.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        for directory in [nested.as_path(), root.path()] {
+            git(directory, &["init", "-q"]);
+            fs::write(directory.join("a.rs"), "fn a() {}\n").unwrap();
+            fs::write(
+                directory.join(".gitattributes"),
+                format!("*.rs filter={driver}\n"),
+            )
+            .unwrap();
+            git(directory, &["add", "a.rs", ".gitattributes"]);
+        }
+        git(&nested, &["commit", "-qm", "one"]);
+        git(root.path(), &["add", "nested"]);
+        git(root.path(), &["commit", "-qm", "one"]);
+        for directory in [nested.as_path(), root.path()] {
+            git(
+                directory,
+                &[
+                    "config",
+                    &format!("filter.{driver}.{key}"),
+                    program.to_str().unwrap(),
+                ],
+            );
+            git(
+                directory,
+                &["config", &format!("filter.{driver}.required"), "true"],
+            );
+            // The same length, so only the content tells Git that the file changed.
+            fs::write(directory.join("a.rs"), "fn b() {}\n").unwrap();
+        }
+
+        let result = run(&root, &["--format", "json", "--changed-since", "HEAD"]);
+
+        assert!(!marker.exists(), "pack ran filter.{driver}.{key}");
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let files: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(files.as_array().unwrap().len(), 1);
+        assert_eq!(files[0]["path"], "a.rs");
+    }
+}

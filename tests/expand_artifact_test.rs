@@ -251,3 +251,19 @@ fn test_expand_error_handling() {
         .expect_err("ambiguous prefix must error");
     assert!(err_ambig.to_string().contains("ambiguous"));
 }
+
+#[test]
+fn an_artifact_id_is_never_a_path() {
+    let temp = TempDir::new().expect("tempdir");
+    let paths = setup_test_env(&temp);
+    let store = ArtifactStore::new(&paths.artifacts);
+    let outside = paths.artifacts.parent().expect("parent").join("abc");
+    fs::write(outside.with_extension("log"), "outside").expect("write");
+
+    for id in ["../abc", outside.to_str().expect("path"), "abc/../../abc"] {
+        let error = store
+            .load_content(id)
+            .expect_err("must not leave the store");
+        assert!(error.to_string().contains("not found"), "{error}");
+    }
+}

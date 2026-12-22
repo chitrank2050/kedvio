@@ -237,7 +237,7 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, signature) = collect_symbol_span(&lines, i, Dialect::Rust);
+            let (end_line, body, signature) = collect_symbol_span(&lines, i, Dialect::Rust);
             symbols.push(SymbolItem {
                 start_line,
                 end_line,
@@ -250,11 +250,11 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
                 signature,
                 doc: pending_doc.take(),
             });
-            if kind == SymbolKind::Impl {
-                i += 1;
-            } else {
-                i = end_line;
-            }
+            // An `impl` is searched for its items, from the line after its opening brace.
+            i = match body {
+                Some(body) if kind == SymbolKind::Impl => body,
+                _ => end_line,
+            };
             continue;
         }
 
@@ -265,16 +265,21 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
-/// Collects a declaration's signature and end line by matching braces.
+/// Collects a declaration's end line, the line its body opens on, and its signature.
 ///
 /// The signature runs to the body's opening brace, or to a terminating `;` for a declaration
 /// without a body. Brackets, strings, character literals and comments are tracked by the
 /// [`Scanner`], so a brace inside a literal or comment does not end the span.
-fn collect_symbol_span(lines: &[&str], start_idx: usize, dialect: Dialect) -> (usize, String) {
+fn collect_symbol_span(
+    lines: &[&str],
+    start_idx: usize,
+    dialect: Dialect,
+) -> (usize, Option<usize>, String) {
     let mut scanner = Scanner::new(dialect);
     let mut sig_parts: Vec<&str> = Vec::new();
     let mut nesting = 0usize;
     let mut body: Option<usize> = None;
+    let mut body_line = None;
 
     for (idx, line) in lines.iter().enumerate().skip(start_idx) {
         for (offset, ch) in scanner.delimiters(line) {
@@ -285,15 +290,16 @@ fn collect_symbol_span(lines: &[&str], start_idx: usize, dialect: Dialect) -> (u
                 (None, '{') => {
                     sig_parts.push(line[..offset].trim());
                     body = Some(1);
+                    body_line = Some(idx + 1);
                 }
                 (None, ';') if nesting == 0 => {
                     sig_parts.push(line[..=offset].trim());
-                    return (idx + 1, join_signature(&sig_parts));
+                    return (idx + 1, None, join_signature(&sig_parts));
                 }
                 (Some(depth), '{') => body = Some(depth + 1),
                 (Some(depth), '}') => {
                     if depth == 1 {
-                        return (idx + 1, join_signature(&sig_parts));
+                        return (idx + 1, body_line, join_signature(&sig_parts));
                     }
                     body = Some(depth - 1);
                 }
@@ -305,7 +311,7 @@ fn collect_symbol_span(lines: &[&str], start_idx: usize, dialect: Dialect) -> (u
         }
     }
 
-    (lines.len(), join_signature(&sig_parts))
+    (lines.len(), body_line, join_signature(&sig_parts))
 }
 
 fn join_signature(parts: &[&str]) -> String {
@@ -388,7 +394,7 @@ fn extract_ts_js_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, signature) = collect_symbol_span(&lines, i, Dialect::Script);
+            let (end_line, _, signature) = collect_symbol_span(&lines, i, Dialect::Script);
             symbols.push(SymbolItem {
                 start_line,
                 end_line,

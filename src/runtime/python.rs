@@ -25,6 +25,9 @@ pub const DEFAULT_PYTHON_SHA256: &str =
 /// Default Python version string.
 pub const DEFAULT_PYTHON_VERSION: &str = "3.12.14";
 
+/// The one dependency of a supported tool (Serena) that is published only as source.
+const SOURCE_ONLY: &str = "proxy_tools";
+
 /// Smoke test execution timeout to accommodate macOS Gatekeeper scanning.
 pub const SMOKE_TEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -276,6 +279,9 @@ impl PythonRuntime {
 
     /// Installs a specific version of a pip package into a virtual environment.
     ///
+    /// Takes built packages only, because a source package runs its own build script. The one
+    /// exception is `proxy_tools`, which is published only as source.
+    ///
     /// Executes `<venv>/bin/python3 -m pip install --no-cache-dir <package>==<version>` with
     /// environment configured for the virtual environment. Clears macOS quarantine on completion.
     ///
@@ -298,7 +304,9 @@ impl PythonRuntime {
 
         let pkg_spec = format!("{package}=={version}");
         let output = Command::new(&venv_python)
-            .args(["-m", "pip", "install", "--no-cache-dir", &pkg_spec])
+            .args(["-m", "pip", "install", "--no-cache-dir"])
+            .args(["--only-binary", ":all:", "--no-binary", SOURCE_ONLY])
+            .arg(&pkg_spec)
             .output()?;
 
         if !output.status.success() {

@@ -220,3 +220,31 @@ async fn test_ensure_installed_is_lazy_when_already_installed() {
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), python_path);
 }
+
+/// A source package runs its own build script during installation.
+#[cfg(unix)]
+#[test]
+fn test_pip_install_takes_built_packages_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let runtime = PythonRuntime::new(setup_paths(&temp));
+    let venv = temp.path().join("venv");
+    fs::create_dir_all(venv.join("bin")).unwrap();
+    let python = venv.join("bin/python3");
+    let log = temp.path().join("arguments");
+    fs::write(
+        &python,
+        format!("#!/bin/sh\necho \"$*\" > '{}'\n", log.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&python, fs::Permissions::from_mode(0o755)).unwrap();
+
+    runtime
+        .pip_install_in_venv(&venv, "markitdown", "0.1.10")
+        .unwrap();
+
+    assert_eq!(
+        fs::read_to_string(log).unwrap().trim(),
+        "-m pip install --no-cache-dir --only-binary :all: --no-binary proxy_tools markitdown==0.1.10"
+    );
+}
