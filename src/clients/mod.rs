@@ -157,8 +157,30 @@ fn default_hook_event() -> String {
     "PreToolUse".into()
 }
 
+/// What a client's own files say about a plugin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginState {
+    /// Installed and switched on.
+    Active,
+    /// Installed, but switched off in the client.
+    Disabled,
+    /// Not installed, whatever Kedvio's receipt says.
+    Missing,
+}
+
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
 pub trait ClientAdapter {
+    /// Reads whether the client itself still has a plugin installed and switched on.
+    ///
+    /// Reads the client's files only; it never starts the client.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the client's plugin files cannot be read.
+    fn plugin_state(&self, _plugin_ref: &str) -> Result<PluginState, KedvioError> {
+        Ok(PluginState::Missing)
+    }
+
     /// Files this adapter may modify, for transactional rollback.
     fn managed_files(&self) -> Vec<std::path::PathBuf> {
         Vec::new()

@@ -17,3 +17,5 @@ kedvio doctor
 ```
 
 Use `--client codex` for Codex. Reload the client and check its plugin list to confirm it loaded Ponytail. Kedvio uses the native marketplace; the client owns the installed plugin version. The catalogue recipe version does not verify which plugin version the client loaded.
+
+`kedvio status` and `kedvio doctor` read each client's own plugin files, so they show when the plugin was removed or switched off there. To put a removed plugin back, run `kedvio repair --tool ponytail`.

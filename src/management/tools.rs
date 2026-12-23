@@ -1,7 +1,10 @@
 //! Catalog discovery distinguishes install receipts from verified client configuration.
 
 use super::{error::Error, plan::ManagedClient};
-use crate::{catalog::schema::ToolEntry, core::paths::KedvioPaths, state::receipt::Receipt};
+use crate::{
+    catalog::schema::ToolEntry, clients::PluginState, core::paths::KedvioPaths,
+    state::receipt::Receipt,
+};
 use serde::Serialize;
 use std::{fs, path::Path};
 
@@ -245,10 +248,14 @@ pub fn snapshot(paths: &KedvioPaths, home: &Path) -> Result<ToolsSnapshot, Error
                     Err(_) => "unavailable",
                 }
             } else if entry.integration == "plugin" {
-                if changes.is_empty() {
-                    "not-configured"
-                } else {
-                    "recorded"
+                // A plugin the client dropped or switched off can be installed again.
+                match super::setup::adapter(paths, home, client)?
+                    .plugin_state(crate::integrations::ponytail::DEFAULT_PLUGIN_REF)
+                {
+                    _ if changes.is_empty() => "not-configured",
+                    Ok(PluginState::Active) => "configured",
+                    Ok(PluginState::Disabled | PluginState::Missing) => "not-configured",
+                    Err(_) => "unavailable",
                 }
             } else if changes.iter().any(|change| {
                 registration_status(paths, home, client, &entry.id, Some(change)).ok()
@@ -271,12 +278,9 @@ pub fn snapshot(paths: &KedvioPaths, home: &Path) -> Result<ToolsSnapshot, Error
         } else {
             current_version.as_deref() == Some(entry.version.as_str())
         };
-        let eligible = clients.iter().any(|client| {
-            matches!(
-                client.status.as_str(),
-                "configured" | "not-configured" | "recorded"
-            )
-        });
+        let eligible = clients
+            .iter()
+            .any(|client| matches!(client.status.as_str(), "configured" | "not-configured"));
         let mut supported_actions = vec![];
         let mut unavailable_actions = std::collections::BTreeMap::new();
         for (action, available, reason) in [

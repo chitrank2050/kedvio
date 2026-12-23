@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use serde_json::{Map, Value, json};
 
 use super::detection::detect_claude_code;
-use super::{Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon};
+use super::{
+    Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon, PluginState, native_plugin,
+};
 use crate::catalog::schema::McpEntry;
 use crate::config::json;
 use crate::core::error::KedvioError;
@@ -277,6 +279,10 @@ impl ClientAdapter for ClaudeCodeAdapter {
                 "{server_id}: entry missing from config"
             ))),
         }
+    }
+
+    fn plugin_state(&self, plugin_ref: &str) -> Result<PluginState, KedvioError> {
+        native_plugin::claude_state(&self.home, plugin_ref)
     }
 
     fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {

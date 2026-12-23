@@ -16,7 +16,7 @@ use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::DoctorReport;
 use crate::health::drift::DriftKind;
-use crate::integrations::{MarkItDownIntegration, RtkIntegration};
+use crate::integrations::{MarkItDownIntegration, PonytailIntegration, RtkIntegration};
 use crate::runtime::PythonRuntime;
 
 /// An automated repair action planned by the repair engine.
@@ -226,6 +226,19 @@ pub fn apply_repairs(
             "opencode_plugin" => {
                 if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
                     fixed_count += restored(rtk.restore_opencode_plugin(*adapter));
+                }
+            }
+            "claude_plugin" | "codex_plugin" if action.tool_id == "ponytail" => {
+                let client_id = action.component.trim_end_matches("_plugin");
+                if let Some(adapter) = adapters.iter().find(|a| a.id() == client_id) {
+                    match PonytailIntegration::new(paths.clone()).install(&[*adapter]) {
+                        Ok(_) => fixed_count += 1,
+                        // One client's plugin command must not stop the other repairs.
+                        Err(error) => eprintln!(
+                            "  ⚠ [ponytail] Could not restore it in {}: {error}",
+                            adapter.name()
+                        ),
+                    }
                 }
             }
             "hook_script" => {

@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use toml_edit::DocumentMut;
 
 use super::detection::detect_codex;
-use super::{Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon};
+use super::{
+    Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon, PluginState, native_plugin,
+};
 use crate::catalog::schema::McpEntry;
 use crate::config::toml;
 use crate::core::error::KedvioError;
@@ -298,6 +300,10 @@ impl ClientAdapter for CodexAdapter {
                 "{server_id}: entry missing from config"
             ))),
         }
+    }
+
+    fn plugin_state(&self, plugin_ref: &str) -> Result<PluginState, KedvioError> {
+        native_plugin::codex_state(&self.home, plugin_ref)
     }
 
     fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {

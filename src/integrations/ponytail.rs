@@ -697,8 +697,9 @@ impl PonytailIntegration {
     ///
     /// Returns [`KedvioError`] with captured stderr diagnostics if any step fails.
     pub fn install_claude(&self) -> Result<(), KedvioError> {
-        self.verify_existing_caches("claude")?;
+        // Files Claude left behind can only be checked against a registered marketplace.
         self.ensure_pinned_marketplace("claude")?;
+        self.verify_existing_caches("claude")?;
 
         info!(
             plugin = %self.plugin_ref,

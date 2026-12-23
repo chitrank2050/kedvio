@@ -625,3 +625,38 @@ fn unchanged_commit_does_not_qualify_dirty_source_or_copied_cache() {
         }
     }
 }
+
+#[test]
+fn files_claude_left_after_a_removal_do_not_block_reinstalling() {
+    for (stamp, succeeds) in [("1797664138532", true), ("not a timestamp", false)] {
+        let temp = TempDir::new().unwrap();
+        let (paths, claude_bin, codex_bin, claude_log, _) = setup_env(&temp);
+        let home = temp.path().join("native_home");
+        // Claude unregisters the plugin and its marketplace, but keeps the copied files.
+        let left = home.join(".claude/plugins/cache/ponytail/ponytail/95ba2bafcb1f");
+        fs::create_dir_all(left.parent().unwrap()).unwrap();
+        let copied = std::process::Command::new("/bin/cp")
+            .arg("-R")
+            .arg(
+                home.with_extension("template")
+                    .join(".claude/plugins/cache/ponytail/ponytail/95ba2bafcb1f"),
+            )
+            .arg(&left)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        fs::write(left.join(".orphaned_at"), stamp).unwrap();
+
+        let result = PonytailIntegration::with_binaries(
+            paths,
+            claude_bin.to_string_lossy(),
+            codex_bin.to_string_lossy(),
+        )
+        .with_home(home)
+        .install_claude();
+
+        assert_eq!(result.is_ok(), succeeds, "{stamp}: {result:?}");
+        let log = fs::read_to_string(&claude_log).unwrap();
+        assert_eq!(log.contains("plugin install"), succeeds, "{stamp}: {log}");
+    }
+}

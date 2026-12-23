@@ -105,6 +105,13 @@ fn walk(
                 return Err(mismatch());
             }
             walk(&file, &path, expected, repository, hash, seen, budget)?;
+        } else if relative.as_os_str().is_empty() && name == ".orphaned_at" && !repository {
+            // Claude leaves this timestamp in a plugin's folder after the plugin is removed.
+            let mut stamp = Vec::new();
+            (&file).take(33).read_to_end(&mut stamp)?;
+            if !metadata.is_file() || stamp.len() > 32 || !stamp.iter().all(u8::is_ascii_digit) {
+                return Err(mismatch());
+            }
         } else {
             let identity = expected.get(&path).ok_or_else(mismatch)?;
             if !metadata.is_file()
