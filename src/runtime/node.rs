@@ -225,8 +225,9 @@ impl NodeRuntime {
 
     /// Installs a specific version of an npm package into the destination directory.
     ///
-    /// Executes `npm install --no-audit --no-fund <package>@<version>` with `PATH` configured
-    /// to ensure the managed Node.js binary is executed. Clears macOS quarantine on completion.
+    /// Executes `npm install --no-audit --no-fund --ignore-scripts <package>@<version>`, so no
+    /// package runs a script of its own while it installs. `PATH` is configured to ensure the
+    /// managed Node.js binary is executed. Clears macOS quarantine on completion.
     ///
     /// # Errors
     ///
@@ -251,7 +252,13 @@ impl NodeRuntime {
         let new_path = format!("{}:{}", self.bin_dir().display(), current_path);
 
         let output = Command::new(self.npm_path())
-            .args(["install", "--no-audit", "--no-fund", &pkg_spec])
+            .args([
+                "install",
+                "--no-audit",
+                "--no-fund",
+                "--ignore-scripts",
+                &pkg_spec,
+            ])
             .current_dir(dest)
             .env("PATH", &new_path)
             .output()?;

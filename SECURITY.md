@@ -150,5 +150,9 @@ We aim to acknowledge reports within 48 hours and coordinate fixes privately bef
 Package-manager installs are resolved by exact package version and performed with
 the package manager's own registry integrity checks. They are not represented as
 archive SHA-256 receipts because Kedvio does not download a single immutable
-package archive for those integrations. Release readiness must therefore keep the
+package archive for those integrations. Only the tool itself has an exact version:
+the packages it depends on resolve within the ranges it declares, so a new release
+of one can arrive with an install. npm runs without install scripts, and pip takes
+built packages only, except `proxy_tools`, which Serena needs and which is published
+as source. Release readiness must therefore keep the
 package-manager and prebuilt-binary integrity policies distinct.

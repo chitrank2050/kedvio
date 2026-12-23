@@ -466,3 +466,98 @@ fn applied_rules_are_recognised_with_windows_line_endings() {
     let existing = rules[0].rule_text.clone();
     assert!(filter_new_rules(rules, &existing, &commands).is_empty());
 }
+
+/// A repository can arrive with its own `.git/config`, so nothing in it may name a program.
+#[cfg(unix)]
+#[test]
+fn repository_config_cannot_run_a_program() {
+    let project = repository(&[]);
+    let root = project.path();
+    let marker = root.join("ran");
+    let program = script(
+        root,
+        "verify.sh",
+        &format!("touch '{}'; exit 1", marker.display()),
+    );
+    let signed = root.join("commit");
+    let tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+    git(root, &["hash-object", "-t", "tree", "-w", "/dev/null"]);
+    fs::write(
+        &signed,
+        format!(
+            "tree {tree}\nauthor T <t@example.invalid> 1700000000 +0000\ncommitter T <t@example.invalid> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n AAAA\n -----END PGP SIGNATURE-----\n\nfix: clippy lint\n"
+        ),
+    )
+    .unwrap();
+    let id = Command::new("git")
+        .args(["hash-object", "-t", "commit", "-w"])
+        .arg(&signed)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(id.status.success());
+    git(
+        root,
+        &[
+            "update-ref",
+            "HEAD",
+            String::from_utf8(id.stdout).unwrap().trim(),
+        ],
+    );
+    git(root, &["config", "log.showSignature", "true"]);
+    git(root, &["config", "gpg.program", program.to_str().unwrap()]);
+
+    let output = learn(root, &["--dry-run"]);
+
+    assert!(output.contains("[quality_gates]"), "{output}");
+    assert!(!marker.exists(), "learn ran the repository's program");
+}
+
+#[cfg(unix)]
+fn script(root: &Path, name: &str, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = root.join(name);
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_instruction_file_is_written_only_inside_the_project() {
+    use std::os::unix::fs::symlink;
+    let outside = TempDir::new().unwrap();
+    let secret = outside.path().join("CLAUDE.md");
+    fs::write(&secret, "outside\n").unwrap();
+    let project = repository(&[("CLAUDE.md", "# Notes\n")]);
+    let link = project.path().join("AGENTS.md");
+    symlink(&secret, &link).unwrap();
+
+    for args in [
+        &["--yes"][..],
+        &["--dry-run"],
+        &["--yes", "--target", link.to_str().unwrap()],
+    ] {
+        let state = TempDir::new().unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .arg("learn")
+            .args(args)
+            .current_dir(project.path())
+            .env("HOME", state.path())
+            .env("KEDVIO_ROOT", state.path().join("kedvio"))
+            .output()
+            .unwrap();
+        assert!(!result.status.success(), "{args:?}");
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(error.contains("outside this project"), "{error}");
+        assert_eq!(fs::read_to_string(&secret).unwrap(), "outside\n");
+    }
+
+    // A link that stays in the project is a common way to share one file between clients.
+    fs::remove_file(&link).unwrap();
+    symlink("CLAUDE.md", &link).unwrap();
+    learn(project.path(), &["--yes"]);
+    assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+    let shared = fs::read_to_string(project.path().join("CLAUDE.md")).unwrap();
+    assert!(shared.starts_with("# Notes") && shared.contains("Quality Gates"));
+}

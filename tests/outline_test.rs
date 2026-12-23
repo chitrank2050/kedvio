@@ -288,3 +288,29 @@ pub fn create_account() -> Account {
     assert_eq!(types_only[0].signature, "pub struct Account");
     assert_eq!(types_only[1].signature, "pub enum Role");
 }
+
+/// Each `impl` used to repeat every following line, so 48 KB of them needed 435 MB.
+#[test]
+fn unfinished_impl_lines_do_not_multiply_the_outline() {
+    for ending in ["", "{}\n", "{\n"] {
+        let source = format!("{}{ending}", "impl<\n".repeat(8_000));
+        let outline = extract_outline("src/lib.rs", &source);
+        let size: usize = outline.symbols.iter().map(|s| s.signature.len()).sum();
+        assert!(size <= source.len(), "{size} bytes from {}", source.len());
+    }
+
+    let source = "impl<T> Store<T>\nwhere\n    T: Clone,\n{\n    pub fn get(&self) {}\n}\n";
+    let outline = extract_outline("src/lib.rs", source);
+    let found: Vec<_> = outline
+        .symbols
+        .iter()
+        .map(|s| (s.start_line, s.end_line, s.signature.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (1, 6, "impl<T> Store<T> where T: Clone,"),
+            (5, 5, "pub fn get(&self)")
+        ]
+    );
+}

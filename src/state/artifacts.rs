@@ -137,6 +137,12 @@ impl ArtifactStore {
         if clean.is_empty() {
             return Err(KedvioError::Other("artifact ID cannot be empty".into()));
         }
+        // IDs are content hashes. Anything else could be a path that leaves the store.
+        if !clean.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(KedvioError::Other(format!(
+                "artifact '{id_or_prefix}' not found (IDs contain only 0-9 and a-f)"
+            )));
+        }
 
         let direct_log = self.log_path(&clean);
         if direct_log.exists() {

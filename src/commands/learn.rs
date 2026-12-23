@@ -246,9 +246,21 @@ pub fn analyze_log_content(content: &str, commands: &ProjectCommands) -> Vec<Lea
 }
 
 /// Fetches recent git commit subjects, failing open if git is unavailable.
+///
+/// The repository may be someone else's, `.git/config` included. Signature checks and lazy
+/// fetches run programs that file can name, so both stay off.
 fn fetch_git_commits(limit: usize) -> Vec<String> {
     let output = Command::new("git")
+        .args([
+            "-c",
+            "log.showSignature=false",
+            "-c",
+            "core.fsmonitor=false",
+        ])
         .args(["log", "-n", &limit.to_string(), "--format=%s"])
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_ALLOW_PROTOCOL", "")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .output();
 
     let Ok(output) = output else {
@@ -295,6 +307,35 @@ fn resolve_target_file(specified: Option<&str>) -> PathBuf {
     } else {
         PathBuf::from("AGENTS.md")
     }
+}
+
+/// Refuses an instruction file that is a link to somewhere outside its project.
+///
+/// The link comes from the repository, and a write follows it.
+fn refuse_outside_link(target: &Path) -> Result<(), KedvioError> {
+    if !std::fs::symlink_metadata(target).is_ok_and(|metadata| metadata.is_symlink()) {
+        return Ok(());
+    }
+    let parent = target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .canonicalize()?;
+    let current = std::env::current_dir()?.canonicalize()?;
+    let project = if parent.starts_with(&current) {
+        &current
+    } else {
+        &parent
+    };
+    let real = target.canonicalize()?;
+    if real.starts_with(project) {
+        return Ok(());
+    }
+    Err(KedvioError::Other(format!(
+        "'{}' is a link to '{}', outside this project. To write there, pass that path with --target.",
+        target.display(),
+        real.display()
+    )))
 }
 
 /// Whether `text` names the command `stem`, and not only a longer one such as `cargo test`
@@ -431,6 +472,7 @@ pub fn run(
 
     // 3. Resolve target file and existing content
     let target_path = resolve_target_file(target);
+    refuse_outside_link(&target_path)?;
     let existing_content = if target_path.exists() {
         std::fs::read_to_string(&target_path)?
     } else {
