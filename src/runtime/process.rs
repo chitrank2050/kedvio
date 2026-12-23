@@ -69,14 +69,20 @@ mod tests {
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\necho $$ > '{}'\nexec sleep 5\n",
+                "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
                 pid_file.display()
             ),
         )
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let result = version_output(&script, Duration::from_secs(1)).await;
-        assert!(result.is_err());
+        // A busy machine can take over a second to start the script, so allow longer until it has.
+        for seconds in [1, 2, 4, 8] {
+            let result = version_output(&script, Duration::from_secs(seconds)).await;
+            assert!(result.is_err());
+            if pid_file.exists() {
+                break;
+            }
+        }
         let pid = std::fs::read_to_string(pid_file).unwrap();
         let alive = Command::new("kill")
             .args(["-0", pid.trim()])
