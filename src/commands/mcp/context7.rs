@@ -114,8 +114,7 @@ pub(super) fn auth(
         eprintln!(
             "Create an API key after signing in at https://context7.com/dashboard. Kedvio does not sign in or create accounts for you."
         );
-        dialoguer::Password::new()
-            .with_prompt("Context7 API key")
+        cliclack::password("Context7 API key")
             .interact()
             .map_err(|_| {
                 KedvioError::Other("Context7 authentication prompt cancelled or unavailable".into())

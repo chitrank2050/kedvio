@@ -18,6 +18,7 @@ pub mod optimize;
 pub mod outline;
 pub mod pack;
 pub mod plan;
+pub(crate) mod prompt;
 pub mod repair;
 pub mod rollback;
 pub mod rtk_commands;
