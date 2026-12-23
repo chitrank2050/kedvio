@@ -41,7 +41,11 @@ pub fn plan_repairs(report: &DoctorReport) -> Vec<RepairAction> {
         .map(|issue| RepairAction {
             tool_id: issue.tool_id.clone(),
             component: issue.component.clone(),
-            description: format!("Restore {}: {}", issue.component, issue.description),
+            description: if issue.component == "helper_socket" {
+                format!("Remove the dead socket: {}", issue.description)
+            } else {
+                format!("Restore {}: {}", issue.component, issue.description)
+            },
         })
         .collect()
 }
@@ -239,6 +243,15 @@ pub fn apply_repairs(
                             adapter.name()
                         ),
                     }
+                }
+            }
+            #[cfg(unix)]
+            "helper_socket" => {
+                use crate::integrations::codebase_memory::{runtime_root, stuck_socket};
+                // Looked up again, so a helper that has started since then is left alone.
+                if let Some(socket) = stuck_socket(&runtime_root()) {
+                    fs::remove_file(socket)?;
+                    fixed_count += 1;
                 }
             }
             "hook_script" => {
