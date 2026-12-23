@@ -20,7 +20,7 @@ Technical reference for the source branch. Run `kedvio --version` and `kedvio <c
 
 ### `kedvio setup`
 
-Installs explicitly selected catalog-pinned tools into isolated directories and configures only selected clients. Interactive tools and clients start unchecked. Existing unselected installations are retained.
+Installs explicitly selected catalog-pinned tools into isolated directories and configures only selected clients. In a terminal it asks which tools and agents you want, lists what it will install with sizes, and changes nothing until you confirm. Space selects, Enter continues and Esc cancels. Tools and agents start unchecked, and the confirmation starts on No. Existing unselected installations are retained.
 
 - `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
 - `--tools <ID,...>`: Exact catalogue IDs; accepts comma lists and repeated options. Unknown or incompatible selections are rejected.

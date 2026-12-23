@@ -1,21 +1,18 @@
 //! Setup orchestrator: coordinates client detection, plan generation, confirmation,
 //! runtime and tool installation with real-time progress bars, and final verification.
 
-use std::io::{self, IsTerminal, Read, Write};
+mod guided;
+
+use std::io::{self, IsTerminal, Read};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use dialoguer::{MultiSelect, theme::ColorfulTheme};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde::{Deserialize, Serialize};
 
 use crate::clients::shell::ShellManager;
-use crate::clients::{
-    ClaudeCodeAdapter, ClientAdapter, CodexAdapter, DetectedClient, OpenCodeAdapter,
-};
-use crate::commands::plan::{
-    SUPPORTED_TOOLS, SetupPlan, build_plan_for_tools, print_plan, resolve_tools,
-};
+use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
+use crate::commands::plan::{SetupPlan, build_plan_for_tools, print_plan, resolve_tools};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
@@ -25,53 +22,6 @@ use crate::integrations::{
 use crate::runtime::{NodeRuntime, PythonRuntime};
 use crate::state::receipt::Receipt;
 
-fn select_tools() -> Result<Option<Vec<String>>, KedvioError> {
-    let labels: Vec<_> = SUPPORTED_TOOLS
-        .iter()
-        .map(|id| {
-            if *id == "codebase-memory" {
-                "codebase-memory (separate opt-in; detached per-user local daemon)"
-            } else {
-                id
-            }
-        })
-        .collect();
-    let selected = MultiSelect::with_theme(&ColorfulTheme::default())
-        .with_prompt("Select tools to install (Space toggles, Enter confirms)")
-        .items(&labels)
-        .defaults(&[false; SUPPORTED_TOOLS.len()])
-        .interact_opt()
-        .map_err(|error| KedvioError::Other(format!("Tool selection failed: {error}")))?;
-    Ok(selected.map(|indices| {
-        indices
-            .into_iter()
-            .map(|index| SUPPORTED_TOOLS[index].to_string())
-            .collect()
-    }))
-}
-
-fn confirmed(input: &str) -> bool {
-    matches!(input.trim().to_ascii_lowercase().as_str(), "y" | "yes")
-}
-
-fn select_clients(detected: &[DetectedClient]) -> Result<Option<Vec<String>>, KedvioError> {
-    if detected.is_empty() {
-        return Ok(None);
-    }
-    let labels: Vec<String> = detected
-        .iter()
-        .map(|client| format!("{} ({})", client.name, client.version))
-        .collect();
-    let selected = MultiSelect::with_theme(&ColorfulTheme::default())
-        .with_prompt("Select clients to configure (Space toggles, Enter confirms)")
-        .items(&labels)
-        .defaults(&vec![false; labels.len()])
-        .interact_opt()
-        .map_err(|error| KedvioError::Other(format!("Client selection failed: {error}")))?;
-
-    Ok(selected.map(|indices| selected_client_ids(detected, &indices)))
-}
-
 fn should_prompt_for_clients(
     client: Option<&str>,
     dry_run: bool,
@@ -80,13 +30,6 @@ fn should_prompt_for_clients(
     interactive_terminal: bool,
 ) -> bool {
     client.is_none() && !dry_run && !yes && !json && interactive_terminal
-}
-
-fn selected_client_ids(detected: &[DetectedClient], indices: &[usize]) -> Vec<String> {
-    indices
-        .iter()
-        .filter_map(|index| detected.get(*index).map(|client| client.id.to_string()))
-        .collect()
 }
 
 fn build_setup_plan(
@@ -143,24 +86,6 @@ fn append_unique_steps(
 mod tests {
     use super::*;
 
-    fn client(id: &'static str, name: &'static str) -> DetectedClient {
-        DetectedClient {
-            id,
-            name,
-            version: "1.0".to_string(),
-            capabilities: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn only_explicit_affirmative_input_confirms_setup() {
-        for input in ["", "\n", "n", "no", "anything"] {
-            assert!(!confirmed(input));
-        }
-        assert!(confirmed("y"));
-        assert!(confirmed(" YES\n"));
-    }
-
     #[test]
     fn client_picker_is_limited_to_interactive_default_setup() {
         assert!(should_prompt_for_clients(None, false, false, false, true));
@@ -175,17 +100,6 @@ mod tests {
         assert!(!should_prompt_for_clients(None, false, true, false, true));
         assert!(!should_prompt_for_clients(None, false, false, true, true));
         assert!(!should_prompt_for_clients(None, false, false, false, false));
-    }
-
-    #[test]
-    fn selection_maps_only_confirmed_clients() {
-        let detected = [
-            client("claude", "Claude Code"),
-            client("claude_desktop", "Claude Desktop"),
-            client("codex", "Codex CLI"),
-        ];
-        assert_eq!(selected_client_ids(&detected, &[0, 2]), ["claude", "codex"]);
-        assert!(selected_client_ids(&detected, &[]).is_empty());
     }
 
     #[test]
@@ -264,14 +178,14 @@ pub async fn run(
     }
 
     let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
-    let tools = if tools.is_empty() && preset.is_none() && interactive && !yes && !json && !dry_run
-    {
-        match select_tools()? {
-            Some(tools) if !tools.is_empty() => resolve_tools(&tools, None, client)?,
-            _ => {
-                println!("Setup cancelled; no tools selected.");
-                return Ok(());
-            }
+    let guide = interactive && !yes && !json && !dry_run;
+    if guide {
+        guided::begin()?;
+    }
+    let tools = if guide && tools.is_empty() && preset.is_none() {
+        match guided::tools(paths)? {
+            Some(tools) => resolve_tools(&tools, None, client)?,
+            None => return guided::cancelled(),
         }
     } else {
         resolve_tools(tools, preset, client)?
@@ -298,12 +212,9 @@ pub async fn run(
         && !build_plan_for_tools(paths, None, client, &tools)?.is_empty()
     {
         let detected = crate::clients::detection::unprobed_cli_clients();
-        match select_clients(&detected)? {
-            Some(clients) if !clients.is_empty() => Some(clients),
-            _ => {
-                println!("Setup cancelled; no changes were made.");
-                return Ok(());
-            }
+        match guided::clients(&detected)? {
+            Some(clients) => Some(clients),
+            None => return guided::cancelled(),
         }
     } else {
         None
@@ -391,7 +302,10 @@ async fn run_with_adapters_selected(
     }
 
     let mut plan = build_setup_plan(paths, selected_clients, target_client, tools, preset)?;
-    if tools.iter().any(|tool| tool == "codebase-memory") {
+    let guide =
+        !yes && !json && !dry_run && io::stdin().is_terminal() && io::stdout().is_terminal();
+    // The guided review says this in plain words.
+    if !guide && tools.iter().any(|tool| tool == "codebase-memory") {
         eprintln!("{}", crate::commands::plan::CODEBASE_MEMORY_NOTICE);
     }
 
@@ -433,21 +347,11 @@ async fn run_with_adapters_selected(
     }
 
     if !yes {
-        if json || !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        if !guide {
             return Err(KedvioError::Other("Applying setup requires --yes in unattended or --json mode; use --dry-run to preview".into()));
         }
-        print_plan(&plan);
-        print!("Apply? [y/N] ");
-        io::stdout()
-            .flush()
-            .map_err(|error| KedvioError::Other(format!("I/O error: {error}")))?;
-        let mut input = String::new();
-        io::stdin()
-            .read_line(&mut input)
-            .map_err(|error| KedvioError::Other(format!("I/O error: {error}")))?;
-        if !confirmed(&input) {
-            println!("Setup cancelled by user.");
-            return Ok(());
+        if !guided::confirm(&plan)? {
+            return guided::cancelled();
         }
     }
 
@@ -488,6 +392,8 @@ async fn run_with_adapters_selected(
             let json_output = serde_json::to_string_pretty(&result)
                 .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
             println!("{json_output}");
+        } else if guide {
+            cliclack::outro("Everything you chose is already installed and up to date.")?;
         } else {
             println!("Kedvio Setup");
             println!();
@@ -505,22 +411,21 @@ async fn run_with_adapters_selected(
 
     // 1. Ensure runtimes if needed
     for step in &plan.runtime_steps {
-        let pb = create_spinner(&format!("Downloading {}", step.name));
-        if step.name.contains("Python") {
-            python_runtime.ensure_installed().await?;
+        let progress = guided::Progress::start(guide, &format!("Downloading {}", step.name));
+        let result = if step.name.contains("Python") {
+            python_runtime.ensure_installed().await.map(drop)
         } else if step.name.contains("Node") {
-            node_runtime.ensure_installed().await?;
-        }
-        pb.finish_and_clear();
-        if !json {
-            println!("  ✓ Installed {}", step.name);
-        }
+            node_runtime.ensure_installed().await.map(drop)
+        } else {
+            Ok(())
+        };
+        progress.end(result, &step.name, json)?;
     }
 
     // 2. Install each planned tool
     for step in &plan.tool_steps {
-        let pb = create_spinner(&format!("Installing {}", step.name));
-        install_tool_step(
+        let progress = guided::Progress::start(guide, &format!("Installing {}", step.name));
+        let result = install_tool_step(
             paths,
             &step.name,
             &target_adapters,
@@ -529,11 +434,8 @@ async fn run_with_adapters_selected(
             None,
             SwitchedOff::Enable,
         )
-        .await?;
-        pb.finish_and_clear();
-        if !json {
-            println!("  ✓ Installed {}", step.name);
-        }
+        .await;
+        progress.end(result, &step.name, json)?;
     }
 
     for adapter in &target_adapters {
@@ -588,6 +490,8 @@ async fn run_with_adapters_selected(
         let json_output = serde_json::to_string_pretty(&result)
             .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
         println!("{json_output}");
+    } else if guide {
+        guided::finished(&plan, elapsed)?;
     } else {
         println!();
         println!("Local verification summary (MCP/documentation access not checked):");
