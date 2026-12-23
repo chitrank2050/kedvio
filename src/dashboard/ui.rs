@@ -182,7 +182,7 @@ fn render_stat_cards(frame: &mut Frame, area: Rect, state: &DashboardState) {
     render_single_card(
         frame,
         cols[1],
-        "EST. COST SAVED",
+        "TOKENS AT LIST PRICE",
         &usd_saved.map_or_else(|| "unavailable".into(), |value| format!("${value:.2}")),
         &format!(
             "{} @ ${:.2}/1M",
