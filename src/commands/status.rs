@@ -183,45 +183,104 @@ fn print_report(report: &StatusReport, json: bool) -> Result<(), KedvioError> {
         return Ok(());
     }
 
-    println!("Kedvio Status Report");
-    println!();
+    print!("{}", render(report));
+    Ok(())
+}
+
+fn render(report: &StatusReport) -> String {
+    use crate::clients::display_names;
+
+    // "RTK (Rust Token Killer)" is just RTK here.
+    let short = |name: &str| name.split(" (").next().unwrap_or(name).to_string();
+    let width = report
+        .tools
+        .iter()
+        .map(|tool| short(&tool.name).len())
+        .max()
+        .unwrap_or(0);
+    let mut text = String::from("Kedvio status\n\n");
+    let mut attention = false;
     for tool in &report.tools {
-        let ver = tool.installed_version.as_deref().unwrap_or("unknown");
-        let mut parts = Vec::new();
-        if !tool.configured_clients.is_empty() {
-            parts.push(format!("clients: {}", tool.configured_clients.join(", ")));
-        }
-        if !tool.disabled_clients.is_empty() {
-            parts.push(format!("disabled: {}", tool.disabled_clients.join(", ")));
-        }
-        if !tool.unregistered_clients.is_empty() {
-            parts.push(format!(
-                "registration missing: {}",
-                tool.unregistered_clients.join(", ")
+        let parts: Vec<_> = [
+            ("on in", &tool.configured_clients),
+            ("off in", &tool.disabled_clients),
+            ("missing from", &tool.unregistered_clients),
+            ("settings unreadable for", &tool.unreadable_clients),
+        ]
+        .into_iter()
+        .filter(|(_, clients)| !clients.is_empty())
+        .map(|(state, clients)| format!("{state} {}", display_names(clients)))
+        .collect();
+        let detail = if parts.is_empty() {
+            "not used by any agent".to_string()
+        } else {
+            parts.join("; ")
+        };
+        let marker = match tool.status.as_str() {
+            "ok" => "✓",
+            "disabled" => "○",
+            "degraded" => "!",
+            _ => "✗",
+        };
+        attention |= marker == "!";
+        let name = short(&tool.name);
+        if marker == "✗" {
+            text.push_str(&format!("  ✗ {name:<width$}  not installed\n"));
+        } else {
+            let version = tool.installed_version.as_deref().unwrap_or("unknown");
+            text.push_str(&format!(
+                "  {marker} {name:<width$}  {version:<8} {detail}\n"
             ));
         }
-        if !tool.unreadable_clients.is_empty() {
-            parts.push(format!(
-                "config unreadable: {}",
-                tool.unreadable_clients.join(", ")
-            ));
-        }
-        if parts.is_empty() {
-            parts.push("clients: none".to_string());
-        }
-        let detail = parts.join("; ");
-        match tool.status.as_str() {
-            "ok" => println!("  ✓ {:<16} v{:<8} ({detail})", tool.name, ver),
-            "disabled" => println!("  ○ {:<16} v{:<8} ({detail})", tool.name, ver),
-            "degraded" => println!("  ! {:<16} v{:<8} ({detail})", tool.name, ver),
-            _ => {
-                println!(
-                    "  ✗ {:<16} not installed (expected v{})",
-                    tool.name, tool.expected_version
-                );
-            }
+    }
+    if attention {
+        text.push_str("\nRun `kedvio doctor` to see what's wrong and how to fix it.\n");
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tool(name: &str, status: &str, on: &[&str], missing: &[&str]) -> ToolStatusItem {
+        let owned = |ids: &[&str]| ids.iter().map(ToString::to_string).collect();
+        ToolStatusItem {
+            id: name.to_lowercase(),
+            name: name.into(),
+            expected_version: "1.0.0".into(),
+            installed_version: Some("1.0.0".into()),
+            configured_clients: owned(on),
+            disabled_clients: Vec::new(),
+            unregistered_clients: owned(missing),
+            unreadable_clients: Vec::new(),
+            status: status.into(),
         }
     }
 
-    Ok(())
+    #[test]
+    fn text_uses_plain_names_and_points_at_doctor_only_when_needed() {
+        let healthy = tool("RTK (Rust Token Killer)", "ok", &["claude", "codex"], &[]);
+        let broken = tool("Ponytail", "degraded", &["claude"], &["codex"]);
+        let absent = tool("Serena", "missing", &[], &[]);
+
+        let text = render(&StatusReport {
+            tools: vec![healthy.clone(), absent],
+        });
+        assert!(
+            text.contains("✓ RTK     1.0.0    on in Claude Code, Codex\n"),
+            "{text}"
+        );
+        assert!(text.contains("✗ Serena  not installed\n"), "{text}");
+        assert!(!text.contains("doctor`"), "{text}");
+
+        let text = render(&StatusReport {
+            tools: vec![healthy, broken],
+        });
+        assert!(
+            text.contains("on in Claude Code; missing from Codex\n"),
+            "{text}"
+        );
+        assert!(text.contains("doctor`"), "{text}");
+    }
 }

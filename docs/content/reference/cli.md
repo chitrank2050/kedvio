@@ -44,9 +44,9 @@ Intentionally disabled Claude/Codex MCP registrations are tracked separately fro
 
 Validates tool binaries, checks file hashes, tests transient hook executions, and diagnoses configuration drift.
 
-Tools with a disabled MCP server are listed as `○ <tool> (<version>, disabled: <clients>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, or when its entry was removed or changed; these need a manual fix and are never repaired.
+Tools with a disabled MCP server are listed as `○ <tool> (<version>, off in <agents>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, or when its entry was removed or changed; these need a manual fix and are never repaired.
 
-The report ends with two lists. **Issues** are faults, marked `[repairable]` or `[manual fix required]`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks, or a Codex tool-call hook that Codex hasn't approved; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
+The report ends with two lists. **Issues** are faults, each followed by the command that fixes it or a note that it needs a manual fix. Component names are in `--json`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks, or a Codex tool-call hook that Codex hasn't approved; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
 
 ```bash
 kedvio doctor

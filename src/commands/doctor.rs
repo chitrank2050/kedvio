@@ -55,7 +55,7 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
         return Ok(());
     }
 
-    println!("Kedvio Doctor Report");
+    println!("Kedvio doctor");
     println!();
 
     println!("Clients:");
@@ -86,16 +86,16 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
         if tool.healthy && !tool.disabled_clients.is_empty() {
             let ver = label(tool.version.as_deref().unwrap_or("unknown"));
             println!(
-                "  ○ {} ({ver}, disabled: {})",
+                "  ○ {} ({ver}, off in {})",
                 tool.name,
-                tool.disabled_clients.join(", ")
+                crate::clients::display_names(&tool.disabled_clients)
             );
         } else if tool.healthy {
             let ver = label(tool.version.as_deref().unwrap_or("unknown"));
             println!("  ✓ {} ({ver})", tool.name);
         } else if tool.installed {
             let ver = label(tool.version.as_deref().unwrap_or("unknown"));
-            println!("  ! {} ({ver}, issues detected)", tool.name);
+            println!("  ! {} ({ver}, needs attention)", tool.name);
         } else {
             println!("  • {} (not installed)", tool.name);
         }
@@ -107,6 +107,16 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
         .issues
         .iter()
         .partition(|issue| issue.kind == DriftKind::Unverified);
+    let title = |id: &str| match id {
+        "artifacts" => "Saved outputs".to_string(),
+        "metrics" => "History".to_string(),
+        "transcripts" => "Transcripts".to_string(),
+        id => report
+            .tools
+            .iter()
+            .find(|tool| tool.id == id)
+            .map_or_else(|| id.to_string(), |tool| tool.name.clone()),
+    };
     println!("Issues:");
     if issues.is_empty() {
         println!("  ✓ No issues found.");
@@ -115,22 +125,26 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
             match issue.kind {
                 DriftKind::UserModified => {
                     println!(
-                        "  ℹ [{}] {} ({}) [user-modified, preserved]",
-                        issue.tool_id, issue.description, issue.component
+                        "  ℹ {}: {}. You changed this, so Kedvio leaves it alone.",
+                        title(&issue.tool_id),
+                        issue.description.trim_end_matches('.')
                     );
                 }
                 DriftKind::Healthy => {}
                 _ => {
                     let marker = if issue.repairable { "!" } else { "✗" };
-                    let repairable_tag = if issue.repairable {
-                        "[repairable]"
-                    } else {
-                        "[manual fix required]"
-                    };
                     println!(
-                        "  {} [{}] {} ({}) {}",
-                        marker, issue.tool_id, issue.description, issue.component, repairable_tag
+                        "  {marker} {}: {}",
+                        title(&issue.tool_id),
+                        issue.description
                     );
+                    if issue.component == "store" {
+                        println!("      Delete them: kedvio repair --tool artifacts");
+                    } else if issue.repairable {
+                        println!("      Fix: kedvio repair --tool {}", issue.tool_id);
+                    } else {
+                        println!("      Needs a manual fix.");
+                    }
                 }
             }
         }
@@ -139,10 +153,7 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
         println!();
         println!("Advisories:");
         for issue in advisories {
-            println!(
-                "  ℹ [{}] {} ({})",
-                issue.tool_id, issue.description, issue.component
-            );
+            println!("  ℹ {}: {}", title(&issue.tool_id), issue.description);
         }
     }
 

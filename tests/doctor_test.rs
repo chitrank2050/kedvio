@@ -454,6 +454,7 @@ fn test_doctor_and_repair_stale_artifacts() {
     assert!(issue.repairable);
 
     let planned = plan_repairs(&report);
+    assert!(planned[0].description.starts_with("Delete "), "{planned:?}");
     let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
     assert_eq!(count, 1);
 

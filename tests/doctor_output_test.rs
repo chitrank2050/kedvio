@@ -54,7 +54,7 @@ fn transcript_format_changes_are_advisories_and_new_versions_alone_are_not() {
 
     // A client version Kedvio has never seen is not, by itself, worth a warning.
     let stdout = String::from_utf8_lossy(&kedvio(&["doctor"]).stdout).into_owned();
-    assert!(!stdout.contains("[transcripts]"), "{stdout}");
+    assert!(!stdout.contains("ℹ Transcripts"), "{stdout}");
     assert!(stdout.contains("Claude Code CLI (v2.1.999"), "{stdout}");
     assert!(!stdout.contains("(vv"), "{stdout}");
 
@@ -74,16 +74,16 @@ fn transcript_format_changes_are_advisories_and_new_versions_alone_are_not() {
     let advisories = stdout.split("Advisories:").nth(1).expect(&stdout);
     assert!(
         advisories.contains(
-            "ℹ [transcripts] Claude Code 2.1.999: 20 of 20 transcript records couldn't be read"
+            "ℹ Transcripts: Claude Code 2.1.999: 20 of 20 transcript records couldn't be read"
         ),
         "{stdout}"
     );
     let issues = stdout.split("Advisories:").next().unwrap();
     assert!(!issues.contains("claude_transcripts"), "{stdout}");
-    assert!(!stdout.contains("manual fix required"), "{stdout}");
+    assert!(!stdout.contains("manual fix"), "{stdout}");
 
     // Only while reading is enabled.
     transcripts(&["disable"]);
     let stdout = String::from_utf8_lossy(&kedvio(&["doctor"]).stdout).into_owned();
-    assert!(!stdout.contains("[transcripts]"), "{stdout}");
+    assert!(!stdout.contains("ℹ Transcripts"), "{stdout}");
 }
