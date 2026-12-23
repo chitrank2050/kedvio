@@ -447,3 +447,75 @@ fn test_uninstall_purge_removes_executable() {
 
     assert!(!fake_bin.exists(), "purge must remove target binary");
 }
+
+/// Runs `kedvio uninstall` with stand-in clients and returns the plugin commands they received.
+#[cfg(unix)]
+fn plugin_commands_during_uninstall(recorded: &[&str]) -> Vec<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let (paths, _) = setup_env(&temp);
+    let bin = temp.path().join("bin");
+    let log = temp.path().join("calls");
+    fs::create_dir_all(&bin).unwrap();
+    fs::write(&log, "").unwrap();
+    for client in ["claude", "codex"] {
+        let script = bin.join(client);
+        let body = format!("#!/bin/sh\necho \"{client} $*\" >> '{}'\n", log.display());
+        fs::write(&script, body).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    if !recorded.is_empty() {
+        let change = ClientChange {
+            entry_type: "plugin".into(),
+            entry_name: "ponytail".into(),
+            entry_content: serde_json::json!({}),
+        };
+        Receipt {
+            schema_version: RECEIPT_SCHEMA_VERSION,
+            tool: "ponytail".into(),
+            version: "1.0.0".into(),
+            checksum: "source-git:test".into(),
+            installed_at: "2026-12-01T00:00:00Z".into(),
+            paths: vec![],
+            clients: recorded
+                .iter()
+                .map(|client| ((*client).to_string(), change.clone()))
+                .collect(),
+            extra: BTreeMap::new(),
+        }
+        .save(&paths.receipts)
+        .unwrap();
+    }
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(["uninstall", "--yes"])
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", &paths.root)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .filter(|call| call.contains(" plugin "))
+        .map(str::to_string)
+        .collect()
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_leaves_a_plugin_kedvio_did_not_install() {
+    assert_eq!(
+        plugin_commands_during_uninstall(&[]),
+        Vec::<String>::new(),
+        "no receipt"
+    );
+    let calls = plugin_commands_during_uninstall(&["codex"]);
+    assert_eq!(
+        calls,
+        [
+            "codex plugin remove ponytail@ponytail",
+            "codex plugin marketplace remove ponytail"
+        ]
+    );
+}
