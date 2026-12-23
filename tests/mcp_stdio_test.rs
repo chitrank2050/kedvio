@@ -572,6 +572,31 @@ fn file_count_depth_and_encoded_outline_limits_fail_explicitly() {
 }
 
 #[test]
+fn a_large_workspace_can_be_mapped_but_still_has_a_limit() {
+    let (_tmp, root, state) = fixture();
+    for i in 0..300 {
+        std::fs::write(root.join(format!("f{i}.rs")), "pub fn a(){}\n").unwrap();
+    }
+    let source = |bytes: usize| format!("pub fn b(){{}}\n//{}\n", "x".repeat(bytes));
+    std::fs::write(root.join("large.rs"), source(300 * 1024)).unwrap();
+    std::fs::write(root.join("oversized.rs"), source(1024 * 1024)).unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    let value = server.call("kedvio_map", json!({"max_tokens":16000}));
+    assert_ne!(value["result"]["isError"], true, "{value}");
+    assert!(text(&value).contains("large.rs"));
+    assert!(!text(&value).contains("oversized.rs"));
+
+    for i in 300..2100 {
+        std::fs::write(root.join(format!("f{i}.rs")), "pub fn a(){}\n").unwrap();
+    }
+    let value = server.call("kedvio_map", json!({"max_tokens":16000}));
+    assert_eq!(value["result"]["isError"], true, "{value}");
+    assert!(text(&value).contains("narrower path"));
+    server.exit();
+}
+
+#[test]
 fn completed_response_releases_admission_before_the_next_reused_id() {
     let (_tmp, root, state) = fixture();
     let mut server = Session::start(&root, &state, &[]);

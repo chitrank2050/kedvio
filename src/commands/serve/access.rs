@@ -18,8 +18,29 @@ use std::{
 };
 
 pub(super) const FILE_BYTES: usize = 256 * 1024;
-const TOTAL_BYTES: usize = 4 * 1024 * 1024;
-const ENTRIES: usize = 4096;
+
+/// How much one tool call may read from a workspace.
+#[derive(Clone, Copy)]
+struct Limits {
+    file_bytes: usize,
+    total_bytes: usize,
+    entries: usize,
+    files: usize,
+}
+/// A pack returns file contents, so a workspace beyond this needs a narrower path.
+const PACK: Limits = Limits {
+    file_bytes: FILE_BYTES,
+    total_bytes: 4 * 1024 * 1024,
+    entries: 4096,
+    files: 256,
+};
+/// A map returns only names and imports and is most useful for a large workspace.
+const MAP: Limits = Limits {
+    file_bytes: 1024 * 1024,
+    total_bytes: 16 * 1024 * 1024,
+    entries: 20_000,
+    files: 2048,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -208,7 +229,7 @@ fn directory(path: &Path) -> Result<File, Error> {
     }
     Ok(current)
 }
-fn read(file: File, max: usize, total: &mut usize) -> Result<String, Error> {
+fn read(file: File, max: usize, total: &mut usize, total_max: usize) -> Result<String, Error> {
     let meta = file.metadata().map_err(|_| Error::Access)?;
     if !meta.is_file() || meta.nlink() != 1 {
         return Err(Error::Access);
@@ -221,7 +242,7 @@ fn read(file: File, max: usize, total: &mut usize) -> Result<String, Error> {
         .read_to_end(&mut bytes)
         .map_err(|_| Error::Access)?;
     *total = total.checked_add(bytes.len()).ok_or(Error::Limit)?;
-    if bytes.len() > max || *total > TOTAL_BYTES {
+    if bytes.len() > max || *total > total_max {
         return Err(Error::Limit);
     }
     String::from_utf8(bytes).map_err(|_| Error::Invalid)
@@ -231,6 +252,7 @@ pub(super) fn text(grant: &Grant, path: &str, reserved: &Reserved) -> Result<Str
         grant.relative(path, false, Some(reserved))?,
         FILE_BYTES,
         &mut 0,
+        FILE_BYTES,
     )?;
     pack::redact_file_content(path, &content).map_err(|_| Error::Invalid)
 }
@@ -242,7 +264,7 @@ pub(super) fn artifact(grant: &Grant, id: &str) -> Result<String, Error> {
     if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o077 != 0 {
         return Err(Error::Access);
     }
-    let content = read(file, FILE_BYTES, &mut 0)?;
+    let content = read(file, FILE_BYTES, &mut 0, FILE_BYTES)?;
     if hex::encode(sha2::Sha256::digest(content.as_bytes())) != id {
         return Err(Error::Integrity);
     }
@@ -255,6 +277,7 @@ struct Scan<'a> {
     bytes: usize,
     files: Vec<PackedFile>,
     sources_only: bool,
+    limits: Limits,
 }
 pub(super) fn collect(
     grant: &Grant,
@@ -270,6 +293,7 @@ pub(super) fn collect(
         bytes: 0,
         files: Vec::new(),
         sources_only,
+        limits: if sources_only { MAP } else { PACK },
     };
     let mut defaults = GitignoreBuilder::new("/workspace");
     for rule in [
@@ -309,7 +333,7 @@ impl Scan<'_> {
             .read_to_end(&mut bytes)
             .is_ok();
         self.bytes = self.bytes.saturating_add(bytes.len());
-        if self.bytes > TOTAL_BYTES {
+        if self.bytes > self.limits.total_bytes {
             return Err(Error::Limit);
         }
         Ok(complete && is_linked_worktree(&bytes))
@@ -338,7 +362,14 @@ impl Scan<'_> {
             match opened {
                 Ok(fd) => {
                     let mut builder = GitignoreBuilder::new(Path::new("/workspace").join(rel));
-                    for line in read(File::from(fd), 16 * 1024, &mut self.bytes)?.lines() {
+                    for line in read(
+                        File::from(fd),
+                        16 * 1024,
+                        &mut self.bytes,
+                        self.limits.total_bytes,
+                    )?
+                    .lines()
+                    {
                         builder.add_line(None, line).map_err(|_| Error::Invalid)?;
                     }
                     rules.push((priority, builder.build().map_err(|_| Error::Invalid)?));
@@ -356,7 +387,7 @@ impl Scan<'_> {
                 continue;
             }
             self.entries += 1;
-            if self.entries > ENTRIES {
+            if self.entries > self.limits.entries {
                 return Err(Error::Limit);
             }
             let name = std::str::from_utf8(bytes)
@@ -435,7 +466,20 @@ impl Scan<'_> {
                 }
                 self.directory(file, &relative, depth + 1, rules.clone(), defaults)?;
             } else {
-                let content = match read(file, FILE_BYTES, &mut self.bytes) {
+                // One generated or very large source must not cost the whole map.
+                if self.sources_only
+                    && file
+                        .metadata()
+                        .is_ok_and(|meta| meta.len() > self.limits.file_bytes as u64)
+                {
+                    continue;
+                }
+                let content = match read(
+                    file,
+                    self.limits.file_bytes,
+                    &mut self.bytes,
+                    self.limits.total_bytes,
+                ) {
                     Ok(text) => text,
                     Err(Error::Invalid) => continue,
                     Err(e) => return Err(e),
@@ -443,7 +487,7 @@ impl Scan<'_> {
                 if content.contains('\0') {
                     continue;
                 }
-                if self.files.len() >= 256 {
+                if self.files.len() >= self.limits.files {
                     return Err(Error::Limit);
                 }
                 let rel_path = relative.to_str().ok_or(Error::Invalid)?.replace('\\', "/");
