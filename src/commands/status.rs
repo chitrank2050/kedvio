@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::load_catalog;
+use crate::clients::{ClientAdapter, PluginState, matches_client};
 use crate::commands::mcp::{McpClientAdapters, mcp_state};
 use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
 use crate::core::error::KedvioError;
@@ -119,6 +120,8 @@ pub fn report(
                             // A broken client config must not hide the rest of the report.
                             mcp_state(paths, adapters, client_id, tool_id, &entry.version)
                                 .unwrap_or_else(|_| "unreadable".to_string())
+                        } else if change.entry_type == "plugin" {
+                            plugin_state(adapters, client_id).to_string()
                         } else {
                             "active".to_string()
                         };
@@ -155,6 +158,21 @@ pub fn report(
     }
 
     Ok(StatusReport { tools: tool_items })
+}
+
+/// Names a plugin's state in a client the way [`mcp_state`] names a server's.
+fn plugin_state(adapters: &McpClientAdapters, client_id: &str) -> &'static str {
+    let clients: [&dyn ClientAdapter; 2] = [&adapters.claude, &adapters.codex];
+    let state = clients
+        .iter()
+        .find(|adapter| matches_client(adapter.id(), client_id))
+        .map(|adapter| adapter.plugin_state(crate::integrations::ponytail::DEFAULT_PLUGIN_REF));
+    match state {
+        Some(Ok(PluginState::Active)) => "active",
+        Some(Ok(PluginState::Disabled)) => "disabled",
+        Some(Err(_)) => "unreadable",
+        Some(Ok(PluginState::Missing)) | None => "missing",
+    }
 }
 
 fn print_report(report: &StatusReport, json: bool) -> Result<(), KedvioError> {

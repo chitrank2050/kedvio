@@ -31,7 +31,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "marketplace" ] && [ "$3" = "list" ]; then
     echo '{{"marketplaces":[{{"name":"ponytail","root":"{home}/.codex/.tmp/marketplaces/ponytail","marketplaceSource":{{"sourceType":"git","source":"https://github.com/DietrichGebert/ponytail.git"}}}}]}}'
 fi
 if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then
-    if [ "$3" = "--json" ]; then
+    if [ "${{*%--json}}" != "$*" ]; then
       echo '{{"installed":[{{"pluginId":"ponytail@ponytail","version":"local","installed":true,"enabled":true}}]}}'
     else
       echo "installed plugins: ponytail@ponytail"
@@ -150,7 +150,21 @@ fn ponytail_codex_install_and_uninstall_sequence() {
     );
     assert_eq!(lines[1], "plugin marketplace list --json");
     assert_eq!(lines[2], "plugin add ponytail@ponytail");
-    assert_eq!(lines[3], "plugin list --json");
+    // Without a marketplace, Codex downloads its whole online catalogue before it answers.
+    assert_eq!(lines[3], "plugin list -m ponytail --json");
+
+    fs::write(&codex_log, "").unwrap();
+    fs::remove_file(&claude_bin).unwrap();
+    integration.health_check().unwrap();
+    let calls = fs::read_to_string(&codex_log).unwrap();
+    let lists: Vec<_> = calls
+        .lines()
+        .filter(|call| call.starts_with("plugin list"))
+        .collect();
+    assert_eq!(
+        lists,
+        ["plugin list -m ponytail", "plugin list -m ponytail --json"]
+    );
 
     // Clear log and run Codex uninstall
     fs::write(&codex_log, "").unwrap();
@@ -623,5 +637,40 @@ fn unchanged_commit_does_not_qualify_dirty_source_or_copied_cache() {
             }
             assert!(!paths.receipts.join("ponytail-1_0_0.json").exists());
         }
+    }
+}
+
+#[test]
+fn files_claude_left_after_a_removal_do_not_block_reinstalling() {
+    for (stamp, succeeds) in [("1797664138532", true), ("not a timestamp", false)] {
+        let temp = TempDir::new().unwrap();
+        let (paths, claude_bin, codex_bin, claude_log, _) = setup_env(&temp);
+        let home = temp.path().join("native_home");
+        // Claude unregisters the plugin and its marketplace, but keeps the copied files.
+        let left = home.join(".claude/plugins/cache/ponytail/ponytail/95ba2bafcb1f");
+        fs::create_dir_all(left.parent().unwrap()).unwrap();
+        let copied = std::process::Command::new("/bin/cp")
+            .arg("-R")
+            .arg(
+                home.with_extension("template")
+                    .join(".claude/plugins/cache/ponytail/ponytail/95ba2bafcb1f"),
+            )
+            .arg(&left)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        fs::write(left.join(".orphaned_at"), stamp).unwrap();
+
+        let result = PonytailIntegration::with_binaries(
+            paths,
+            claude_bin.to_string_lossy(),
+            codex_bin.to_string_lossy(),
+        )
+        .with_home(home)
+        .install_claude();
+
+        assert_eq!(result.is_ok(), succeeds, "{stamp}: {result:?}");
+        let log = fs::read_to_string(&claude_log).unwrap();
+        assert_eq!(log.contains("plugin install"), succeeds, "{stamp}: {log}");
     }
 }

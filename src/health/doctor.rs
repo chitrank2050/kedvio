@@ -6,9 +6,9 @@ use std::fs;
 
 use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
-use crate::clients::ClientAdapter;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
+use crate::clients::{ClientAdapter, PluginState};
 use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
@@ -182,7 +182,7 @@ pub fn diagnose(
         let is_installed = receipt_opt.is_some();
         let mut tool_has_issues = false;
         // Every client where the installed server is off, as `status` reports them.
-        let disabled_clients: Vec<String> = if is_installed {
+        let mut disabled_clients: Vec<String> = if is_installed {
             adapters
                 .iter()
                 .filter(|adapter| adapter.mcp_switched_off(tool_id).unwrap_or(false))
@@ -442,6 +442,39 @@ pub fn diagnose(
                                     tool_has_issues = true;
                                 }
                             }
+                        }
+                        "plugin" => {
+                            let state = adapter
+                                .plugin_state(crate::integrations::ponytail::DEFAULT_PLUGIN_REF);
+                            let (kind, description, repairable) = match state {
+                                Ok(PluginState::Active) => continue,
+                                Ok(PluginState::Disabled) => {
+                                    disabled_clients.push(adapter.id().to_string());
+                                    continue;
+                                }
+                                Ok(PluginState::Missing) => (
+                                    DriftKind::Missing,
+                                    format!(
+                                        "{} no longer has the {} plugin",
+                                        adapter.name(),
+                                        entry.name
+                                    ),
+                                    true,
+                                ),
+                                Err(_) => (
+                                    DriftKind::ConfigDrift,
+                                    format!("Cannot read {}'s plugin files", adapter.name()),
+                                    false,
+                                ),
+                            };
+                            issues.push(DriftIssue::new(
+                                tool_id,
+                                format!("{client_id}_plugin"),
+                                kind,
+                                description,
+                                repairable,
+                            ));
+                            tool_has_issues = true;
                         }
                         "instructions" => {
                             let has_instructions = adapters
