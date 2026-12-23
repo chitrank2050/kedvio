@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "kedvio"
-version = "0.4.19"
+version = "0.4.20"
 dependencies = [
  "clap",
  "crossterm",
