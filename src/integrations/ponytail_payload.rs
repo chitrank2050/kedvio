@@ -88,11 +88,12 @@ fn walk(
             if relative.as_os_str().is_empty() && name == ".git" && repository {
                 continue;
             }
-            // Claude creates this empty liveness marker in its copied plugin cache.
+            // Claude keeps one marker here for each session that uses the plugin.
             if relative.as_os_str().is_empty() && name == ".in_use" && !repository {
                 for marker in fs::Dir::read_from(&file).map_err(|_| mismatch())? {
                     let marker = marker.map_err(|_| mismatch())?;
-                    if !matches!(marker.file_name().to_bytes(), b"." | b"..") {
+                    let name = marker.file_name();
+                    if !matches!(name.to_bytes(), b"." | b"..") && !is_session_marker(&file, name) {
                         return Err(mismatch());
                     }
                 }
@@ -134,6 +135,27 @@ fn walk(
         }
     }
     Ok(())
+}
+
+/// Whether `name` is a small regular file that is named after, and records, one process ID.
+#[cfg(unix)]
+fn is_session_marker(directory: &std::fs::File, name: &std::ffi::CStr) -> bool {
+    use rustix::fs::{self, Mode, OFlags};
+    use std::io::Read;
+    let Some(pid) = name.to_str().ok().and_then(|name| name.parse::<u32>().ok()) else {
+        return false;
+    };
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let Ok(file) = fs::openat(directory, name, flags, Mode::empty()).map(std::fs::File::from)
+    else {
+        return false;
+    };
+    let mut bytes = Vec::new();
+    file.metadata().is_ok_and(|metadata| metadata.is_file())
+        && file.take(1025).read_to_end(&mut bytes).is_ok()
+        && bytes.len() <= 1024
+        && serde_json::from_slice::<serde_json::Value>(&bytes)
+            .is_ok_and(|marker| marker["pid"] == pid)
 }
 
 #[cfg(not(unix))]

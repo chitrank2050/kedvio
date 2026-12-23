@@ -99,6 +99,31 @@ fn copied_payload_requires_exact_files_and_rejects_symlinks_and_marker_contents(
     }
     fs::create_dir(cache.join(".in_use")).unwrap();
     assert!(integration.verify_payload(&cache, &manifest, false).is_ok());
+    // Claude records each session that uses the plugin, and a session may still be running.
+    let marker = cache.join(".in_use/45594");
+    let session = r#"{"pid":45594,"procStart":"Wed Dec 23 04:20:08 2026"}"#;
+    fs::write(&marker, session).unwrap();
+    assert!(integration.verify_payload(&cache, &manifest, false).is_ok());
+    let oversized = format!("{session}{}", " ".repeat(1024));
+    for other in ["payload", r#"{"pid":1}"#, oversized.as_str()] {
+        fs::write(&marker, other).unwrap();
+        assert!(
+            integration
+                .verify_payload(&cache, &manifest, false)
+                .is_err(),
+            "{other}"
+        );
+    }
+    fs::remove_file(&marker).unwrap();
+    fs::write(temp.path().join("session"), session).unwrap();
+    std::os::unix::fs::symlink(temp.path().join("session"), &marker).unwrap();
+    assert!(
+        integration
+            .verify_payload(&cache, &manifest, false)
+            .is_err(),
+        "link"
+    );
+    fs::remove_file(&marker).unwrap();
     for name in ["extra.js", "ignored-extra", ".in_use/hidden.js"] {
         fs::write(cache.join(name), "unapproved\n").unwrap();
         assert!(
