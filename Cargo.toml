@@ -2,7 +2,7 @@
 name = "kedvio"
 version = "0.4.18"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Context optimization control plane with a zero-daemon core for AI coding agents"
 repository = "https://github.com/chitrank2050/kedvio"
 license = "MIT OR Apache-2.0"
