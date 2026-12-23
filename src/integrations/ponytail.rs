@@ -392,7 +392,11 @@ impl PonytailIntegration {
             let (_, manifest) = self.pinned_checkout("claude")?.ok_or_else(invalid)?;
             self.verify_payload(&path, &manifest, false)?;
         } else {
-            let output = self.run_cli_cmd(&self.codex_bin, &["plugin", "list", "--json"])?;
+            // Without a marketplace, Codex downloads its whole online catalogue first.
+            let output = self.run_cli_cmd(
+                &self.codex_bin,
+                &["plugin", "list", "-m", &self.marketplace_name, "--json"],
+            )?;
             let document: serde_json::Value =
                 serde_json::from_str(&output).map_err(|_| invalid())?;
             let entry = document["installed"]
@@ -964,7 +968,10 @@ impl PonytailIntegration {
         }
 
         // Try Codex plugin listing
-        if let Ok(output) = self.run_cli_cmd(&self.codex_bin, &["plugin", "list"]) {
+        if let Ok(output) = self.run_cli_cmd(
+            &self.codex_bin,
+            &["plugin", "list", "-m", &self.marketplace_name],
+        ) {
             if output.contains("ponytail") && self.pinned_checkout("codex")?.is_some() {
                 self.verify_installed_plugin("codex")?;
                 return Ok(format!("Ponytail active in Codex: {output}"));

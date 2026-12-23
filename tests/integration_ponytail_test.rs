@@ -31,7 +31,7 @@ if [ "$1" = "plugin" ] && [ "$2" = "marketplace" ] && [ "$3" = "list" ]; then
     echo '{{"marketplaces":[{{"name":"ponytail","root":"{home}/.codex/.tmp/marketplaces/ponytail","marketplaceSource":{{"sourceType":"git","source":"https://github.com/DietrichGebert/ponytail.git"}}}}]}}'
 fi
 if [ "$1" = "plugin" ] && [ "$2" = "list" ]; then
-    if [ "$3" = "--json" ]; then
+    if [ "${{*%--json}}" != "$*" ]; then
       echo '{{"installed":[{{"pluginId":"ponytail@ponytail","version":"local","installed":true,"enabled":true}}]}}'
     else
       echo "installed plugins: ponytail@ponytail"
@@ -150,7 +150,21 @@ fn ponytail_codex_install_and_uninstall_sequence() {
     );
     assert_eq!(lines[1], "plugin marketplace list --json");
     assert_eq!(lines[2], "plugin add ponytail@ponytail");
-    assert_eq!(lines[3], "plugin list --json");
+    // Without a marketplace, Codex downloads its whole online catalogue before it answers.
+    assert_eq!(lines[3], "plugin list -m ponytail --json");
+
+    fs::write(&codex_log, "").unwrap();
+    fs::remove_file(&claude_bin).unwrap();
+    integration.health_check().unwrap();
+    let calls = fs::read_to_string(&codex_log).unwrap();
+    let lists: Vec<_> = calls
+        .lines()
+        .filter(|call| call.starts_with("plugin list"))
+        .collect();
+    assert_eq!(
+        lists,
+        ["plugin list -m ponytail", "plugin list -m ponytail --json"]
+    );
 
     // Clear log and run Codex uninstall
     fs::write(&codex_log, "").unwrap();
