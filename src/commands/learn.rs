@@ -414,6 +414,8 @@ pub fn filter_new_rules(
 
 /// Formats a list of learned rules into markdown lines for managed instructions.
 ///
+/// The result holds only the existing instructions and `new_rules`, which the user has seen.
+///
 /// A new rule replaces the line Kedvio generated earlier for it, so corrected commands do not
 /// stand beside the old ones. Edited lines no longer match and stay.
 #[must_use]
@@ -422,23 +424,21 @@ pub fn format_rules_block(existing_managed: Option<&str>, new_rules: &[LearnedRu
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|body| {
-            let kept = body.lines().filter(|line| {
-                !new_rules.iter().any(|rule| is_earlier_version(line, rule))
-            });
+            let kept = body
+                .lines()
+                .filter(|line| !new_rules.iter().any(|rule| is_earlier_version(line, rule)));
             kept.collect::<Vec<_>>().join("\n").trim_end().to_string()
         })
-        .unwrap_or_else(|| {
-            "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).\n\nFor files over 150 lines, run `kedvio outline <path>` to inspect symbol signatures\nand line number ranges before full file read.".to_string()
-        });
+        .unwrap_or_default();
 
-    if !body.is_empty() && !body.ends_with('\n') {
-        body.push('\n');
+    if !body.is_empty() {
+        body.push_str("\n\n");
     }
-
-    for rule in new_rules {
-        body.push('\n');
-        body.push_str(&rule.rule_text);
-    }
+    let rules: Vec<_> = new_rules
+        .iter()
+        .map(|rule| rule.rule_text.as_str())
+        .collect();
+    body.push_str(&rules.join("\n"));
     body.push('\n');
 
     body

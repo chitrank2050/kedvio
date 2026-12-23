@@ -431,7 +431,8 @@ fn corrected_rules_replace_earlier_generated_ones() {
 
 #[test]
 fn unrelated_command_mentions_do_not_hide_a_rule() {
-    let standard = format_rules_block(None, &[]);
+    // Tips that Learn added until 0.4.18; files it wrote then still hold them.
+    let standard = "When running verbose CLI commands such as `cargo test`, `cargo clippy`,\n`git status`, or `pytest`, prefix them with `rtk` when the local installation\nsupports it (for example, `rtk cargo test`).\n";
     for (manifest, guidance) in [
         (
             "go.mod",
@@ -560,4 +561,19 @@ fn a_linked_instruction_file_is_written_only_inside_the_project() {
     assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
     let shared = fs::read_to_string(project.path().join("CLAUDE.md")).unwrap();
     assert!(shared.starts_with("# Notes") && shared.contains("Quality Gates"));
+}
+
+#[test]
+fn learn_writes_only_the_rules_it_showed() {
+    let project = repository(&[]);
+    let shown = learn(project.path(), &["--yes"]);
+    let written = fs::read_to_string(project.path().join("AGENTS.md")).unwrap();
+    let lines: Vec<_> = written
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with("<!--"))
+        .collect();
+    assert!(!lines.is_empty());
+    for line in lines {
+        assert!(shown.contains(line), "not shown before writing: {line}");
+    }
 }
