@@ -915,18 +915,17 @@ impl PonytailIntegration {
     ///
     /// Returns [`KedvioError`] if client CLI uninstallation fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = Receipt::load(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version).ok();
+        // Without a receipt, a Ponytail the client has is the user's own.
+        let Ok(receipt) = Receipt::load(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version)
+        else {
+            info!("Ponytail was not installed by Kedvio, leaving it");
+            return Ok(());
+        };
 
         for adapter in adapters {
             if adapter.capabilities().contains(&Capability::Plugin) {
                 let id = adapter.id();
-                let should_uninstall = if let Some(r) = &receipt {
-                    r.clients.contains_key(id)
-                } else {
-                    true
-                };
-
-                if should_uninstall {
+                if receipt.clients.contains_key(id) {
                     match id {
                         "claude" | "claude_code" => {
                             info!("Uninstalling Ponytail for Claude Code");
