@@ -864,39 +864,27 @@ fn pending_path(_: &Path, _: bool) -> io::Result<Option<std::path::PathBuf>> {
     Ok(None)
 }
 
+/// How long an operation waits for the metrics lock before giving up.
+const LOCK_LIMIT: std::time::Duration = std::time::Duration::from_millis(500);
+
 fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-    let lock = loop {
-        match crate::state::lock::StateLock::acquire(&path.with_extension("lock")) {
-            Ok(lock) => break lock,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                if std::time::Instant::now() >= deadline {
-                    return Err(io::Error::new(
-                        io::ErrorKind::TimedOut,
-                        "metrics lock acquisition timed out",
-                    ));
-                }
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            #[cfg(target_os = "macos")]
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                let lock_path = path.with_extension("lock");
-                let file = std::fs::File::open(&lock_path)?;
-                match crate::state::lock::StateLock::acquire_open_file(file, lock_path) {
-                    Ok(lock) => break lock,
-                    Err(e)
-                        if e.kind() == io::ErrorKind::WouldBlock
-                            && std::time::Instant::now() < deadline =>
-                    {
-                        std::thread::sleep(std::time::Duration::from_millis(5))
-                    }
-                    Err(e) => return Err(e),
-                }
-            }
-            Err(error) => return Err(error),
+    use crate::state::lock::StateLock;
+    let lock_path = path.with_extension("lock");
+    let file = match StateLock::open(&lock_path) {
+        // A sandbox can make the state read-only, where reading the file is enough to lock it.
+        #[cfg(target_os = "macos")]
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            std::fs::File::open(&lock_path)?
         }
+        file => file?,
     };
-    Ok(lock)
+    StateLock::wait_open_file(file, lock_path, LOCK_LIMIT).map_err(|error| match error.kind() {
+        io::ErrorKind::TimedOut => io::Error::new(
+            io::ErrorKind::TimedOut,
+            "metrics lock acquisition timed out",
+        ),
+        _ => error,
+    })
 }
 
 // Reads tolerate a final interrupted record for reporting; writes must not turn
