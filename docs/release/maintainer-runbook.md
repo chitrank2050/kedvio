@@ -20,9 +20,11 @@ App-created PRs trigger the normal PR workflows; see [GitHub token workflow beha
 
 After reviewing and merging the preparation PR:
 
-1. Complete the applicable corrective-release checks in [the v0.3.0 audit](v0.3.0-audit.md). Source builds require Rust 1.88+. Do not move an existing tag or replace its artifacts.
+1. Complete the applicable corrective-release checks in [the v0.3.0 audit](v0.3.0-audit.md). Source builds require Rust 1.89+. Do not move an existing tag or replace its artifacts.
 2. Trigger **Release** (`.github/workflows/release.yml`) from the merged default branch, with the same version and `mode=create`. This step publishes immediately after validation; it is not preparation.
 3. The publication workflow builds and checks the Apple Silicon binary, creates and verifies its SHA-256 receipt, generates final Conventional Commit notes, archives the candidate for 90 days and publishes the GitHub release.
+
+When GitHub Actions can't run, publish from a Mac instead. On a local branch at the merged `origin/main`, run `scripts/release/local-release.sh build vX.Y.Z`, review `dist/local/`, then run the same script with `publish`. It makes the same checks as the workflow and publishes only the files it built. Local releases have no archived candidate.
 
 Publication rejects mismatches between tag, root manifest, root lockfile and executable before creating a tag or publishing assets. Release helper scripts require Python 3.11+ (standard library only). Optional highlights in `docs/release/notes/<tag>.md` are prepended to the generated commit list before candidate archival. The preparation PR contains a preview; final notes are regenerated from merged history, including subsequent commits. Recovery reuses archived final notes unchanged.
 
