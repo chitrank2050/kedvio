@@ -28,6 +28,23 @@ pub const DEFAULT_PYTHON_VERSION: &str = "3.12.14";
 /// The one dependency of a supported tool (Serena) that is published only as source.
 const SOURCE_ONLY: &str = "proxy_tools";
 
+/// Every package each bundled tool version needs, with hashes, and what builds
+/// [`SOURCE_ONLY`]. Written by `scripts/update-tool-locks.sh`.
+const LOCKS: [&str; 2] = [
+    include_str!("../../assets/locks/markitdown.txt"),
+    include_str!("../../assets/locks/serena.txt"),
+];
+const BUILD_LOCK: &str = include_str!("../../assets/locks/python-build.txt");
+
+/// Returns the bundled package list for exactly this requirement, such as `serena-agent==1.7.0`.
+pub fn locked_requirements(pkg_spec: &str) -> Option<&'static str> {
+    LOCKS.into_iter().find(|lock| {
+        // uv writes a space between extras: `markitdown[docx, pdf]`.
+        lock.lines()
+            .any(|line| line.replace(", ", ",").strip_suffix(" \\") == Some(pkg_spec))
+    })
+}
+
 /// Smoke test execution timeout to accommodate macOS Gatekeeper scanning.
 pub const SMOKE_TEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -282,8 +299,9 @@ impl PythonRuntime {
     /// Takes built packages only, because a source package runs its own build script. The one
     /// exception is `proxy_tools`, which is published only as source.
     ///
-    /// Executes `<venv>/bin/python3 -m pip install --no-cache-dir <package>==<version>` with
-    /// environment configured for the virtual environment. Clears macOS quarantine on completion.
+    /// Kedvio bundles the exact list of packages for the versions it ships, and pip installs only
+    /// those files, checked by hash. Any other version resolves the packages it depends on when it
+    /// installs. Clears macOS quarantine on completion.
     ///
     /// # Errors
     ///
@@ -303,18 +321,31 @@ impl PythonRuntime {
         }
 
         let pkg_spec = format!("{package}=={version}");
-        let output = Command::new(&venv_python)
-            .args(["-m", "pip", "install", "--no-cache-dir"])
-            .args(["--only-binary", ":all:", "--no-binary", SOURCE_ONLY])
-            .arg(&pkg_spec)
-            .output()?;
-
-        if !output.status.success() {
+        let install = |arguments: &[&str]| -> Result<(), KedvioError> {
+            let output = Command::new(&venv_python)
+                .args(["-m", "pip", "install", "--no-cache-dir"])
+                .args(["--only-binary", ":all:", "--no-binary", SOURCE_ONLY])
+                .args(arguments)
+                .current_dir(venv_dir)
+                .output()?;
+            if output.status.success() {
+                return Ok(());
+            }
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(KedvioError::Other(format!(
+            Err(KedvioError::Other(format!(
                 "Failed to install {pkg_spec} into virtual environment at {}: {stderr}",
                 venv_dir.display()
-            )));
+            )))
+        };
+
+        if let Some(lock) = locked_requirements(&pkg_spec) {
+            // Without build isolation, building a source package can't fetch unchecked tools.
+            for (name, list) in [("kedvio-build.txt", BUILD_LOCK), ("kedvio-lock.txt", lock)] {
+                fs::write(venv_dir.join(name), list)?;
+                install(&["--require-hashes", "--no-build-isolation", "-r", name])?;
+            }
+        } else {
+            install(&[&pkg_spec])?;
         }
 
         platform::clear_quarantine(venv_dir).ok();

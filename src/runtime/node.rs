@@ -26,6 +26,15 @@ pub const DEFAULT_NODE_SHA256: &str =
 /// Default Node.js version string.
 pub const DEFAULT_NODE_VERSION: &str = "22.23.2";
 
+/// Written by `scripts/update-tool-locks.sh`.
+const LOCKED_PACKAGE: &str = include_str!("../../assets/locks/context7/package.json");
+const PACKAGE_LOCK: &str = include_str!("../../assets/locks/context7/package-lock.json");
+
+/// Whether the bundled npm lock is for exactly this package and version.
+pub fn is_locked(package: &str, version: &str) -> bool {
+    LOCKED_PACKAGE.contains(&format!("\"{package}\":\"{version}\""))
+}
+
 /// Smoke test execution timeout.
 pub const SMOKE_TEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -225,9 +234,10 @@ impl NodeRuntime {
 
     /// Installs a specific version of an npm package into the destination directory.
     ///
-    /// Executes `npm install --no-audit --no-fund --ignore-scripts <package>@<version>`, so no
-    /// package runs a script of its own while it installs. `PATH` is configured to ensure the
-    /// managed Node.js binary is executed. Clears macOS quarantine on completion.
+    /// Kedvio bundles the exact list of packages for the versions it ships, and npm installs those
+    /// files, checked by hash. For any other version, the packages it depends on can resolve to
+    /// newer releases. No package runs a script of its own while it installs. `PATH` is configured
+    /// to ensure the managed Node.js binary is executed. Clears macOS quarantine on completion.
     ///
     /// # Errors
     ///
@@ -251,17 +261,30 @@ impl NodeRuntime {
         let current_path = std::env::var("PATH").unwrap_or_default();
         let new_path = format!("{}:{}", self.bin_dir().display(), current_path);
 
-        let output = Command::new(self.npm_path())
-            .args([
+        let mut npm = Command::new(self.npm_path());
+        if is_locked(package, version) {
+            fs::write(dest.join("package.json"), LOCKED_PACKAGE)?;
+            fs::write(dest.join("package-lock.json"), PACKAGE_LOCK)?;
+            // Not `npm ci`: it empties `node_modules` before downloading, so a dropped connection
+            // would break a version that clients are using. `--package-lock` keeps a user's npm
+            // settings from ignoring the lock.
+            npm.args([
+                "install",
+                "--package-lock",
+                "--no-audit",
+                "--no-fund",
+                "--ignore-scripts",
+            ]);
+        } else {
+            npm.args([
                 "install",
                 "--no-audit",
                 "--no-fund",
                 "--ignore-scripts",
                 &pkg_spec,
-            ])
-            .current_dir(dest)
-            .env("PATH", &new_path)
-            .output()?;
+            ]);
+        }
+        let output = npm.current_dir(dest).env("PATH", &new_path).output()?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);

@@ -234,17 +234,29 @@ fn test_pip_install_takes_built_packages_only() {
     let log = temp.path().join("arguments");
     fs::write(
         &python,
-        format!("#!/bin/sh\necho \"$*\" > '{}'\n", log.display()),
+        format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display()),
     )
     .unwrap();
     fs::set_permissions(&python, fs::Permissions::from_mode(0o755)).unwrap();
 
     runtime
-        .pip_install_in_venv(&venv, "markitdown", "0.1.10")
+        .pip_install_in_venv(&venv, "serena-agent", "1.0.0")
         .unwrap();
-
+    let pip = "-m pip install --no-cache-dir --only-binary :all: --no-binary proxy_tools";
     assert_eq!(
-        fs::read_to_string(log).unwrap().trim(),
-        "-m pip install --no-cache-dir --only-binary :all: --no-binary proxy_tools markitdown==0.1.10"
+        fs::read_to_string(&log).unwrap().trim(),
+        format!("{pip} serena-agent==1.0.0")
+    );
+
+    // A shipped version installs only the bundled files, checked by hash.
+    fs::remove_file(&log).unwrap();
+    let shipped = kedvio::integrations::serena::DEFAULT_SERENA_VERSION;
+    runtime
+        .pip_install_in_venv(&venv, "serena-agent", shipped)
+        .unwrap();
+    let locked = format!("{pip} --require-hashes --no-build-isolation -r");
+    assert_eq!(
+        fs::read_to_string(&log).unwrap().trim(),
+        format!("{locked} kedvio-build.txt\n{locked} kedvio-lock.txt")
     );
 }
