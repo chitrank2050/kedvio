@@ -169,7 +169,8 @@ pub async fn update_single_tool(
         "markitdown" => {
             python_runtime.ensure_installed().await?;
             let integration =
-                MarkItDownIntegration::new(paths.clone(), python_runtime, shell_manager.clone());
+                MarkItDownIntegration::new(paths.clone(), python_runtime, shell_manager.clone())
+                    .with_switched_off(SwitchedOff::Keep);
             integration.install(adapters).await?;
         }
         "context7" => {
@@ -194,7 +195,8 @@ pub async fn update_single_tool(
             integration.install(adapters)?;
         }
         "rtk" => {
-            let integration = RtkIntegration::new(paths.clone(), shell_manager.clone());
+            let integration = RtkIntegration::new(paths.clone(), shell_manager.clone())
+                .with_switched_off(SwitchedOff::Keep);
             integration.install(adapters).await?;
         }
         other => {

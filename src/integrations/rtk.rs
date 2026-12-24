@@ -49,6 +49,7 @@ pub struct RtkIntegration {
     version: String,
     url: String,
     sha256: String,
+    switched_off: super::SwitchedOff,
 }
 
 impl RtkIntegration {
@@ -60,6 +61,7 @@ impl RtkIntegration {
             version: DEFAULT_RTK_VERSION.to_string(),
             url: DEFAULT_DOWNLOAD_URL.to_string(),
             sha256: DEFAULT_SHA256.to_string(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -77,6 +79,7 @@ impl RtkIntegration {
             version: version.into(),
             url: url.into(),
             sha256: sha256.into(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -103,6 +106,12 @@ impl RtkIntegration {
     /// Returns the path to the installed `rtk` binary via `current`.
     pub fn binary_path(&self) -> PathBuf {
         self.current_symlink().join(DEFAULT_BINARY_NAME)
+    }
+
+    /// Chooses what happens for clients where the user removed this tool's hook.
+    pub fn with_switched_off(mut self, switched_off: super::SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the hooks directory (`tools/rtk/hooks`).
@@ -716,7 +725,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             let caps = adapter.capabilities();
             if caps.contains(&Capability::Hook) {
                 info!(client = adapter.id(), "Installing RTK PreToolUse hook");
-                adapter.install_hook(&hook_spec)?;
+                self.switched_off.install_hook(*adapter, &hook_spec)?;
 
                 let entry_value = serde_json::to_value(&hook_spec)
                     .map_err(|e| KedvioError::Other(e.to_string()))?;

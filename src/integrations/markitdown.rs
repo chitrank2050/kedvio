@@ -44,6 +44,7 @@ pub struct MarkItDownIntegration {
     shell_manager: ShellManager,
     version: String,
     package: String,
+    switched_off: super::SwitchedOff,
 }
 
 impl MarkItDownIntegration {
@@ -59,6 +60,7 @@ impl MarkItDownIntegration {
             shell_manager,
             version: DEFAULT_MARKITDOWN_VERSION.to_string(),
             package: DEFAULT_MARKITDOWN_PACKAGE.to_string(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -75,6 +77,7 @@ impl MarkItDownIntegration {
             shell_manager,
             version: version.into(),
             package: DEFAULT_MARKITDOWN_PACKAGE.to_string(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -111,6 +114,12 @@ impl MarkItDownIntegration {
     /// Returns the directory containing tool binaries for PATH exports.
     pub fn venv_bin_dir(&self) -> PathBuf {
         self.current_venv_dir().join("bin")
+    }
+
+    /// Chooses what happens for clients where the user removed this tool's hook.
+    pub fn with_switched_off(mut self, switched_off: super::SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the hooks directory (`tools/markitdown/hooks`).
@@ -368,7 +377,7 @@ fi
                     client = adapter.id(),
                     "Installing MarkItDown PreToolUse hook"
                 );
-                adapter.install_hook(&hook_spec)?;
+                self.switched_off.install_hook(*adapter, &hook_spec)?;
 
                 let entry_value = serde_json::to_value(&hook_spec)
                     .map_err(|e| KedvioError::Other(e.to_string()))?;

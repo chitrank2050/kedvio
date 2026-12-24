@@ -23,7 +23,7 @@ pub use schema::{
 pub use serena::SerenaIntegration;
 
 use crate::catalog::schema::McpEntry;
-use crate::clients::{Capability, ClientAdapter};
+use crate::clients::{Capability, ClientAdapter, HookSpec, HookState};
 use crate::core::error::KedvioError;
 
 /// What an installation does for a client where the user switched the MCP server off.
@@ -57,6 +57,20 @@ impl SwitchedOff {
         }
         adapter.write_mcp_entry(tool, entry)?;
         Ok(true)
+    }
+
+    /// Installs `hook`, unless the user deleted it and it must stay off. It stays recorded, so
+    /// repair can restore it.
+    pub(crate) fn install_hook(
+        self,
+        adapter: &dyn ClientAdapter,
+        hook: &HookSpec,
+    ) -> Result<(), KedvioError> {
+        if self == Self::Keep && adapter.hook_state(hook)? == HookState::Missing {
+            tracing::info!(client = adapter.id(), hook = %hook.id, "Leaving deleted hook out");
+            return Ok(());
+        }
+        adapter.install_hook(hook)
     }
 }
 
