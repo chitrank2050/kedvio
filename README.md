@@ -25,13 +25,15 @@ You need a Mac with Apple Silicon.
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script checks the release's SHA-256 checksum and installs `kedvio` to `~/.local/bin`. Open a repository and try the commands that change nothing:
+The script checks the release's SHA-256 checksum and installs `kedvio` to `~/.local/bin`. Open a repository and try these on your own files. The first two only print a result; the third writes `context.xml`:
 
 ```sh
 kedvio outline src/main.rs
 kedvio map . --max-tokens 500
-kedvio pack . --max-tokens 12000 --output context.xml
+kedvio pack src/api --max-tokens 12000 --output context.xml
 ```
+
+`pack` stops with an error if the folder doesn't fit the limit, and a whole repository rarely does.
 
 To connect tools to your agents, preview first, then run the setup wizard. Nothing is ticked when it opens, and nothing is installed until you confirm:
 
@@ -63,10 +65,11 @@ Kedvio can tell you that a command's output went from 40 KB to 6 KB. It can't te
 
 - Kedvio keeps its files in `~/Library/Application Support/Kedvio`.
 - It edits an agent's settings only when you run a command that says so, and copies the old file first. If you change an entry it wrote, it leaves your version alone.
+- Installing RTK or MarkItDown also adds a marked block to `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, so your shell can find them. Kedvio creates any of these files you don't have.
 - Commands finish and exit. Kedvio has no background service and never sits between your agent and its provider.
 - [Codebase Memory](docs/content/addons/codebase-memory.md), an optional third-party tool, does start its own background process. It is never installed unless you pick it or the `full` or `focused` preset.
 - Recording sizes, reading transcripts and shortening output are three separate switches. All are off to start with.
-- `kedvio uninstall` reverses the setup. Add `--dry-run` to see the list first.
+- `kedvio uninstall` reverses the setup, but leaves RTK's own command history. Add `--dry-run` to see the list first.
 
 Read [storage and privacy](docs/content/concepts/storage-and-privacy.md) for exactly what is kept, and [SECURITY.md](SECURITY.md) to report a problem.
 

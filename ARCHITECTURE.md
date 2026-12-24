@@ -78,7 +78,7 @@ A receipt is how Kedvio tells its own settings from yours. `repair`, `update` an
 
 ## Reviewed changes
 
-The Mac app never edits agent settings. It asks `kedvio manage plan` for a plan, shows it, and applies it by ID. A plan expires after 15 minutes, and is refused if the files changed since. The [interface reference](docs/content/reference/management.md) has the contract; change it there and in the app together.
+The Mac app never edits agent settings. For most changes it asks `kedvio manage plan` for a plan, shows it, and applies it by ID. Where there is no plan action, such as turning an MCP server on or off, it shows the ordinary command and runs it when you confirm. A plan expires after 15 minutes, and is refused if the files changed since. The [interface reference](docs/content/reference/management.md) has the contract; change it there and in the app together.
 
 ## Agent settings
 

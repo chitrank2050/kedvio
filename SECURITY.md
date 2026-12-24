@@ -31,7 +31,7 @@ Kedvio installs tools made by others and edits your agents' settings. This page 
 
 ## Filesystem safety
 
-- Writes to client configs are idempotent, preserve unrelated user entries, and are backed up to `backups/` before mutation.
+- Writes to client configs are idempotent, preserve unrelated user entries, and are copied before mutation, to `receipts/`, `management/backups/` or a `.kedvio-backup` file beside the original.
 - Installs stage into `staging/` and move into place atomically; `tools/<tool>/current` is a symlink swapped atomically.
 - Archive extraction rejects paths outside the staging root and symlinks that escape it.
 - Download size and time limits are enforced.
@@ -40,7 +40,7 @@ Kedvio installs tools made by others and edits your agents' settings. This page 
 ## Secrets
 
 - Ordinary setup does not collect prompts or tool output. Installation state, ownership receipts and configuration backups support management and recovery; backups can contain credentials already present in a user configuration.
-- Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts, and stops their automatic deletion; prune them explicitly then. While it is on, saving an original deletes those past the limits in `kedvio artifacts limits` (7 days and 50 MB unless changed).
+- Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts, and stops their automatic deletion; delete them explicitly then with `kedvio artifacts prune --days 0`. While it is on, saving an original deletes those past the limits in `kedvio artifacts limits` (7 days and 50 MB unless changed).
 - Context7 authentication can read an explicitly provided key file and store the validated credential locally in `credentials/context7.env` (private directory and file). Other managed tools and clients have their own credential mechanisms and privacy boundaries.
 - Log output must never contain secrets; treat any log line containing a credential as a bug.
 

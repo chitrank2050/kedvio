@@ -8,7 +8,7 @@ slug: 'guides/workspace-packing'
 `kedvio pack` puts the text files in a folder into one document that you can give to an agent. When the document would be too long, it replaces some source files with outlines. It masks common kinds of keys and passwords, but not every kind, so read the result before you share it.
 
 ```bash
-kedvio pack . --max-tokens 32000 --format xml -o context.xml
+kedvio pack src/api --max-tokens 32000 --format xml -o context.xml
 kedvio pack src --format markdown
 kedvio pack . --format json --max-file-size 1048576
 ```

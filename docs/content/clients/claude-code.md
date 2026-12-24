@@ -13,12 +13,13 @@ The wizard asks which tools you want and shows what it will install. Restart Cla
 
 ## Files Kedvio changes
 
-| File                      | What goes there                                              |
-| :------------------------ | :----------------------------------------------------------- |
-| `~/.claude.json`          | MCP servers: Context7, Serena and Codebase Memory            |
-| `~/.claude/settings.json` | Hooks for RTK, MarkItDown, output optimization and recording |
-| `~/.claude/CLAUDE.md`     | Marked instruction blocks                                    |
-| `~/.claude/skills/`       | The Context7 skill                                           |
+| File                                   | What goes there                                                             |
+| :------------------------------------- | :-------------------------------------------------------------------------- |
+| `~/.claude.json`                       | MCP servers: Context7, Serena and Codebase Memory                           |
+| `~/.claude/settings.json`              | Hooks for RTK, MarkItDown, output optimization and recording                |
+| `~/.claude/CLAUDE.md`                  | Marked instruction blocks                                                   |
+| `~/.claude/skills/`                    | The Context7 skill                                                          |
+| `~/.zshenv`, `~/.zprofile`, `~/.zshrc` | A `PATH` block, if you install RTK or MarkItDown. Missing files are created |
 
 Your other settings and comments stay as they are. Ponytail is installed through Claude Code's own plugin system.
 

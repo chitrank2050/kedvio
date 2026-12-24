@@ -41,11 +41,17 @@ kedvio artifacts list
 > [!WARNING]
 > Originals are stored as they were printed, including any passwords or keys. They are readable only by your user account.
 
-An original is deleted after 7 days, or sooner if all of them together pass 50 MB, oldest first. Kedvio checks when it saves a new one, at most once an hour. To change the limits or clean up now:
+An original is deleted after 7 days, or sooner if all of them together pass 50 MB, oldest first. Kedvio checks when it saves a new one, at most once an hour. To change the limits, or delete what is already past them:
 
 ```sh
 kedvio artifacts limits --days 14 --max-mb 100
 kedvio artifacts prune
+```
+
+If an original holds a secret, delete all of them, however new. There is no command to delete just one:
+
+```sh
+kedvio artifacts prune --days 0
 ```
 
 Turning optimization off keeps the saved originals and stops the automatic clean-up.

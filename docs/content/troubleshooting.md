@@ -64,13 +64,33 @@ The original is kept beside it as `metrics.corrupt.<time>`. Delete that copy you
 
 ## Get an agent's settings back
 
-Kedvio copies a settings file before changing it. The copies are in the `backups` folder, named after the file and the time:
+Kedvio copies a settings file before changing it. Where the copy is depends on what made the change:
 
-```sh
-ls -t ~/Library/Application\ Support/Kedvio/backups/
-```
+| Copy in Kedvio's folder                                                            | What it holds                                                                                                  |
+| :--------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------- |
+| `receipts/claude_code_backups/hook_*.json.bak`                                     | `~/.claude/settings.json`                                                                                      |
+| `receipts/codex_backups/hook_*.json.bak`                                           | `~/.codex/hooks.json`                                                                                          |
+| Other `.json.bak` and `.toml.bak` files there, and `receipts/<agent>_editor_*.bak` | The agent's MCP settings: `~/.claude.json`, `~/.codex/config.toml` or `~/.config/opencode/opencode.json`       |
+| `receipts/<agent>_backups/context7_agents.md.bak`                                  | The agent's `CLAUDE.md` or `AGENTS.md`                                                                         |
+| `management/backups/<id>-<agent>.backup`                                           | The file the optimizer changed: Claude Code's `settings.json`, Codex's `AGENTS.md` or OpenCode's output plugin |
+| `management/backups/<id>-<number>.backup`                                          | A file changed by setup in the Mac app. `<id>.json` beside it lists which copy came from which file            |
 
-Quit the agent, copy the one you want over the current file, then run `kedvio doctor`. Backups can contain keys that were in your settings, so keep them private.
+Codex and OpenCode can also have `AGENTS.md.kedvio-backup` next to their `AGENTS.md`. A `.bak` or `.kedvio-backup` file is replaced at the next change of the same kind.
+
+1. List the copies, newest first:
+
+   ```sh
+   cd ~/Library/Application\ Support/Kedvio
+   find receipts management/backups -name '*.bak' -o -name '*.backup' | xargs ls -lt
+   ```
+
+2. Quit the agent. Open the copy and the current file, and copy back the settings you're missing. Leave Kedvio's own entries in the current file as they are.
+3. Run `kedvio doctor`, then start the agent.
+
+> [!CAUTION]
+> Don't replace the whole file if you can avoid it. That removes entries Kedvio added after the copy was made, and `kedvio optimize` and `kedvio uninstall` can then stop with an error because the file no longer matches Kedvio's records.
+
+Copies can contain keys that were in your settings, so keep them private.
 
 ## The terminal looks broken after the dashboard
 
@@ -83,7 +103,9 @@ kedvio uninstall --dry-run
 kedvio uninstall
 ```
 
-This removes the tools, the settings Kedvio added and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs and your Context7 key.
+This removes the tools, the settings Kedvio added and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs, your Context7 key and some copies of agent settings.
+
+Two things stay either way: RTK's own history, which includes the arguments of the commands it ran, in `~/Library/Application Support/rtk`, and any `AGENTS.md.kedvio-backup` files. Delete them yourself if you don't want them.
 
 To remove everything, program included, without being asked:
 

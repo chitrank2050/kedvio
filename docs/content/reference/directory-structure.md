@@ -1,7 +1,7 @@
 ---
 title: 'Files and folders'
 seoTitle: 'Where Kedvio keeps its files'
-description: 'Every file and folder Kedvio creates in its own folder, and how to move it.'
+description: 'What Kedvio keeps in its own folder, and how to move it.'
 slug: 'reference/directory-structure'
 ---
 
@@ -20,10 +20,17 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 │   ├── codebase-memory/  # Codebase Memory
 │   └── markitdown/       # MarkItDown and its Python environment
 │
-├── receipts/            # What Kedvio installed and wrote to agent settings
+├── receipts/            # What Kedvio installed and wrote to agent settings, and copies of those settings from before
 │   └── <tool>-<version>.json  # Version punctuation is normalized, e.g. ponytail-1_0_0.json
 │
-├── backups/             # Copies of settings from before each change; can contain keys
+├── management/          # Changes made through the Mac app
+│   ├── backups/          # Copies of files from before a change, also from `optimize`; can contain keys
+│   ├── plans/, operations/, releases/, cancellations/, learning/  # Plans and their results
+│   ├── installations/    # The transcript folder's path, if you allowed it in the app
+│   └── key               # Signs these files, so a changed one is refused
+│
+├── backups/             # Older install records, and tools and saved outputs removed in the Mac app
+├── bin/                 # A copy of `kedvio`, if the Mac app installed one here
 ├── staging/             # Downloads being checked and installed
 ├── cache/               # Converted documents and Codebase Memory indexes
 ├── artifacts/           # Original outputs saved by the optimizer; can contain anything a command printed
@@ -35,6 +42,7 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 ├── metrics.lock         # Lock for the record above
 ├── metrics.enabled      # Present while recording is on
 ├── metrics.corrupt.*    # Original of a damaged record, kept before a repair
+├── rtk-sandbox-totals.json # RTK totals from sandboxed Codex sessions
 ├── transcripts/         # Codex transcript counts, if you turned them on
 ├── transcripts-claude/  # Claude Code transcript counts, if you turned them on
 ├── credentials/         # Your Context7 API key, if you added one

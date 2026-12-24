@@ -9,21 +9,21 @@ Kedvio has no telemetry. What it stores stays in `~/Library/Application Support/
 
 Four things are off until you turn them on, each separately. The one exception is the `focused` preset, which turns on recording.
 
-| Feature             | Turn it on with                     | What it keeps                             |
-| :------------------ | :---------------------------------- | :---------------------------------------- |
-| Recording           | `kedvio metrics enable`             | Sizes and names. No content               |
-| MCP call recording  | `kedvio metrics tool-calls enable`  | Server, tool, size, duration and failures |
-| Transcript reading  | `kedvio metrics transcripts enable` | Token counts and times. No content        |
-| Output optimization | `kedvio optimize enable`            | **Full original outputs**, for a few days |
+| Feature             | Turn it on with                                                     | What it keeps                             |
+| :------------------ | :------------------------------------------------------------------ | :---------------------------------------- |
+| Recording           | `kedvio metrics enable`                                             | Sizes and names. No content               |
+| MCP call recording  | `kedvio metrics tool-calls enable --client claude`                  | Server, tool, size, duration and failures |
+| Transcript reading  | [Naming the folder to read](../reference/transcripts.md#turn-it-on) | Token counts and times. No content        |
+| Output optimization | `kedvio optimize enable --client claude`                            | **Full original outputs**, for a few days |
 
 ## Files that can hold private content
 
-- **Saved originals.** When the optimizer shortens an output, it keeps the original exactly as printed. That can include source code, personal data or passwords. An original is deleted after 7 days, or sooner once they pass 50 MB in total. Clean-up runs when a new original is saved, so nothing is deleted while optimization is off. `kedvio artifacts prune` deletes them now.
-- **Backups.** Kedvio copies an agent's settings before changing them. If your settings contain keys, so do the copies.
+- **Saved originals.** When the optimizer shortens an output, it keeps the original exactly as printed. That can include source code, personal data or passwords. An original is deleted after 7 days, or sooner once they pass 50 MB in total. Clean-up runs when a new original is saved, so nothing is deleted while optimization is off. If one holds a secret, `kedvio artifacts prune --days 0` deletes every original now; you can't pick just one. Cleaning up in the Mac app moves them to `backups/` instead, and this command doesn't delete those.
+- **Copies of agent settings.** Kedvio makes one before changing a file. If your settings contain keys, so do the copies. [Troubleshooting](../troubleshooting.md#get-an-agents-settings-back) lists where they are.
 - **Converted documents.** MarkItDown's cache holds the text of files it converted.
 - **Your Context7 key**, if you added one, as plain text in `credentials/context7.env`.
 
-`kedvio uninstall` deletes all of these from Kedvio's folder. With `--keep-cache`, the saved originals, converted documents and Context7 key stay.
+`kedvio uninstall` deletes all of these from Kedvio's folder. With `--keep-cache`, the saved originals, converted documents, Context7 key, records and the settings copies in `management/` stay.
 
 Set `KEDVIO_ROOT` to a full path to use another folder. A relative path is refused, and an empty value counts as unset. If that folder also holds files Kedvio didn't create, uninstalling leaves them, and the folder, in place.
 
@@ -41,7 +41,7 @@ So this data shows when you worked and for how long, but not what was said. [Tra
 
 ## RTK's history
 
-RTK keeps its own history of the commands it ran, including their arguments. Kedvio reads it only when you use `kedvio savings --include-rtk` or `--include-rtk-commands`, or open the dashboard, and never shows arguments. `kedvio metrics reset --all` clears RTK's totals along with Kedvio's records.
+RTK keeps its own history of the commands it ran, including their arguments. Kedvio reads it only when you use `kedvio savings --include-rtk` or `--include-rtk-commands`, or open the dashboard, and never shows arguments. `kedvio metrics reset --all` clears RTK's totals along with Kedvio's records. Uninstalling Kedvio leaves RTK's history in `~/Library/Application Support/rtk`.
 
 ## Temporary records from sandboxed agents
 

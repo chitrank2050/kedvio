@@ -28,15 +28,15 @@ cargo install --path . --locked
 
 ## Try it on a repository
 
-These three commands read files and print a result. They change no settings:
+Try these on your own files. They change no settings. The first two only print a result; the third writes `context.xml`:
 
 ```sh
 kedvio outline src/main.rs
 kedvio map . --max-tokens 500
-kedvio pack . --max-tokens 12000 --output context.xml
+kedvio pack src/api --max-tokens 12000 --output context.xml
 ```
 
-`outline` lists what a file declares, with line numbers. `map` ranks source files by how many others import them. `pack` puts a repository into one document and stops with an error, writing nothing, if it can't fit the limit.
+`outline` lists what a file declares, with line numbers. `map` ranks source files by how many others import them. `pack` puts a folder into one document. If it doesn't fit the limit, it stops with an error and writes nothing. A whole repository rarely fits, so name a folder.
 
 ## Connect your agents
 

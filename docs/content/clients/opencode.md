@@ -13,12 +13,13 @@ The wizard asks which tools you want and shows what it will install. Restart Ope
 
 ## Files Kedvio changes
 
-| File                               | What goes there                                   |
-| :--------------------------------- | :------------------------------------------------ |
-| `~/.config/opencode/opencode.json` | MCP servers: Context7, Serena and Codebase Memory |
-| `~/.config/opencode/AGENTS.md`     | Marked instruction blocks                         |
-| `~/.config/opencode/plugins/`      | The output plugin and RTK's plugin                |
-| `~/.config/opencode/skills/`       | The Context7 skill                                |
+| File                                   | What goes there                                                             |
+| :------------------------------------- | :-------------------------------------------------------------------------- |
+| `~/.config/opencode/opencode.json`     | MCP servers: Context7, Serena and Codebase Memory                           |
+| `~/.config/opencode/AGENTS.md`         | Marked instruction blocks                                                   |
+| `~/.config/opencode/plugins/`          | The output plugin and RTK's plugin                                          |
+| `~/.config/opencode/skills/`           | The Context7 skill                                                          |
+| `~/.zshenv`, `~/.zprofile`, `~/.zshrc` | A `PATH` block, if you install RTK or MarkItDown. Missing files are created |
 
 Your other settings and comments stay as they are. OpenCode has its own off switch for MCP servers, so `kedvio mcp disable` sets `enabled: false` there instead of removing the entry.
 

@@ -11,7 +11,7 @@ This page has the exact rules. Any client version is accepted as long as its rec
 
 ## Turn it on
 
-`kedvio metrics enable` doesn't turn this on. You name the folder yourself, usually `~/.codex/sessions` or `~/.claude/projects`, and allow each agent separately. `enable` shows the folder it will read. The root's keyed digest is retained instead of its path, so refresh requires the same explicit root again.
+`kedvio metrics enable` doesn't turn this on. You name the folder yourself, usually `~/.codex/sessions` or `~/.claude/projects`, and allow each agent separately. `enable` shows the folder it will read. These commands keep a keyed digest of the folder's path, not the path itself, so `refresh` needs the same `--root` again. If you allow it in the Mac app instead, Kedvio also saves the path, in `management/installations/`, so that the app can refresh by itself.
 
 ```sh
 kedvio metrics transcripts enable --root ~/.codex/sessions --history existing

@@ -13,13 +13,14 @@ The wizard asks which tools you want and shows what it will install. Restart Cod
 
 ## Files Kedvio changes
 
-| File                   | What goes there                                   |
-| :--------------------- | :------------------------------------------------ |
-| `~/.codex/config.toml` | MCP servers: Context7, Serena and Codebase Memory |
-| `~/.codex/AGENTS.md`   | Marked instruction blocks                         |
-| `~/.codex/RTK.md`      | How to use RTK                                    |
-| `~/.codex/hooks.json`  | Only if you record MCP calls                      |
-| `~/.agents/skills/`    | The Context7 skill                                |
+| File                                   | What goes there                                                             |
+| :------------------------------------- | :-------------------------------------------------------------------------- |
+| `~/.codex/config.toml`                 | MCP servers: Context7, Serena and Codebase Memory                           |
+| `~/.codex/AGENTS.md`                   | Marked instruction blocks                                                   |
+| `~/.codex/RTK.md`                      | How to use RTK                                                              |
+| `~/.codex/hooks.json`                  | Only if you record MCP calls                                                |
+| `~/.agents/skills/`                    | The Context7 skill                                                          |
+| `~/.zshenv`, `~/.zprofile`, `~/.zshrc` | A `PATH` block, if you install RTK or MarkItDown. Missing files are created |
 
 Your other settings and comments stay as they are. Ponytail is installed through Codex's own plugin system.
 

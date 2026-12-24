@@ -169,7 +169,7 @@ Bundles workspace text in deterministic path order with targeted credential mask
 - `--no-redact`: Disable credential masking and verification.
 
 ```bash
-kedvio pack . --format xml --max-tokens 32000 -o context.xml
+kedvio pack src/api --format xml --max-tokens 32000 -o context.xml
 ```
 
 Over-budget bundles fail before writing stdout or changing the destination. Only source files become lexical outlines; data stays in its original format. See [Workspace Packing](../guides/workspace-packing.md) for ignore precedence, formats and redaction coverage.
@@ -230,7 +230,7 @@ kedvio expand 7a9f1c2d --head 25
 Inspects and manages stored tool output artifacts.
 
 - `kedvio artifacts list [--json]`: Lists stored output artifacts, generation timestamps, and sizes.
-- `kedvio artifacts prune [--days <N>] [--max-mb <MB>]`: Prunes artifacts older than the specified age (default: 7 days) or exceeding directory disk quotas (default: 50 MB). Without options it uses your own limits.
+- `kedvio artifacts prune [--days <N>] [--max-mb <MB>]`: Prunes artifacts older than the specified age (default: 7 days) or exceeding directory disk quotas (default: 50 MB). Without options it uses your own limits. `--days 0` deletes every saved output.
 - `kedvio artifacts limits [--days <1-90>] [--max-mb <10-500>]`: Shows or changes your limits. Saving a new original deletes anything past them automatically.
 
 ```bash
@@ -380,7 +380,7 @@ kedvio rollback
 Reverts all Kedvio-managed client configurations and removes tool packages from disk. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command says which part and keeps what a second try needs.
 
 - `--purge`: Also deletes the `kedvio` program that is running. Without it, Kedvio asks.
-- `--keep-cache`: Keeps the `cache` folder, and also recorded sizes, transcript counts, saved outputs and your Context7 key.
+- `--keep-cache`: Keeps the `cache` folder, and also recorded sizes, transcript counts, saved outputs, your Context7 key and the settings copies in `management/`.
 - `--dry-run`: Previews uninstallation steps without removing installed tools or client configuration.
 - `--yes`, `-y`: Skips confirmation prompts.
 
