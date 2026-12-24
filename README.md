@@ -3,7 +3,7 @@
   <h1>Kedvio</h1>
   <p>Control what your coding agents read, and see what it costs in tokens.</p>
 
-[Quickstart](#quickstart) · [Documentation](docs/content/index.md) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
+[Quickstart](#quickstart) · [Documentation](docs/content/index.mdx) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) ![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-black) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
@@ -42,7 +42,7 @@ kedvio plan
 kedvio setup
 ```
 
-The [quickstart](docs/content/getting-started/quickstart.md) covers presets, scripts and checking the result.
+The [quickstart](docs/content/getting-started/quickstart.mdx) covers presets, scripts and checking the result.
 
 ## Choose a task
 

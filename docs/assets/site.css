@@ -1,0 +1,105 @@
+/* Local theme, loaded after the package's own styles. Colours are tokens, so
+   light and dark both follow the reader's setting or the theme button. */
+:root {
+  --background: light-dark(#fafafa, #0b0b0c);
+  --surface: light-dark(#ffffff, #161618);
+  --foreground: light-dark(#17171a, #f2f2f3);
+  --muted-foreground: light-dark(#5a5a63, #b3b3ba);
+  --font-body: ui-sans-serif, system-ui, sans-serif;
+  --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
+  --prose-leading: 1.625;
+  --content-width: 44rem;
+  --section-gap: 2.25rem;
+}
+
+/* Page heading: small section label, tight title, one lead paragraph. */
+.breadcrumbs {
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  margin-bottom: 0.625rem;
+}
+.breadcrumbs [aria-current='page'] {
+  color: inherit;
+  font-weight: inherit;
+}
+/* The page's own name is the heading below, so the label stops at its group. */
+.breadcrumbs li:nth-child(n + 3)[aria-current='page'],
+.breadcrumbs li:nth-child(2):nth-last-child(2)::after {
+  display: none;
+}
+.page-header h1 {
+  font-size: clamp(1.875rem, 1.6rem + 1.2vw, 2.25rem);
+  line-height: 1.12;
+}
+article h2 {
+  font-size: 1.625rem;
+  line-height: 1.25;
+  margin-top: 3rem;
+}
+article h3 {
+  font-size: 1.125rem;
+  margin-top: 2rem;
+}
+
+/* Numbered steps share one card. */
+.docs-steps {
+  border: 1px solid var(--component-border, var(--border));
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.docs-step {
+  margin: 0;
+  padding: 1.125rem 1.25rem 1.25rem 3.5rem;
+}
+.docs-step:last-child {
+  padding-bottom: 1.25rem;
+}
+.docs-step + .docs-step {
+  border-top: 1px solid var(--border);
+}
+.docs-step:not(:last-child)::before {
+  content: none;
+}
+.docs-step::after {
+  top: 1.125rem;
+  left: 1.125rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+  background: var(--background);
+}
+.docs-step > div {
+  min-width: 0;
+  padding-top: 0;
+}
+.docs-step .code-block,
+.docs-step .copy-code {
+  background: var(--background);
+}
+
+/* The install command is longer than the card, so wrap instead of hiding it. */
+.docs-step pre,
+.docs-step pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+article :not(pre) > code {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.docs-accordion > div {
+  max-width: 40rem;
+}
+
+@media (max-width: 48rem) {
+  .docs-step {
+    padding: 1rem 1rem 1.125rem;
+  }
+  .docs-step > div > :first-child {
+    padding-left: 2.25rem;
+  }
+  .docs-step::after {
+    top: 1rem;
+    left: 1rem;
+  }
+}

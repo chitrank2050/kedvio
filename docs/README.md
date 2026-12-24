@@ -1,6 +1,6 @@
 # Kedvio documentation sources
 
-[`content/`](content/index.md) holds the user documentation. It is the only folder published on the docs site; everything else here is for people working on Kedvio.
+[`content/`](content/index.mdx) holds the user documentation. It is the only folder published on the docs site; everything else here is for people working on Kedvio.
 
 | Folder         | What's in it                                                                                 |
 | :------------- | :------------------------------------------------------------------------------------------- |

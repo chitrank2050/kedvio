@@ -10,11 +10,24 @@ assetsDirectory: ./assets
 outDirectory: ./dist
 seo:
   titleTemplate: '%s | Kedvio docs'
+stylesheet: /assets/site.css
 appearance:
   defaultMode: system
+  radius: 0.45
+  accent:
+    light: '#17171a'
+    dark: '#f2f2f3'
 branding:
   favicon: /assets/favicon.png
+  logo:
+    src: /assets/favicon.png
+    alt: Kedvio icon
+    width: 24
+    height: 24
 header:
+  primaryAction:
+    label: Get started
+    href: /getting-started/quickstart
   links:
     - label: GitHub
       href: https://github.com/chitrank2050/kedvio

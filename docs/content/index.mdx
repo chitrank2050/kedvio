@@ -1,0 +1,113 @@
+---
+title: 'Kedvio'
+navTitle: 'Introduction'
+seoTitle: 'Control what coding agents read'
+description: 'Give Claude Code, Codex and OpenCode less to read, manage their tools, and see what was measured.'
+---
+
+import Accordion from '@chitrank2050/monoline-docs/components/Accordion.astro'
+import CardGrid from '@chitrank2050/monoline-docs/components/CardGrid.astro'
+import LinkCard from '@chitrank2050/monoline-docs/components/LinkCard.astro'
+import Step from '@chitrank2050/monoline-docs/components/Step.astro'
+import Steps from '@chitrank2050/monoline-docs/components/Steps.astro'
+
+Kedvio is a command-line tool for Macs with Apple Silicon. Use any part of it on its own.
+
+<CardGrid>
+  <LinkCard
+    title="Read less code"
+    description="Outline a long file, map a repository, or pack chosen files into one document with a size limit."
+    href="/guides/symbol-outlines"
+  />
+  <LinkCard
+    title="Shorten command output"
+    description="Fold repeated lines before the agent sees them. The original is saved, and it's off until you enable it."
+    href="/guides/token-optimization"
+  />
+  <LinkCard
+    title="Manage tools"
+    description="Install RTK, Context7, Serena and three others, and choose which agents use them."
+    href="/addons/overview"
+  />
+  <LinkCard
+    title="Record sizes"
+    description="Count what passed through, on your Mac only. Nothing is recorded until you turn it on."
+    href="/guides/dashboard"
+  />
+</CardGrid>
+
+## Get going
+
+<Steps>
+  <Step>
+    **Install Kedvio**
+
+    One script puts the program in `~/.local/bin`. It doesn't touch your agents.
+
+  </Step>
+  <Step>
+    **Try it on your own files**
+
+    `kedvio outline` and `kedvio map` only read files and print a result.
+
+  </Step>
+  <Step>
+    **Connect your agents**
+
+    `kedvio setup` asks which tools and agents you want, and shows what it will download before it starts.
+
+  </Step>
+</Steps>
+
+The [quickstart](getting-started/quickstart.mdx) has the commands.
+
+## See what an agent gets
+
+This is a map of the two-file sample in Kedvio's repository. `main.py` imports `core.py`, so `core.py` ranks first:
+
+```text title="kedvio map docs/demo-workspace --max-tokens 300"
+Approximate module map: 2 shown, 0 omitted (2 total).
+"core.py" rank=0.649123
+  class Formatter
+"main.py" rank=0.350877
+  imports: ["core.py"]
+```
+
+## What each agent supports
+
+| Agent                                 | Shorter command output                          | Managed tools       |
+| :------------------------------------ | :---------------------------------------------- | :------------------ |
+| [Claude Code](clients/claude-code.md) | A hook rewrites Bash output after it runs       | All six             |
+| [OpenCode](clients/opencode.md)       | A plugin rewrites command output after it runs  | All except Ponytail |
+| [Codex](clients/codex.md)             | Instructions ask the agent to use shorter forms | All six             |
+
+Editors such as VS Code and Cursor can use Kedvio's own read-only tools through [MCP](reference/mcp-clients.md).
+
+## FAQ
+
+<Accordion title="Is Kedvio a proxy?">
+  No. Your agent talks to its provider directly, and Kedvio never sees that traffic or needs your provider's API key. It
+  works with files and command output on your Mac instead. [How Kedvio runs](concepts/how-kedvio-runs.md) lists every
+  part and when it stops.
+</Accordion>
+
+<Accordion title="Does anything keep running in the background?">
+  Not from Kedvio itself. One optional third-party tool, [Codebase Memory](addons/codebase-memory.md), starts its own
+  background process, and setup says so before installing it.
+</Accordion>
+
+<Accordion title="Will it lower my bill?">
+  We can't promise that. Kedvio reports the sizes it saw, which is not the same as money saved. [What the numbers
+  mean](concepts/measurements.md) explains why.
+</Accordion>
+
+<Accordion title="Does it send anything about me?">
+  Kedvio has no telemetry. It uses the network to download tools and to check for releases when you ask. Tools you
+  install can have their own network use: Context7, for example, sends each lookup to its own service. See [Storage and
+  privacy](concepts/storage-and-privacy.md).
+</Accordion>
+
+<Accordion title="Can I undo it?">
+  Yes. `kedvio uninstall --dry-run` lists what would go, and `kedvio uninstall` removes the tools and their settings.
+  [Uninstall](troubleshooting.md#uninstall) covers the few files that stay.
+</Accordion>
