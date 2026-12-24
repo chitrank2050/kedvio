@@ -97,8 +97,8 @@ When enabled, Kedvio appends lightweight event entries to the local offline metr
 
 ### Estimated Cost Formula
 
-Kedvio calculates estimated dollar savings based on the formula:
-$$\text{USD Saved} = \frac{\text{Tokens Saved}}{1{,}000{,}000} \times \text{Cost per 1M Tokens}$$
+Kedvio can show the list price of the tokens it trimmed. This is not a measured saving on your bill: prompt caching, extra turns and output tokens all change what you pay.
+$$\text{List price} = \frac{\text{Tokens Saved}}{1{,}000{,}000} \times \text{Cost per 1M Tokens}$$
 
 The default estimate uses **$3.00 per million tokens**, a configurable assumption rather than verified current provider pricing. You can customize this rate:
 

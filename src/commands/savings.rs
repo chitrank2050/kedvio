@@ -527,7 +527,7 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("\n  RTK estimated USD saved: $0.0024\n"),
+            text.contains("\n  List price of RTK's tokens: $0.0024\n"),
             "{text}"
         );
         assert!(!text.contains("RTK estimated average savings:"), "{text}");
@@ -820,7 +820,7 @@ pub struct SavingsReport {
     pub bytes_saved: Option<u64>,
     /// Estimated tokens saved based on measured token deltas or byte compression.
     pub estimated_tokens_saved: Option<u64>,
-    /// Estimated dollar savings based on token savings and cost per million tokens.
+    /// List price of the estimated tokens. Not a measured saving: caching and extra turns change a bill.
     pub estimated_usd_saved: Option<f64>,
     /// Estimated cost in USD per million tokens used for savings calculation.
     pub cost_per_million: f64,
@@ -952,7 +952,7 @@ impl SavingsReport {
         self
     }
 
-    /// Overrides the cost per million tokens used for dollar savings calculations.
+    /// Overrides the cost per million tokens used for the list price.
     pub fn with_cost_per_million(mut self, cost_per_million: f64) -> Self {
         self.cost_per_million = cost_per_million;
         self.estimated_usd_saved = self
@@ -1040,9 +1040,13 @@ impl SavingsReport {
             &mut lines,
         );
         line(
-            "Estimated USD saved",
-            self.estimated_usd_saved
-                .map(|value| format!("${value:.4} (@ ${:.2}/1M tokens)", self.cost_per_million)),
+            "List price of those tokens",
+            self.estimated_usd_saved.map(|value| {
+                format!(
+                    "${value:.4} (@ ${:.2}/1M tokens; not a measured bill saving)",
+                    self.cost_per_million
+                )
+            }),
             &mut lines,
         );
         match self.rtk_summary.status {
@@ -1072,7 +1076,7 @@ impl SavingsReport {
                     &mut lines,
                 );
                 line(
-                    "RTK estimated USD saved",
+                    "List price of RTK's tokens",
                     rtk.estimated_usd_saved.map(|value| format!("${value:.4}")),
                     &mut lines,
                 );

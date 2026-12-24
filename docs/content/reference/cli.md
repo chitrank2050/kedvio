@@ -123,7 +123,7 @@ kedvio plan
 
 ### `kedvio dashboard`
 
-Launches an interactive terminal dashboard (TUI) displaying live token savings, dollar cost reductions, compression ratios, and recent optimization events.
+Launches an interactive terminal dashboard (TUI) displaying live token savings, their list price, compression ratios, and recent optimization events.
 
 - `--interval-ms <MS>`: Polling interval in milliseconds for live watch mode (default: `1000`).
 - `--cost-per-million <USD>`: Pricing per million input tokens used for cost calculations (default: `$3.00`).
