@@ -171,7 +171,7 @@ pub enum Command {
         /// labelled by program and subcommand only; arguments and paths are never shown or stored.
         #[arg(long, conflicts_with = "watch")]
         include_rtk_commands: bool,
-        /// Estimated cost in USD per million input tokens for API savings calculation (default: $3.00 for Claude Sonnet).
+        /// List price in USD per million input tokens (default: $3.00 for Claude Sonnet).
         #[arg(long, default_value = "3.0")]
         cost_per_million: f64,
         /// Continuously watch live savings in the interactive terminal dashboard.
