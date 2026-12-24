@@ -42,7 +42,7 @@ Record exact client versions in the single release record. Optional native MCP a
 - The approved warm Mac contract is p95 **10ms passthrough / 50ms durable transformation**, measured on the established fixtures with metrics on/off and exact recovery. The old 5ms target was explicitly replaced; cold/universal latency is not claimed. The OpenCode helper deadline remains **250ms**.
 - Pack preserves data/configuration representations, redacts under its documented targeted screening contract, and enforces the complete serialized byte-based estimate. Selection/explanations respect ignored-directory and symlink boundaries.
 - Map is conservative structural navigation with documented bounded local dependency resolution. Frozen context questions are regression controls, not proof of general model intelligence.
-- Optimization retains sensitive original output only after enablement. Seven days/50MiB are explicit prune defaults, not automatic expiry guarantees. Existing artifacts/backups are never silently purged.
+- Optimization retains sensitive original output only after enablement. While optimization is on, originals past the user's limits are deleted when a new one is saved (7 days/50MiB unless changed; 1-90 days, 10-500MiB). This is documented and shown by `kedvio artifacts limits` and in the app. Unreadable limits delete nothing. Backups are never silently purged.
 - No blanket 40–80% prompt reduction, cache-hit guarantee, provider-billed savings, universal secret detection or zero-memory MCP claim. Publish measurements only with their workload and mechanism.
 
 ## Closed product decisions

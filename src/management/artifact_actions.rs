@@ -46,7 +46,7 @@ fn ids(directory: &File) -> Result<Vec<String>, Error> {
             continue;
         }
         seen += 1;
-        // The largest limit a person can choose, in small outputs: two files each.
+        // 32,768 outputs, at two files each: the largest limit holds that many averaging 16 KB.
         if seen > 65_536 {
             return Err(Error::Storage);
         }
@@ -74,8 +74,14 @@ pub(super) fn storage(paths: &KedvioPaths) -> Result<Value, Error> {
     if let Some(directory) = directory(paths)? {
         for id in ids(&directory)? {
             let name = format!("{id}.log");
-            let stat = fs::statat(&directory, name.as_str(), AtFlags::SYMLINK_NOFOLLOW)
-                .map_err(|_| Error::Storage)?;
+            let stat = match fs::statat(&directory, name.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
+                // Caught while a clean-up was removing it: no longer a stored output.
+                Ok(stat) if stat.st_nlink == 0 => continue,
+                Ok(stat) => stat,
+                // An automatic clean-up removed it since it was listed.
+                Err(rustix::io::Errno::NOENT) => continue,
+                Err(_) => return Err(Error::Storage),
+            };
             if fs::FileType::from_raw_mode(stat.st_mode) != fs::FileType::RegularFile
                 || stat.st_nlink != 1
                 || stat.st_size < 0

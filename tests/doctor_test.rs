@@ -455,6 +455,30 @@ fn test_doctor_and_repair_stale_artifacts() {
 
     let planned = plan_repairs(&report);
     assert!(planned[0].description.starts_with("Delete "), "{planned:?}");
+    assert!(
+        planned[0].description.contains("older than 7 days"),
+        "{planned:?}"
+    );
+    // The plan names the person's own limits, not the defaults.
+    let limits = |days| kedvio::state::artifacts::Limits { days, max_mb: 50 };
+    store.set_limits(limits(3)).unwrap();
+    let chosen = plan_repairs(&diagnose(&paths, &adapters, &shell).unwrap());
+    assert!(
+        chosen[0].description.contains("older than 3 days"),
+        "{chosen:?}"
+    );
+    // With damaged limits nothing is judged against defaults the person may not have chosen.
+    let file = paths.root.join("artifacts.limits.json");
+    fs::write(&file, "{").unwrap();
+    let damaged = diagnose(&paths, &adapters, &shell).unwrap();
+    let parts: Vec<_> = damaged
+        .issues
+        .iter()
+        .filter(|i| i.tool_id == "artifacts")
+        .map(|i| i.component.as_str())
+        .collect();
+    assert_eq!(parts, ["limits"]);
+    fs::remove_file(&file).unwrap();
     let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
     assert_eq!(count, 1);
 

@@ -684,8 +684,10 @@ pub fn diagnose(
                 false,
             ));
         }
-        let limits = limits.unwrap_or_default();
-        if let Ok(stats) = store.stats(limits.age()) {
+        if let Some((limits, stats)) = limits
+            .ok()
+            .and_then(|limits| Some((limits, store.stats(limits.age()).ok()?)))
+        {
             let mut passed = Vec::new();
             if stats.old_count > 0 {
                 passed.push(format!(
