@@ -234,11 +234,10 @@ impl NodeRuntime {
 
     /// Installs a specific version of an npm package into the destination directory.
     ///
-    /// Kedvio bundles the exact list of packages for the versions it ships, and `npm ci` installs
-    /// only those files, checked by hash. Any other version uses `npm install`, where the packages
-    /// it depends on can resolve to newer releases. Neither lets a package run a script of its own
-    /// while it installs. `PATH` is configured to ensure the managed Node.js binary is executed.
-    /// Clears macOS quarantine on completion.
+    /// Kedvio bundles the exact list of packages for the versions it ships, and npm installs those
+    /// files, checked by hash. For any other version, the packages it depends on can resolve to
+    /// newer releases. No package runs a script of its own while it installs. `PATH` is configured
+    /// to ensure the managed Node.js binary is executed. Clears macOS quarantine on completion.
     ///
     /// # Errors
     ///
@@ -266,7 +265,16 @@ impl NodeRuntime {
         if is_locked(package, version) {
             fs::write(dest.join("package.json"), LOCKED_PACKAGE)?;
             fs::write(dest.join("package-lock.json"), PACKAGE_LOCK)?;
-            npm.args(["ci", "--no-audit", "--no-fund", "--ignore-scripts"]);
+            // Not `npm ci`: it empties `node_modules` before downloading, so a dropped connection
+            // would break a version that clients are using. `--package-lock` keeps a user's npm
+            // settings from ignoring the lock.
+            npm.args([
+                "install",
+                "--package-lock",
+                "--no-audit",
+                "--no-fund",
+                "--ignore-scripts",
+            ]);
         } else {
             npm.args([
                 "install",

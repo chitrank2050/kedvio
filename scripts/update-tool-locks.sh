@@ -11,7 +11,7 @@ before=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc)
 version() { sed -n "/^\[tools\.$1\]/,/^version/s/^version = \"\(.*\)\"/\1/p" assets/catalog.toml; }
 
 python_lock() { # file, requirement
-  printf '%s\n' "$2" | uv pip compile - --quiet --universal --python-version 3.12 \
+  printf '%s\n' "$2" | uv pip compile - --quiet --upgrade --universal --python-version 3.12 \
     --generate-hashes --no-annotate --no-strip-extras --exclude-newer "$before" \
     --only-binary :all: --no-binary proxy_tools \
     --custom-compile-command scripts/update-tool-locks.sh -o "$locks/$1"

@@ -152,8 +152,9 @@ the package manager's own registry integrity checks. They are not represented as
 archive SHA-256 receipts because Kedvio does not download a single immutable
 package archive for those integrations. For
 the versions Kedvio ships, the tool and every package it depends on are pinned by hash in
-`assets/locks`, which `scripts/update-tool-locks.sh` writes: npm installs them with
-`npm ci`, and pip with `--require-hashes`. A tool version without a bundled list falls back
+`assets/locks`, which `scripts/update-tool-locks.sh` writes: npm installs them from
+its lock file, and pip with `--require-hashes`. A pip constraint or a private package index
+that rules out one of these versions makes the install fail. A tool version without a bundled list falls back
 to its declared ranges, so a new release of a dependency could arrive with that install.
 npm runs without install scripts, and pip takes built packages only, except `proxy_tools`,
 which Serena needs and which is published as source. Release readiness must therefore keep the

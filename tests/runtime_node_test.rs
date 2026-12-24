@@ -246,7 +246,8 @@ fn a_shipped_npm_version_installs_only_the_bundled_list() {
         .unwrap();
     assert_eq!(
         fs::read_to_string(dest.join("arguments")).unwrap().trim(),
-        "ci --no-audit --no-fund --ignore-scripts"
+        "install --package-lock --no-audit --no-fund --ignore-scripts",
+        "`npm ci` would empty a working install before downloading"
     );
     let lock: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(dest.join("package-lock.json")).unwrap()).unwrap();
