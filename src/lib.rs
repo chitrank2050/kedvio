@@ -1,6 +1,7 @@
 //! Kedvio: Local-first tool manager for AI coding agents.
 //!
-//! Library crate exposing the CLI and core modules for testing and reuse.
+//! This library is internal: it exists so the `kedvio` program and its tests can share code.
+//! It is not a stable API, and any item can change or disappear in any release.
 
 pub mod catalog;
 pub mod cli;

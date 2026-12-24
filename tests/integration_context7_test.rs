@@ -213,7 +213,7 @@ async fn test_context7_update_swaps_symlink_atomically() {
     let (paths, runtime) = setup_env(&temp);
     let (claude, codex) = setup_client_adapters(&temp, &paths);
 
-    let integration = Context7Integration::new(paths.clone(), runtime);
+    let integration = Context7Integration::new(paths.clone(), runtime.clone());
     let adapters: [&dyn ClientAdapter; 2] = [&claude, &codex];
 
     integration.install(&adapters).await.unwrap();
@@ -223,7 +223,10 @@ async fn test_context7_update_swaps_symlink_atomically() {
     );
 
     // Update to 4.1.0
-    let new_receipt = integration.update("4.1.0", &adapters).await.unwrap();
+    let new_receipt = Context7Integration::with_version(paths.clone(), runtime, "4.1.0")
+        .install(&adapters)
+        .await
+        .unwrap();
     assert_eq!(new_receipt.version, "4.1.0");
 
     let updated_version_dir = paths.tools.join("context7/versions/4.1.0");

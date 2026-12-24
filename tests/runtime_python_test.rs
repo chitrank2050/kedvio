@@ -166,7 +166,6 @@ echo "Python 3.12.14"
         fs::set_permissions(&python_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let venv_dir = runtime.create_venv("markitdown", "0.1.10").unwrap();
     let expected = paths
         .tools
         .join("markitdown")
@@ -174,11 +173,12 @@ echo "Python 3.12.14"
         .join("0.1.10")
         .join("venv");
 
+    let venv_dir = runtime.create_venv_at(&expected).unwrap();
     assert_eq!(venv_dir, expected);
     assert!(venv_dir.join("bin").join("python3").is_file());
 
     // Second call is idempotent and succeeds without rewriting
-    let venv_second = runtime.create_venv("markitdown", "0.1.10").unwrap();
+    let venv_second = runtime.create_venv_at(&expected).unwrap();
     assert_eq!(venv_second, expected);
 }
 
@@ -188,7 +188,9 @@ fn test_create_venv_fails_when_runtime_missing() {
     let paths = setup_paths(&temp);
     let runtime = PythonRuntime::new(paths);
 
-    let err = runtime.create_venv("serena", "1.7.0").unwrap_err();
+    let err = runtime
+        .create_venv_at(&temp.path().join("venv"))
+        .unwrap_err();
     assert!(err.to_string().contains("Python runtime is not installed"));
 }
 

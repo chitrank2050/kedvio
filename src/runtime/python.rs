@@ -22,9 +22,6 @@ pub const DEFAULT_PYTHON_URL: &str = "https://github.com/astral-sh/python-build-
 pub const DEFAULT_PYTHON_SHA256: &str =
     "3ee3ee547cedfeb7c2b16b2b7156039f7b470bb8f857e226fd3d2eb11db83c76";
 
-/// Default Python version string.
-pub const DEFAULT_PYTHON_VERSION: &str = "3.12.14";
-
 /// The one dependency of a supported tool (Serena) that is published only as source.
 const SOURCE_ONLY: &str = "proxy_tools";
 
@@ -228,23 +225,6 @@ impl PythonRuntime {
         }
 
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    }
-
-    /// Creates an isolated virtual environment under `tools/<tool_name>/versions/<version>/venv/`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if the virtual environment cannot be created.
-    pub fn create_venv(&self, tool_name: &str, version: &str) -> Result<PathBuf, KedvioError> {
-        let target_dir = self
-            .paths
-            .tools
-            .join(tool_name)
-            .join("versions")
-            .join(version)
-            .join("venv");
-
-        self.create_venv_at(&target_dir)
     }
 
     /// Creates an isolated virtual environment at the specified directory path.

@@ -1,7 +1,5 @@
 //! Detection of installed AI coding clients.
 
-use std::path::PathBuf;
-
 use super::{Capability, DetectedClient};
 use crate::core::error::KedvioError;
 
@@ -67,21 +65,6 @@ pub fn detect_claude_code() -> Option<DetectedClient> {
         name: "Claude Code CLI",
         version,
         capabilities: vec![Capability::Mcp, Capability::Plugin, Capability::Hook],
-    })
-}
-
-/// Detect Claude Desktop (`claude_desktop_config.json`).
-pub fn detect_claude_desktop() -> Option<DetectedClient> {
-    let config = home_dir().ok()?;
-    let path = config.join("Library/Application Support/Claude/claude_desktop_config.json");
-    if !path.exists() {
-        return None;
-    }
-    Some(DetectedClient {
-        id: "claude_desktop",
-        name: "Claude Desktop",
-        version: "unknown".to_string(),
-        capabilities: vec![Capability::Mcp],
     })
 }
 
@@ -167,11 +150,4 @@ fn parse_version(output: &str) -> String {
         .last()
         .unwrap_or("unknown")
         .to_string()
-}
-
-/// Resolve the user's home directory.
-fn home_dir() -> Result<PathBuf, KedvioError> {
-    std::env::var("HOME")
-        .map(PathBuf::from)
-        .map_err(|_| KedvioError::Other("HOME environment variable is not set".to_string()))
 }

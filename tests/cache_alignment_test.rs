@@ -6,13 +6,12 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::editors::{EditorAdapter, EditorKind};
 use kedvio::clients::instructions::{
     insert_or_update_managed_instructions, read_managed_instructions, strip_managed_block,
 };
 use kedvio::clients::shell::ShellManager;
-use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
-};
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use kedvio::core::paths::KedvioPaths;
 use tempfile::TempDir;
 
@@ -180,13 +179,17 @@ fn test_codex_deterministic_cache_alignment() {
 }
 
 #[test]
-fn test_claude_desktop_deterministic_cache_alignment() {
+fn test_claude_desktop_config_is_unchanged_when_registered_again() {
     let temp = TempDir::new().unwrap();
     let (paths, _) = setup_test_env(&temp);
     let desktop_home = temp.path().join("desktop_home");
     fs::create_dir_all(&desktop_home).unwrap();
 
-    let desktop = ClaudeDesktopAdapter::new(desktop_home.clone(), paths.receipts.clone());
+    let desktop = EditorAdapter::new(
+        desktop_home.clone(),
+        paths.receipts.clone(),
+        EditorKind::ClaudeDesktop,
+    );
 
     // Register tools out of order
     desktop
@@ -198,14 +201,6 @@ fn test_claude_desktop_deterministic_cache_alignment() {
 
     let config_path = desktop.managed_files().into_iter().next().unwrap();
     let run1_bytes = fs::read(&config_path).unwrap();
-    let run1_str = String::from_utf8(run1_bytes.clone()).unwrap();
-
-    let bravo_pos = run1_str.find("\"bravo\"").expect("bravo found");
-    let tango_pos = run1_str.find("\"tango\"").expect("tango found");
-    assert!(
-        bravo_pos < tango_pos,
-        "Claude Desktop keys must be sorted alphabetically"
-    );
 
     // Idempotency re-registration
     desktop

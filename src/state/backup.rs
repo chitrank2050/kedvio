@@ -33,16 +33,4 @@ impl BackupManager {
         std::fs::copy(file, &dest)?;
         Ok(Some(dest))
     }
-
-    /// Restores `backup` over `dest`. If the backup is just `dest` (no file
-    /// existed before), the original state was "no file".
-    pub fn restore(&self, backup: &Path, dest: &Path) -> Result<(), std::io::Error> {
-        if backup == dest || !backup.exists() {
-            return Ok(());
-        }
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::copy(backup, dest).map(|_| ())
-    }
 }
