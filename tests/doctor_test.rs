@@ -1312,3 +1312,31 @@ fn doctor_says_when_hooks_cannot_run_without_jq() {
     fs::write(bin.join("jq"), "").unwrap();
     assert!(hooks().is_empty());
 }
+
+#[test]
+fn json_setup_lists_the_hooks_it_restores() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("home");
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    let settings = mock_hook_tools(&paths, &shell, &claude);
+    fs::write(&settings, "{}").unwrap();
+    let setup = |flag: &str| -> serde_json::Value {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["setup", "--tools", "rtk", "--json", flag])
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let preview = setup("--dry-run");
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{}");
+    let done = setup("--yes");
+    for steps in [&preview["hook_steps"], &done["plan"]["hook_steps"]] {
+        assert_eq!(steps.as_array().map(Vec::len), Some(1), "{steps}");
+        assert_eq!(steps[0]["name"], "rtk hook");
+    }
+    assert!(setup("--dry-run").get("hook_steps").is_none());
+}

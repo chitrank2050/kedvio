@@ -125,6 +125,9 @@ pub struct SetupPlan {
     pub runtime_steps: Vec<PlanStep>,
     /// Steps for managed tool installation.
     pub tool_steps: Vec<PlanStep>,
+    /// Hooks missing from a client's settings that setup puts back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hook_steps: Vec<PlanStep>,
 }
 
 impl SetupPlan {
@@ -310,6 +313,7 @@ pub fn build_plan_for_tools(
         clients: client_infos,
         runtime_steps,
         tool_steps,
+        hook_steps: Vec::new(),
     })
 }
 
@@ -331,8 +335,8 @@ pub fn print_plan(plan: &SetupPlan) {
     }
     println!();
     println!("Plan");
-    if plan.is_empty() {
-        println!("  (nothing to install)");
+    if plan.is_empty() && plan.hook_steps.is_empty() {
+        println!("  (everything is already up to date)");
     } else {
         for step in &plan.runtime_steps {
             let size = step
@@ -352,6 +356,9 @@ pub fn print_plan(plan: &SetupPlan) {
                 "  ⬡ {} {}{} — {}",
                 step.action, step.name, size, step.detail
             );
+        }
+        for step in &plan.hook_steps {
+            println!("  ⬡ {} {} — {}", step.action, step.name, step.detail);
         }
     }
 }

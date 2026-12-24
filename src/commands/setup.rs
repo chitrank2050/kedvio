@@ -48,6 +48,7 @@ fn build_setup_plan(
         clients: Vec::new(),
         runtime_steps: Vec::new(),
         tool_steps: Vec::new(),
+        hook_steps: Vec::new(),
     };
     for client in selected_clients {
         let client_tools = if preset.is_some() {
@@ -328,6 +329,16 @@ async fn run_with_adapters_selected(
         (None, None) => adapters.to_vec(),
     };
 
+    plan.hook_steps = missing_hooks(paths, &target_adapters, tools)?
+        .into_iter()
+        .map(|(adapter, hook)| crate::commands::plan::PlanStep {
+            name: format!("{} hook", hook.id),
+            action: "Put back".into(),
+            detail: adapter.name().into(),
+            estimated_size: None,
+        })
+        .collect();
+
     crate::commands::plan::describe_preset(preset);
     if json && !dry_run && matches!(preset, Some("full" | "focused")) {
         return Err(KedvioError::Other(
@@ -343,9 +354,6 @@ async fn run_with_adapters_selected(
             println!("{json_output}");
         } else {
             print_plan(&plan);
-            for (adapter, hook) in missing_hooks(paths, &target_adapters, tools)? {
-                println!("  ⬡ Put back the {} hook in {}", hook.id, adapter.name());
-            }
         }
         return Ok(());
     }
