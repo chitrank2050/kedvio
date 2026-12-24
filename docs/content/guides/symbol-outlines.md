@@ -5,44 +5,43 @@ description: 'List the types and functions in a file with line numbers, so an ag
 slug: 'guides/symbol-outlines'
 ---
 
-`kedvio outline` lists the types and functions in a source file with their line numbers. An agent can read the outline first, then only the lines it needs. How much reading that saves depends on the file and the task.
+An agent can read an outline first, then only the lines it needs. How much reading that saves depends on the file and the task.
 
 ## Outline a file
 
-```bash
-kedvio outline src/service.rs
+```sh
+kedvio outline src/state/receipt.rs --types-only
 ```
 
-The output looks like this:
+This is the result for a file in Kedvio's own repository:
 
 ```text
-Outline for src/service.rs (120 lines, 3.4 KB, Rust):
-  L005-L005: use std::sync::Arc;
-  L007-L012: pub struct ServiceConfig
-  L014-L028: impl ServiceConfig
-  L016-L020:   pub fn new(host: &str, port: u16) -> Self
-  L030-L065: pub struct Service
-  L067-L120: impl Service
-  L070-L095:   pub async fn start(&self) -> Result<(), ServiceError>
+Outline for src/state/receipt.rs (129 lines, 4.7 KB, Rust):
+
+  /// Configuration change kedvio applied to a single client.
+  L013-L020: pub struct ClientChange
+  /// Ledger entry recording one tool install and every config change it made.
+  L024-L042: pub struct Receipt
 ```
 
-## Show only types
+An agent that needs `Receipt` can now read lines 24 to 42 instead of all 129.
 
-```bash
-kedvio outline --types-only src/api.ts
-```
+## Choose what it lists
 
-## Get JSON
-
-```bash
-kedvio outline --json src/worker.py
-```
+| Command                              | What you get                                       |
+| :----------------------------------- | :------------------------------------------------- |
+| `kedvio outline <file>`              | Imports, constants, types and functions            |
+| `kedvio outline <file> --types-only` | Only types                                         |
+| `kedvio outline <file> --json`       | The same symbols as JSON, with start and end lines |
 
 ## Supported languages
 
-- **Rust** (`.rs`)
-- **TypeScript & JavaScript** (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`)
-- **Python** (`.py`)
-- **Swift** (`.swift`)
+| Language                  | File endings                                 |
+| :------------------------ | :------------------------------------------- |
+| Rust                      | `.rs`                                        |
+| TypeScript and JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` |
+| Python                    | `.py`                                        |
+| Swift                     | `.swift`                                     |
 
-This scanner does not use a language grammar or resolve cross-file calls. Braces in strings/comments and complex syntax can affect spans. Verify source slices before relying on a reported range.
+> [!NOTE]
+> The scanner reads text. It doesn't use a language grammar or follow calls between files. Braces in strings or comments, and complex syntax, can make a line range wrong, so check the source before relying on one.

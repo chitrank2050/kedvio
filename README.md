@@ -66,7 +66,8 @@ Kedvio can tell you that a command's output went from 40 KB to 6 KB. It can't te
 - Kedvio keeps its files in `~/Library/Application Support/Kedvio`.
 - It edits an agent's settings only when you run a command that says so, and copies the old file first. If you change an entry it wrote, it leaves your version alone.
 - Installing RTK or MarkItDown also adds a marked block to `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, so your shell can find them. Kedvio creates any of these files you don't have.
-- Commands finish and exit. Kedvio has no background service and never sits between your agent and its provider.
+- Commands finish and exit. Kedvio has no background service.
+- Kedvio isn't a proxy, on purpose. A proxy could shorten more, but it would see your whole conversation and your provider login. Kedvio only works on files and command output.
 - [Codebase Memory](docs/content/addons/codebase-memory.md), an optional third-party tool, does start its own background process. It is never installed unless you pick it or the `full` or `focused` preset.
 - Recording sizes, reading transcripts and shortening output are three separate switches. All are off to start with.
 - `kedvio uninstall` removes the tools and their settings, but leaves RTK's own command history. If you used `kedvio mcp connect`, run `kedvio mcp disconnect --client <client>` for each agent and editor first. [Uninstall](docs/content/troubleshooting.md#uninstall) has the details.
