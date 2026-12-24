@@ -372,6 +372,38 @@ pub fn update_tool_instructions(
     Ok(result)
 }
 
+/// Writes the managed block to an instructions file. A file that exists but cannot be read is
+/// an error, never an empty file, so the user's text is not overwritten.
+pub(super) fn write_managed_file(
+    path: &std::path::Path,
+    body: &str,
+) -> Result<(), crate::core::error::KedvioError> {
+    let existing = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    let content = insert_or_update_managed_instructions(&existing, body);
+    Ok(crate::config::atomic_write(path, content.as_bytes())?)
+}
+
+/// Removes the managed block from an instructions file, and the file too when nothing else is
+/// left in it. A symbolic link belongs to the user, so its target is emptied instead.
+pub(super) fn remove_managed_file(
+    path: &std::path::Path,
+) -> Result<(), crate::core::error::KedvioError> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let stripped = strip_managed_block(&std::fs::read_to_string(path)?);
+    if stripped.trim().is_empty() && !path.is_symlink() {
+        std::fs::remove_file(path)?;
+    } else {
+        crate::config::atomic_write(path, stripped.as_bytes())?;
+    }
+    Ok(())
+}
+
 pub(super) fn edit_tool_file(
     path: &std::path::Path,
     tool: &str,

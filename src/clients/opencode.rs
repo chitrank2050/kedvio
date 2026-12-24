@@ -699,15 +699,7 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        let existing = std::fs::read_to_string(&path).unwrap_or_default();
-        let content = super::instructions::insert_or_update_managed_instructions(&existing, body);
-
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        crate::config::atomic_write(&path, content.as_bytes())?;
-        Ok(())
+        super::instructions::write_managed_file(&self.instructions_path(), body)
     }
 
     fn read_managed_instructions(&self) -> Option<String> {
@@ -716,17 +708,6 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        if !path.exists() {
-            return Ok(());
-        }
-        let content = std::fs::read_to_string(&path)?;
-        let stripped = super::instructions::strip_managed_block(&content);
-        if stripped.trim().is_empty() {
-            std::fs::remove_file(&path)?;
-        } else {
-            crate::config::atomic_write(&path, stripped.as_bytes())?;
-        }
-        Ok(())
+        super::instructions::remove_managed_file(&self.instructions_path())
     }
 }
