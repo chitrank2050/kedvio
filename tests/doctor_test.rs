@@ -1086,3 +1086,36 @@ fn status_and_mcp_state_recognise_an_older_installed_version() {
     assert_eq!(tool.installed_version.as_deref(), Some("0.9.0"));
     assert_eq!(tool.expected_version, "0.10.8");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_context7_folder_without_its_program_is_reported_and_reinstalled() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, ..) = setup_client_adapters(&temp, &paths);
+    mock_installed_mcp_tool(&paths, "context7", "4.9.15", &claude);
+    let state = || {
+        let report = diagnose(&paths, &[&claude], &shell).unwrap();
+        let reported = report
+            .issues
+            .iter()
+            .any(|i| i.component == "program" && i.description.contains("kedvio update context7"));
+        let plan = kedvio::commands::plan::build_plan_for_tools(
+            &paths,
+            None,
+            Some("claude"),
+            &["context7".to_string()],
+        )
+        .unwrap();
+        (reported, plan.tool_steps.len())
+    };
+    assert_eq!(state(), (true, 1));
+
+    let program = paths
+        .tools
+        .join("context7/current")
+        .join(kedvio::integrations::context7::CONTEXT7_ENTRYPOINT_REL);
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(program, "").unwrap();
+    assert_eq!(state(), (false, 0));
+}

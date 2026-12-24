@@ -9,7 +9,9 @@ use crate::catalog::schema::McpEntry;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
 use crate::clients::{ClientAdapter, PluginState};
-use crate::commands::rollback::{current_version, installed_receipt, update_unfinished};
+use crate::commands::rollback::{
+    current_version, installed_receipt, program_missing, update_unfinished,
+};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
@@ -244,6 +246,18 @@ pub fn diagnose(
                         version_dir.display()
                     ),
                     true,
+                ));
+                tool_has_issues = true;
+            }
+
+            let active = installed_version.as_deref().unwrap_or(&receipt.version);
+            if program_missing(paths, tool_id, active) {
+                issues.push(DriftIssue::new(
+                    tool_id,
+                    "program",
+                    DriftKind::Missing,
+                    format!("Its program file is missing. Run `kedvio update {tool_id}`"),
+                    false,
                 ));
                 tool_has_issues = true;
             }

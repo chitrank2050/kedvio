@@ -227,7 +227,9 @@ pub fn build_plan_for_tools(
                     false
                 };
 
-            if !is_installed {
+            if !is_installed
+                || crate::commands::rollback::program_missing(paths, tool_id, &entry.version)
+            {
                 match tool_id {
                     "markitdown" => {
                         needs_python = true;

@@ -690,6 +690,12 @@ fn completed_client_setup_still_reconciles_context7_guidance() {
         }
         receipt.save(&paths.receipts).unwrap();
     }
+    let program = paths
+        .tools
+        .join("context7/versions/4.9.15")
+        .join(kedvio::integrations::context7::CONTEXT7_ENTRYPOINT_REL);
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(program, "").unwrap();
     let adapter = CodexAdapter::new(home.clone(), paths.receipts.clone());
     fs::remove_file(home.join(".agents/skills/context7-mcp/SKILL.md")).unwrap();
     assert!(!adapter.verify_mcp_guidance("context7").unwrap());
