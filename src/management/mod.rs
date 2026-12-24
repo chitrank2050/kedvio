@@ -13,6 +13,7 @@ pub mod error;
 mod private;
 #[cfg(unix)]
 mod storage;
+pub(crate) use storage::BUCKETS;
 
 #[cfg(unix)]
 pub mod apply;

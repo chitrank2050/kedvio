@@ -26,7 +26,7 @@ On macOS, Kedvio adheres to the platform standard application support directory 
 └── optimizer.enabled    # Opt-in marker for experimental output optimization
 ```
 
-Set `KEDVIO_ROOT` to select a different data directory.
+Set `KEDVIO_ROOT` to a full path to select a different data directory. An empty value counts as unset, and a relative path is refused.
 
 ---
 
