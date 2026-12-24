@@ -11,6 +11,11 @@ pub enum Error {
     /// Explicit task input or result exceeded its bounded native contract.
     #[error("result_too_large: selected task exceeds the bounded native input or result limit")]
     ResultTooLarge,
+    /// A reviewed plan this large could be written but never read back to apply it.
+    #[error(
+        "plan_too_large: too many items to review in one plan; for saved outputs, run `kedvio artifacts prune`"
+    )]
+    PlanTooLarge,
     /// Artifact selection is absent, ambiguous or invalid.
     #[error("invalid_artifact: select one existing artifact by exact ID or unambiguous prefix")]
     InvalidArtifact,
@@ -93,6 +98,7 @@ impl Error {
         match self {
             Self::ToolSelection => "tool_selection_required",
             Self::ResultTooLarge => "result_too_large",
+            Self::PlanTooLarge => "plan_too_large",
             Self::InvalidArtifact => "invalid_artifact",
             Self::ArtifactTooLarge => "artifact_too_large",
             Self::ReleaseUnavailable => "release_unavailable",

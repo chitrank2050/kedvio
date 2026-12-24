@@ -59,6 +59,36 @@ pub fn opencode_optimizer_plugin_addon_for(
     Ok(addon)
 }
 
+/// Whether the OpenCode plugin is one Kedvio wrote, unedited, whose code differs from this version's.
+/// The two lines binding it to an executable and a state root are not part of its version.
+pub(crate) fn opencode_plugin_outdated(
+    paths: &KedvioPaths,
+    receipt: &std::path::Path,
+    plugin: &std::path::Path,
+) -> bool {
+    fn code(source: &str) -> String {
+        source
+            .lines()
+            .filter(|line| !line.starts_with("const KEDVIO_MANAGED_"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    let installed = std::fs::read_to_string(plugin).ok();
+    let owned = std::fs::read(receipt)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<PluginAddon>(&bytes).ok())
+        .and_then(|addon| addon.plugin_ref);
+    let current = opencode_optimizer_plugin_addon_for(paths)
+        .ok()
+        .and_then(|addon| addon.plugin_ref);
+    match (installed, owned, current) {
+        (Some(installed), Some(owned), Some(current)) => {
+            installed == owned && code(&installed) != code(&current)
+        }
+        _ => false,
+    }
+}
+
 /// Applies a user-selected optimizer action.
 pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
     match action {

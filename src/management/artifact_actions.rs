@@ -46,8 +46,8 @@ fn ids(directory: &File) -> Result<Vec<String>, Error> {
             continue;
         }
         seen += 1;
-        // 32,768 outputs, at two files each: the largest limit holds that many averaging 16 KB.
-        if seen > 65_536 {
+        // 524,288 outputs, at two files each: the largest limit holds that many averaging 1 KB.
+        if seen > 1_048_576 {
             return Err(Error::Storage);
         }
         let Ok(name) = entry.file_name().to_str() else {
@@ -212,7 +212,12 @@ fn candidates(directory: &File, days: u64, max_mb: u64) -> Result<Vec<Candidate>
         .as_secs();
     let mut result = Vec::new();
     let mut total = 0_u64;
-    for id in ids(directory)? {
+    let ids = ids(directory)?;
+    // Far more than a plan can hold, so there is no point in reading them all.
+    if ids.len() > 16_384 {
+        return Err(Error::PlanTooLarge);
+    }
+    for id in ids {
         let log = evidence(directory, &format!("{id}.log"))?.ok_or(Error::StalePlan)?;
         let metadata = evidence(directory, &format!("{id}.meta.json"))?;
         let size = log

@@ -577,3 +577,109 @@ fn test_opencode_optimizer_plugin_lifecycle() {
     assert!(adapter.remove_plugin(&addon).is_ok());
     assert!(!plugin_file.exists(), "plugin file must be removed");
 }
+
+/// An update of Kedvio leaves the plugin it wrote before in place, so doctor has to notice it.
+#[test]
+fn doctor_notices_and_repairs_an_outdated_opencode_plugin() {
+    let temp = tempfile::tempdir().expect("temp");
+    let home = temp.path().join("home");
+    let root = temp.path().join("state");
+    fs::create_dir(&home).expect("home");
+    let run = |args: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(args)
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &root)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .expect("run");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let noticed = || run(&["doctor", "--json"]).contains("another version of Kedvio");
+    run(&["optimize", "enable", "--client", "opencode"]);
+    let plugin = home.join(".config/opencode/plugins/kedvio-output-optimizer.js");
+    let receipt = root.join("receipts/opencode_plugin_kedvio-output-optimizer.json");
+    let current = fs::read_to_string(&plugin).expect("plugin");
+    assert!(!noticed(), "a current plugin is fine");
+
+    // Bound to another executable, but the same code: not outdated.
+    let write_owned = |source: &str| {
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&receipt).expect("receipt")).expect("json");
+        value["plugin_ref"] = source.into();
+        fs::write(&receipt, value.to_string()).expect("receipt");
+        fs::write(&plugin, source).expect("plugin");
+    };
+    let (_, rest) = current.split_once("KEDVIO_MANAGED_BIN = ").expect("bin");
+    let (_, rest) = rest.split_once('\n').expect("line");
+    let (head, _) = current.split_once("KEDVIO_MANAGED_BIN = ").expect("bin");
+    write_owned(&format!(
+        "{head}KEDVIO_MANAGED_BIN = \"/opt/kedvio\";\n{rest}"
+    ));
+    assert!(!noticed(), "another executable is not another version");
+
+    let old = current.replace("optimizeOutput", "olderOptimizeOutput");
+    write_owned(&old);
+    assert!(noticed());
+    run(&["repair", "--tool", "optimizer", "--yes"]);
+    assert!(fs::read_to_string(&plugin).expect("plugin") == current);
+    assert!(!noticed());
+
+    // Edited by hand: left alone.
+    let edited = format!("{current}// mine\n");
+    fs::write(&plugin, &edited).expect("edit");
+    assert!(!noticed());
+    run(&["repair", "--tool", "optimizer", "--yes"]);
+    assert!(fs::read_to_string(&plugin).expect("plugin") == edited);
+}
+
+/// Repair waits for an answer, and the plugin can be edited or turned off in the meantime.
+#[test]
+fn repair_leaves_an_opencode_plugin_that_changed_since_the_plan() {
+    use kedvio::health::repair::{RepairAction, apply_repairs};
+    let temp = tempfile::tempdir().expect("temp");
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    paths.ensure_dirs().expect("dirs");
+    let adapter =
+        kedvio::clients::OpenCodeAdapter::new(temp.path().join("home"), paths.receipts.clone());
+    let shell = kedvio::clients::shell::ShellManager::from_paths(&paths).expect("shell");
+    let plugin = adapter.plugin_path("kedvio-output-optimizer");
+    let mut old = kedvio::commands::optimize::opencode_optimizer_plugin_addon();
+    old.plugin_ref = Some("// an older version\n".into());
+    let action = RepairAction {
+        tool_id: "optimizer".into(),
+        component: "opencode_plugin".into(),
+        description: String::new(),
+    };
+    let repair = || {
+        let actions = std::slice::from_ref(&action);
+        apply_repairs(&paths, actions, &[&adapter], &shell).expect("repair")
+    };
+    adapter.install_plugin(&old).expect("install");
+    fs::write(&paths.optimizer_enabled, b"enabled\n").expect("enable");
+
+    fs::write(&plugin, "// an older version\n// MY EDIT\n").expect("edit");
+    assert_eq!(repair(), 0);
+    assert!(
+        fs::read_to_string(&plugin)
+            .expect("plugin")
+            .contains("MY EDIT")
+    );
+
+    adapter.install_plugin(&old).expect("install");
+    fs::remove_file(&paths.optimizer_enabled).expect("disable");
+    assert_eq!(repair(), 0);
+
+    fs::write(&paths.optimizer_enabled, b"enabled\n").expect("enable");
+    assert_eq!(repair(), 1);
+    assert!(
+        !fs::read_to_string(&plugin)
+            .expect("plugin")
+            .contains("an older version")
+    );
+    let kept = fs::read_dir(&paths.backups).expect("backups").any(|entry| {
+        fs::read_to_string(entry.expect("entry").path())
+            .is_ok_and(|text| text == "// an older version\n")
+    });
+    assert!(kept, "the replaced plugin is backed up");
+}

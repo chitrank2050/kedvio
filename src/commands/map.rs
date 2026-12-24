@@ -48,6 +48,8 @@ pub struct ModuleNode {
 pub struct ModuleGraph {
     /// Nodes ordered by decreasing PageRank, with path ties deterministic.
     pub modules: Vec<ModuleNode>,
+    /// Workspace-relative paths of source files left out for their size, credentials masked.
+    pub oversized: Vec<String>,
 }
 struct SourceModule {
     path: String,
@@ -76,9 +78,16 @@ pub fn build_graph(options: &MapOptions) -> Result<ModuleGraph, KedvioError> {
 /// Builds an import graph from already scoped records, without filesystem access.
 pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGraph, KedvioError> {
     let mut sources = Vec::new();
+    let mut oversized = Vec::new();
     for file in files {
         let language = SourceLanguage::from_path(Path::new(&file.rel_path));
-        if language == SourceLanguage::Generic || file.mode != pack::FileMode::Full {
+        if language == SourceLanguage::Generic {
+            continue;
+        }
+        if file.mode == pack::FileMode::Skipped {
+            oversized.push(pack::redact_credentials(&file.rel_path)?);
+        }
+        if file.mode != pack::FileMode::Full {
             continue;
         }
         let content = pack::redact_source_credentials(&file.content)?;
@@ -121,7 +130,7 @@ pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGra
         })
         .collect();
     modules.sort_by(|a, b| b.rank.total_cmp(&a.rank).then_with(|| a.path.cmp(&b.path)));
-    Ok(ModuleGraph { modules })
+    Ok(ModuleGraph { modules, oversized })
 }
 /// Produces a complete bounded digest; overflow errors are returned before any output.
 pub fn build_digest(options: &MapOptions) -> Result<String, KedvioError> {

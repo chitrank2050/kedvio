@@ -11,6 +11,9 @@ use std::{
     io::{Read, Write},
 };
 
+/// Largest record that is read back.
+const RECORD_LIMIT: u64 = 2 * 1024 * 1024;
+
 #[derive(Serialize, Deserialize)]
 struct Envelope {
     data: String,
@@ -123,10 +126,10 @@ impl Store {
         }
         let mut bytes = Vec::new();
         private::file(&dir, &name, OFlags::RDONLY)?
-            .take(2 * 1024 * 1024 + 1)
+            .take(RECORD_LIMIT + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| Error::Storage)?;
-        if bytes.len() > 2 * 1024 * 1024 {
+        if bytes.len() as u64 > RECORD_LIMIT {
             return Err(Error::InvalidPlan);
         }
         let envelope: Envelope = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidPlan)?;
@@ -155,6 +158,9 @@ impl Store {
             mac: hex::encode(mac.finalize().into_bytes()),
         };
         let bytes = serde_json::to_vec(&envelope).map_err(|_| Error::Storage)?;
+        if bucket == "plans" && bytes.len() as u64 > RECORD_LIMIT {
+            return Err(Error::PlanTooLarge);
+        }
         self.bytes(bucket, &format!("{id}.json"), &bytes)
     }
     pub fn bytes(&self, bucket: &str, name: &str, bytes: &[u8]) -> Result<(), Error> {
