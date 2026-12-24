@@ -9,9 +9,11 @@
 //! The hook never writes to stdout, so it cannot change what the client sees, and any
 //! malformed, oversized or unsupported payload is a silent no-op.
 
+mod measure;
+
 use super::{MetricEvent, MetricsLedger};
 use crate::core::paths::KedvioPaths;
-use serde_json::Value;
+use measure::Call;
 use std::io::Read;
 
 /// Largest hook payload read. Larger responses are skipped rather than partially measured.
@@ -50,17 +52,18 @@ pub fn read_event<R: Read>(
     if payload.len() > MAX_TOOL_CALL_PAYLOAD_BYTES {
         return None;
     }
-    let call: Value = serde_json::from_slice(&payload).ok()?;
-    let failed = match call.get("hook_event_name").and_then(Value::as_str)? {
-        "PostToolUse" => reported_error(call.get("tool_response")),
+    let call: Call = serde_json::from_slice(&payload).ok()?;
+    let response = call.tool_response;
+    let failed = match call.hook_event_name?.as_str() {
+        "PostToolUse" => response.as_ref().is_some_and(|r| r.reported_error),
         "PostToolUseFailure" => true,
         _ => return None,
     };
-    let (server, tool) = mcp_name(call.get("tool_name")?.as_str()?)?;
-    let bytes = if failed && call.get("tool_response").is_none() {
-        0
-    } else {
-        text_bytes(call.get("tool_response")?)
+    let (server, tool) = mcp_name(&call.tool_name?)?;
+    let bytes = match response {
+        Some(response) => response.text_bytes,
+        None if failed => 0,
+        None => return None,
     };
     Some(MetricEvent {
         timestamp: timestamp?,
@@ -73,7 +76,7 @@ pub fn read_event<R: Read>(
         measured_input_tokens: None,
         measured_output_tokens: None,
         failed_open: false,
-        duration_ms: call.get("duration_ms").and_then(Value::as_u64),
+        duration_ms: call.duration_ms,
         tool_failed: Some(failed),
     })
 }
@@ -113,50 +116,11 @@ fn label(name: &str) -> Option<String> {
     Some(text[start..].to_string())
 }
 
-/// Bytes of text the response adds to the conversation: a bare string, `text` in MCP text
-/// blocks, `resource.text` in embedded resources, or the serialized size of a structured result
-/// without content blocks. Image, audio and binary blocks count as zero: their size in tokens
-/// is not their encoded length.
-fn text_bytes(response: &Value) -> u64 {
-    match response {
-        Value::String(text) => text.len() as u64,
-        Value::Array(items) => items.iter().map(text_bytes).sum(),
-        Value::Object(fields) => {
-            if let Some(Value::String(text)) = fields.get("text") {
-                text.len() as u64
-            } else if let Some(content) = fields.get("content") {
-                text_bytes(content)
-            } else if let Some(resource) = fields.get("resource") {
-                resource
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .map_or(0, |text| text.len() as u64)
-            } else if fields.contains_key("type") {
-                // A content block of another kind: image, audio, resource link.
-                0
-            } else {
-                serde_json::to_vec(response).map_or(0, |encoded| encoded.len() as u64)
-            }
-        }
-        Value::Null => 0,
-        other => other.to_string().len() as u64,
-    }
-}
-
-/// MCP results flag tool-level errors with `isError` (`is_error` in some clients).
-fn reported_error(response: Option<&Value>) -> bool {
-    response
-        .and_then(Value::as_object)
-        .and_then(|fields| fields.get("isError").or_else(|| fields.get("is_error")))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn event(payload: Value) -> Option<MetricEvent> {
         read_event(
@@ -244,6 +208,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(recorded.input_bytes, 8);
+    }
+
+    #[test]
+    fn a_structured_result_counts_as_its_compact_json() {
+        for result in [
+            json!({"rows": [1, -2, 3.5, 1e300, null, true, false], "a\"b\n": "é\u{1}\\", "o": {}, "l": []}),
+            json!({"text": 5, "n": {"type": "x", "content": "y"}}),
+            json!([{"a": 1}, {"b": [[], {}]}]),
+        ] {
+            let expected: usize = match &result {
+                Value::Array(items) => items.iter().map(|item| item.to_string().len()).sum(),
+                other => other.to_string().len(),
+            };
+            let recorded = event(json!({"hook_event_name": "PostToolUse",
+                "tool_name": "mcp__a__b", "tool_response": result}))
+            .unwrap();
+            assert_eq!(recorded.input_bytes, expected as u64);
+        }
+        let empty = event(json!({"hook_event_name": "PostToolUse",
+            "tool_name": "mcp__a__b", "tool_response": null}));
+        assert_eq!(empty.unwrap().input_bytes, 0);
     }
 
     #[test]
