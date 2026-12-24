@@ -683,3 +683,80 @@ fn repair_leaves_an_opencode_plugin_that_changed_since_the_plan() {
     });
     assert!(kept, "the replaced plugin is backed up");
 }
+
+/// Replaces the hooks in settings with one the user wrote, on the event Kedvio's hook used.
+fn leave_only_a_user_hook(harness: &TestHarness) -> String {
+    let settings = r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-own-hook"}]}]}}"#;
+    fs::write(harness.settings_path(), settings).unwrap();
+    settings.into()
+}
+
+#[test]
+fn a_removed_hook_is_put_back_beside_the_users_own() {
+    use kedvio::clients::shell::ShellManager;
+    use kedvio::health::{doctor::diagnose, repair};
+    let harness = TestHarness::new();
+    let (paths, adapter) = (&harness.paths, &harness.adapter);
+    kedvio::commands::optimize::enable_with(paths, adapter, &harness.hook_spec).unwrap();
+    leave_only_a_user_hook(&harness);
+
+    let adapters: Vec<&dyn ClientAdapter> = vec![adapter];
+    let shell = ShellManager::with_targets(vec![]);
+    let planned = repair::plan_repairs(&diagnose(paths, &adapters, &shell).unwrap());
+    let planned = repair::scope_repairs(planned, Some("optimizer"));
+    assert_eq!(planned.len(), 1);
+    let fixed = repair::apply_repairs(paths, &planned, &adapters, &shell).unwrap();
+
+    let settings = fs::read_to_string(harness.settings_path()).unwrap();
+    assert!(settings.contains("optimize-hook"), "{settings}");
+    assert!(settings.contains("my-own-hook"), "{settings}");
+    assert_eq!(fixed, 1);
+    let after = diagnose(paths, &adapters, &shell).unwrap();
+    assert!(
+        after
+            .issues
+            .iter()
+            .all(|issue| issue.tool_id != "optimizer")
+    );
+}
+
+#[test]
+fn repair_does_not_count_a_hook_the_user_edited() {
+    use kedvio::clients::shell::ShellManager;
+    use kedvio::health::repair::{RepairAction, apply_repairs};
+    let harness = TestHarness::new();
+    let (paths, adapter) = (&harness.paths, &harness.adapter);
+    kedvio::commands::optimize::enable_with(paths, adapter, &harness.hook_spec).unwrap();
+    let edited = fs::read_to_string(harness.settings_path())
+        .unwrap()
+        .replace("\"Bash\"", "\"Bash|Task\"");
+    fs::write(harness.settings_path(), &edited).unwrap();
+
+    // The edit happened after the repair was planned.
+    let action = RepairAction {
+        tool_id: "optimizer".into(),
+        component: "claude_hook".into(),
+        description: String::new(),
+    };
+    let shell = ShellManager::with_targets(vec![]);
+    let fixed = apply_repairs(paths, &[action], &[adapter], &shell).unwrap();
+
+    assert_eq!(fixed, 0);
+    assert_eq!(fs::read_to_string(harness.settings_path()).unwrap(), edited);
+}
+
+#[test]
+fn uninstall_finishes_when_the_hook_is_already_gone() {
+    let harness = TestHarness::new();
+    kedvio::commands::optimize::enable_with(&harness.paths, &harness.adapter, &harness.hook_spec)
+        .unwrap();
+    let settings = leave_only_a_user_hook(&harness);
+
+    kedvio::commands::optimize::uninstall(&harness.paths, &[&harness.adapter]).unwrap();
+
+    assert!(!harness.optimizer_receipt().exists());
+    assert_eq!(
+        fs::read_to_string(harness.settings_path()).unwrap(),
+        settings
+    );
+}

@@ -368,6 +368,10 @@ impl ClientAdapter for CodexAdapter {
         crate::config::hooks::mutate(&self.hook_file(hook), hook, false)
     }
 
+    fn hook_state(&self, hook: &HookSpec) -> Result<crate::config::hooks::HookState, KedvioError> {
+        crate::config::hooks::state(&self.hook_file(hook))
+    }
+
     fn instructions_file_path(&self) -> Option<PathBuf> {
         Some(self.instructions_path())
     }

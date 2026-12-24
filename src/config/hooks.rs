@@ -37,16 +37,7 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
             file.client, hook.event
         )));
     }
-    let receipt = json::read_json(&file.receipt)?.map(|(value, _)| {
-        if value.get("entry").is_some() {
-            (
-                value["event"].as_str().unwrap_or("PreToolUse").to_string(),
-                value["entry"].clone(),
-            )
-        } else {
-            ("PreToolUse".to_string(), value)
-        }
-    });
+    let receipt = recorded(file)?;
     if !install && !file.path.exists() {
         if file.receipt.exists() {
             std::fs::remove_file(&file.receipt)?;
@@ -60,6 +51,9 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
     let desired = json!({"matcher": hook.matcher, "hooks": [command_hook]});
     for _ in 0..3 {
         let (mut settings, indent) = json::read_json(&file.path)?.unwrap_or((json!({}), 2));
+        let found = receipt
+            .as_ref()
+            .map(|(event, entry)| compare(&settings, event, entry));
         let obj = settings.as_object_mut().ok_or_else(|| {
             KedvioError::InvalidConfig(format!("{} hooks file must be an object", file.client))
         })?;
@@ -72,8 +66,14 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
         })?;
         if let Some((old_event, old_entry)) = &receipt {
             if !remove_entry(hooks, old_event, old_entry) {
-                // A removed or customized registration no longer belongs to us.
-                return Ok(());
+                if found == Some(HookState::Customized) {
+                    // An edited entry belongs to the user.
+                    return Ok(());
+                }
+                if !install {
+                    std::fs::remove_file(&file.receipt)?;
+                    return Ok(());
+                }
             }
         }
         if install {
@@ -112,22 +112,92 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
     })
 }
 
+/// How a client's hooks file compares with the entry in Kedvio's receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookState {
+    /// Kedvio has no receipt for the hook.
+    NotInstalled,
+    /// The file holds exactly the entry Kedvio wrote.
+    Registered,
+    /// The entry is gone.
+    Missing,
+    /// The user edited the entry.
+    Customized,
+}
+
+/// Compares `file` with its receipt.
+///
+/// # Errors
+/// Fails when either file cannot be read or parsed.
+pub fn state(file: &HookFile<'_>) -> Result<HookState, KedvioError> {
+    let Some((event, entry)) = recorded(file)? else {
+        return Ok(HookState::NotInstalled);
+    };
+    let settings = json::read_json(&file.path)?.map_or(Value::Null, |(value, _)| value);
+    Ok(compare(&settings, &event, &entry))
+}
+
+fn compare(settings: &Value, event: &str, entry: &Value) -> HookState {
+    let entries = settings["hooks"][event]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    if entries.contains(entry) {
+        HookState::Registered
+    } else if entries.iter().any(|other| is_edit(other, entry)) {
+        HookState::Customized
+    } else {
+        HookState::Missing
+    }
+}
+
 /// Whether `file` currently holds exactly the entry recorded in its receipt.
 pub fn registered(file: &HookFile<'_>) -> bool {
-    let Ok(Some((receipt, _))) = json::read_json(&file.receipt) else {
-        return false;
-    };
-    let (Some(event), Some(entry)) = (receipt["event"].as_str(), receipt.get("entry")) else {
-        return false;
-    };
-    let Ok(Some((settings, _))) = json::read_json(&file.path) else {
-        return false;
-    };
-    settings
-        .get("hooks")
-        .and_then(|hooks| hooks.get(event))
-        .and_then(Value::as_array)
-        .is_some_and(|entries| entries.contains(entry))
+    matches!(state(file), Ok(HookState::Registered))
+}
+
+/// The event and entry in Kedvio's receipt. Older receipts hold only a `PreToolUse` entry.
+fn recorded(file: &HookFile<'_>) -> Result<Option<(String, Value)>, KedvioError> {
+    Ok(json::read_json(&file.receipt)?.map(|(value, _)| {
+        if value.get("entry").is_some() {
+            (
+                value["event"].as_str().unwrap_or("PreToolUse").to_string(),
+                value["entry"].clone(),
+            )
+        } else {
+            ("PreToolUse".to_string(), value)
+        }
+    }))
+}
+
+/// What identifies each hook command Kedvio writes, whatever wraps it.
+const COMMANDS: [&str; 4] = [
+    "optimize-hook",
+    "tool-call-hook",
+    "rtk-bash-filter.sh",
+    "markitdown-pretooluse.sh",
+];
+
+/// Whether `other` is Kedvio's `entry` after an edit, rather than a hook of the user's own.
+fn is_edit(other: &Value, entry: &Value) -> bool {
+    let ours = &entry["hooks"][0];
+    let command = ours["command"].as_str().unwrap_or_default();
+    let mark = COMMANDS
+        .into_iter()
+        .find(|mark| command.contains(mark))
+        .unwrap_or(command);
+    let hooks = other["hooks"].as_array().map_or(&[][..], Vec::as_slice);
+    hooks.iter().any(|hook| {
+        // With the command replaced, only an otherwise equal entry with a time limit is
+        // recognisable: without one it looks like any hook for the same tool.
+        let replaced = || {
+            let mut hook = hook.clone();
+            hook["command"] = ours["command"].clone();
+            ours.get("timeout").is_some() && other["matcher"] == entry["matcher"] && hook == *ours
+        };
+        hook["command"]
+            .as_str()
+            .is_some_and(|command| command.contains(mark) || replaced())
+    })
 }
 
 fn remove_entry(hooks: &mut Map<String, Value>, event: &str, entry: &Value) -> bool {

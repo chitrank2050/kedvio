@@ -21,6 +21,7 @@ pub use detection::detect_all_clients;
 pub use opencode::OpenCodeAdapter;
 pub use shell::ShellManager;
 
+use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 
 /// Normalizes a client identifier string for consistent comparison.
@@ -304,6 +305,11 @@ pub trait ClientAdapter {
 
     /// Remove a previously installed hook.
     fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError>;
+
+    /// Compare a hook in the client's settings with what Kedvio recorded writing there.
+    fn hook_state(&self, _hook: &HookSpec) -> Result<HookState, KedvioError> {
+        Ok(HookState::NotInstalled)
+    }
 
     /// Write a fenced managed block into the client's instructions file.
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError>;

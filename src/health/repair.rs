@@ -9,9 +9,10 @@ use tracing::info;
 
 use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
-use crate::clients::ClientAdapter;
 use crate::clients::shell::ShellManager;
+use crate::clients::{ClientAdapter, HookSpec};
 use crate::commands::rollback::{installed_receipt, list_versions};
+use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::doctor::DoctorReport;
@@ -73,6 +74,23 @@ pub fn scope_repairs(actions: Vec<RepairAction>, tool_id: Option<&str>) -> Vec<R
             .collect(),
         None => actions,
     }
+}
+
+/// Puts a hook back, reporting whether the client now has it. A hook the user edited stays theirs.
+pub(crate) fn restore_hook(
+    adapter: &dyn ClientAdapter,
+    hook: &HookSpec,
+) -> Result<bool, KedvioError> {
+    adapter.install_hook(hook)?;
+    let restored = adapter.hook_state(hook)? == HookState::Registered;
+    if !restored {
+        eprintln!(
+            "  ⚠ [{}] The hook in {} has changed since, so it was left alone",
+            hook.id,
+            adapter.name()
+        );
+    }
+    Ok(restored)
 }
 
 /// Counts a restored RTK client file, reporting a failure without stopping the other repairs.
@@ -155,8 +173,7 @@ pub fn apply_repairs(
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
                         if let Ok(hook) = crate::commands::optimize::optimizer_hook_spec_for(paths)
                         {
-                            adapter.install_hook(&hook)?;
-                            fixed_count += 1;
+                            fixed_count += usize::from(restore_hook(*adapter, &hook)?);
                         }
                     }
                 }

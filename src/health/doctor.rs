@@ -12,6 +12,7 @@ use crate::clients::{ClientAdapter, PluginState};
 use crate::commands::rollback::{
     current_version, installed_receipt, program_missing, update_unfinished,
 };
+use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
@@ -597,39 +598,15 @@ pub fn diagnose(
     if optimizer_enabled {
         if claude_receipt.exists() {
             if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
-                if let Ok(receipt_content) = fs::read_to_string(&claude_receipt) {
-                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&receipt_content)
-                    {
-                        let desired = parsed.get("entry");
-                        let settings_path = adapter.managed_files().into_iter().nth(1);
-                        if let Some(path) = settings_path {
-                            if let Ok(Some((settings, _))) = crate::config::json::read_json(&path) {
-                                let has_hook = settings
-                                    .get("hooks")
-                                    .and_then(|h| h.get("PostToolUse"))
-                                    .and_then(|arr| arr.as_array())
-                                    .map(|entries| {
-                                        entries.iter().any(|entry| {
-                                            desired.is_some_and(|d| entry == d)
-                                                || entry
-                                                    .to_string()
-                                                    .contains("kedvio-output-optimizer")
-                                                || entry.to_string().contains("optimize-hook")
-                                        })
-                                    })
-                                    .unwrap_or(false);
-                                if !has_hook {
-                                    issues.push(DriftIssue::new(
-                                        "optimizer",
-                                        "claude_hook",
-                                        DriftKind::Missing,
-                                        "Optimizer is enabled but Claude Code hook is missing from settings",
-                                        true,
-                                    ));
-                                }
-                            }
-                        }
-                    }
+                let hook = crate::commands::optimize::optimizer_hook_spec_for(paths)?;
+                if matches!(adapter.hook_state(&hook), Ok(HookState::Missing)) {
+                    issues.push(DriftIssue::new(
+                        "optimizer",
+                        "claude_hook",
+                        DriftKind::Missing,
+                        "Optimizer is enabled but Claude Code hook is missing from settings",
+                        true,
+                    ));
                 }
             }
         }

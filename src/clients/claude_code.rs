@@ -341,6 +341,10 @@ impl ClientAdapter for ClaudeCodeAdapter {
         self.mutate_hook(hook, false)
     }
 
+    fn hook_state(&self, hook: &HookSpec) -> Result<crate::config::hooks::HookState, KedvioError> {
+        crate::config::hooks::state(&self.hook_file(hook))
+    }
+
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
         let path = self.instructions_path();
         let existing = std::fs::read_to_string(&path).unwrap_or_default();
