@@ -194,6 +194,13 @@ pub fn run_with_adapters_and_target(
         }
     }
 
+    // Servers added with `mcp connect`, while the receipts that prove Kedvio wrote them exist.
+    #[cfg(unix)]
+    for (client, error) in crate::commands::mcp::scoped::disconnect_owned(paths) {
+        failed_tools.insert(format!("{client}_editor_kedvio"));
+        cleanup_errors.push((format!("{client} MCP server"), error));
+    }
+
     // 5. Remove shell profile managed blocks
     if let Err(e) = shell_manager.remove_all_managed_blocks() {
         failed_tools.insert("shell_profiles".to_string());
@@ -224,7 +231,7 @@ pub fn run_with_adapters_and_target(
             if tool == "optimizer" {
                 name == "claude_code_hook_kedvio-output-optimizer.json"
             } else {
-                name.starts_with(&format!("{tool}-"))
+                name.starts_with(&format!("{tool}-")) || name.starts_with(&format!("{tool}."))
             }
         });
         !needed && is_receipt(name)
