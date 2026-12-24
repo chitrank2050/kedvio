@@ -118,11 +118,7 @@ fn confirm_action(yes: bool, prompt: &str, is_interactive: bool) -> Result<bool,
             "metrics change requires confirmation; pass --yes in non-interactive use".into(),
         ));
     }
-    dialoguer::Confirm::new()
-        .with_prompt(prompt)
-        .default(false)
-        .interact()
-        .map_err(|error| KedvioError::Other(format!("metrics confirmation failed: {error}")))
+    crate::commands::prompt::confirm(prompt, false)
 }
 
 /// Records one aggregate event for a managed hook.

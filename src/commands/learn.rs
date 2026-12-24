@@ -513,14 +513,10 @@ pub fn run(
 
     // 6. Interactive confirmation if not -y
     if !yes {
-        let confirmed = dialoguer::Confirm::new()
-            .with_prompt(format!(
-                "Append synthesized guideline(s) to '{}'?",
-                target_path.display()
-            ))
-            .default(true)
-            .interact()
-            .map_err(|e| KedvioError::Other(format!("Confirmation prompt failed: {e}")))?;
+        let confirmed = crate::commands::prompt::confirm(
+            &format!("Add these guidelines to '{}'?", target_path.display()),
+            true,
+        )?;
 
         if !confirmed {
             println!("Aborted; no changes made.");

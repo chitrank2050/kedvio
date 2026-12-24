@@ -262,15 +262,25 @@ esac
     .unwrap();
     fs::set_permissions(bin.join("claude"), fs::Permissions::from_mode(0o755)).unwrap();
 
-    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
-        .args(["repair", "--tool", "ponytail", "--yes"])
-        .env("HOME", home)
-        .env("KEDVIO_ROOT", &paths.root)
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .env_remove("CLAUDE_CONFIG_DIR")
-        .env_remove("CODEX_HOME")
-        .output()
-        .unwrap();
+    let repair = |confirmation: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["repair", "--tool", "ponytail"])
+            .args(confirmation)
+            .env("HOME", home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("CODEX_HOME")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap()
+    };
+    let unanswered = repair(&[]);
+    assert!(!unanswered.status.success(), "{unanswered:?}");
+    assert!(String::from_utf8_lossy(&unanswered.stderr).contains("--yes"));
+    assert!(!home.join(".claude/settings.json").exists());
+
+    let output = repair(&["--yes"]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(
         text.contains("Successfully applied 1 repair(s)."),

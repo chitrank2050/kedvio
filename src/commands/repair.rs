@@ -1,6 +1,5 @@
 //! Repair command: automatically fixes drifted components, missing symlinks, and deleted configs.
 
-use std::io::{self, Write};
 use std::path::PathBuf;
 
 use crate::clients::shell::ShellManager;
@@ -98,19 +97,8 @@ pub fn run_scoped(
     }
 
     if !yes {
-        print!("Apply repairs? [Y/n] ");
-        io::stdout()
-            .flush()
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let mut input = String::new();
-        io::stdin()
-            .read_line(&mut input)
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let trimmed = input.trim();
-        if trimmed.eq_ignore_ascii_case("n") || trimmed.eq_ignore_ascii_case("no") {
-            println!("Repair cancelled by user.");
+        if !crate::commands::prompt::confirm("Apply these repairs?", true)? {
+            println!("No repairs were made.");
             return Ok(());
         }
         println!();

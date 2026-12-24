@@ -56,7 +56,7 @@ kedvio doctor
 
 Restores missing symlinks, repairs supported configuration drift, and repairs damaged tool installations back to catalog state. Managed hook scripts (RTK, MarkItDown) written by an older Kedvio are regenerated from the current CLI. Repair does not guarantee prompt-cache ordering or provider cache hits.
 
-- `--yes`, `-y`: Automatically apply all repairs without interactive prompts.
+- `--yes`, `-y`: Automatically apply all repairs without interactive prompts. Needed when there is no terminal; without it, repair stops and changes nothing.
 - `--dry-run`: Preview repair steps without applying repairs.
 - `--tool <id>`: Repair only this tool. Other tools, including MCP registrations you removed on purpose, are left untouched.
 

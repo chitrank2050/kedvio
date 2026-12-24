@@ -1,13 +1,13 @@
 //! Uninstall command: cleanly and idempotently removes all Kedvio-managed components.
 
 use std::fs;
-use std::io::{self, Write};
 use std::path::PathBuf;
 
 use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
+use crate::commands::prompt;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
@@ -129,37 +129,19 @@ pub fn run_with_adapters_and_target(
     let mut remove_binary = purge || purge_target.is_some();
 
     if !yes {
-        print!("Are you sure you want to uninstall Kedvio and all managed tools? [y/N] ");
-        io::stdout()
-            .flush()
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let mut input = String::new();
-        io::stdin()
-            .read_line(&mut input)
-            .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-        let trimmed = input.trim();
-        if !trimmed.eq_ignore_ascii_case("y") && !trimmed.eq_ignore_ascii_case("yes") {
-            println!("Uninstall cancelled.");
+        if !prompt::confirm(
+            if keep_cache {
+                "Uninstall Kedvio and every tool it installed?"
+            } else {
+                "Uninstall Kedvio and every tool it installed? This also deletes its history."
+            },
+            false,
+        )? {
+            println!("Nothing was removed.");
             return Ok(());
         }
-
-        if !purge && purge_target.is_none() {
-            print!("Also remove the kedvio CLI binary from disk? [y/N] ");
-            io::stdout()
-                .flush()
-                .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-            let mut bin_input = String::new();
-            io::stdin()
-                .read_line(&mut bin_input)
-                .map_err(|e| KedvioError::Other(format!("I/O error: {e}")))?;
-
-            let bin_trimmed = bin_input.trim();
-            if bin_trimmed.eq_ignore_ascii_case("y") || bin_trimmed.eq_ignore_ascii_case("yes") {
-                remove_binary = true;
-            }
+        if !remove_binary {
+            remove_binary = prompt::confirm("Also delete the kedvio command itself?", false)?;
         }
     }
 
