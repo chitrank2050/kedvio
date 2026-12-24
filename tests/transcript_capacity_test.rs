@@ -232,3 +232,34 @@ fn a_copied_response_whose_records_cross_a_fold_edge_counts_once() {
     assert_eq!(report.accepted, 21_000);
     assert_eq!(report.counts.input, Some(sum(0..21_000)));
 }
+
+#[test]
+fn importing_long_history_reads_the_oldest_sessions_first() {
+    let (_temp, paths, root) = setup();
+    // Sixty sessions of 1,000, one after another, whose names say nothing about their age.
+    for n in 0..60u64 {
+        let path = root.join(format!("{:02}.jsonl", n * 37 % 60));
+        fs::write(&path, file(n * 1_000..(n + 1) * 1_000)).unwrap();
+        let ended =
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_767_225_600 + n * 60_000);
+        let opened = fs::File::options().write(true).open(&path).unwrap();
+        opened.set_modified(ended).unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 60_000);
+    assert_eq!(report.counts.input, Some(sum(0..60_000)));
+}
+
+#[test]
+fn files_beside_the_transcripts_do_not_use_up_the_entry_limit() {
+    let (_temp, paths, root) = setup();
+    fs::write(root.join("a.jsonl"), file(0..3)).unwrap();
+    let results = root.join("tool-results");
+    fs::create_dir(&results).unwrap();
+    for i in 0..5_000 {
+        fs::write(results.join(format!("{i}.txt")), "").unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    assert_eq!(drain(&paths, &root).accepted, 3);
+}

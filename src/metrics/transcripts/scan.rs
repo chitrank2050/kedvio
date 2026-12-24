@@ -11,7 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_ENTRIES: usize = 4096;
+/// Entries of any kind looked at. Claude Code keeps many tool results beside each transcript.
+const MAX_ENTRIES: usize = 65_536;
 const FILES_PER_REFRESH: usize = 4;
 const MAX_RECORD: usize = 1024 * 1024;
 /// Most bytes and records read past one source's checkpoint in a single visit.
@@ -93,7 +94,9 @@ impl Root {
                     }
                     fs::FileType::RegularFile => {
                         if child.extension().is_some_and(|e| e == "jsonl") {
-                            found.push(child);
+                            let modified = fs::statat(&dir, &name, fs::AtFlags::SYMLINK_NOFOLLOW)
+                                .map_or(0, |stat| stat.st_mtime);
+                            found.push((modified, child));
                             if found.len() > MAX_SOURCES {
                                 return Err(Error::Capacity);
                             }
@@ -103,8 +106,10 @@ impl Root {
                 }
             }
         }
+        // Oldest first. Folding makes room by closing the oldest time span, and responses read
+        // later from inside a closed span are skipped.
         found.sort();
-        Ok((found, skipped))
+        Ok((found.into_iter().map(|(_, path)| path).collect(), skipped))
     }
 }
 fn hash(key: &str, bytes: &[u8]) -> Result<String, Error> {
