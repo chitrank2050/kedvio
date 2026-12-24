@@ -1,16 +1,12 @@
 //! Offline aggregate savings reporting.
 
-use std::io::Read;
-#[cfg(unix)]
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::core::bounded_output::output_within;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::metrics::{MetricEvent, MetricsLedger};
@@ -413,53 +409,8 @@ pub(crate) fn run_rtk_command(
     if let Some(database) = database {
         command.env("RTK_DB_PATH", database);
     }
-    command
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(unix)]
-    command.process_group(0);
-    let mut child = command.spawn().ok()?;
-    let process_group_id = child.id();
-    let Some(stdout) = child.stdout.take() else {
-        stop_rtk_process(&mut child, process_group_id);
-        return None;
-    };
-    let (sender, receiver) = mpsc::sync_channel(1);
-    let _reader = thread::spawn(move || {
-        let mut limited = stdout.take(RTK_OUTPUT_LIMIT + 1);
-        let mut bytes = Vec::new();
-        let result = limited.read_to_end(&mut bytes).map(|_| bytes);
-        let _ = sender.send(result);
-    });
-    let deadline = Instant::now() + RTK_COMMAND_TIMEOUT;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                let Ok(Ok(output)) = receiver.recv_timeout(remaining) else {
-                    stop_rtk_process(&mut child, process_group_id);
-                    return None;
-                };
-                if !status.success() || output.len() as u64 > RTK_OUTPUT_LIMIT {
-                    return None;
-                }
-                return Some(output);
-            }
-            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
-            Ok(None) | Err(_) => {
-                stop_rtk_process(&mut child, process_group_id);
-                return None;
-            }
-        }
-    }
-}
-
-fn stop_rtk_process(child: &mut Child, process_group_id: u32) {
-    #[cfg(unix)]
-    crate::core::process_group::kill(process_group_id);
-    let _ = child.kill();
-    let _ = child.wait();
+    command.args(args);
+    output_within(&mut command, RTK_COMMAND_TIMEOUT, RTK_OUTPUT_LIMIT)
 }
 
 fn load_report_ledger(path: &std::path::Path) -> (SavingsLedgerStatus, MetricsLedger) {
