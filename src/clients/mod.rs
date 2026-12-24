@@ -34,6 +34,11 @@ pub fn normalize_client_id(id: &str) -> String {
     }
 }
 
+/// "RTK (Rust Token Killer)" is just RTK in text output.
+pub(crate) fn short_name(name: &str) -> &str {
+    name.split(" (").next().unwrap_or(name)
+}
+
 /// Client IDs as the names people know, for text output.
 pub(crate) fn display_names(ids: &[String]) -> String {
     let names: Vec<_> = ids

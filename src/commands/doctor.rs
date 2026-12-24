@@ -117,6 +117,12 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
             .find(|tool| tool.id == id)
             .map_or_else(|| id.to_string(), |tool| tool.name.clone()),
     };
+    // Repair has nothing to link to until the files are back.
+    let lost: Vec<_> = issues
+        .iter()
+        .filter(|issue| issue.component == "version_dir")
+        .map(|issue| issue.tool_id.clone())
+        .collect();
     println!("Issues:");
     if issues.is_empty() {
         println!("  ✓ No issues found.");
@@ -140,6 +146,10 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
                     );
                     if issue.component == "store" {
                         println!("      Delete them: kedvio repair --tool artifacts");
+                    } else if issue.component == "version_dir" {
+                        println!("      Reinstall it: kedvio update {}", issue.tool_id);
+                    } else if issue.component == "version" || lost.contains(&issue.tool_id) {
+                        // The command is already named, in the description or beside the lost files.
                     } else if issue.repairable {
                         println!("      Fix: kedvio repair --tool {}", issue.tool_id);
                     } else {

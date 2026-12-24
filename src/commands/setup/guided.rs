@@ -114,16 +114,14 @@ fn review(plan: &SetupPlan) -> String {
 }
 
 pub(super) fn confirm(plan: &SetupPlan) -> Result<bool, KedvioError> {
-    if plan.is_empty() {
-        return Ok(true);
-    }
-    cliclack::note("Kedvio will install", review(plan))?;
-    Ok(prompt(
-        cliclack::confirm("Install these and update your agents' settings?")
-            .initial_value(false)
-            .interact(),
-    )?
-    .unwrap_or(false))
+    // Nothing to download still means settings to change, so it still needs a yes.
+    let question = if plan.is_empty() {
+        "Everything is already installed. Update your agents' and Kedvio's settings to match?"
+    } else {
+        cliclack::note("Kedvio will install", review(plan))?;
+        "Install these and update your agents' settings?"
+    };
+    Ok(prompt(cliclack::confirm(question).initial_value(false).interact())?.unwrap_or(false))
 }
 
 pub(super) fn finished(plan: &SetupPlan, seconds: f64) -> Result<(), KedvioError> {

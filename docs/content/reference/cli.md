@@ -78,10 +78,10 @@ kedvio inspect --json
 
 Lists installed catalogue tools and the clients each one is configured for. For MCP servers on Claude Code and Codex, each client is shown as one of:
 
-- **clients**: registered and active.
-- **disabled**: you ran `kedvio mcp disable` for that client.
-- **registration missing**: the entry is gone without a recorded disablement. Run `kedvio doctor` to review it.
-- **config unreadable**: the client configuration or disablement record could not be read. The rest of the report is still shown.
+- **on in**: registered and active.
+- **off in**: you ran `kedvio mcp disable` for that client.
+- **missing from**: the entry is gone without a recorded disablement. Run `kedvio doctor` to review it.
+- **settings unreadable for**: the client configuration or disablement record could not be read. The rest of the report is still shown.
 
 A tool disabled for every client is marked `○`; one with a missing registration or unreadable config is marked `!`. `--json` reports the same lists as `configured_clients`, `disabled_clients`, `unregistered_clients` and `unreadable_clients`, with `status` set to `ok`, `disabled`, `degraded` or `missing`.
 
@@ -100,7 +100,7 @@ kedvio clients
 
 ### `kedvio tools`
 
-Lists catalogue tools and pinned versions. Use `--json` for descriptions, client support, and the version selected by each managed installation (or `null` if no version is selected). This works offline and does not check upstream releases or verify installation health.
+Lists the tools Kedvio can install, with their pinned versions and what each one does. Use `--json` for client support and the version selected by each managed installation (or `null` if no version is selected). This works offline and does not check upstream releases or verify installation health.
 
 ```bash
 kedvio tools

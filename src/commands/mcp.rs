@@ -309,24 +309,39 @@ fn list_mcp_servers(
         return Ok(());
     }
 
-    println!("Managed MCP Servers:");
-    println!(
-        "  {:<14} {:<18} {:<14} Description",
-        "Client", "Tool", "Status"
-    );
-    println!(
-        "  {:<14} {:<18} {:<14} -----------",
-        "------", "----", "------"
-    );
-
-    for item in &items {
-        println!(
-            "  {:<14} {:<18} {:<14} {}",
-            item.client_name, item.tool, item.status, item.tool_name
-        );
-    }
-
+    print!("{}", render(&items));
     Ok(())
+}
+
+fn render(items: &[McpStatusItem]) -> String {
+    let rows: Vec<_> = items
+        .iter()
+        .map(|item| {
+            let client = match item.client.as_str() {
+                id @ ("claude" | "claude_code" | "codex" | "opencode") => {
+                    crate::clients::display_names(&[id.to_string()])
+                }
+                _ => item.client_name.clone(),
+            };
+            let (marker, state) = match item.status.as_str() {
+                "active" | "configured" => ("✓", "on".to_string()),
+                "disabled" => ("○", "off".to_string()),
+                "not_installed" => ("•", "not installed".to_string()),
+                other => ("!", other.replace('_', " ")),
+            };
+            let tool = crate::clients::short_name(&item.tool_name);
+            (marker, client, tool, state)
+        })
+        .collect();
+    let clients = rows.iter().map(|row| row.1.len()).max().unwrap_or(0);
+    let tools = rows.iter().map(|row| row.2.len()).max().unwrap_or(0);
+    let mut text = String::from("MCP servers Kedvio manages\n\n");
+    for (marker, client, tool, state) in &rows {
+        text.push_str(&format!(
+            "  {marker} {client:<clients$}  {tool:<tools$}  {state}\n"
+        ));
+    }
+    text
 }
 
 /// Returns a catalogue MCP server's state for one client: `active`, `disabled`,
@@ -665,4 +680,36 @@ fn configuration_compaction(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::{McpStatusItem, render};
+
+    #[test]
+    fn only_real_problems_are_marked_as_problems() {
+        let item = |client: &str, name: &str, tool: &str, status: &str| McpStatusItem {
+            client: client.into(),
+            client_name: name.into(),
+            tool: tool.to_lowercase(),
+            tool_name: tool.into(),
+            status: status.into(),
+        };
+        let text = render(&[
+            item("claude_code", "Claude Code CLI", "Serena", "active"),
+            item("codex", "Codex CLI", "Serena", "not_installed"),
+            item("codex", "Codex CLI", "Scoped Kedvio (x)", "configured"),
+            item("claude_desktop", "Claude Desktop", "Serena", "missing"),
+        ]);
+        let rows: Vec<_> = text.lines().skip(2).collect();
+        assert_eq!(
+            rows,
+            [
+                "  ✓ Claude Code     Serena         on",
+                "  • Codex           Serena         not installed",
+                "  ✓ Codex           Scoped Kedvio  on",
+                "  ! Claude Desktop  Serena         missing",
+            ]
+        );
+    }
 }

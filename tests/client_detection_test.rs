@@ -66,9 +66,9 @@ fn clients_command_detects_versions_from_isolated_fake_client_binaries() {
 
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("Claude Code CLI (v2.1.267)"), "{stdout}");
-    assert!(stdout.contains("Codex CLI (v0.155.1)"), "{stdout}");
-    assert!(stdout.contains("OpenCode CLI (v1.18.31)"), "{stdout}");
+    assert!(stdout.contains("Claude Code  2.1.267"), "{stdout}");
+    assert!(stdout.contains("Codex        0.155.1"), "{stdout}");
+    assert!(stdout.contains("OpenCode     1.18.31"), "{stdout}");
 }
 
 /// Each known client id, if detected, reports a non-empty version.

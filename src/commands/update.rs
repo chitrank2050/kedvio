@@ -82,10 +82,19 @@ pub async fn check_self_update() -> Result<Option<(String, String)>, KedvioError
     }
 }
 
-/// Whether `tool_id` is not at `pinned` yet, or its last update did not finish.
+/// Whether `tool_id` is not at `pinned` yet, its files are gone, or its last update did not finish.
 fn needs_update(paths: &KedvioPaths, tool_id: &str, pinned: &str) -> Result<bool, KedvioError> {
     let active = crate::commands::rollback::current_version(paths, tool_id)?;
+    // Ponytail lives in the agents' plugin folders, not here.
+    let files_gone = tool_id != "ponytail"
+        && !paths
+            .tools
+            .join(tool_id)
+            .join("versions")
+            .join(pinned)
+            .exists();
     Ok(active.as_deref() != Some(pinned)
+        || files_gone
         || crate::commands::rollback::update_unfinished(paths, tool_id, pinned))
 }
 

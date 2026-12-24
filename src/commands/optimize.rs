@@ -73,15 +73,15 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 println!(
                     "Artifacts have no automatic expiry; explicit prune or repair cleanup may remove them."
                 );
-                println!("Disable it at any time with `kedvio optimize disable`.");
+                println!("Turn it off with `kedvio optimize disable --client claude`.");
             } else if client.eq_ignore_ascii_case("opencode") {
                 enable_opencode(paths)?;
                 println!("Experimental OpenCode tool output optimization plugin enabled.");
-                println!("Disable it at any time with `kedvio optimize disable`.");
+                println!("Turn it off with `kedvio optimize disable --client opencode`.");
             } else if client.eq_ignore_ascii_case("codex") {
                 enable_codex(paths)?;
                 println!("Codex proactive optimization enabled (AGENTS.md steering + RTK).");
-                println!("Disable it at any time with `kedvio optimize disable`.");
+                println!("Turn it off with `kedvio optimize disable --client codex`.");
             } else {
                 return Err(KedvioError::Other(
                     "the optimizer supports --client claude, --client opencode, or --client codex"
@@ -95,15 +95,16 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                     KedvioError::Other("could not resolve user home directory".into())
                 })?;
                 crate::management::optimizer::disable_client(paths, home.home_dir(), &client)?;
-                println!("Selected {client} optimizer configuration disabled.");
+                println!(
+                    "Output optimization is off for {}.",
+                    crate::clients::display_names(&[crate::clients::normalize_client_id(&client)])
+                );
             } else {
                 let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
                 disable(paths)?;
-                println!("Output optimizer disabled.");
+                println!("Output optimization is off for every agent.");
             }
-            println!(
-                "Existing artifacts are preserved; disabling optimization does not delete them."
-            );
+            println!("Outputs saved so far are kept.");
         }
     }
     Ok(())

@@ -143,7 +143,7 @@ fn metadata_selection(metadata: &Metadata) -> Result<(String, Option<u64>), Erro
     // A genuine older release passes every checksum, so its version has to be checked too.
     let running =
         semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|_| Error::InvalidRelease)?;
-    if version < running {
+    if version.cmp_precedence(&running).is_lt() {
         return Err(Error::OlderRelease);
     }
     let archives: Vec<_> = metadata

@@ -33,7 +33,7 @@ pub enum Error {
     #[error("MCP tool busy; retry after the active call completes")]
     Busy,
     /// Work was explicitly cancelled, timed out or lost its parent session.
-    #[error("MCP tool cancelled or timed out")]
+    #[error("MCP tool cancelled or timed out; a narrower path takes less time")]
     Cancelled,
     /// A controlled service/worker operation failed.
     #[error("MCP service unavailable")]

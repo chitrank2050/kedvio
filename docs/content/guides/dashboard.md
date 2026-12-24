@@ -4,7 +4,7 @@ description: "Interactive Context Savings Dashboard usage, behavior and limits f
 slug: "guides/dashboard"
 ---
 
-Kedvio features an interactive terminal dashboard (TUI) built with Rust and Ratatui that shows recorded byte reductions, estimated token/cost reductions, and tool compression rates while its terminal process is running. Displayed costs are estimates; the dashboard does not cause provider savings.
+Kedvio features an interactive terminal dashboard (TUI) built with Rust and Ratatui that shows recorded byte reductions, estimated token reductions with their list price, and tool compression rates while its terminal process is running. Displayed costs are estimates; the dashboard does not cause provider savings.
 
 ---
 
@@ -53,6 +53,6 @@ The tool filter cycles back to All. Overview always shows overall totals. RTK su
 By default, that price is calculated at **$3.00 per 1M tokens** as a configurable estimate, not verified current provider pricing. You can specify a custom rate to reflect your model tier (e.g., Opus at $15/1M or local models at $0/1M):
 
 ```bash
-# Calculate savings using $15.00 / 1M tokens
+# Price tokens at $15.00 per million
 kedvio dashboard --cost-per-million 15.00
 ```
