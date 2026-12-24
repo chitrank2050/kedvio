@@ -109,8 +109,7 @@ pub fn run_with_adapters_and_target(
         println!("  - Remove staging directory: {}", paths.staging.display());
         if keep_cache {
             println!(
-                "  - Preserve cache directory: {} (--keep-cache)",
-                paths.cache.display()
+                "  - Keep caches, saved outputs, usage history and the saved Context7 key (--keep-cache)"
             );
         } else {
             println!("  - Remove cache directory: {}", paths.cache.display());

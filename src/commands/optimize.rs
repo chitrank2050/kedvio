@@ -1,4 +1,4 @@
-//! Explicit controls for the experimental native Claude Code output optimizer.
+//! Explicit controls for the experimental output optimizer for Claude Code, OpenCode and Codex.
 
 use crate::clients::{
     ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookSpec, OpenCodeAdapter, PluginAddon,
@@ -108,7 +108,7 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 println!("Turn it off with `kedvio optimize disable --client opencode`.");
             } else if client.eq_ignore_ascii_case("codex") {
                 enable_codex(paths)?;
-                println!("Codex proactive optimization enabled (AGENTS.md steering + RTK).");
+                println!("Codex proactive optimization enabled (instructions added to AGENTS.md).");
                 println!("Turn it off with `kedvio optimize disable --client codex`.");
             } else {
                 return Err(KedvioError::Other(

@@ -184,7 +184,7 @@ pub enum Command {
         #[command(subcommand)]
         command: MetricsCommand,
     },
-    /// Manage the experimental, opt-in Claude Code Bash output optimizer.
+    /// Manage the experimental, opt-in output optimizer for Claude Code, OpenCode and Codex.
     Optimize {
         /// Optimizer action.
         #[command(subcommand)]
@@ -346,7 +346,7 @@ pub enum Command {
     },
     /// Remove all kedvio-managed tools and configs.
     Uninstall {
-        /// Preserve the download cache.
+        /// Keep Kedvio's data: caches, saved outputs, usage history and the saved Context7 key.
         #[arg(long)]
         keep_cache: bool,
         /// Show what would be done without making changes.
