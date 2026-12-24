@@ -546,22 +546,61 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
     let paths = KedvioPaths::from_root(root.clone());
     paths.ensure_dirs().unwrap();
     let hash = "a".repeat(64);
+    let id = "b".repeat(32);
+    let time = "1790000000000000000";
     let own = [
         "tools/rtk/current".to_string(),
         "runtimes/node/bin".into(),
         "cache/markitdown/a.md".into(),
         "staging/download/x".into(),
         "receipts/rtk-1_4_0.json".into(),
-        "receipts/codex_backups/a.bak".into(),
-        "backups/settings.json.backup.12".into(),
-        "backups/setup-receipts/a".into(),
+        "staging/node_runtime/x".into(),
+        "staging/python_runtime/x".into(),
+        "staging/rtk/x".into(),
+        "staging/codebase-memory/x".into(),
+        "receipts/claude_code_hook_markitdown.json".into(),
+        "receipts/claude_code_backups/hook_kedvio-tool-call-failures.json.bak".into(),
+        "receipts/opencode_plugin_rtk.json".into(),
+        "receipts/vscode_editor_kedvio.json".into(),
+        "receipts/vscode_editor_kedvio.config.bak".into(),
+        "receipts/vscode_editor.lock".into(),
+        "receipts/codex_context7.disabled".into(),
+        "receipts/claude%5Fdesktop_serena.disabled".into(),
+        "receipts/claude_compact_backup.bak".into(),
+        "receipts/claude_compact_receipt.json".into(),
+        "receipts/.kedvio-write-12-0".into(),
+        "receipts/.kedvio-compact-recovery-a1B2c3".into(),
+        "receipts/claude_code_backups/hook_rtk.json.bak".into(),
+        "receipts/codex_backups/serena.toml.bak".into(),
+        "receipts/opencode_backups/context7_agents.md.bak".into(),
+        "receipts/opencode_backups/context7_skill.md.bak".into(),
+        format!("backups/settings.json.backup.{time}"),
+        format!("backups/setup-receipts/rtk-1_4_0.json.backup.{time}"),
+        format!("backups/committed-{time}/a"),
+        format!("backups/tool-removal-{id}/a"),
+        format!("backups/artifacts-{id}/a"),
         format!("artifacts/{hash}.log"),
         format!("artifacts/{hash}.meta.json"),
         "artifacts.pruned".into(),
+        format!("artifacts/{hash}.meta.tmp.12"),
         "management/key".into(),
+        format!("management/key-{id}"),
+        format!("management/release-download-{id}/kedvio"),
+        format!("management/plans/{id}.json"),
+        format!("management/learning/{id}.json"),
+        format!("management/operations/tmp-{id}"),
+        format!("management/backups/{id}-12.backup"),
+        format!("management/backups/{id}-codex.backup"),
+        format!("management/backups/{id}.md"),
+        format!("management/backups/engine-{id}"),
         "transcripts/snapshot.json".into(),
+        "transcripts/writer.lock".into(),
+        format!("transcripts-claude/snapshot-{id}.tmp"),
         "credentials/context7.env".into(),
+        "credentials/.tmpa1B2c3".into(),
         "bin/kedvio".into(),
+        format!("bin/engine-{id}"),
+        format!("bin/release-engine-{id}"),
         "metrics.jsonl".into(),
         "metrics.enabled".into(),
         "metrics.corrupt.1".into(),
@@ -572,12 +611,27 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         "thesis/chapter.txt",
         "notes.md",
         "metrics.csv",
+        "artifacts/.gitkeep",
         "state.txt",
         "tools/hammer.txt",
         "cache/mine",
         "staging/mine",
         "receipts/hotel.pdf",
+        "receipts/hotel.json",
+        "receipts/rtk-notes.json",
+        "receipts/codex_notes.json",
+        "receipts/old.bak",
+        "receipts/phone_backups/a.bak",
+        "receipts/codex_backups/mine.bak",
         "backups/photos/a.jpg",
+        "backups/taxes.backup.2024",
+        "backups/committed-relationship.txt",
+        "backups/setup-receipts/mine",
+        "management/budget.xlsx",
+        "management/plans/house.json",
+        "transcripts/snapshot-of-interview.txt",
+        "credentials/.tmp",
+        "credentials/my-context7-notes",
         "logs/diary.txt",
         "artifacts/vase.log",
         "credentials/other",
@@ -593,13 +647,16 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
 
     assert!(success, "{text}");
     assert!(text.contains("were kept in"), "{text}");
-    for file in &own {
-        assert!(!root.join(file).exists(), "{file} is Kedvio's");
-    }
-    for file in mine {
-        assert!(root.join(file).exists(), "{file} is not Kedvio's");
-    }
-    for folder in ["runtimes", "management", "transcripts"] {
+    let left: Vec<_> = own.iter().filter(|file| root.join(file).exists()).collect();
+    let lost: Vec<_> = mine
+        .iter()
+        .filter(|file| !root.join(file).exists())
+        .collect();
+    assert!(
+        left.is_empty() && lost.is_empty(),
+        "left {left:#?}, lost {lost:#?}"
+    );
+    for folder in ["runtimes", "transcripts-claude", "management/operations"] {
         assert!(!root.join(folder).exists(), "{folder} was left empty");
     }
 }
@@ -610,8 +667,12 @@ fn uninstall_removes_a_folder_that_holds_only_kedvio_files() {
     let temp = TempDir::new().unwrap();
     let root = temp.path().join("own");
     KedvioPaths::from_root(root.clone()).ensure_dirs().unwrap();
+    // Finder adds these to any folder it shows.
+    fs::write(root.join(".DS_Store"), "x").unwrap();
+    fs::write(root.join("tools/.DS_Store"), "x").unwrap();
     let (success, text) = uninstall_with_root(&temp, temp.path(), root.to_str().unwrap());
     assert!(success, "{text}");
+    assert!(!text.contains("were kept in"), "{text}");
     assert!(!root.exists(), "{text}");
 }
 

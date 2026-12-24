@@ -206,7 +206,18 @@ pub fn run_with_adapters_and_target(
     remove_owned(&paths.tools, |name| {
         SUPPORTED_TOOLS.contains(&name) && !failed_tools.contains(name)
     });
-    remove_owned(&paths.staging, |name| name.starts_with("download"));
+    remove_owned(&paths.staging, |name| {
+        matches!(
+            name,
+            "download" | "node_runtime" | "python_runtime" | "rtk" | "codebase-memory"
+        )
+    });
+    if clean {
+        for client in CLIENTS {
+            let backups = paths.receipts.join(format!("{client}_backups"));
+            remove_owned(&backups, is_client_backup);
+        }
+    }
     remove_owned(&paths.receipts, |name| {
         // Receipts of failed tools stay, so later cleanup or recovery remains possible.
         let needed = failed_tools.iter().any(|tool| {
@@ -216,7 +227,7 @@ pub fn run_with_adapters_and_target(
                 name.starts_with(&format!("{tool}-"))
             }
         });
-        !needed && is_receipt(name) && (clean || !name.ends_with("_backups"))
+        !needed && is_receipt(name)
     });
     // Everything else remains necessary for integrations whose cleanup failed.
     if clean {
@@ -226,6 +237,7 @@ pub fn run_with_adapters_and_target(
                 matches!(name, "codebase-memory" | "markitdown")
             });
         }
+        remove_owned(&paths.backups.join("setup-receipts"), is_backup);
         remove_owned(&paths.backups, is_backup);
         remove_owned(&paths.logs, |_| false);
         let _ = fs::remove_file(&paths.state);
@@ -233,15 +245,21 @@ pub fn run_with_adapters_and_target(
             remove_owned(&paths.artifacts, is_artifact);
             for folder in ["transcripts", "transcripts-claude"] {
                 remove_owned(&paths.root.join(folder), |name| {
-                    name.starts_with("snapshot") || name == "writer.lock"
+                    matches!(name, "snapshot.json" | "writer.lock") || is_record(name)
                 });
             }
             remove_owned(&paths.root.join("credentials"), |name| {
-                name.contains("context7")
+                // An interrupted write leaves a temporary file that can hold the key.
+                name == "context7.env" || name.strip_prefix(".tmp").is_some_and(is_temporary_suffix)
             });
             remove_owned(&paths.root.join("bin"), |name| {
-                name == "kedvio" || name.starts_with("release-engine-")
+                name == "kedvio" || is_record(name)
             });
+            let management = paths.root.join("management");
+            for bucket in crate::management::BUCKETS {
+                remove_owned(&management.join(bucket), is_record);
+            }
+            remove_owned(&management, |name| name == "key" || is_record(name));
             remove_owned(&paths.root, is_root_file);
             let kept = paths
                 .root
@@ -294,12 +312,17 @@ pub fn run_with_adapters_and_target(
     Ok(())
 }
 
-/// Removes the entries of `dir` that `owned` recognises, then `dir` itself if nothing is left.
+/// Removes the entries of `dir` that `owned` recognises, what an interrupted settings write leaves
+/// there, and then `dir` itself if nothing but Finder's `.DS_Store` is left.
 ///
 /// A linked folder is the user's own choice of place: its entries go, the link and folder stay.
 fn remove_owned(dir: &Path, owned: impl Fn(&str) -> bool) {
     for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-        if entry.file_name().to_str().is_some_and(&owned) {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(".kedvio-write-") || owned(name))
+        {
             let path = entry.path();
             let _ = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 fs::remove_dir_all(path)
@@ -308,37 +331,113 @@ fn remove_owned(dir: &Path, owned: impl Fn(&str) -> bool) {
             };
         }
     }
-    let _ = fs::remove_dir(dir);
+    let mut left = fs::read_dir(dir).into_iter().flatten().flatten();
+    if left.all(|entry| entry.file_name() == ".DS_Store") {
+        let _ = fs::remove_file(dir.join(".DS_Store"));
+        let _ = fs::remove_dir(dir);
+    }
 }
 
+/// Client names that start the names of receipts. A name comes before any shorter one it contains.
+const CLIENTS: [&str; 11] = [
+    "claude_code",
+    "claude_desktop",
+    "claude%5Fdesktop",
+    "claude",
+    "codex",
+    "opencode",
+    "cursor",
+    "windsurf",
+    "devin",
+    "antigravity",
+    "vscode",
+];
+
+/// Whether `name` is something Kedvio registers with a client, such as `rtk` or `hook_rtk`.
+fn is_entry(name: &str) -> bool {
+    let id = ["hook_", "plugin_", "editor_"]
+        .iter()
+        .find_map(|kind| name.strip_prefix(kind))
+        .unwrap_or(name);
+    SUPPORTED_TOOLS.contains(&id) || id == "kedvio" || id.starts_with("kedvio-")
+}
+
+/// A tool's `<tool>-<version>.json`, or a record that starts with a client's name.
 fn is_receipt(name: &str) -> bool {
-    name.ends_with("_backups")
-        || Path::new(name).extension().is_some_and(|extension| {
-            ["json", "disabled", "bak", "lock", "tmp"]
+    // These are unfinished copies: the real backup is saved before a configuration is replaced.
+    // The recovery files worth keeping sit beside that configuration, which uninstall leaves.
+    if name
+        .strip_prefix(".kedvio-compact-recovery-")
+        .is_some_and(is_temporary_suffix)
+    {
+        return true;
+    }
+    let version = |tool: &&str| {
+        name.strip_prefix(*tool)
+            .and_then(|rest| rest.strip_prefix('-')?.strip_suffix(".json"))
+            .is_some_and(|version| version.starts_with(|first: char| first.is_ascii_digit()))
+    };
+    let client = |client: &&str| name.strip_prefix(*client)?.strip_prefix('_');
+    SUPPORTED_TOOLS.iter().any(version)
+        || CLIENTS.iter().find_map(client).is_some_and(|record| {
+            matches!(
+                record,
+                "compact_backup.bak"
+                    | "compact_receipt.json"
+                    | "context7_guidance.json"
+                    | "editor.lock"
+            ) || [".json", ".disabled", ".config.bak"]
                 .iter()
-                .any(|known| extension == *known)
+                .any(|end| record.strip_suffix(end).is_some_and(is_entry))
         })
 }
 
-fn is_backup(name: &str) -> bool {
-    name == "setup-receipts"
-        || name.contains(".backup.")
-        || ["committed-", "tool-removal-", "artifacts-"]
+fn is_client_backup(name: &str) -> bool {
+    matches!(name, "context7_agents.md.bak" | "context7_skill.md.bak")
+        || [".json.bak", ".toml.bak"]
             .iter()
-            .any(|prefix| name.starts_with(prefix))
+            .any(|end| name.strip_suffix(end).is_some_and(is_entry))
+}
+
+/// `<file>.backup.<nanoseconds>`, or a folder of files that a change or removal replaced.
+fn is_backup(name: &str) -> bool {
+    let time = name
+        .rsplit_once(".backup.")
+        .map(|(_, time)| time)
+        .or_else(|| name.strip_prefix("committed-"));
+    is_record(name)
+        || time.is_some_and(|time| time.len() >= 19 && time.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `name` contains the random 32-digit id that Kedvio puts in the names of its records.
+fn is_record(name: &str) -> bool {
+    let (stem, extension) = name.split_once('.').unwrap_or((name, ""));
+    matches!(extension, "" | "json" | "md" | "backup" | "tmp")
+        && stem.split('-').any(|part| {
+            part.len() == 32 && part.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
+/// The six random characters that end the name of a temporary file.
+fn is_temporary_suffix(name: &str) -> bool {
+    name.len() == 6 && name.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
 /// `<sha256>.log`, its `.meta.json`, and what an interrupted write of either leaves.
 fn is_artifact(name: &str) -> bool {
-    name.split_once('.')
-        .is_some_and(|(id, _)| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+    name.split_once('.').is_some_and(|(id, rest)| {
+        id.len() == 64
+            && id.bytes().all(|b| b.is_ascii_hexdigit())
+            && (matches!(rest, "log" | "meta.json")
+                || rest.starts_with("tmp.")
+                || rest.starts_with("meta.tmp."))
+    })
 }
 
 fn is_root_file(name: &str) -> bool {
     matches!(
         name,
-        "management"
-            | "lock"
+        "lock"
             | "state.json"
             | "state.tmp"
             | "optimizer.enabled"
@@ -354,7 +453,6 @@ fn is_root_file(name: &str) -> bool {
         "metrics.corrupt.",
         "artifacts.tmp.",
         "artifacts.limits.tmp.",
-        ".kedvio-write-",
     ]
     .iter()
     .any(|prefix| name.starts_with(prefix))
