@@ -26,6 +26,9 @@ pub enum Error {
     /// Release metadata, checksum or archive failed the bounded validation contract.
     #[error("invalid_release: official release metadata or archive could not be verified")]
     InvalidRelease,
+    /// The published release is older than the running core.
+    #[error("older_release: the published release is older than this Kedvio, so it was not used")]
+    OlderRelease,
     /// Native plugin setup requires an explicitly selected installed client CLI.
     #[error(
         "missing_prerequisite: choose the trusted installed client CLI before reviewing plugin setup"
@@ -94,6 +97,7 @@ impl Error {
             Self::ArtifactTooLarge => "artifact_too_large",
             Self::ReleaseUnavailable => "release_unavailable",
             Self::InvalidRelease => "invalid_release",
+            Self::OlderRelease => "older_release",
             Self::Prerequisite => "missing_prerequisite",
             Self::ToolOwnership => "tool_not_owned",
             Self::NoRetainedVersion => "rollback_unavailable",
