@@ -53,7 +53,7 @@ Run setup in your terminal:
 kedvio setup
 ```
 
-The setup wizard asks which tools and agents (Claude Code, OpenAI Codex CLI, OpenCode) you want. Choices start unchecked. Codebase Memory is separately selected and labeled as starting a detached local daemon; it is not part of the recommended bundle. It then:
+The setup wizard asks which tools and agents (Claude Code, OpenAI Codex CLI, OpenCode) you want. Each tool says what it does when you move to it. Choices start unchecked, and nothing changes until you confirm the list of downloads. Codebase Memory is separately selected and labeled as starting a detached local daemon; it is not part of the recommended bundle. It then:
 
 1. Downloads only selected catalog-pinned tools and their required runtimes into isolated directories.
 2. Updates client configuration through format-preserving adapters, retaining unrelated settings and comments. Claude MCP registrations live in `~/.claude.json`; hooks live in `~/.claude/settings.json`.
