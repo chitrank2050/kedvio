@@ -241,6 +241,16 @@ impl MetricsLedger {
         }
     }
 
+    /// Reads staged events. Sandboxed agents can write this file directly, so an event that
+    /// recording would have refused counts as a damaged line.
+    fn read_staged(path: &Path) -> io::Result<Self> {
+        let mut staged = Self::read_single_file(path, false)?;
+        let read = staged.events.len();
+        staged.events.retain(|event| validate_event(event).is_ok());
+        staged.skipped_lines += read - staged.events.len();
+        Ok(staged)
+    }
+
     fn snapshot_locked(path: &Path, persist: bool) -> io::Result<Self> {
         let mut ledger = Self::read_single_file(path, false)?;
         let Some(pending) = pending_path(path, false)? else {
@@ -252,7 +262,7 @@ impl MetricsLedger {
         // Its random ID is committed atomically with its events.
         for _ in 0..2 {
             if !batch.exists() && persist && pending.is_file() {
-                let mut staged = Self::read_single_file(&pending, false)?;
+                let mut staged = Self::read_staged(&pending)?;
                 let mut nonce = [0u8; 16];
                 getrandom::fill(&mut nonce).map_err(|e| io::Error::other(e.to_string()))?;
                 staged
@@ -265,7 +275,7 @@ impl MetricsLedger {
             if !batch.is_file() {
                 break;
             }
-            let staged = Self::read_single_file(&batch, false)?;
+            let staged = Self::read_staged(&batch)?;
             skipped += staged.skipped_lines;
             let id = staged
                 .extra
@@ -293,7 +303,7 @@ impl MetricsLedger {
             std::fs::remove_file(&batch)?;
         }
         if pending.is_file() {
-            let staged = Self::read_single_file(&pending, false)?;
+            let staged = Self::read_staged(&pending)?;
             skipped += staged.skipped_lines;
             ledger.merge_events(staged.events);
         }
@@ -967,6 +977,34 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn staged_events_that_recording_would_refuse_never_reach_the_ledger() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metrics.jsonl");
+        let event = r#"{"timestamp":"2026-09-22T00:00:00Z","client":"codex","source":"rtk","input_bytes":2,"output_bytes":1,"failed_open":false}"#;
+        let forged = event.replace("codex", "\\u001b[31mforged");
+        let pending = pending_path(&path, true).unwrap().unwrap();
+        std::fs::write(
+            &pending,
+            format!("{{\"header\":{{\"schema_version\":2}}}}\n{event}\n{forged}\n"),
+        )
+        .unwrap();
+
+        for snapshot in [
+            MetricsLedger::load_snapshot(&path).unwrap(),
+            MetricsLedger::checkpoint_snapshot(&path).unwrap(),
+            MetricsLedger::load(&path).unwrap(),
+        ] {
+            assert_eq!(snapshot.events.len(), 1);
+            assert_eq!(snapshot.events[0].client, "codex");
+        }
+        let copies = std::fs::read_dir(root.path()).unwrap().filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            name.to_string_lossy().contains("corrupt")
+        });
+        assert_eq!(copies.count(), 1, "the refused line is kept beside it");
+    }
 
     #[test]
     fn promoting_damaged_staged_events_keeps_a_copy_beside_the_ledger() {

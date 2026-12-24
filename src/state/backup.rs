@@ -20,7 +20,7 @@ impl BackupManager {
         if !file.exists() {
             return Ok(None);
         }
-        std::fs::create_dir_all(&self.dir)?;
+        crate::core::paths::create_private_dir(&self.dir)?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())

@@ -111,6 +111,10 @@ impl Observer<'_> {
     }
 }
 
+/// Most text one pack or map holds in memory. Far beyond any model's context, but it stops a
+/// small archive of hard links to one file from filling memory.
+const MAX_HELD_BYTES: usize = if cfg!(test) { 4 << 20 } else { 256 << 20 };
+
 pub(super) fn collect_selected(
     root: &Path,
     output: Option<&Path>,
@@ -209,6 +213,7 @@ fn collect_filtered(
     let mut files = Vec::new();
     let mut visited = 0usize;
     let mut aggregate = 0usize;
+    let mut held = 0usize;
     while let Some(directory) = pending.pop() {
         for entry in fs::read_dir(&directory)? {
             let entry = entry?;
@@ -333,6 +338,14 @@ fn collect_filtered(
                 observer.record(root, &path, "invalid_utf8", kind)?;
                 continue;
             };
+            held = held.saturating_add(content.len());
+            if held > MAX_HELD_BYTES {
+                return Err(KedvioError::Other(format!(
+                    "{} holds more than {} MB of text. Choose a smaller folder, or leave files out with .kedvioignore",
+                    root.display(),
+                    MAX_HELD_BYTES >> 20
+                )));
+            }
             files.push(PackedFile {
                 rel_path,
                 content,
@@ -395,4 +408,24 @@ pub(crate) fn is_binary_extension(path: &Path) -> bool {
                     | "wav"
             )
         })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod held_bytes_tests {
+    use super::*;
+
+    #[test]
+    fn hard_links_to_one_file_cannot_fill_memory() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("a0.py");
+        fs::write(&first, "x = 1\n".repeat(150_000)).unwrap();
+        for index in 1..4 {
+            fs::hard_link(&first, root.path().join(format!("a{index}.py"))).unwrap();
+        }
+        assert_eq!(collect_sources(root.path(), 1 << 20).unwrap().len(), 4);
+        fs::hard_link(&first, root.path().join("a4.py")).unwrap();
+        let error = collect_sources(root.path(), 1 << 20).err().unwrap();
+        assert!(error.to_string().contains("smaller folder"), "{error}");
+    }
 }

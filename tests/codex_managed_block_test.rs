@@ -204,6 +204,75 @@ fn optimize_disable_for_codex_removes_nested_guidance() {
     assert_eq!(harness.read(), user_content());
 }
 
+/// Runs `optimize disable` for every agent.
+fn disable_all(harness: &Harness) -> std::process::Output {
+    run_cli(&harness.home, &harness.paths.root, &["optimize", "disable"])
+}
+
+fn install_opencode_plugin(harness: &Harness) -> PathBuf {
+    OpenCodeAdapter::new(harness.home.clone(), harness.paths.receipts.clone())
+        .install_plugin(&kedvio::commands::optimize::opencode_optimizer_plugin_addon())
+        .unwrap();
+    harness
+        .home
+        .join(".config/opencode/plugins/kedvio-output-optimizer.js")
+}
+
+#[cfg(unix)]
+#[test]
+fn optimize_disable_for_every_agent_reports_what_it_could_not_remove() {
+    use std::os::unix::fs::PermissionsExt;
+    let harness = Harness::new(NESTED);
+    let plugin = install_opencode_plugin(&harness);
+    fs::write(&harness.paths.optimizer_enabled, "enabled\n").unwrap();
+    let folder = |mode| {
+        let permissions = fs::Permissions::from_mode(mode);
+        fs::set_permissions(plugin.parent().unwrap(), permissions).unwrap();
+    };
+
+    folder(0o500);
+    let output = disable_all(&harness);
+    folder(0o700);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stderr.contains("OpenCode"), "{stderr}");
+    assert!(!stderr.contains("Codex"), "{stderr}");
+    assert!(plugin.exists());
+    // One agent's failure does not stop the others.
+    assert_eq!(harness.read(), user_content());
+    assert!(!harness.paths.optimizer_enabled.exists());
+
+    let output = disable_all(&harness);
+    assert!(output.status.success(), "{output:?}");
+    assert!(!plugin.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn optimize_disable_for_every_agent_accepts_linked_files_and_a_missing_plugin() {
+    let harness = Harness::new("# My rules\n");
+    let linked = harness.home.join("dotfiles.md");
+    fs::rename(harness.agents(), &linked).unwrap();
+    std::os::unix::fs::symlink(&linked, harness.agents()).unwrap();
+    let settings = harness.home.join(".claude/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(harness.home.join("settings.json"), "{}").unwrap();
+    std::os::unix::fs::symlink(harness.home.join("settings.json"), &settings).unwrap();
+    // Someone deleted the plugin by hand; its receipt must not block turning it on again.
+    fs::remove_file(install_opencode_plugin(&harness)).unwrap();
+
+    let output = disable_all(&harness);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(fs::read_to_string(&linked).unwrap(), "# My rules\n");
+    assert_eq!(fs::read_dir(&harness.paths.receipts).unwrap().count(), 0);
+
+    // Guidance behind the link can't be edited safely, so it is reported.
+    fs::write(&linked, NESTED).unwrap();
+    let output = disable_all(&harness);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Codex"));
+}
+
 #[test]
 fn purge_uninstall_removes_nested_guidance() {
     let harness = Harness::new(NESTED);

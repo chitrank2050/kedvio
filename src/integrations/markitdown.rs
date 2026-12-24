@@ -161,6 +161,8 @@ impl MarkItDownIntegration {
 # Fast path: non-document files exit without running conversion or accounting.
 
 command -v jq >/dev/null 2>&1 || exit 0
+# Converted documents are private to this user.
+umask 077
 METRICS_ENABLED_FILE=${{KEDVIO_METRICS_ENABLED_FILE:-{metrics_enabled_file}}}
 
 # Metrics run asynchronously and each recorder attempt is killed after one
@@ -173,12 +175,10 @@ record_metrics() {{
   [ "$3" = "true" ] && FAILED_OPEN_FLAG=(--failed-open)
   (
     run_recorder() {{
-      TIMEOUT_FILE="${{TMPDIR:-/tmp}}/kedvio-metrics-timeout-${{BASHPID:-$$}}-${{RANDOM}}"
       "$METRICS_BIN" metrics-record "$@" >/dev/null 2>&1 &
       METRICS_PID=$!
       (
         sleep 1
-        : > "$TIMEOUT_FILE"
         kill "$METRICS_PID" 2>/dev/null || true
       ) >/dev/null 2>&1 &
       WATCHDOG_PID=$!
@@ -188,10 +188,8 @@ record_metrics() {{
         METRICS_STATUS=$?
       fi
       kill "$WATCHDOG_PID" 2>/dev/null || true
-      if [ -f "$TIMEOUT_FILE" ]; then
-        METRICS_STATUS=124
-      fi
-      rm -f "$TIMEOUT_FILE"
+      # 143 means the watchdog's SIGTERM ended it.
+      [ "$METRICS_STATUS" -eq 143 ] && METRICS_STATUS=124
       return "$METRICS_STATUS"
     }}
 

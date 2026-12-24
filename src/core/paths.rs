@@ -81,8 +81,9 @@ impl KedvioPaths {
 
     /// Creates all subdirectories if they do not already exist.
     pub fn ensure_dirs(&self) -> std::io::Result<()> {
+        // Creating the first of these creates the root. An existing root keeps its mode, because
+        // KEDVIO_ROOT can point at a folder with other uses.
         for dir in [
-            &self.root,
             &self.runtimes,
             &self.tools,
             &self.cache,
@@ -92,7 +93,7 @@ impl KedvioPaths {
             &self.logs,
             &self.artifacts,
         ] {
-            std::fs::create_dir_all(dir)?;
+            create_private_dir(dir)?;
         }
         Ok(())
     }
@@ -100,5 +101,71 @@ impl KedvioPaths {
     /// Returns the staging root.
     pub fn staging_root(&self) -> &Path {
         &self.staging
+    }
+}
+
+/// Creates `dir` and any missing parents for this user only.
+///
+/// Backups, receipts and converted documents can hold secrets, so a folder that an earlier
+/// version left readable by other users is closed too.
+pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        builder.mode(0o700).create(dir)?;
+        // A linked folder is the user's own choice of place, perhaps shared, so it keeps its mode.
+        let meta = std::fs::symlink_metadata(dir)?;
+        if meta.is_dir() && meta.permissions().mode() & 0o077 != 0 {
+            // A sandboxed agent may not change it; its command must still run.
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    builder.create(dir)
+}
+
+#[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
+mod private_dir_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn state_folders_are_closed_to_other_users() {
+        let temp = tempfile::tempdir().unwrap();
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let paths = KedvioPaths::from_root(temp.path().join("new"));
+        paths.ensure_dirs().unwrap();
+        for dir in [&paths.root, &paths.backups, &paths.cache, &paths.receipts] {
+            assert_eq!(mode(dir), 0o700, "{}", dir.display());
+        }
+
+        let open = |path: &Path| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        open(&paths.root);
+        open(&paths.backups);
+        paths.ensure_dirs().unwrap();
+        assert_eq!(
+            mode(&paths.backups),
+            0o700,
+            "an older install is closed too"
+        );
+        assert_eq!(
+            mode(&paths.root),
+            0o755,
+            "a root the user chose is left alone"
+        );
+
+        let shared = temp.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        open(&shared);
+        std::fs::remove_dir(&paths.cache).unwrap();
+        std::os::unix::fs::symlink(&shared, &paths.cache).unwrap();
+        paths.ensure_dirs().unwrap();
+        assert_eq!(mode(&shared), 0o755, "a linked folder is left alone");
     }
 }

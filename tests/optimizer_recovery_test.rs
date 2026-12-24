@@ -64,3 +64,35 @@ fn opencode_retains_original_when_artifact_storage_fails() {
         "storage failure must retain all original output"
     );
 }
+
+#[test]
+fn opencode_passes_large_output_on_without_storing_it() {
+    match Command::new("node").arg("--version").output() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!("Skipping optional plugin size check: Node is not installed");
+            return;
+        }
+        result => assert!(result.unwrap().status.success()),
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("state");
+    let source = kedvio::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS
+        .replace("export const ", "const ")
+        .replace("export default KedvioOutputOptimizer;", "");
+    let script = temp.path().join("plugin.cjs");
+    fs::write(&script, format!("{source}\nKedvioOutputOptimizer().then(async plugin => {{ const output = {{output: 'same line\\n'.repeat(Number(process.argv[2]))}}; await plugin['tool.execute.after']({{tool:'bash'}}, output); process.stdout.write(String(output.output.length)); }});")).unwrap();
+    // 10 bytes a line: one run just over 256 KiB, one well under it.
+    for (lines, stored) in [(26_215, false), (1_000, true)] {
+        let result = Command::new("node")
+            .arg(&script)
+            .arg(lines.to_string())
+            .env("HOME", temp.path())
+            .env("KEDVIO_ROOT", &root)
+            .output()
+            .unwrap();
+        assert!(result.status.success());
+        let length: usize = String::from_utf8(result.stdout).unwrap().parse().unwrap();
+        assert_eq!(length < lines * 10, stored, "{lines} lines");
+        assert_eq!(root.join("artifacts").exists(), stored, "{lines} lines");
+    }
+}

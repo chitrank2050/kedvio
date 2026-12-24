@@ -155,12 +155,10 @@ record_metrics() {{
   [ "$3" = "true" ] && FAILED_OPEN_FLAG=(--failed-open)
   (
     run_recorder() {{
-      TIMEOUT_FILE="${{TMPDIR:-/tmp}}/kedvio-metrics-timeout-${{BASHPID:-$$}}-${{RANDOM}}"
       "$METRICS_BIN" metrics-record "$@" >/dev/null 2>&1 &
       METRICS_PID=$!
       (
         sleep 1
-        : > "$TIMEOUT_FILE"
         kill "$METRICS_PID" 2>/dev/null || true
       ) >/dev/null 2>&1 &
       WATCHDOG_PID=$!
@@ -170,10 +168,8 @@ record_metrics() {{
         METRICS_STATUS=$?
       fi
       kill "$WATCHDOG_PID" 2>/dev/null || true
-      if [ -f "$TIMEOUT_FILE" ]; then
-        METRICS_STATUS=124
-      fi
-      rm -f "$TIMEOUT_FILE"
+      # 143 means the watchdog's SIGTERM ended it.
+      [ "$METRICS_STATUS" -eq 143 ] && METRICS_STATUS=124
       return "$METRICS_STATUS"
     }}
 
