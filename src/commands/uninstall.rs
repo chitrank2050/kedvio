@@ -129,20 +129,11 @@ pub fn run_with_adapters_and_target(
     let mut remove_binary = purge || purge_target.is_some();
 
     if !yes {
-        if !prompt::confirm(
-            if keep_cache {
-                "Uninstall Kedvio and every tool it installed?"
-            } else {
-                "Uninstall Kedvio and every tool it installed? This also deletes its history."
-            },
-            false,
-        )? {
+        let Some(answer) = questions(keep_cache, remove_binary, prompt::ask)? else {
             println!("Nothing was removed.");
             return Ok(());
-        }
-        if !remove_binary {
-            remove_binary = prompt::confirm("Also delete the kedvio command itself?", false)?;
-        }
+        };
+        remove_binary = answer;
     }
 
     let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
@@ -312,4 +303,45 @@ pub fn run_with_adapters_and_target(
 
     println!("✓ Kedvio and managed tools uninstalled successfully.");
     Ok(())
+}
+
+/// Asks before uninstalling. `Some` says whether to delete the command too; `None` means stop,
+/// whichever question the person backed out of.
+fn questions(
+    keep_cache: bool,
+    remove_binary: bool,
+    mut ask: impl FnMut(&str, bool) -> Result<Option<bool>, KedvioError>,
+) -> Result<Option<bool>, KedvioError> {
+    let question = if keep_cache {
+        "Uninstall Kedvio and every tool it installed?"
+    } else {
+        "Uninstall Kedvio and every tool it installed? This also deletes its history."
+    };
+    if ask(question, false)? != Some(true) {
+        return Ok(None);
+    }
+    if remove_binary {
+        return Ok(Some(true));
+    }
+    ask("Also delete the kedvio command itself?", false)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::questions;
+
+    #[test]
+    fn backing_out_of_either_question_stops_the_uninstall() {
+        let run = |purge, answers: &[Option<bool>]| {
+            let mut answers = answers.iter().copied();
+            questions(false, purge, |_, _| Ok(answers.next().unwrap())).unwrap()
+        };
+        assert_eq!(run(false, &[None]), None);
+        assert_eq!(run(false, &[Some(false)]), None);
+        assert_eq!(run(false, &[Some(true), None]), None);
+        assert_eq!(run(false, &[Some(true), Some(false)]), Some(false));
+        assert_eq!(run(false, &[Some(true), Some(true)]), Some(true));
+        assert_eq!(run(true, &[Some(true)]), Some(true));
+    }
 }

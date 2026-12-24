@@ -97,7 +97,7 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 crate::management::optimizer::disable_client(paths, home.home_dir(), &client)?;
                 println!(
                     "Output optimization is off for {}.",
-                    crate::clients::display_names(std::slice::from_ref(&client))
+                    crate::clients::display_names(&[crate::clients::normalize_client_id(&client)])
                 );
             } else {
                 let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;

@@ -51,7 +51,11 @@ pub fn run(_paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     println!("Coding agents found\n");
     for client in &reports {
         let name = crate::clients::display_names(std::slice::from_ref(&client.id));
-        println!("  ✓ {name:<11}  {}", client.version);
+        let version = match client.version.as_str() {
+            "" | "unknown" => "version unknown",
+            version => version,
+        };
+        println!("  ✓ {name:<11}  {version}");
     }
 
     Ok(())
