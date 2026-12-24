@@ -36,12 +36,17 @@ const MODIFIERS: [&str; 18] = [
     "borrowing",
 ];
 
+/// Types nested deeper than this are listed but not entered. Following a type scans to its closing
+/// brace, so without a limit a file of unclosed types takes quadratic time.
+const MAX_NESTING: usize = 32;
+
 /// Extracts the outline of Swift source.
 pub(super) fn extract(content: &str) -> Vec<SymbolItem> {
     let lines: Vec<&str> = content.lines().collect();
     let mut symbols = Vec::new();
     let mut pending_doc: Option<String> = None;
     let mut i = 0;
+    let mut open: Vec<usize> = Vec::new(); // end lines of the types around line `i`
 
     while i < lines.len() {
         let line = lines[i].trim();
@@ -116,7 +121,13 @@ pub(super) fn extract(content: &str) -> Vec<SymbolItem> {
             SymbolKind::Type | SymbolKind::Enum | SymbolKind::Interface | SymbolKind::Impl
         ) && !rest.starts_with("typealias")
             && !rest.starts_with("associatedtype");
-        i = if enters { i + 1 } else { end_line.max(i + 1) };
+        open.retain(|&end| end > i);
+        if enters && open.len() < MAX_NESTING - 1 {
+            open.push(end_line);
+            i += 1;
+        } else {
+            i = end_line.max(i + 1);
+        }
     }
 
     symbols
@@ -388,5 +399,13 @@ private func helper(
         assert_eq!(symbols[3].visibility.as_deref(), Some("private"));
         assert_eq!(symbols[14].visibility.as_deref(), Some("private"));
         assert_eq!(symbols[4].visibility, None);
+    }
+
+    /// Each open type is scanned to its closing brace, so nesting has to stop somewhere.
+    #[test]
+    fn stops_following_absurd_nesting() {
+        assert_eq!(extract(&"struct A {\n".repeat(100)).len(), MAX_NESTING);
+        let deep = "struct A {\n".repeat(8) + "func f() {}\n" + &"}\n".repeat(8) + "struct B {}\n";
+        assert_eq!(extract(&deep).len(), 10);
     }
 }
