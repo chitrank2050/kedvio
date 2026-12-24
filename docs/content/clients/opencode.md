@@ -40,7 +40,7 @@ Stored originals are retrieved with `kedvio expand <id>`. See [output optimizati
 kedvio mcp list
 kedvio mcp disable serena --client opencode
 kedvio mcp enable serena --client opencode
-kedvio optimize disable
+kedvio optimize disable --client opencode
 ```
 
 Tool profiles and schema sizes depend on the installed versions. Enabling or disabling a registration is not proof of discovery in an already running client session; reload and check the intended client.

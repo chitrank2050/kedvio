@@ -309,21 +309,15 @@ fn list_mcp_servers(
         return Ok(());
     }
 
-    println!("Managed MCP Servers:");
-    println!(
-        "  {:<14} {:<18} {:<14} Description",
-        "Client", "Tool", "Status"
-    );
-    println!(
-        "  {:<14} {:<18} {:<14} -----------",
-        "------", "----", "------"
-    );
-
+    println!("MCP servers Kedvio manages\n");
     for item in &items {
-        println!(
-            "  {:<14} {:<18} {:<14} {}",
-            item.client_name, item.tool, item.status, item.tool_name
-        );
+        let client = crate::clients::display_names(std::slice::from_ref(&item.client));
+        let (marker, state) = match item.status.as_str() {
+            "active" => ("✓", "on".to_string()),
+            "disabled" => ("○", "off".to_string()),
+            other => ("!", other.replace('_', " ")),
+        };
+        println!("  {marker} {client:<11}  {:<15}  {state}", item.tool_name);
     }
 
     Ok(())

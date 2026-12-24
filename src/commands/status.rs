@@ -188,14 +188,12 @@ fn print_report(report: &StatusReport, json: bool) -> Result<(), KedvioError> {
 }
 
 fn render(report: &StatusReport) -> String {
-    use crate::clients::display_names;
+    use crate::clients::{display_names, short_name};
 
-    // "RTK (Rust Token Killer)" is just RTK here.
-    let short = |name: &str| name.split(" (").next().unwrap_or(name).to_string();
     let width = report
         .tools
         .iter()
-        .map(|tool| short(&tool.name).len())
+        .map(|tool| short_name(&tool.name).len())
         .max()
         .unwrap_or(0);
     let mut text = String::from("Kedvio status\n\n");
@@ -223,7 +221,7 @@ fn render(report: &StatusReport) -> String {
             _ => "✗",
         };
         attention |= marker == "!";
-        let name = short(&tool.name);
+        let name = short_name(&tool.name);
         if marker == "✗" {
             text.push_str(&format!("  ✗ {name:<width$}  not installed\n"));
         } else {

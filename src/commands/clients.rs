@@ -44,19 +44,14 @@ pub fn run(_paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
         return Ok(());
     }
 
-    println!("Detected AI Coding Clients:");
     if reports.is_empty() {
-        println!("  (none detected in default locations)");
-    } else {
-        for client in &reports {
-            let caps = client.capabilities.join(", ");
-            println!(
-                "  ✓ {} ({}) [capabilities: {}]",
-                client.name,
-                crate::core::version::label(&client.version),
-                caps
-            );
-        }
+        println!("No coding agents found. Kedvio works with Claude Code, Codex and OpenCode.");
+        return Ok(());
+    }
+    println!("Coding agents found\n");
+    for client in &reports {
+        let name = crate::clients::display_names(std::slice::from_ref(&client.id));
+        println!("  ✓ {name:<11}  {}", client.version);
     }
 
     Ok(())
