@@ -533,7 +533,12 @@ pub fn diagnose(
                                 continue;
                             };
                             let (kind, description, repairable) = match adapter.hook_state(&hook) {
-                                Ok(HookState::Registered) => continue,
+                                Ok(HookState::Registered) if on_path("jq") => continue,
+                                Ok(HookState::Registered) => (
+                                    DriftKind::Missing,
+                                    "The hook does nothing because `jq` was not found on PATH; install jq".into(),
+                                    false,
+                                ),
                                 Ok(HookState::Missing | HookState::NotInstalled) => (
                                     DriftKind::Missing,
                                     format!("Hook missing from {}'s settings", adapter.name()),
@@ -829,6 +834,11 @@ pub(crate) fn recorded_hook(tool_id: &str, change: &ClientChange) -> Option<Hook
         .then(|| serde_json::from_value::<HookSpec>(change.entry_content.clone()).ok())
         .flatten()
         .filter(|hook| hook.id == tool_id)
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
 /// Returns the installed path and the current generated content of a tool's managed

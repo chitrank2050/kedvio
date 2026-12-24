@@ -1277,3 +1277,40 @@ async fn setup_restores_a_removed_hook_without_reinstalling() {
     assert!(!restored.contains("markitdown"), "only the selected tool");
     assert!(!paths.tools.join("rtk/versions").exists(), "no download");
 }
+
+#[test]
+fn doctor_says_when_hooks_cannot_run_without_jq() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("home");
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    mock_hook_tools(&paths, &shell, &claude);
+    let bin = temp.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let hooks = || {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["doctor", "--json"])
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let mut issues = report["issues"].as_array().unwrap().clone();
+        issues.retain(|issue| issue["component"] == "claude_hook");
+        issues
+    };
+    let without = hooks();
+    assert_eq!(without.len(), 2);
+    for issue in without {
+        assert!(
+            issue["description"]
+                .as_str()
+                .unwrap()
+                .contains("install jq")
+        );
+        assert_eq!(issue["repairable"], false);
+    }
+    fs::write(bin.join("jq"), "").unwrap();
+    assert!(hooks().is_empty());
+}
