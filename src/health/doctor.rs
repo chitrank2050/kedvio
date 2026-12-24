@@ -534,9 +534,10 @@ pub fn diagnose(
                             };
                             let (kind, description, repairable) = match adapter.hook_state(&hook) {
                                 Ok(HookState::Registered) if on_path("jq") => continue,
+                                // The agent may run hooks with a different PATH.
                                 Ok(HookState::Registered) => (
-                                    DriftKind::Missing,
-                                    "The hook does nothing because `jq` was not found on PATH; install jq".into(),
+                                    DriftKind::Unverified,
+                                    "`jq` was not found on this PATH; the hook does nothing where it cannot find jq".into(),
                                     false,
                                 ),
                                 Ok(HookState::Missing | HookState::NotInstalled) => (
@@ -558,7 +559,8 @@ pub fn diagnose(
                                     false,
                                 ),
                             };
-                            tool_has_issues |= kind != DriftKind::UserModified;
+                            tool_has_issues |=
+                                !matches!(kind, DriftKind::UserModified | DriftKind::Unverified);
                             issues.push(DriftIssue::new(
                                 tool_id,
                                 format!("{client_id}_hook"),

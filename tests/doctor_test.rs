@@ -1303,12 +1303,10 @@ fn doctor_says_when_hooks_cannot_run_without_jq() {
     let without = hooks();
     assert_eq!(without.len(), 2);
     for issue in without {
-        assert!(
-            issue["description"]
-                .as_str()
-                .unwrap()
-                .contains("install jq")
-        );
+        let text = issue["description"].as_str().unwrap();
+        assert!(text.contains("not found on this PATH"), "{text}");
+        // The agent may run hooks with another PATH, so this is not proof of a fault.
+        assert_eq!(issue["kind"], "Unverified");
         assert_eq!(issue["repairable"], false);
     }
     fs::write(bin.join("jq"), "").unwrap();
