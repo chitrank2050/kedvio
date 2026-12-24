@@ -118,10 +118,12 @@ pub fn run_with_adapters_and_target(
             "  - Remove receipts, backups, and state: {}",
             paths.receipts.display()
         );
-        println!(
-            "  - Remove the Kedvio folder, unless it holds files Kedvio didn't create: {}",
-            paths.root.display()
-        );
+        if !keep_cache {
+            println!(
+                "  - Remove the Kedvio folder, unless it holds files Kedvio didn't create: {}",
+                paths.root.display()
+            );
+        }
         if purge || purge_target.is_some() {
             println!("  - Remove Kedvio executable binary from disk");
         }
@@ -226,13 +228,10 @@ pub fn run_with_adapters_and_target(
     }
     remove_owned(&paths.receipts, |name| {
         // Receipts of failed tools stay, so later cleanup or recovery remains possible.
-        let needed = failed_tools.iter().any(|tool| {
-            if tool == "optimizer" {
-                name == "claude_code_hook_kedvio-output-optimizer.json"
-            } else {
+        let needed = (!clean && name.contains("_hook_"))
+            || failed_tools.iter().any(|tool| {
                 name.starts_with(&format!("{tool}-")) || name.starts_with(&format!("{tool}."))
-            }
-        });
+            });
         !needed && is_receipt(name)
     });
     // Everything else remains necessary for integrations whose cleanup failed.

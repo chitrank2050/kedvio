@@ -1404,3 +1404,17 @@ fn an_update_does_not_bring_back_a_hook_the_user_deleted() {
         .unwrap();
     assert_eq!(claude.hook_state(&hook).unwrap(), HookState::Registered);
 }
+
+#[test]
+fn uninstall_keeps_files_while_the_hook_cannot_be_removed() {
+    let clients = Clients::new();
+    let (claude, settings) = claude_with_old_rtk(&clients);
+    let installed = fs::read_to_string(&settings).unwrap();
+    fs::write(&settings, "{ broken").unwrap();
+    assert!(clients.pinned().uninstall(&[&claude]).is_err());
+    assert!(clients.pinned().hook_script_path().exists());
+
+    fs::write(&settings, installed).unwrap();
+    clients.pinned().uninstall(&[&claude]).unwrap();
+    assert!(!fs::read_to_string(&settings).unwrap().contains("rtk-bash"));
+}

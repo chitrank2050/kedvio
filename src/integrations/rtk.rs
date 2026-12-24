@@ -946,24 +946,19 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         let receipts = self.recorded_receipts();
         if !receipts.is_empty() {
             for adapter in adapters {
-                for change in receipts
-                    .iter()
-                    .filter_map(|receipt| receipt.clients.get(adapter.id()))
-                {
-                    match change.entry_type.as_str() {
-                        "hook" => {
-                            info!(client = adapter.id(), "Removing RTK hook");
-                            let _ = adapter.remove_hook(&hook_spec);
-                        }
-                        "instructions" => {
-                            info!(client = adapter.id(), "Removing RTK managed instructions");
-                            let _ = adapter
-                                .remove_tool_instructions("rtk", self.managed_instructions());
+                let changes = receipts.iter().filter_map(|r| r.clients.get(adapter.id()));
+                if changes.clone().any(|change| change.entry_type == "hook") {
+                    info!(client = adapter.id(), "Removing RTK hook");
+                    super::remove_hook(*adapter, &hook_spec)?;
+                }
+                for change in changes {
+                    if change.entry_type == "instructions" {
+                        info!(client = adapter.id(), "Removing RTK managed instructions");
+                        let _ =
+                            adapter.remove_tool_instructions("rtk", self.managed_instructions());
 
-                            Self::remove_owned_codex_guidance(*adapter, change)?;
-                            Self::remove_owned_opencode_plugin(*adapter, change)?;
-                        }
-                        _ => {}
+                        Self::remove_owned_codex_guidance(*adapter, change)?;
+                        Self::remove_owned_opencode_plugin(*adapter, change)?;
                     }
                 }
             }
@@ -971,7 +966,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             for adapter in adapters {
                 let caps = adapter.capabilities();
                 if caps.contains(&Capability::Hook) {
-                    let _ = adapter.remove_hook(&hook_spec);
+                    super::remove_hook(*adapter, &hook_spec)?;
                 } else if caps.contains(&Capability::Instructions) {
                     let _ = adapter.remove_tool_instructions("rtk", self.managed_instructions());
                 }

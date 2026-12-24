@@ -141,7 +141,7 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
     for adapter in adapters {
         if CLIENTS.contains(&adapter.id()) {
             for spec in hook_specs(paths, adapter.id())? {
-                adapter.remove_hook(&spec)?;
+                crate::integrations::remove_hook(*adapter, &spec)?;
             }
         }
     }

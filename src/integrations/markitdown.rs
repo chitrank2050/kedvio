@@ -459,7 +459,7 @@ fi
                     match change.entry_type.as_str() {
                         "hook" => {
                             info!(client = adapter.id(), "Removing MarkItDown hook");
-                            let _ = adapter.remove_hook(&hook_spec);
+                            super::remove_hook(*adapter, &hook_spec)?;
                         }
                         "instructions" => {
                             info!(client = adapter.id(), "Removing MarkItDown instructions");
@@ -477,7 +477,7 @@ fi
             // Fallback if receipt not present
             let caps = adapter.capabilities();
             if caps.contains(&Capability::Hook) {
-                let _ = adapter.remove_hook(&hook_spec);
+                super::remove_hook(*adapter, &hook_spec)?;
             }
             if caps.contains(&Capability::Instructions) {
                 let _ = adapter.remove_tool_instructions("markitdown", self.managed_instructions());

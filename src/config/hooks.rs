@@ -38,6 +38,10 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
         )));
     }
     let receipt = recorded(file)?;
+    if !install && receipt.is_none() {
+        // Nothing of Kedvio's to remove, whatever state the user's file is in.
+        return Ok(());
+    }
     if !install && !file.path.exists() {
         if file.receipt.exists() {
             std::fs::remove_file(&file.receipt)?;
@@ -57,9 +61,6 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
         let obj = settings.as_object_mut().ok_or_else(|| {
             KedvioError::InvalidConfig(format!("{} hooks file must be an object", file.client))
         })?;
-        if !install && receipt.is_none() {
-            return Ok(());
-        }
         let hooks = obj.entry("hooks").or_insert_with(|| json!({}));
         let hooks = hooks.as_object_mut().ok_or_else(|| {
             KedvioError::InvalidConfig(format!("{} hooks must be an object", file.client))

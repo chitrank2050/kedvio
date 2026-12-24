@@ -74,6 +74,19 @@ impl SwitchedOff {
     }
 }
 
+/// Removes `hook` during an uninstall. One the user edited stays and is named.
+pub(crate) fn remove_hook(adapter: &dyn ClientAdapter, hook: &HookSpec) -> Result<(), KedvioError> {
+    adapter.remove_hook(hook)?;
+    if adapter.hook_state(hook)? == HookState::Customized {
+        println!(
+            "{}: the {} hook was changed after Kedvio added it, so it was kept in the settings. Remove it there; what it runs is being uninstalled.",
+            adapter.name(),
+            hook.name
+        );
+    }
+    Ok(())
+}
+
 /// Fails when a client's record of whether `tool` is switched off cannot be read, so that an
 /// update stops before it changes anything.
 ///
