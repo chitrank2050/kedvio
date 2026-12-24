@@ -466,6 +466,10 @@ impl ArtifactStore {
             return Ok(PruneResult::default());
         }
         write_atomic_private(&stamp, b"")?;
+        crate::config::remove_abandoned(&self.dir, |name| {
+            let (id, pid) = name.split_once(".tmp.")?;
+            is_id(id.strip_suffix(".meta").unwrap_or(id)).then_some(pid)
+        });
         let limits = self.limits()?;
         let result = self.prune_at_most(Some(limits.age()), Some(limits.bytes()), MOST)?;
         if result.removed_count == MOST {
@@ -555,7 +559,11 @@ fn is_original(path: &Path) -> bool {
         && path
             .file_stem()
             .and_then(|stem| stem.to_str())
-            .is_some_and(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .is_some_and(is_id)
+}
+
+fn is_id(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 fn write_atomic_private(path: &Path, content: &[u8]) -> Result<(), KedvioError> {
