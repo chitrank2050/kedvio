@@ -7,12 +7,12 @@ const MAX_BINDING_HOPS: usize = 16;
 type Binding = (Vec<String>, String);
 
 #[derive(Default)]
-pub(super) struct Bindings {
+pub(in crate::commands::map) struct Bindings {
     named: BTreeMap<String, Vec<Option<Vec<String>>>>,
     uncertain: bool,
 }
 impl Bindings {
-    pub(super) fn parse(tokens: &[Token]) -> Self {
+    pub(in crate::commands::map) fn parse(tokens: &[Token]) -> Self {
         Self::parse_observed(tokens, || {})
     }
 
@@ -106,7 +106,7 @@ impl Resolver<'_> {
             let Some((name, tail)) = rest.split_first() else {
                 return Some(owner);
             };
-            let imports = &self.rust_bindings[owner];
+            let imports = &self.modules[owner].bindings;
             let bindings = imports.named.get(name);
             let mut child = module.clone();
             child.push(name.clone());

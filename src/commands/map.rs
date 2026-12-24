@@ -51,10 +51,15 @@ pub struct ModuleGraph {
     /// Workspace-relative paths of source files left out for their size, credentials masked.
     pub oversized: Vec<String>,
 }
+/// What the graph needs from one file. Its tokens take about fifteen times the source's size, so
+/// they are dropped before the next file is read.
 struct SourceModule {
     path: String,
     language: SourceLanguage,
-    tokens: Vec<Token>,
+    imports: Vec<imports::Import>,
+    /// Child modules and `use` bindings, for Rust only.
+    children: Vec<String>,
+    bindings: resolve::rust::Bindings,
     names: BTreeSet<String>,
     symbols: Vec<Declaration>,
 }
@@ -79,6 +84,7 @@ pub fn build_graph(options: &MapOptions) -> Result<ModuleGraph, KedvioError> {
 pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGraph, KedvioError> {
     let mut sources = Vec::new();
     let mut oversized = Vec::new();
+    let mut tokens = Vec::new();
     for file in files {
         let language = SourceLanguage::from_path(Path::new(&file.rel_path));
         if language == SourceLanguage::Generic {
@@ -91,12 +97,22 @@ pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGra
             continue;
         }
         let content = pack::redact_source_credentials(&file.content)?;
-        let tokens = lexer::scan(&content, language);
+        tokens = lexer::scan_into(&content, language, tokens);
         let (names, symbols) = declarations(&tokens, language)?;
+        let (children, bindings) = if language == SourceLanguage::Rust {
+            (
+                resolve::rust_children(&tokens),
+                resolve::rust::Bindings::parse(&tokens),
+            )
+        } else {
+            Default::default()
+        };
         sources.push(SourceModule {
             path: file.rel_path,
             language,
-            tokens,
+            imports: imports::extract(&tokens, language),
+            children,
+            bindings,
             names,
             symbols,
         });
@@ -106,7 +122,8 @@ pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGra
         .iter()
         .enumerate()
         .map(|(from, module)| {
-            let targets: BTreeSet<_> = imports::extract(&module.tokens, module.language)
+            let targets: BTreeSet<_> = module
+                .imports
                 .iter()
                 .flat_map(|request| resolver.resolve(from, request))
                 .filter(|&to| to != from)
