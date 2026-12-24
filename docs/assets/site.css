@@ -12,6 +12,11 @@
   --section-gap: 2.25rem;
 }
 
+/* Keep the title link, and its focus ring, as wide as its text. */
+.site-header .brand {
+  flex: 0 1 auto;
+}
+
 /* Page heading: small section label, tight title, one lead paragraph. */
 .breadcrumbs {
   font-size: 0.75rem;
@@ -77,6 +82,9 @@ article h3 {
   background: var(--background);
 }
 
+.docs-step .copy-code {
+  box-shadow: none;
+}
 /* The install command is longer than the card, so wrap instead of hiding it. */
 .docs-step pre,
 .docs-step pre code {
@@ -101,5 +109,16 @@ article :not(pre) > code {
   .docs-step::after {
     top: 1rem;
     left: 1rem;
+  }
+  /* Let tables wrap to the screen instead of scrolling sideways. */
+  article :is(th, td),
+  article td:last-child {
+    min-width: 0;
+    padding: 0.625rem 0.5rem;
+    white-space: normal;
+  }
+  article :is(th, td) code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
