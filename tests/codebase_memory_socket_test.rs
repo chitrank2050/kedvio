@@ -9,11 +9,15 @@ use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
 
 use kedvio::core::paths::KedvioPaths;
 use kedvio::integrations::codebase_memory::{DEFAULT_CODEBASE_MEMORY_VERSION, stuck_socket};
 use kedvio::state::receipt::{RECEIPT_SCHEMA_VERSION, Receipt};
 use tempfile::TempDir;
+
+/// One test at a time: a program started by one briefly holds the socket the other has open.
+static ALONE: Mutex<()> = Mutex::new(());
 
 /// The helper's folder, short enough for a socket path.
 fn runtime() -> (TempDir, PathBuf) {
@@ -47,6 +51,7 @@ fn dead(folder: &Path, name: &str) -> PathBuf {
 
 #[test]
 fn only_a_dead_unidentified_old_socket_counts() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let (temp, folder) = runtime();
     assert_eq!(stuck_socket(temp.path()), None, "nothing there");
 
@@ -75,6 +80,7 @@ fn only_a_dead_unidentified_old_socket_counts() {
 
 #[test]
 fn doctor_reports_the_socket_and_repair_removes_only_it() {
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let (temp, folder) = runtime();
     let home = temp.path().join("home");
     let paths = KedvioPaths::from_root(home.join("kedvio"));
