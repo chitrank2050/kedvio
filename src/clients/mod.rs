@@ -21,7 +21,7 @@ pub use detection::detect_all_clients;
 pub use opencode::OpenCodeAdapter;
 pub use shell::ShellManager;
 
-use crate::config::hooks::HookState;
+pub use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 
 /// Normalizes a client identifier string for consistent comparison.

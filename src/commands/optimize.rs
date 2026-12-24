@@ -512,7 +512,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&settings_path).expect("settings"))
                 .expect("settings JSON");
         settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-            serde_json::Value::String("customized-kedvio-command".into());
+            serde_json::Value::String("nice kedvio optimize-hook".into());
         std::fs::write(
             &settings_path,
             serde_json::to_vec(&settings).expect("serialize settings"),
@@ -528,7 +528,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(settings_path).expect("settings after disable"))
                 .expect("settings JSON");
         assert_eq!(
-            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "customized-kedvio-command",
+            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "nice kedvio optimize-hook",
             "cleanup must preserve user edits"
         );
     }
@@ -555,7 +555,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&settings_path).expect("settings"))
                 .expect("settings JSON");
         settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-            serde_json::Value::String("customized-kedvio-command".into());
+            serde_json::Value::String("nice kedvio optimize-hook".into());
         std::fs::write(
             &settings_path,
             serde_json::to_vec(&settings).expect("serialize settings"),
@@ -574,7 +574,7 @@ mod tests {
             serde_json::from_slice(&std::fs::read(settings_path).expect("settings after enable"))
                 .expect("settings JSON");
         assert_eq!(
-            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "customized-kedvio-command",
+            settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"], "nice kedvio optimize-hook",
             "enable must preserve user edits"
         );
     }

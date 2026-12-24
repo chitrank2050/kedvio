@@ -255,7 +255,7 @@ fn test_lifecycle_customized_hook_preserves_user_edits_and_retains_receipt() {
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
     settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-        serde_json::json!("user-customized-command --flag");
+        serde_json::json!("nice kedvio optimize-hook --flag");
     fs::write(
         harness.settings_path(),
         serde_json::to_string(&settings).expect("serialize"),
@@ -300,7 +300,7 @@ fn test_lifecycle_customized_hook_preserves_user_edits_and_retains_receipt() {
             .expect("parse settings");
     assert_eq!(
         settings_after["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
-        "user-customized-command --flag"
+        "nice kedvio optimize-hook --flag"
     );
 }
 
@@ -392,7 +392,7 @@ fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
     settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-        serde_json::json!("user-custom-hook-cmd");
+        serde_json::json!("nice kedvio optimize-hook");
     fs::write(
         harness.settings_path(),
         serde_json::to_string(&settings).expect("serialize"),
@@ -415,7 +415,7 @@ fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
             .expect("parse settings");
     assert_eq!(
         settings_after["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
-        "user-custom-hook-cmd"
+        "nice kedvio optimize-hook"
     );
 }
 
@@ -758,5 +758,18 @@ fn uninstall_finishes_when_the_hook_is_already_gone() {
     assert_eq!(
         fs::read_to_string(harness.settings_path()).unwrap(),
         settings
+    );
+}
+
+#[test]
+fn a_users_own_hook_with_the_same_time_limit_is_not_ours() {
+    use kedvio::clients::HookState;
+    let harness = TestHarness::new();
+    harness.adapter.install_hook(&harness.hook_spec).unwrap();
+    let own = r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine","timeout":2}]}]}}"#;
+    fs::write(harness.settings_path(), own).unwrap();
+    assert_eq!(
+        harness.adapter.hook_state(&harness.hook_spec).unwrap(),
+        HookState::Missing
     );
 }

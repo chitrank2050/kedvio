@@ -186,18 +186,10 @@ fn is_edit(other: &Value, entry: &Value) -> bool {
         .find(|mark| command.contains(mark))
         .unwrap_or(command);
     let hooks = other["hooks"].as_array().map_or(&[][..], Vec::as_slice);
-    hooks.iter().any(|hook| {
-        // With the command replaced, only an otherwise equal entry with a time limit is
-        // recognisable: without one it looks like any hook for the same tool.
-        let replaced = || {
-            let mut hook = hook.clone();
-            hook["command"] = ours["command"].clone();
-            ours.get("timeout").is_some() && other["matcher"] == entry["matcher"] && hook == *ours
-        };
-        hook["command"]
-            .as_str()
-            .is_some_and(|command| command.contains(mark) || replaced())
-    })
+    hooks
+        .iter()
+        .filter_map(|hook| hook["command"].as_str())
+        .any(|command| command.contains(mark))
 }
 
 fn remove_entry(hooks: &mut Map<String, Value>, event: &str, entry: &Value) -> bool {
