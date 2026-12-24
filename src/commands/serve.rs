@@ -18,7 +18,7 @@ pub enum Error {
     #[error("access denied by workspace/artifact policy")]
     Access,
     /// A fixed work, file, frame or encoded output limit was exceeded.
-    #[error("MCP work or output limit exceeded")]
+    #[error("MCP work or output limit exceeded; request a narrower path")]
     Limit,
     /// The request or source encoding is unsupported.
     #[error("invalid or unsupported MCP input")]
@@ -127,7 +127,7 @@ impl Handler {
             ),
             Tool::new(
                 "kedvio_map",
-                "Approximate workspace import map and file PageRank; not compiler-resolved calls.",
+                "Approximate workspace import map and file PageRank; not compiler-resolved calls. Leaves out source files over 1 MiB.",
                 schema(
                     serde_json::json!({"root":root,"path":path,"max_tokens":budget}),
                     serde_json::json!([]),

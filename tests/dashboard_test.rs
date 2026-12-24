@@ -98,7 +98,7 @@ fn test_dashboard_headless_render_overview_tab() {
     assert!(rendered_text.contains("KEDVIO"));
     assert!(rendered_text.contains("Context dashboard"));
     assert!(rendered_text.contains("TOKENS SAVED"));
-    assert!(rendered_text.contains("COST SAVED"));
+    assert!(rendered_text.contains("AT LIST PRICE"));
     assert!(rendered_text.contains("CONTEXT REDUCTION"));
     assert!(rendered_text.contains("OPTIMIZATION EVENTS"));
     assert!(rendered_text.contains("Recent Recorded Activity"));

@@ -314,3 +314,28 @@ fn unfinished_impl_lines_do_not_multiply_the_outline() {
         ]
     );
 }
+
+/// A source-named link to an endless or huge file must not be read into memory.
+#[test]
+fn outline_refuses_oversized_and_special_files() {
+    let temp = TempDir::new().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+
+    let huge = temp.path().join("huge.rs");
+    let file = fs::File::create(&huge).unwrap();
+    file.set_len(17 * 1024 * 1024).unwrap();
+    let error = run(&paths, &huge, false, false).unwrap_err().to_string();
+    assert!(error.contains("larger than 16 MiB"), "{error}");
+
+    let endless = temp.path().join("lib.rs");
+    std::os::unix::fs::symlink("/dev/zero", &endless).unwrap();
+    let error = run(&paths, &endless, false, false).unwrap_err().to_string();
+    assert!(error.contains("not a regular file"), "{error}");
+
+    // A link to an ordinary source file still works.
+    let source = temp.path().join("real.rs");
+    fs::write(&source, "pub fn a() {}\n").unwrap();
+    let link = temp.path().join("link.rs");
+    std::os::unix::fs::symlink(&source, &link).unwrap();
+    run(&paths, &link, false, false).unwrap();
+}

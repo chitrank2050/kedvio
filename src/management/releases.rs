@@ -140,6 +140,12 @@ fn metadata_selection(metadata: &Metadata) -> Result<(String, Option<u64>), Erro
     {
         return Err(Error::InvalidRelease);
     }
+    // A genuine older release passes every checksum, so its version has to be checked too.
+    let running =
+        semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|_| Error::InvalidRelease)?;
+    if version < running {
+        return Err(Error::OlderRelease);
+    }
     let archives: Vec<_> = metadata
         .assets
         .iter()
@@ -235,7 +241,7 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let sum = "ab".repeat(32);
         let checksum = format!("{sum}  {ARCHIVE}\n");
-        let metadata = serde_json::json!({"tag_name":"v0.3.2", "draft":false, "prerelease":false,
+        let metadata = serde_json::json!({"tag_name":"v99.3.2", "draft":false, "prerelease":false,
             "assets":[{"name":ARCHIVE,"size":42},{"name":format!("{ARCHIVE}.sha256"),"size":100}]})
         .to_string();
         let worker = std::thread::spawn(move || {
@@ -266,10 +272,10 @@ mod tests {
             .unwrap();
         worker.join().unwrap();
         assert_eq!(selection.archive_sha256, sum);
-        assert_eq!(selection.version, "0.3.2");
+        assert_eq!(selection.version, "99.3.2");
         assert_eq!(selection.destination, paths.root.join("bin/kedvio"));
         let record = load(&paths, &home, &selection.id).unwrap();
-        assert_eq!(record.tag, "v0.3.2");
+        assert_eq!(record.tag, "v99.3.2");
         assert_eq!(record.selection.expires_at, record.issued + 900);
         assert!(!home.join(".codex").exists());
         let foreign = fixture.path().join("foreign");
@@ -289,7 +295,7 @@ mod tests {
     #[test]
     fn release_metadata_and_checksums_reject_ambiguity() {
         let mut metadata = Metadata {
-            tag_name: "v0.3.2".into(),
+            tag_name: "v99.3.2".into(),
             draft: false,
             prerelease: false,
             assets: vec![
@@ -305,11 +311,19 @@ mod tests {
         };
         assert_eq!(
             metadata_selection(&metadata).unwrap(),
-            ("0.3.2".into(), Some(42))
+            ("99.3.2".into(), Some(42))
         );
-        metadata.tag_name = format!("v0.3.2+{}", "a".repeat(129));
+        metadata.tag_name = format!("v99.3.2+{}", "a".repeat(129));
         assert!(metadata_selection(&metadata).is_err());
-        metadata.tag_name = "v0.3.2".into();
+        // An older genuine release marked as latest must not replace this one; the same may.
+        metadata.tag_name = "v0.0.1".into();
+        assert!(matches!(
+            metadata_selection(&metadata),
+            Err(Error::OlderRelease)
+        ));
+        metadata.tag_name = format!("v{}", env!("CARGO_PKG_VERSION"));
+        assert!(metadata_selection(&metadata).is_ok());
+        metadata.tag_name = "v99.3.2".into();
         metadata.assets.push(Asset {
             name: ARCHIVE.into(),
             size: Some(42),

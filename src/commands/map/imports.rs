@@ -68,6 +68,8 @@ pub(super) fn extract(tokens: &[Token], language: SourceLanguage) -> Vec<Import>
                         imports.extend(paths.into_iter().map(Import::Rust));
                     }
                     i = end;
+                } else {
+                    break; // Nothing after this ends either.
                 }
             }
             SourceLanguage::TypeScript | SourceLanguage::JavaScript
@@ -243,4 +245,23 @@ fn rust_paths(tokens: &[Token], mut prefix: Vec<String>) -> Option<Vec<Vec<Strin
         }
     }
     (!prefix.is_empty()).then_some(vec![prefix])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `use` words with no `;` must be scanned once, not once per word.
+    #[test]
+    fn unterminated_rust_imports_stay_linear() {
+        let source = "use a::b;\n".to_string() + &"use ".repeat(60_000);
+        let tokens = super::super::lexer::scan(&source, SourceLanguage::Rust);
+        let started = std::time::Instant::now();
+        assert_eq!(extract(&tokens, SourceLanguage::Rust).len(), 1);
+        assert!(
+            started.elapsed().as_secs() < 2,
+            "took {:?}",
+            started.elapsed()
+        );
+    }
 }

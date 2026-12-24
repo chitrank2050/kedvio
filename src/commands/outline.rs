@@ -513,6 +513,9 @@ fn extract_generic_outline(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
+/// The largest file `kedvio outline` reads.
+const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
 /// Executes the `kedvio outline` command.
 ///
 /// # Errors
@@ -527,6 +530,20 @@ pub fn run(
     if !target_file.exists() {
         return Err(KedvioError::Other(format!(
             "Target file '{}' does not exist",
+            target_file.display()
+        )));
+    }
+
+    let metadata = fs::metadata(target_file)?;
+    if !metadata.is_file() {
+        return Err(KedvioError::Other(format!(
+            "Target '{}' is not a regular file",
+            target_file.display()
+        )));
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return Err(KedvioError::Other(format!(
+            "Target file '{}' is larger than 16 MiB",
             target_file.display()
         )));
     }

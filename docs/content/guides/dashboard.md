@@ -22,7 +22,7 @@ kedvio savings --watch
 
 ## Key Features
 
-1. **Live Stat Cards**: Displays estimated tokens saved, estimated dollar savings, aggregate compression percentage, and total tracked events.
+1. **Live Stat Cards**: Displays estimated tokens saved, the list price of those tokens, aggregate compression percentage, and total tracked events.
 2. **Installed tools**: `kedvio dashboard` shows local Kedvio aggregates and a bounded summary from the installed RTK tool; no raw command history or shared `/tmp` database is imported.
 3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
 4. **Recent Activity Feed**: Recent recorded events with timestamps and byte deltas, including commands that saved zero bytes.
@@ -50,7 +50,7 @@ The tool filter cycles back to All. Overview always shows overall totals. RTK su
 
 ## Customizing Cost Rates
 
-By default, dollar savings are calculated at **$3.00 per 1M tokens** as a configurable estimate, not verified current provider pricing. You can specify a custom rate to reflect your model tier (e.g., Opus at $15/1M or local models at $0/1M):
+By default, that price is calculated at **$3.00 per 1M tokens** as a configurable estimate, not verified current provider pricing. You can specify a custom rate to reflect your model tier (e.g., Opus at $15/1M or local models at $0/1M):
 
 ```bash
 # Calculate savings using $15.00 / 1M tokens
