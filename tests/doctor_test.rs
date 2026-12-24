@@ -468,23 +468,20 @@ fn artifact_warning_names_only_the_limit_that_was_passed() {
         (
             true,
             false,
-            "Artifact store has 1 artifact(s) older than the recommended 7 days",
+            "Artifact store has 1 artifact older than 7 days",
         ),
-        (
-            false,
-            true,
-            "Artifact store uses 60.0 MB, more than the recommended 50 MB",
-        ),
+        (false, true, "Artifact store uses 60.0 MB, more than 50 MB"),
         (
             true,
             true,
-            "Artifact store has 1 artifact(s) older than the recommended 7 days and uses 60.0 MB, more than the recommended 50 MB",
+            "Artifact store has 1 artifact older than 7 days and uses 60.0 MB, more than 50 MB",
         ),
     ] {
         let temp = TempDir::new().unwrap();
         let (paths, shell) = setup_env(&temp);
         fs::create_dir_all(&paths.artifacts).unwrap();
-        let file = fs::File::create(paths.artifacts.join("sample.log")).unwrap();
+        let file =
+            fs::File::create(paths.artifacts.join(format!("{}.log", "a".repeat(64)))).unwrap();
         if large {
             file.set_len(60 * 1024 * 1024).unwrap();
         }

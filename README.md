@@ -160,7 +160,7 @@ Use `kedvio mcp list` to inspect registrations and `enable` / `disable` with `--
 
 ### 4. Stored Output Retrieval & Artifacts (`kedvio expand` & `kedvio artifacts`)
 
-The optional output optimizer retains originals when it replaces supported output. Retrieve them with `kedvio expand <id>`. Disabling optimization preserves artifacts; pruning is explicit, with no automatic expiry. See [storage and privacy](docs/content/concepts/storage-and-privacy.md).
+The optional output optimizer retains originals when it replaces supported output. Retrieve them with `kedvio expand <id>`. Disabling optimization preserves artifacts. Originals are deleted after 7 days, or oldest first past 50 MB, when a new one is saved; `kedvio artifacts limits` changes both. See [storage and privacy](docs/content/concepts/storage-and-privacy.md).
 
 ---
 

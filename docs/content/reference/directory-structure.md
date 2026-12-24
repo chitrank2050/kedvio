@@ -40,6 +40,8 @@ On macOS, the default root for Kedvio-managed storage is the platform applicatio
 ├── metrics.lock         # Serializes metrics access
 ├── metrics.enabled      # Aggregate-metrics opt-in marker
 ├── transcripts/         # Separately opted-in transcript-accounting state
+├── artifacts.limits.json # Your limits for saved outputs, when changed
+├── artifacts.pruned     # Time of the last automatic clean-up
 └── optimizer.enabled    # Opt-in marker for experimental output optimization
 ```
 

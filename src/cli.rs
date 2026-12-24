@@ -828,12 +828,21 @@ pub enum ArtifactsCommand {
     },
     /// Prune stored artifacts older than the specified age or exceeding directory quota.
     Prune {
-        /// Maximum artifact age in days before pruning (default 7 days).
-        #[arg(long, default_value = "7")]
-        days: u64,
-        /// Maximum total artifact storage in megabytes (default 50 MB).
-        #[arg(long, default_value = "50")]
-        max_mb: u64,
+        /// Maximum artifact age in days before pruning (default: your limit, 7 unless changed).
+        #[arg(long)]
+        days: Option<u64>,
+        /// Maximum total artifact storage in megabytes (default: your limit, 50 unless changed).
+        #[arg(long)]
+        max_mb: Option<u64>,
+    },
+    /// Show or change how long saved outputs are kept and how much space they may use.
+    Limits {
+        /// Days to keep an output, 1 to 90.
+        #[arg(long)]
+        days: Option<u64>,
+        /// Megabytes to keep in total, 10 to 500.
+        #[arg(long)]
+        max_mb: Option<u64>,
     },
 }
 
@@ -1205,6 +1214,9 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 }
                 ArtifactsCommand::Prune { days, max_mb } => {
                     crate::commands::expand::prune_artifacts(paths, days, max_mb)
+                }
+                ArtifactsCommand::Limits { days, max_mb } => {
+                    crate::commands::expand::artifact_limits(paths, days, max_mb)
                 }
             };
             if let Err(e) = res {

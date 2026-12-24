@@ -70,9 +70,7 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 println!(
                     "Original stdout is retained in private local artifacts for recovery and may contain sensitive content."
                 );
-                println!(
-                    "Artifacts have no automatic expiry; explicit prune or repair cleanup may remove them."
-                );
+                println!("Old ones are deleted automatically; see `kedvio artifacts limits`.");
                 println!("Turn it off with `kedvio optimize disable --client claude`.");
             } else if client.eq_ignore_ascii_case("opencode") {
                 enable_opencode(paths)?;

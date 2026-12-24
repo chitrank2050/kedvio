@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::state::artifacts::ArtifactStore;
+use crate::state::artifacts::{ArtifactStore, Limits};
 
 /// Executes the `kedvio expand <id>` command.
 ///
@@ -175,8 +175,62 @@ pub fn list_artifacts_with_writer<W: Write>(
 /// # Errors
 ///
 /// Returns [`KedvioError`] if pruning operations fail.
-pub fn prune_artifacts(paths: &KedvioPaths, days: u64, max_mb: u64) -> Result<(), KedvioError> {
-    prune_artifacts_with_writer(paths, days, max_mb, &mut io::stdout())
+pub fn prune_artifacts(
+    paths: &KedvioPaths,
+    days: Option<u64>,
+    max_mb: Option<u64>,
+) -> Result<(), KedvioError> {
+    let limits = match (days, max_mb) {
+        (Some(days), Some(max_mb)) => Limits { days, max_mb },
+        _ => {
+            let saved = ArtifactStore::new(&paths.artifacts).limits()?;
+            Limits {
+                days: days.unwrap_or(saved.days),
+                max_mb: max_mb.unwrap_or(saved.max_mb),
+            }
+        }
+    };
+    prune_artifacts_with_writer(paths, limits.days, limits.max_mb, &mut io::stdout())
+}
+
+/// Shows the limits for saved outputs, or saves the ones given and shows the result.
+///
+/// # Errors
+///
+/// Returns [`KedvioError`] if a value is out of range, or the limits can't be read or written.
+pub fn artifact_limits(
+    paths: &KedvioPaths,
+    days: Option<u64>,
+    max_mb: Option<u64>,
+) -> Result<(), KedvioError> {
+    let store = ArtifactStore::new(&paths.artifacts);
+    let limits = match (days, max_mb) {
+        (None, None) => store.limits()?,
+        (Some(days), Some(max_mb)) => Limits { days, max_mb },
+        _ => {
+            let saved = store.limits()?;
+            Limits {
+                days: days.unwrap_or(saved.days),
+                max_mb: max_mb.unwrap_or(saved.max_mb),
+            }
+        }
+    };
+    let changed = days.is_some() || max_mb.is_some();
+    if changed {
+        paths.ensure_dirs()?;
+        store.set_limits(limits)?;
+    }
+    println!(
+        "Saved outputs are deleted after {}, or oldest first once they pass {} MB.",
+        limits.days_label(),
+        limits.max_mb
+    );
+    if changed {
+        println!("This applies the next time an output is saved.");
+    } else {
+        println!("Change it with `kedvio artifacts limits --days <1-90> --max-mb <10-500>`.");
+    }
+    Ok(())
 }
 
 /// Prunes stored artifacts, writing completion summary to the specified writer.
@@ -233,7 +287,7 @@ mod tests {
         list_artifacts(&paths, true)?;
 
         // Test prune command
-        prune_artifacts(&paths, 7, 50)?;
+        prune_artifacts(&paths, Some(7), Some(50))?;
 
         Ok(())
     }

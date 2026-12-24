@@ -32,7 +32,7 @@ Use `kedvio setup --tools <ids> --client claude --dry-run` to preview missing to
 
 ## Optional Output Optimization
 
-Enabling this optimizer retains exact original output in private local artifacts, which may contain sensitive data. Disabling it preserves existing artifacts; there is no automatic expiry. See [storage and privacy](../concepts/storage-and-privacy.md).
+Enabling this optimizer retains exact original output in private local artifacts, which may contain sensitive data. Disabling it preserves existing artifacts. While it is on, saving a new original deletes those older than 7 days, and the oldest ones past 50 MB in total. Change both with `kedvio artifacts limits`. See [storage and privacy](../concepts/storage-and-privacy.md).
 
 Claude Code supports native `PostToolUse` hooks. Kedvio provides an opt-in, transient Bash optimizer that intercepts noisy tool outputs before they reach the model:
 

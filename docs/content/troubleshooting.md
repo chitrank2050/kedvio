@@ -78,7 +78,7 @@ If `kedvio expand <id>` reports that the artifact does not exist:
    kedvio artifacts list
    ```
 
-3. Run `kedvio artifacts prune --days <N> --max-mb <MB>` for a one-time cleanup by age and active-store size. This command does not install automatic pruning or save a retention preference.
+3. Run `kedvio artifacts prune --days <N> --max-mb <MB>` for a one-time cleanup by age and active-store size. Kedvio already deletes originals older than 7 days, and the oldest ones past 50 MB, whenever it saves a new one. This command does not change those limits; `kedvio artifacts limits` does.
 
 ---
 

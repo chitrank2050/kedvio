@@ -2,6 +2,7 @@
 
 use super::error::Error;
 use crate::core::paths::KedvioPaths;
+use crate::state::artifacts::{ArtifactStore, Limits};
 use rustix::fs::{self, AtFlags, Mode, OFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -45,7 +46,8 @@ fn ids(directory: &File) -> Result<Vec<String>, Error> {
             continue;
         }
         seen += 1;
-        if seen > 4096 {
+        // The largest limit a person can choose, in small outputs: two files each.
+        if seen > 65_536 {
             return Err(Error::Storage);
         }
         let Ok(name) = entry.file_name().to_str() else {
@@ -86,9 +88,20 @@ pub(super) fn storage(paths: &KedvioPaths) -> Result<Value, Error> {
                 .ok_or(Error::Storage)?;
         }
     }
-    Ok(
-        json!({"artifactCount": count, "artifactBytes": bytes, "defaultRetentionDays": 7, "defaultMaxMb": 50, "automaticCleanup": false}),
-    )
+    let limits = ArtifactStore::new(&paths.artifacts).limits().ok();
+    let default = Limits::default();
+    Ok(json!({
+        "artifactCount": count,
+        "artifactBytes": bytes,
+        "defaultRetentionDays": default.days,
+        "defaultMaxMb": default.max_mb,
+        // Without readable limits nothing is deleted automatically.
+        "automaticCleanup": limits.is_some(),
+        "retentionDays": limits.map(|limits| limits.days),
+        "maxMb": limits.map(|limits| limits.max_mb),
+        "retentionDaysRange": [Limits::DAYS.start(), Limits::DAYS.end()],
+        "maxMbRange": [Limits::MAX_MB.start(), Limits::MAX_MB.end()],
+    }))
 }
 
 pub(super) fn artifact(paths: &KedvioPaths, prefix: &str) -> Result<Value, Error> {
