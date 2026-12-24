@@ -12,7 +12,7 @@ use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 
 use kedvio::core::paths::KedvioPaths;
-use kedvio::integrations::codebase_memory::{DEFAULT_CODEBASE_MEMORY_VERSION, stuck_socket};
+use kedvio::integrations::codebase_memory::{DEFAULT_CODEBASE_MEMORY_VERSION, stuck_sockets};
 use kedvio::state::receipt::{RECEIPT_SCHEMA_VERSION, Receipt};
 use tempfile::TempDir;
 
@@ -53,29 +53,41 @@ fn dead(folder: &Path, name: &str) -> PathBuf {
 fn only_a_dead_unidentified_old_socket_counts() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let (temp, folder) = runtime();
-    assert_eq!(stuck_socket(temp.path()), None, "nothing there");
+    let none: [PathBuf; 0] = [];
+    assert_eq!(stuck_sockets(temp.path()), none, "nothing there");
 
     let identified = dead(&folder, "cbm-a.sock");
     fs::write(folder.join("cbm-a.sock.identity"), "id").unwrap();
-    assert_eq!(stuck_socket(temp.path()), None, "the server clears this");
+    assert_eq!(stuck_sockets(temp.path()), none, "the server clears this");
     fs::remove_file(identified).unwrap();
 
     let live = folder.join("cbm-b.sock");
     let listener = UnixListener::bind(&live).unwrap();
     age(&live);
-    assert_eq!(stuck_socket(temp.path()), None, "in use");
+    assert_eq!(stuck_sockets(temp.path()), none, "in use");
+
+    // macOS refuses connections to a live socket once its queue is full.
+    #[cfg(target_os = "macos")]
+    {
+        let mut waiting = Vec::new();
+        while let Ok(client) = std::os::unix::net::UnixStream::connect(&live) {
+            waiting.push(client);
+            assert!(waiting.len() < 5000, "the queue never filled");
+        }
+        assert_eq!(stuck_sockets(temp.path()), none, "busy, not dead");
+    }
     drop(listener);
-    assert_eq!(stuck_socket(temp.path()), Some(live.clone()));
+    assert_eq!(stuck_sockets(temp.path()), std::slice::from_ref(&live));
     fs::remove_file(&live).unwrap();
 
     drop(UnixListener::bind(folder.join("cbm-c.sock")).unwrap());
-    assert_eq!(stuck_socket(temp.path()), None, "may still be starting");
+    assert_eq!(stuck_sockets(temp.path()), none, "may still be starting");
 
     let file = folder.join("cbm-d.sock");
     fs::write(&file, "not a socket").unwrap();
     age(&file);
     dead(&folder, "other.sock");
-    assert_eq!(stuck_socket(temp.path()), None, "not the helper's socket");
+    assert_eq!(stuck_sockets(temp.path()), none, "not the helper's socket");
 }
 
 #[test]
@@ -102,6 +114,7 @@ fn doctor_reports_the_socket_and_repair_removes_only_it() {
     .save(&paths.receipts)
     .unwrap();
     let socket = dead(&folder, "cbm-a.sock");
+    let second = dead(&folder, "cbm-b.sock");
     let lock = folder.join("cbm-a.lock");
     fs::write(&lock, "").unwrap();
 
@@ -118,8 +131,8 @@ fn doctor_reports_the_socket_and_repair_removes_only_it() {
     let text = run(&["doctor"]);
     assert!(text.contains("crashed and left a socket"), "{text}");
     let text = run(&["repair", "--tool", "codebase-memory", "--yes"]);
-    assert!(text.contains("Successfully applied 1 repair(s)."), "{text}");
-    assert!(!socket.exists() && lock.exists());
+    assert!(text.contains("Successfully applied 2 repair(s)."), "{text}");
+    assert!(!socket.exists() && !second.exists() && lock.exists());
     let text = run(&["doctor"]);
     assert!(!text.contains("left a socket"), "{text}");
 }

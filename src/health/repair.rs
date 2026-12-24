@@ -247,11 +247,14 @@ pub fn apply_repairs(
             }
             #[cfg(unix)]
             "helper_socket" => {
-                use crate::integrations::codebase_memory::{runtime_root, stuck_socket};
+                use crate::integrations::codebase_memory::{runtime_root, stuck_sockets};
                 // Looked up again, so a helper that has started since then is left alone.
-                if let Some(socket) = stuck_socket(&runtime_root()) {
-                    fs::remove_file(socket)?;
-                    fixed_count += 1;
+                for socket in stuck_sockets(&runtime_root()) {
+                    match fs::remove_file(socket) {
+                        Ok(()) => fixed_count += 1,
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.into()),
+                    }
                 }
             }
             "hook_script" => {

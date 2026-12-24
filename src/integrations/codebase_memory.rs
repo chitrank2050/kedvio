@@ -46,24 +46,26 @@ pub(crate) fn runtime_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
 }
 
-/// Finds a socket left by a crashed helper that stops every later start.
+/// Finds the sockets left by crashed helpers that stop every later start.
 ///
 /// The server replaces its own dead socket only while the `.identity` file beside it exists.
 /// A system clean-up of old temporary files can remove that file but leaves the socket, and
 /// the server then fails at once with "could not start within 30000 ms".
 #[cfg(unix)]
-pub fn stuck_socket(runtime_root: &Path) -> Option<PathBuf> {
+pub fn stuck_sockets(runtime_root: &Path) -> Vec<PathBuf> {
     use std::io::ErrorKind;
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     use std::time::Duration;
 
     let user = rustix::process::getuid().as_raw();
     let folder = runtime_root.join(format!("cbm-daemon-{user}"));
-    fs::read_dir(folder)
-        .ok()?
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
         .flatten()
         .map(|entry| entry.path())
-        .find(|path| {
+        .filter(|path| {
             let is_helper_socket = path
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -82,6 +84,28 @@ pub fn stuck_socket(runtime_root: &Path) -> Option<PathBuf> {
                 })
                 && std::os::unix::net::UnixStream::connect(path)
                     .is_err_and(|error| error.kind() == ErrorKind::ConnectionRefused)
+                && is_closed(path)
+        })
+        .collect()
+}
+
+/// Whether no process has `socket` open. A live but busy helper refuses connections too, so a
+/// refusal alone proves nothing. Any doubt counts as open.
+#[cfg(unix)]
+fn is_closed(socket: &Path) -> bool {
+    let lsof = if cfg!(target_os = "macos") {
+        "/usr/sbin/lsof"
+    } else {
+        "lsof"
+    };
+    std::process::Command::new(lsof)
+        .args(["-w", "-t", "--"])
+        .arg(socket)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|output| {
+            // It exits with 1 and prints nothing when nobody has the file open.
+            output.status.code() == Some(1) && output.stdout.is_empty() && output.stderr.is_empty()
         })
 }
 

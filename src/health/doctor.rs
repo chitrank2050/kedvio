@@ -324,8 +324,8 @@ pub fn diagnose(
 
             #[cfg(unix)]
             if tool_id == "codebase-memory" {
-                use crate::integrations::codebase_memory::{runtime_root, stuck_socket};
-                if let Some(socket) = stuck_socket(&runtime_root()) {
+                use crate::integrations::codebase_memory::{runtime_root, stuck_sockets};
+                for socket in stuck_sockets(&runtime_root()) {
                     issues.push(DriftIssue::new(
                         tool_id,
                         "helper_socket",
