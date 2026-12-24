@@ -485,3 +485,36 @@ fn map_says_which_files_were_too_large() {
         ]
     );
 }
+
+/// Saying what was left out must not cost a map that fitted before.
+#[test]
+fn the_note_on_large_files_never_breaks_a_small_budget() {
+    let root = TempDir::new().unwrap();
+    write(root.path(), "small.ts", "export const a = 1;\n");
+    let map = |budget: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .arg("map")
+            .arg(root.path())
+            .args(["--max-file-size", "100", "--max-tokens", budget])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let before = map("40");
+    let long = format!("{}/{}", "d".repeat(200), "e".repeat(200));
+    for index in 0..3 {
+        write(
+            root.path(),
+            &format!("{long}/schema_types_{index}.ts"),
+            &"export const b = 2;\n".repeat(50),
+        );
+    }
+    assert_eq!(map("40"), before);
+    // Room for the count, not for the long names.
+    assert!(map("500").contains("Left out 3 source files too large to read\n"));
+}

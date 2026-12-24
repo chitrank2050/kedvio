@@ -476,6 +476,11 @@ impl Scan<'_> {
                         .metadata()
                         .is_ok_and(|meta| meta.len() > self.limits.file_bytes as u64)
                 {
+                    self.files.push(PackedFile {
+                        rel_path: relative.to_str().ok_or(Error::Invalid)?.into(),
+                        content: String::new(),
+                        mode: FileMode::Skipped,
+                    });
                     continue;
                 }
                 let content = match read(
@@ -491,7 +496,8 @@ impl Scan<'_> {
                 if content.contains('\0') {
                     continue;
                 }
-                if self.files.len() >= self.limits.files {
+                let read = |file: &&PackedFile| file.mode == FileMode::Full;
+                if self.files.iter().filter(read).count() >= self.limits.files {
                     return Err(Error::Limit);
                 }
                 let rel_path = relative.to_str().ok_or(Error::Invalid)?.replace('\\', "/");

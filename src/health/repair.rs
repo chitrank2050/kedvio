@@ -162,6 +162,32 @@ pub fn apply_repairs(
                 }
                 "opencode_plugin" => {
                     if let Some(adapter) = adapters.iter().find(|a| a.id() == "opencode") {
+                        // The person may have edited or turned it off while the plan was on screen.
+                        let receipt = paths
+                            .receipts
+                            .join("opencode_plugin_kedvio-output-optimizer.json");
+                        let Some(plugin) = adapter
+                            .managed_files()
+                            .into_iter()
+                            .nth(2)
+                            .map(|dir| dir.join("kedvio-output-optimizer.js"))
+                        else {
+                            continue;
+                        };
+                        let still_needed = paths.optimizer_enabled.is_file()
+                            && receipt.exists()
+                            && (!plugin.exists()
+                                || crate::commands::optimize::opencode_plugin_outdated(
+                                    paths, &receipt, &plugin,
+                                ));
+                        if !still_needed {
+                            eprintln!(
+                                "  ⚠ [optimizer] The OpenCode plugin has changed since, so it was left alone"
+                            );
+                            continue;
+                        }
+                        crate::state::backup::BackupManager::new(paths.backups.clone())
+                            .backup(&plugin)?;
                         let addon =
                             crate::commands::optimize::opencode_optimizer_plugin_addon_for(paths)?;
                         adapter.install_plugin(&addon)?;

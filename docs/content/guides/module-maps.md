@@ -37,7 +37,7 @@ The dedicated lexical scanner skips comments, quoted strings, raw Rust strings, 
 
 ## Discovery, masking and budgets
 
-Discovery reuses [workspace packing](workspace-packing.md) rules: workspace-local ignores, generated-directory defaults, normalized paths, deterministic ordering, and symlink, `.git` and linked-worktree exclusions. Only supported source files are read. `--max-file-size` defaults to 1,048,576 bytes; oversized, binary, non-UTF-8 and ignored files are excluded from the graph. The digest says how many source files were too large and names the first three. `total_modules` counts eligible scanned source nodes, not every file on disk.
+Discovery reuses [workspace packing](workspace-packing.md) rules: workspace-local ignores, generated-directory defaults, normalized paths, deterministic ordering, and symlink, `.git` and linked-worktree exclusions. Only supported source files are read. `--max-file-size` defaults to 1,048,576 bytes; oversized, binary, non-UTF-8 and ignored files are excluded from the graph. The digest says how many source files were too large and names the first three, using at most an eighth of the budget: with little room it leaves out the names, then the count. `total_modules` counts eligible scanned source nodes, not every file on disk.
 
 Targeted credential masking is applied before scanning, and again to generated headers and displayed paths. It has the same bounded coverage as `pack`; no universal secret/PII guarantee is implied. No source bodies, doc comments or initializer values are included in a digest.
 

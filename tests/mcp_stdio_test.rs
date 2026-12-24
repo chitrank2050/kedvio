@@ -585,7 +585,11 @@ fn a_large_workspace_can_be_mapped_but_still_has_a_limit() {
     let value = server.call("kedvio_map", json!({"max_tokens":16000}));
     assert_ne!(value["result"]["isError"], true, "{value}");
     assert!(text(&value).contains("large.rs"));
-    assert!(!text(&value).contains("oversized.rs"));
+    assert!(
+        text(&value).contains(r#"Left out 1 source file too large to read: ["oversized.rs"]"#),
+        "{value}"
+    );
+    assert!(!text(&value).contains("\"oversized.rs\" rank="));
 
     for i in 300..2100 {
         std::fs::write(root.join(format!("f{i}.rs")), "pub fn a(){}\n").unwrap();

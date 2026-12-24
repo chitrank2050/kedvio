@@ -871,4 +871,24 @@ fn storage_counts_more_than_32768_outputs() {
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["data"]["artifactCount"], 33_000);
     assert_eq!(report["data"]["artifactBytes"], 33_000);
+
+    // A clean-up of them all is too large to review: say so at once, not when it is applied.
+    let prune = |home: &Path| {
+        let args = "manage plan --action prune-artifacts --days 7 --max-mb 50 --json";
+        let output = command(home, &root, &args.split(' ').collect::<Vec<_>>());
+        assert!(!output.status.success());
+        let text =
+            String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+        assert!(text.contains("plan_too_large"), "{text}");
+    };
+    prune(&home);
+    for index in 8_000..33_000 {
+        fs::remove_file(artifacts.join(format!("{index:064x}.log"))).unwrap();
+        fs::remove_file(artifacts.join(format!("{index:064x}.meta.json"))).unwrap();
+    }
+    prune(&home);
+    assert_eq!(
+        fs::read_dir(root.join("management/plans")).unwrap().count(),
+        0
+    );
 }
