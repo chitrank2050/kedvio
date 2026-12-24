@@ -1,26 +1,29 @@
 ---
-title: "Provider transcript counts"
-description: "Provider transcript counts usage, behavior and limits for the Kedvio CLI."
-slug: "reference/transcripts"
+title: 'Transcripts'
+seoTitle: 'Read token counts from agent transcripts'
+description: 'Let Kedvio read token counts from Claude Code and Codex transcripts, and what it keeps.'
+slug: 'reference/transcripts'
 ---
 
-Kedvio can read explicitly selected local JSONL logs and retain content-free usage counts. This implementation reads native Codex response records and final Claude Code assistant records from any well-formed client version. There is no list of tested versions: every record passes the same field checks whatever version wrote it. Fixtures shaped from real Codex and Claude Code records (every value invented) guard the formats seen so far; a new one is added when a format change is found, not for every release. Both installed clients passed local acceptance against a loopback API fixture; real-provider cache behavior and billing remain unverified. Cumulative-counter fallback and pricing are separate work.
+Claude Code and Codex save each conversation in a file on your Mac. With your permission, Kedvio reads the token counts in those files and keeps the counts, not the conversation. OpenCode isn't supported.
 
-## Explicit consent and use
+This page has the exact rules. Any client version is accepted as long as its records pass the same checks. These counts are what the agent wrote down; they haven't been compared with a provider's bill.
 
-Ordinary `kedvio metrics enable` does not enable transcript reads. No source directory is selected automatically. Supply the root yourself; enabling displays it. The root's keyed digest is retained instead of its path, so refresh requires the same explicit root again.
+## Turn it on
+
+`kedvio metrics enable` doesn't turn this on. You name the folder yourself, usually `~/.codex/sessions` or `~/.claude/projects`, and allow each agent separately. `enable` shows the folder it will read. The root's keyed digest is retained instead of its path, so refresh requires the same explicit root again.
 
 ```sh
-kedvio metrics transcripts enable --root /approved/codex/sessions --history existing
-kedvio metrics transcripts refresh --root /approved/codex/sessions --json
+kedvio metrics transcripts enable --root ~/.codex/sessions --history existing
+kedvio metrics transcripts refresh --root ~/.codex/sessions --json
 kedvio metrics transcripts status --json
 kedvio metrics transcripts timeline --since 2026-12-01T00:00:00Z --json
 kedvio metrics transcripts disable
 kedvio metrics transcripts reset --yes
 
-# Independent Claude consent and state; Codex remains the default.
-kedvio metrics transcripts --client claude enable --root /approved/claude/projects --history existing
-kedvio metrics transcripts --client claude refresh --root /approved/claude/projects --json
+# Claude Code has its own permission and counts. Without --client, commands use Codex.
+kedvio metrics transcripts --client claude enable --root ~/.claude/projects --history existing
+kedvio metrics transcripts --client claude refresh --root ~/.claude/projects --json
 ```
 
 Choose `--history existing` to include existing supported records, or `--history new` to baseline the selected tree. New-history consent reads bounded existing files to exclude their response identities and committed bytes. Copies/rotation of that baseline do not re-import it. Subsequently discovered records need valid outer RFC 3339 timestamps at or after consent; missing/invalid timestamps are rejected in this mode. These are recorded timestamps, not proof of trustworthy wall clocks.
@@ -64,7 +67,7 @@ A version Kedvio has not seen before is not, by itself, a reason for a warning, 
 
 The coverage counters describe the latest refresh: rejected records, unsupported sources, oversized records, partial tails, uncertain rewrites and skipped non-regular entries. Backlog counts discovered sources that still hold unread data after that refresh: never visited, grown since their last visit, or only partly read. An unfinished last record or an unsupported source is not counted until it grows. Refreshing until backlog is 0 reads everything present at that time; it is not a count of unread events. Earlier gaps are not silently turned into a completeness claim because completeness is never asserted.
 
-## Bounds and recovery
+## Limits and recovery
 
 | Resource                     | Limit / behavior                                                                                                                                                                                                                                                                                                        |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,8 +86,6 @@ The reader revalidates the entire committed prefix before interpreting appended 
 Source access and state writes use directory descriptors and reject symlink components; root-owned platform aliases such as macOS `/var` are resolved explicitly. State files also reject hard links, foreign ownership and non-private permissions. Each client has independent consent, state and a writer lock (`transcripts/` for Codex, `transcripts-claude/` for Claude). One writer lock covers its consent, checkpoints, keyed identity exclusions and counts. Busy writers return a retryable error. Source/capacity/validation failures preserve the prior snapshot.
 
 Successful replacement writes a private temporary snapshot, syncs it, renames it within the anchored directory and syncs the directory. Pre-replacement failures leave the destination untouched and remove the temporary file. A post-replacement durability error reports uncertainty; every subsequent command reloads actual state under the lock before making changes. This is not a power-loss guarantee for the filesystem or the upstream producer. Unknown/corrupt schema or missing/invalid identity key preserves state and requires explicit recovery/reset.
-
-Implementation tests use invented temporary logs only. They cover replay/copies/conflicts, new-history copy exclusion, partial tails, invalid/deep/duplicate JSON, unsupported versions, source rewrites, bounds, concurrent writers, private-state failures and injected replacement boundaries. No private session or real client configuration is needed to run them.
 
 ### Retired responses
 
@@ -115,31 +116,19 @@ After folding:
 
 Resetting counts drops every timed response up to the minute after the newest one (or after now, if that is earlier) and keeps that span, so copies are still skipped without using up room. The dropped responses are not added to the totals. `retired_before` then marks the end of that span. Unread history from before it is skipped too. Kedvio 0.4.8 and earlier reject state with folded totals or more than 10,000 identities: after a downgrade, reset transcript state.
 
-## Repeat local acceptance
-
-Create a clean candidate installation and obtain the published v0.3.2 Apple Silicon artifact with its matching checksum file. Verify the archive before extracting it into a temporary directory. Then run:
-
-```sh
-install_prefix=$(mktemp -d /private/tmp/kedvio-acceptance-install.XXXXXX)
-cargo install --path . --locked --root "$install_prefix"
-python3 tools/transcript-acceptance/run.py --kedvio "$install_prefix/bin/kedvio" --clean-install-prefix "$install_prefix" --stable-kedvio /path/to/verified-v0.3.2/kedvio --report /tmp/kedvio-acceptance.json
-```
-
-The harness fails when installed client versions differ from its pins. It creates fresh client and Kedvio state, uses only dummy credentials against a non-forwarding loopback fixture, reads only those newly generated sessions, and leaves the installed clients/configuration untouched. Claude emits two content blocks with repeated final usage; the test verifies one accepted message. It checks independent consent, replay/copies, privacy sentinels, disable/reset and new-history behavior. It also checks client-separated cache shares, explicitly reported write counts, explicit pricing assumptions, and disabled cache reporting without source access. Ordinary savings and outline/map/pack outputs must match the published stable binary exactly on the scratch project; budget failure must preserve an existing destination. The result contains binary hashes and counts, while raw fresh captures stay in a private temporary directory. Thinking/tool-execution workflows and real API billing are not claimed by this fixture.
-
 ## Cache reports
 
 ```bash
 kedvio savings --cache --json
 kedvio savings --cache --client claude
-kedvio savings --cache --client codex --cache-root /approved/codex/sessions --json
+kedvio savings --cache --client codex --cache-root ~/.codex/sessions --json
 ```
 
 Cache reporting stays separate from the ordinary compression savings report. Without `--cache-root` it reads private aggregate snapshots only. An explicit root and client request one bounded refresh, only while that client's consent remains enabled. Failed refreshes expose their error and retain the last available aggregate. Disabled consent permits snapshot inspection but never source reads.
 
 Each client has its own counts, adapter, consent state, conflicts, last-scan coverage, backlog and refresh status. Cache-read share divides known reads by their corresponding known input. Partial denominators are labeled; zero reads with positive known input is 0%, while zero or missing input leaves the share unavailable. This is observed token share, not a request hit rate, invoice total or savings caused by Kedvio. Client totals are never combined.
 
-Source event timestamps and model identities are not retained by the current ingestion schema. Reports mark the event interval unavailable; consent and refresh timestamps describe collection only. Cache reports reject time/source/tool/category filters, RTK inclusion and compression pricing instead of silently ignoring them. Ordinary `savings` output and options keep their existing behavior.
+Cache reports cover everything read so far. They don't split use by date or model; for that, use `transcripts timeline`. Consent and refresh timestamps describe collection only. Cache reports reject time/source/tool/category filters, RTK inclusion and compression pricing instead of silently ignoring them. Ordinary `savings` output and options keep their existing behavior.
 
 ### Explicit offline pricing
 
@@ -147,7 +136,7 @@ Source event timestamps and model identities are not retained by the current ing
 kedvio savings --cache --client claude --cache-pricing /approved/pricing.json --json
 ```
 
-A profile applies to **all observations for that selected client**. Kedvio has no stored per-model or TTL evidence and cannot validate those assumptions against the source. Never use a single-model profile for mixed-model observations unless that approximation is intentional. Profiles are not downloaded. Example assumptions, **not current provider prices**:
+A profile applies to **all observations for that selected client**. Kedvio doesn't check them against the models or cache lifetimes that were used. Never use a single-model profile for mixed-model observations unless that approximation is intentional. Profiles are not downloaded. Example assumptions, **not current provider prices**:
 
 ```json
 {

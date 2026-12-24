@@ -1,0 +1,12 @@
+{
+  "name": "kedvio-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "monoline-docs dev --config monoline-docs.yml",
+    "build": "monoline-docs build --config monoline-docs.yml"
+  },
+  "devDependencies": {
+    "@chitrank2050/monoline-docs": "0.4.0"
+  }
+}

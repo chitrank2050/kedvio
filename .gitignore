@@ -7,6 +7,7 @@ rust_out
 
 # Build artifacts
 /dist/
+/docs/dist/
 *.o
 *.so
 *.dylib

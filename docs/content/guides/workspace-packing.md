@@ -1,10 +1,11 @@
 ---
-title: "Workspace Packing"
-description: "Workspace Packing usage, behavior and limits for the Kedvio CLI."
-slug: "guides/workspace-packing"
+title: 'Packs'
+seoTitle: 'Pack a repository into one document'
+description: 'Put chosen files into one document with a size limit and credential masking.'
+slug: 'guides/workspace-packing'
 ---
 
-`kedvio pack` collects workspace text into one context document, runs in the foreground, and exits. It does not modify agent configuration or persist source contents to metrics.
+`kedvio pack` puts the text files in a folder into one document that you can give to an agent. When the document would be too long, it replaces some source files with outlines. It masks common kinds of keys and passwords, but not every kind, so read the result before you share it.
 
 ```bash
 kedvio pack . --max-tokens 32000 --format xml -o context.xml
@@ -29,7 +30,7 @@ Linked Git worktrees checked out below the selected root, such as `.claude/workt
 
 Files above the default 1 MiB limit receive a skip marker; `--max-file-size` sets the limit in bytes. Reads are bounded to that limit plus one byte. Known binary asset/archive extensions, NUL-containing files and non-UTF-8 files are omitted. Unreadable files and invalid ignore rules fail the operation rather than silently producing incomplete context.
 
-JSON, YAML, TOML and CSV remain in their original format. Automatic TOON conversion is deferred. XML entities and JSON escaping preserve logical text; Markdown uses fences longer than any backtick run in the content. XML rejects characters unsupported by XML 1.0; use JSON for such text.
+JSON, YAML, TOML and CSV remain in their original format. XML entities and JSON escaping preserve logical text; Markdown uses fences longer than any backtick run in the content. XML rejects characters unsupported by XML 1.0; use JSON for such text.
 
 ## Explicit selection and preview
 
@@ -63,7 +64,7 @@ In configuration, a reference such as `$DB_PASSWORD`, `${DB_PASSWORD}` or `${{ s
 
 JSON string escapes are decoded for detection, and only changed literals are rewritten. Sensitive assignments include quoted/Unicode-escaped JSON keys, escaped quotes, unquoted environment values, YAML block scalars (including sequence mappings), doubled YAML single quotes and TOML triple-quoted values. Sensitive JSON scalar values become a masked string; arrays/objects keep their structure and are inspected for nested supported patterns. Source values are masked before outlining; generated outlines are masked again, and logical output values are verified before serialization.
 
-For supported Rust, TypeScript, JavaScript, Python and Swift source files, assignment screening is restricted to quoted literals at supported sensitive-key boundaries. Bare expressions and unquoted type annotations remain code. A type annotation between the name and `=` is recognized, including optional and generic types, as in `const PASSWORD: &str = "…"` or `let password: String? = "…"`. For sensitive names, Swift and Rust raw strings such as `#"…"#` and `r#"…"#` are masked up to their own closing delimiter. Quoted connection/configuration fragments retain generic scalar screening; provider-token/PEM patterns are also screened outside literals. Configuration/data files retain their existing bare-scalar rules. Source handling is lexical: quoted type annotations, other raw-string uses, interpolation and non-string scalar values are not compiler-qualified, and semantic equivalence is not guaranteed. The fixed public Python source corpus now has an exact-preservation regression check; that evidence is not a universal source-language proof.
+For supported Rust, TypeScript, JavaScript, Python and Swift source files, assignment screening is restricted to quoted literals at supported sensitive-key boundaries. Bare expressions and unquoted type annotations remain code. A type annotation between the name and `=` is recognized, including optional and generic types, as in `const PASSWORD: &str = "…"` or `let password: String? = "…"`. For sensitive names, Swift and Rust raw strings such as `#"…"#` and `r#"…"#` are masked up to their own closing delimiter. Quoted connection/configuration fragments retain generic scalar screening; provider-token/PEM patterns are also screened outside literals. Configuration/data files retain their existing bare-scalar rules. Source handling is lexical: quoted type annotations, other raw-string uses, interpolation and non-string scalar values are not compiler-qualified, and semantic equivalence is not guaranteed.
 
 Every quoted literal in the value of a sensitive name is screened, not only one directly after `=` or `:`. This includes the next line, wrapping calls such as `Some("...")` or `SecretString::new("...")`, concatenation, conditionals, fallbacks such as `unwrap_or("...")` and, in source files, arrays. Arguments that name something, such as `load("...")`, `Path::new("...")` or the first argument of `getenv`, stay visible. Functions are recognized by name, so a credential passed to an unknown lowercase function is not masked.
 

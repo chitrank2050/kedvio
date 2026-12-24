@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=./node_modules/@chitrank2050/monoline-docs/schema.json
+# Before publishing: set `site` to the final address, set seo.socialImage (assets/brand/social.png), and remove `indexing: false`.
+title: Kedvio docs
+description: Outline, map and pack code for coding agents, manage their tools, and see what they read.
+indexing: false
+base: /
+cleanUrls: true
+contentDirectory: ./content
+assetsDirectory: ./assets
+outDirectory: ./dist
+seo:
+  titleTemplate: '%s | Kedvio docs'
+appearance:
+  defaultMode: system
+branding:
+  favicon: /assets/favicon.png
+header:
+  links:
+    - label: GitHub
+      href: https://github.com/chitrank2050/kedvio
+content:
+  copyPageLink: true
+  editLink:
+    href: https://github.com/chitrank2050/kedvio/edit/main/docs/content/{path}
+footer:
+  text: Released under the MIT and Apache 2.0 licenses.
+  links:
+    - label: Created by Chitrank Agnihotri
+      href: https://chitrankagnihotri.com
+navigation:
+  - label: Start
+    items:
+      - label: Introduction
+        href: /
+      - label: Quickstart
+        href: /getting-started/quickstart
+      - label: Troubleshooting
+        href: /troubleshooting
+  - label: Read less code
+    items:
+      - label: Outlines
+        href: /guides/symbol-outlines
+      - label: Maps
+        href: /guides/module-maps
+      - label: Packs
+        href: /guides/workspace-packing
+  - label: Other guides
+    items:
+      - label: Output optimization
+        href: /guides/token-optimization
+      - label: Recording and dashboard
+        href: /guides/dashboard
+      - label: Suggest project guidelines
+        href: /guides/adaptive-learning
+  - label: Agents
+    items:
+      - label: Claude Code
+        href: /clients/claude-code
+      - label: Codex
+        href: /clients/codex
+      - label: OpenCode
+        href: /clients/opencode
+      - label: Editors
+        href: /reference/mcp-clients
+  - label: Tools
+    items:
+      - label: Overview
+        href: /addons/overview
+      - label: RTK
+        href: /addons/rtk
+      - label: Context7
+        href: /addons/context7
+      - label: Serena
+        href: /addons/serena
+      - label: MarkItDown
+        href: /addons/markitdown
+      - label: Ponytail
+        href: /addons/ponytail
+      - label: Codebase Memory
+        href: /addons/codebase-memory
+  - label: Good to know
+    items:
+      - label: What the numbers mean
+        href: /concepts/measurements
+      - label: Storage and privacy
+        href: /concepts/storage-and-privacy
+      - label: How Kedvio runs
+        href: /concepts/how-kedvio-runs
+  - label: Reference
+    items:
+      - label: Commands
+        href: /reference/cli
+      - label: Files and folders
+        href: /reference/directory-structure
+      - label: Transcripts
+        href: /reference/transcripts
+      - label: MCP server
+        href: /reference/mcp-server
+      - label: Reviewed changes
+        href: /reference/management

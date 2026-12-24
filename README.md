@@ -1,238 +1,83 @@
 <div align="center">
-  <img src="assets/brand/app-icon.svg" width="128" height="128" alt="Kedvio">
+  <img src="assets/brand/app-icon.svg" width="112" height="112" alt="Kedvio">
   <h1>Kedvio</h1>
-  <p><strong>Context optimization control plane with a zero-daemon core.</strong></p>
+  <p>Control what your coding agents read, and see what it costs in tokens.</p>
 
-  <p>
-    <!-- Project Health & Status -->
-    <a href="https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI&style=for-the-badge" alt="CI Status">
-    </a>
-    <img src="https://img.shields.io/badge/Platform-macOS%20Apple%20Silicon-black?style=for-the-badge" alt="Platform">
-    <img src="https://img.shields.io/badge/Architecture-Zero--Daemon-success?style=for-the-badge" alt="Architecture: Zero-Daemon">
-    <img src="https://img.shields.io/badge/Core_Daemon-None-blue?style=for-the-badge" alt="No Kedvio core daemon">
-    <img src="https://img.shields.io/badge/Security-Gitleaks-success?style=for-the-badge" alt="Security: Gitleaks">
-    <img src="https://img.shields.io/badge/Hooks-Lefthook-blueviolet?style=for-the-badge" alt="Hooks: Lefthook">
-    <img src="https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-orange?style=for-the-badge" alt="License">
-    <br/>
-    <br/>
-    <a href="https://ko-fi.com/D1D71U581P" target="_blank">
-      <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Buy me a coffee at ko-fi.com">
-    </a>
-  </p>
+[Quickstart](#quickstart) · [Documentation](docs/content/index.md) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
 
-  <p>
-    <a href="#quickstart"><b>Quickstart</b></a> •
-    <a href="#why-kedvio"><b>Why Kedvio</b></a> •
-    <a href="#architecture"><b>Architecture</b></a> •
-    <a href="#opt-in-vs-automatic-safeguards"><b>Opt-In Matrix</b></a> •
-    <a href="#command-directory"><b>Commands</b></a> •
-    <a href="./docs/content/reference/cli.md"><b>CLI Reference</b></a> •
-    <a href="./docs/README.md"><b>Documentation</b></a>
-  </p>
+[![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) ![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-black) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+
 </div>
 
-![Kedvio workspace map and pack demo](assets/demo.gif)
+![Kedvio mapping and packing a small workspace in the terminal](assets/demo.gif)
 
----
+Kedvio is a command-line tool for people who use Claude Code, Codex or OpenCode. It does three things:
 
-**Kedvio** is a context optimization control plane for AI coding agents, with a minimal zero-daemon local core and explicit opt-in integrations, optimization and measurement. It combines managed command filtering, lexical outlines, deterministic workspace packing, reversible artifacts, and separately consented local usage reporting across Claude Code, Codex, and OpenCode. Effectiveness depends on the client mechanism and workload; configured integrations do not prove observed execution or provider savings. The opt-in [stdio MCP server](docs/content/reference/mcp-server.md) consumes memory while its client session is attached.
-
-> [!IMPORTANT]
-> **Kedvio is a control plane, not an in-path proxy.** It configures your agents, registers transient hooks, and exits. When your agent communicates with LLMs, it connects directly over HTTPS. Kedvio never sits as an HTTP proxy on `localhost`, never intercepts your API keys, and leaves no Kedvio background process after ordinary core commands. Separately selected Codebase Memory is a third-party exception: its local daemon is disclosed before apply and it is excluded from the recommended bundle. The optional Kedvio stdio MCP session remains attached to its client and uses memory while active.
-
----
+- **Gives agents smaller things to read.** Outline a long file, map a repository or pack chosen files into one document with a size limit.
+- **Installs and manages agent tools.** It downloads pinned versions of tools such as RTK, Context7 and Serena, connects them to the agents you choose, and can undo it.
+- **Counts what happened.** If you turn it on, it records sizes on your Mac and reports estimates. Nothing is uploaded.
 
 ## Quickstart
 
-### Install on Apple Silicon
-
-Install the latest stable release:
+You need a Mac with Apple Silicon.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script verifies the release checksum and installs to `$HOME/.local/bin`. Add that directory to your `PATH` if needed, then run `kedvio --version`.
-
-### Try the core CLI
-
-Run these from a repository you want to inspect:
+The script checks the release's SHA-256 checksum and installs `kedvio` to `~/.local/bin`. Open a repository and try the commands that change nothing:
 
 ```sh
+kedvio outline src/main.rs
 kedvio map . --max-tokens 500
-kedvio pack . --format json --max-tokens 12000
+kedvio pack . --max-tokens 12000 --output context.xml
 ```
 
-### Add integrations if you need them
+To connect tools to your agents, preview first, then run the setup wizard. Nothing is ticked when it opens, and nothing is installed until you confirm:
 
-Check `kedvio --version` and `kedvio setup --help` first: these docs track the source branch, which can contain options absent from an installed release. Run `kedvio setup` to choose tools and clients; the interactive wizard starts with nothing selected. Use `kedvio plan` to preview the recommended bundle and `kedvio doctor` to check your configuration. See the [quickstart](docs/content/getting-started/quickstart.md) for presets, optimizer setup, and verification.
-
----
-
-## Technical Specification
-
-| Spec                     | Detail                                                                                        |
-| :----------------------- | :-------------------------------------------------------------------------------------------- |
-| **Toolchain**            | Native Rust binary; see the source-build requirements in [Contributing](CONTRIBUTING.md)      |
-| **Supported Agents**     | Claude Code CLI, OpenAI Codex CLI, OpenCode CLI                                               |
-| **Runtime Memory**       | **CLI exits; attached MCP uses memory**                                                       |
-| **Hook Latency**         | Warm Mac core acceptance: p95 ≤10ms passthrough, ≤50ms durable transformation; fixed fixtures |
-| **Configuration Engine** | Format-preserving JSON and TOML (comments and custom keys retained)                           |
-| **Telemetry & Privacy**  | Kedvio metrics are opt-in local aggregates. Transcript accounting is a separate opt-in.       |
-
----
-
-## Why Kedvio
-
-Running agentic coding tools (like Claude Code, Codex, or OpenCode with local models) quickly hits two major context bottlenecks:
-
-1. **Tool Context:** Advertised MCP tools can consume context. Disabling unused servers changes tool availability; editing registration-file whitespace does not establish a reduction in advertised schemas.
-2. **Noisy Tool Outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
-
-Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session. See the [CLI release contract](PLAN.md) for product boundaries, qualification and release requirements. Earlier competitive reports retain their original dated scope.
-
----
-
-## Architecture
-
-```text
-+-------------------------------------------------------------------------+
-|                      KEDVIO CONTROL PLANE (NO INSTALLED DAEMON)                     |
-|  • Deterministic workspace packing and context ordering                 |
-|  • Embedded metadata edits (model-context savings unverified)   |
-|  • Lexical symbol outline mode (kedvio outline: slice file reads)     |
-|  • Adaptive failure learning from git history (kedvio learn)            |
-+------------------------------------+------------------------------------+
-                                     |
-                 +-------------------+-------------------+
-                 |                                       |
-                 v                                       v
-    +-------------------------+             +-------------------------+
-    |     Managed Addons      |             |  Native Transient Hooks |
-    |  Enable / Disable:      |             |  Bounded, Fail-Open:    |
-    |  • Serena (LSP code nav)|             |  • RTK CLI output fold  |
-    |  • Context7 (docs)      |             |  • TOON tabular compact |
-    |  • Codebase Memory      |             |  • Reversible artifacts |
-    +-------------------------+             +-------------------------+
+```sh
+kedvio plan
+kedvio setup
 ```
 
----
+The [quickstart](docs/content/getting-started/quickstart.md) covers presets, scripts and checking the result.
 
-## Measurement evidence
+## Choose a task
 
-The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) records installed recovery, client mechanisms, public-source comparisons and the approved warm Mac latency scope. The earlier [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
+| I want to                                  | Start with                                                              |
+| :----------------------------------------- | :---------------------------------------------------------------------- |
+| Read the shape of a long file              | [`kedvio outline`](docs/content/guides/symbol-outlines.md)              |
+| Find the important files in a repository   | [`kedvio map`](docs/content/guides/module-maps.md)                      |
+| Give an agent several files at once        | [`kedvio pack`](docs/content/guides/workspace-packing.md)               |
+| Shorten repetitive command output          | [`kedvio optimize`](docs/content/guides/token-optimization.md)          |
+| Install RTK, Context7, Serena or others    | [`kedvio setup`](docs/content/addons/overview.md)                       |
+| Turn an MCP server on or off for one agent | [`kedvio mcp`](docs/content/addons/overview.md#turn-a-server-on-or-off) |
+| See recorded sizes and prompt-cache use    | [`kedvio dashboard`](docs/content/guides/dashboard.md)                  |
+| Fix a broken setup                         | [`kedvio doctor`](docs/content/troubleshooting.md)                      |
 
----
+## What the numbers mean
 
-## Opt-In vs Automatic Safeguards
+Kedvio can tell you that a command's output went from 40 KB to 6 KB. It can't tell you that your bill fell by the same share. Output is one part of what an agent reads, and prompt caching, extra turns and the model's own replies all affect the cost. Token figures are estimates at four bytes per token, and prices are list prices. [What the numbers mean](docs/content/concepts/measurements.md) explains each one.
 
-Top developer tools are transparent about what runs automatically versus what requires explicit user opt-in. Kedvio adheres to strict local-first, opt-in safeguards:
+## What it changes on your Mac
 
-| Capability                         | Default State | Safeguards & Boundary                                                   | Command                   |
-| :--------------------------------- | :------------ | :---------------------------------------------------------------------- | :------------------------ |
-| **Tool & Client Management**       | **Opt-In**    | Explicit tool/client selection, required runtimes only, private backups | `kedvio setup`, `status`  |
-| **Health & Integrity Audits**      | **On Demand** | Read-only checks; repairs are explicit                                  | `kedvio doctor`, `repair` |
-| **Deterministic Workspace Output** | **On Demand** | Stable packing; no provider cache-hit guarantee                         | `kedvio pack`, `map`      |
-| **Lexical Symbol Outlines**        | **On Demand** | Foreground surgical file reading; runs and exits immediately            | `kedvio outline <path>`   |
-| **Interactive TUI Dashboard**      | **On Demand** | Foreground Ratatui UI; 0 background RAM after pressing `q`              | `kedvio dashboard`        |
-| **MCP Schema Compacting**          | **Opt-In**    | Backup-backed restoration; later configuration drift is rejected        | `kedvio mcp compact`      |
-| **Client Output Hooks**            | **Opt-In**    | Transient `PostToolUse` Bash hooks and proactive steering               | `kedvio optimize enable`  |
-| **Local Metrics Recording**        | **Opt-In**    | Zero-trust local byte ledger; prompts, code, and keys are never logged  | `kedvio metrics enable`   |
-| **Adaptive Failure Learning**      | **Opt-In**    | Pattern mining from git commits; requires confirmation or `--yes`       | `kedvio learn`            |
-| **Local Performance Benchmarks**   | **Opt-In**    | Evaluates local disk and outline throughput                             | `kedvio benchmark`        |
+- Kedvio keeps its files in `~/Library/Application Support/Kedvio`.
+- It edits an agent's settings only when you run a command that says so, and copies the old file first. If you change an entry it wrote, it leaves your version alone.
+- Commands finish and exit. Kedvio has no background service and never sits between your agent and its provider.
+- [Codebase Memory](docs/content/addons/codebase-memory.md), an optional third-party tool, does start its own background process. It is never installed unless you pick it or the `full` or `focused` preset.
+- Recording sizes, reading transcripts and shortening output are three separate switches. All are off to start with.
+- `kedvio uninstall` reverses the setup. Add `--dry-run` to see the list first.
 
----
+Read [storage and privacy](docs/content/concepts/storage-and-privacy.md) for exactly what is kept, and [SECURITY.md](SECURITY.md) to report a problem.
 
-## Hero Capabilities
+## Contributing
 
-### 1. Live Context Savings Dashboard (`kedvio dashboard`)
+Kedvio is written in Rust. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and checks, and [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is laid out.
 
-Use `kedvio dashboard` to view local byte measurements and estimates. Metrics must be enabled to record new events; transcript accounting has separate consent. See the [dashboard guide](docs/content/guides/dashboard.md).
-
-### 2. Lexical Symbol Outlines (`kedvio outline`)
-
-Run `kedvio outline <path>` before reading a long source file, then inspect the relevant line ranges. Outlines are lexical and their spans are approximate. See [symbol outlines](docs/content/guides/symbol-outlines.md) for filters and JSON output.
-
-### 3. MCP Schema Compacting (`kedvio mcp`)
-
-Use `kedvio mcp list` to inspect registrations and `enable` / `disable` with `--client` to change one client. Compaction affects only explicitly embedded metadata; it does not rewrite dynamically advertised schemas or establish prompt-token savings. See the [MCP reference](docs/content/reference/cli.md#addon--mcp-management-commands).
-
-### 4. Stored Output Retrieval & Artifacts (`kedvio expand` & `kedvio artifacts`)
-
-The optional output optimizer retains originals when it replaces supported output. Retrieve them with `kedvio expand <id>`. Disabling optimization preserves artifacts. Originals are deleted after 7 days, or oldest first past 50 MB, when a new one is saved; `kedvio artifacts limits` changes both. See [storage and privacy](docs/content/concepts/storage-and-privacy.md).
-
----
-
-## Command Directory
-
-The [CLI Reference Manual](docs/content/reference/cli.md) describes command syntax, behavior and limits.
-
-| Category                    | Available Subcommands                                                    | Documentation                                                                                    |
-| :-------------------------- | :----------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
-| **Agent Setup & Discovery** | `kedvio setup` • `kedvio clients` • `kedvio tools` • `kedvio plan`       | [Setup Reference](docs/content/reference/cli.md#core-management-commands)                        |
-| **Diagnostics & Health**    | `kedvio doctor` • `kedvio status` • `kedvio repair` • `kedvio benchmark` | [Diagnostics Reference](docs/content/reference/cli.md#core-management-commands)                  |
-| **Module Maps**             | `kedvio map [DIR] --max-tokens 500`                                      | [Module Maps](docs/content/guides/module-maps.md)                                                |
-| **Workspace Bundles**       | `kedvio pack [DIR] --max-tokens 32000 --format xml`                      | [Workspace Packing](docs/content/guides/workspace-packing.md)                                    |
-| **Optimization & Outlines** | `kedvio optimize` • `kedvio outline` • `kedvio learn`                    | [Optimization Reference](docs/content/reference/cli.md#context-optimization--telemetry-commands) |
-| **MCP Server Management**   | `kedvio mcp list` • `compact` • `uncompact` • `enable` • `disable`       | [MCP Addons Reference](docs/content/reference/cli.md#addon--mcp-management-commands)             |
-| **Telemetry & Metrics**     | `kedvio dashboard` • `kedvio savings` • `kedvio metrics`                 | [Metrics Reference](docs/content/reference/cli.md#metrics--savings-commands)                     |
-| **Output & Artifacts**      | `kedvio expand` • `kedvio artifacts list` • `artifacts prune`            | [Artifacts Reference](docs/content/reference/cli.md#context-optimization--telemetry-commands)    |
-| **Lifecycle & Maintenance** | `kedvio update` • `kedvio rollback` • `kedvio uninstall`                 | [Lifecycle Reference](docs/content/reference/cli.md#maintenance--lifecycle-commands)             |
-
-Explicitly opted-in Codex and Claude transcript accounting is available through `kedvio metrics transcripts`; see [counts, consent and limitations](docs/content/reference/transcripts.md). Pinned installed clients passed local fixture-backed acceptance; real-provider billing remains unverified.
-
----
-
-## Architectural Comparison
-
-| Metric                | Kedvio                                                                                                                                       | In-Path HTTP Proxies                          | Manual Config             |
-| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------- | :------------------------ |
-| **Resident Memory**   | **CLI exits; attached MCP uses memory**                                                                                                      | Implementation-dependent memory               | 0 MB                      |
-| **Added Latency**     | No network hop; local processing takes time                                                                                                  | Implementation-dependent processing           | 0 ms                      |
-| **Crash Risk**        | Bounded hooks fail open; explicit validation can reject unsafe operations                                                                    | Implementation-dependent recovery             | Syntax typos break config |
-| **API Key Privacy**   | No LLM traffic interception; [optional Context7 key file](docs/content/addons/context7.md#client-onboarding-authentication-and-verification) | Implementation-dependent credentials boundary | Direct                    |
-| **Prompt Caching**    | Deterministic configuration ordering; no guaranteed provider hit rate                                                                        | Implementation-dependent ordering             | Uncontrolled drift        |
-| **Reversible Output** | `kedvio expand <id>` via local store                                                                                                         | Proxy retrieval endpoint                      | None                      |
-| **Live Monitoring**   | On-demand terminal process using memory while active                                                                                         | Dedicated desktop app                         | Manual scripts            |
-
----
-
-## Client Compatibility
-
-| Client               | Configuration Path                                        | Optimization Engine                                      | MCP Tool Support |
-| :------------------- | :-------------------------------------------------------- | :------------------------------------------------------- | :--------------- |
-| **Claude Code CLI**  | `~/.claude/settings.json` (hooks), `~/.claude.json` (MCP) | `PostToolUse` Bash hook + TOON tabular compacting        | Stdio MCP        |
-| **OpenAI Codex CLI** | `~/.codex/config.toml` + `AGENTS.md`                      | Proactive `AGENTS.md` steering + RTK command compression | Stdio MCP        |
-| **OpenCode CLI**     | `~/.config/opencode/`                                     | Native JavaScript output-folding plugin                  | Stdio MCP        |
-
----
-
-## Safeguards & Privacy
-
-- **Zero External Telemetry:** Kedvio does not upload local metrics as product analytics. Setup, updates and selected managed tools can use the network.
-- **Zero-Trust Metrics:** When metrics are enabled, Kedvio records only aggregate byte numbers in a local ledger (`metrics.jsonl`). Prompts, documents, command arguments, and API keys never touch the ledger.
-- **Format-Preserving Edits:** Configuration edits preserve existing comments, indentation, and custom keys using `toml_edit` and format-preserving JSON engines.
-- **Atomic Transactions:** Managed configuration mutations use backups and ownership receipts. Installs use staged verification and recovery; concurrent user edits can require manual resolution.
-
----
-
-## Documentation
-
-- [User documentation](docs/content/index.md)
-- [CLI reference](docs/content/reference/cli.md)
-- [Managed integrations](docs/content/addons/overview.md)
-- [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
-- [Maintainer runbook](docs/release/maintainer-runbook.md)
-
----
+If Kedvio is useful to you, you can [support its maintenance on Ko-fi](https://ko-fi.com/D1D71U581P).
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer.
 
-<br/>
-
-<p align="center">
-  Developed with ❤️ by <b><a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></b>
-</p>
+<p align="center">Developed by <a href="https://www.chitrankagnihotri.com">Chitrank Agnihotri</a></p>

@@ -1,49 +1,29 @@
 ---
-title: "MarkItDown Integration Guide"
-description: "MarkItDown Integration Guide usage, behavior and limits for the Kedvio CLI."
-slug: "addons/markitdown"
+title: 'MarkItDown'
+seoTitle: 'Let agents read PDF and Office files with MarkItDown'
+description: 'Convert PDF, Word, Excel and PowerPoint files to Markdown before an agent reads them.'
+slug: 'addons/markitdown'
 ---
 
-MarkItDown is Microsoft's open-source document conversion utility (`markitdown`) that extracts clean, structured markdown from complex binary and structured file formats.
+[MarkItDown](https://github.com/microsoft/markitdown) is Microsoft's document converter. Kedvio installs it with support for four formats: PDF, Word (`.docx`), Excel (`.xlsx`) and PowerPoint (`.pptx`). It doesn't install MarkItDown's add-ons for audio or online services.
 
----
+## Install
 
-## Supported Formats
-
-MarkItDown allows your AI coding agent to inspect non-code project assets without external cloud converters:
-
-- **PDF Documents** (`.pdf`)
-- **Office Files** (Word `.docx`, Excel `.xlsx`, PowerPoint `.pptx`)
-- **Structured Data** (CSV, JSON, XML, HTML)
-- **Audio Files** (Extracts speech transcripts via local whisper models)
-- **Archives & Images** (Extracts metadata and embedded text)
-
----
-
-## Installation & Runtime Isolation
-
-MarkItDown requires Python. Kedvio installs MarkItDown into an **isolated virtual environment** (`<KEDVIO_ROOT>/tools/markitdown`) using its managed Python runtime to prevent dependency collisions with system packages or other tools (such as Serena).
-
-```bash
-# Check tool status
-kedvio tools
-
-# Validate runtime health
-kedvio doctor
+```sh
+kedvio setup --tools markitdown --client claude
 ```
 
----
+It goes into its own Python environment, so its packages don't mix with yours. Kedvio also adds it to your shell's `PATH`, so you can run it yourself:
 
-## Usage in Coding Agent Sessions
-
-Kedvio injects instructions into your client's steering guidelines (`AGENTS.md` / `CLAUDE.md`) so the model invokes `markitdown` automatically when you reference non-text files:
-
-```bash
-# Convert a PDF specification to markdown
+```sh
 markitdown spec.pdf > spec.md
-
-# Convert an Excel dataset to clean markdown tables
-markitdown data.xlsx
 ```
 
-All output is formatted as GitHub-Flavored Markdown (GFM), preserving headings, lists, and tables.
+## How agents use it
+
+- **Claude Code:** a hook runs before the Read tool. When the file is one of the four formats, Claude Code reads the converted copy instead. The hook needs `jq`; without it, Claude Code reads the original.
+- **Codex and OpenCode:** instructions ask the agent to run `markitdown` first. The agent may not follow them.
+
+If a conversion fails, the agent gets the original file.
+
+Claude Code's converted copies are kept in `cache/markitdown` in Kedvio's folder, readable only by you, and reused until the file changes. They contain the document's text. `kedvio uninstall` deletes them.

@@ -3,7 +3,8 @@ CHANGELOG.md
 tests/fixtures/**
 assets/context7-skill.md
 **/target/**
-node_modules/**
+**/node_modules/**
+docs/dist/**
 .superpowers/**
 # Preserve completed-plan snapshots as historical documents.
 docs/archive/**

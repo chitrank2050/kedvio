@@ -1,46 +1,40 @@
 ---
-title: "OpenCode integration"
-description: "OpenCode integration usage, behavior and limits for the Kedvio CLI."
-slug: "clients/opencode"
+title: 'OpenCode'
+seoTitle: 'Use Kedvio with OpenCode'
+description: 'What Kedvio adds to OpenCode, how its output plugin works, and how to undo it.'
+slug: 'clients/opencode'
 ---
 
-Kedvio provides managed tool registrations, outline-first guidance and an opt-in output plugin for OpenCode. The client, model backend and enabled tools determine actual resource use; local inference does not make every tool offline.
-
-## Lexical outlines
-
-```bash
-kedvio outline src/service.rs
+```sh
+kedvio setup --client opencode
 ```
 
-Outlines use declaration and brace/indentation heuristics. Their spans are approximate; they are not AST or compiler-resolved symbol results. Inspect the relevant source slice before acting on a range.
+The wizard asks which tools you want and shows what it will install. Restart OpenCode when it's done. Ponytail isn't available for OpenCode.
 
-## Configuration compaction
+## Files Kedvio changes
 
-```bash
-kedvio mcp compact --client opencode
-kedvio mcp uncompact --client opencode
-```
+| File                               | What goes there                                   |
+| :--------------------------------- | :------------------------------------------------ |
+| `~/.config/opencode/opencode.json` | MCP servers: Context7, Serena and Codebase Memory |
+| `~/.config/opencode/AGENTS.md`     | Marked instruction blocks                         |
+| `~/.config/opencode/plugins/`      | The output plugin and RTK's plugin                |
+| `~/.config/opencode/skills/`       | The Context7 skill                                |
 
-Compaction handles explicitly embedded tool metadata in supported JSON/JSONC files. Ordinary dynamic server registrations remain unchanged. It does not rewrite schemas discovered from servers or establish prompt-token savings. Restore requires the owned path/hash receipt and refuses later edits. Recovery files can contain complete configuration; inspect them privately and stop writers before manual cleanup.
+Your other settings and comments stay as they are. OpenCode has its own off switch for MCP servers, so `kedvio mcp disable` sets `enabled: false` there instead of removing the entry.
 
-## Output plugin
+## Shorten command output
 
-```bash
+This is off until you enable it:
+
+```sh
 kedvio optimize enable --client opencode
-kedvio optimize status
-```
-
-The managed plugin folds consecutive identical lines and uses the pinned core's scalar-table encoder for supported JSON candidates. Unsupported or failed encoding retains the original. Encoding input is capped at 256 KiB, captured output at 512 KiB, with a 250ms helper deadline; these are bounds, not an achieved sub-5ms latency claim.
-
-Stored originals are retrieved with `kedvio expand <id>`. See [output optimization](../guides/token-optimization.md) for qualification and preservation limits.
-
-## Tool control and removal
-
-```bash
-kedvio mcp list
-kedvio mcp disable serena --client opencode
-kedvio mcp enable serena --client opencode
 kedvio optimize disable --client opencode
 ```
 
-Tool profiles and schema sizes depend on the installed versions. Enabling or disabling a registration is not proof of discovery in an already running client session; reload and check the intended client.
+The plugin replaces repeated lines with a count and rewrites simple JSON tables in a shorter form. It saves the original first and tells the agent how to get it back with `kedvio expand`. If it can't handle a result, or shortening takes longer than 250 ms, the agent sees the full output. [Output optimization](../guides/token-optimization.md) has the details.
+
+After updating Kedvio, run `kedvio doctor`. It reports a plugin written by an older version.
+
+## Local models
+
+A local model has less memory for context, and long inputs take longer to process. Outlining a file before reading it helps most here. Running the model locally doesn't make every tool offline: Context7 still sends lookups to its service.

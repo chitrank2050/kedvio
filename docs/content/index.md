@@ -1,45 +1,38 @@
 ---
-title: "Kedvio CLI documentation"
-description: "Kedvio CLI setup, context workflows, recovery and reporting."
-slug: "/"
+title: 'Kedvio'
+navTitle: 'Introduction'
+seoTitle: 'Control what coding agents read'
+description: 'Give Claude Code, Codex and OpenCode less to read, manage their tools, and see what was measured.'
 ---
 
-Kedvio manages coding-agent integrations and provides focused workspace context, lexical outlines, bounded output transformations and local reporting. Start with the quickstart to install Kedvio and try its core commands. Add client integrations or local reporting only when you need them.
+Kedvio is a command-line tool for people who use Claude Code, Codex or OpenCode on a Mac with Apple Silicon. It gives agents smaller things to read, installs and connects the tools they use, and can count what passed through them.
 
-## Getting started
+Start with the [quickstart](getting-started/quickstart.md). The first commands there only read files, so you can try them before connecting anything.
 
-- [Quickstart](getting-started/quickstart.md): installation, preview and client setup.
-- [Troubleshooting](troubleshooting.md): inspect failures, repair owned configuration and recover output.
-- [CLI reference](reference/cli.md): commands and flags.
+## Choose a task
 
-## Context workflows
+| I want to                                | Read                                                |
+| :--------------------------------------- | :-------------------------------------------------- |
+| Read the shape of a long file            | [Outlines](guides/symbol-outlines.md)               |
+| Find the important files in a repository | [Maps](guides/module-maps.md)                       |
+| Give an agent several files at once      | [Packs](guides/workspace-packing.md)                |
+| Shorten repetitive command output        | [Output optimization](guides/token-optimization.md) |
+| Install or switch off a tool             | [Managed tools](addons/overview.md)                 |
+| See recorded sizes                       | [Dashboard](guides/dashboard.md)                    |
+| Fix a broken setup                       | [Troubleshooting](troubleshooting.md)               |
 
-- [Workspace packing](guides/workspace-packing.md): include/exclude patterns, changed files, estimated budgets and explanations.
-- [Module maps](guides/module-maps.md): focused import-based navigation.
-- [Symbol outlines](guides/symbol-outlines.md): lexical declarations and approximate source spans.
-- [Output optimization](guides/token-optimization.md): per-client mechanisms and original retrieval.
-- [Adaptive learning](guides/adaptive-learning.md): inspect repeated failure patterns.
+## What each agent supports
 
-## Client integrations
+| Agent                                 | Shorter command output                          | Managed tools       |
+| :------------------------------------ | :---------------------------------------------- | :------------------ |
+| [Claude Code](clients/claude-code.md) | A hook rewrites Bash output after it runs       | All six             |
+| [OpenCode](clients/opencode.md)       | A plugin rewrites command output after it runs  | All except Ponytail |
+| [Codex](clients/codex.md)             | Instructions ask the agent to use shorter forms | All six             |
 
-- [Claude Code](clients/claude-code.md)
-- [Codex](clients/codex.md)
-- [OpenCode](clients/opencode.md)
-- [Scoped MCP clients](reference/mcp-clients.md)
-- [Managed addons](addons/overview.md): [RTK](addons/rtk.md), [Serena](addons/serena.md), [Context7](addons/context7.md), [Codebase Memory](addons/codebase-memory.md), [MarkItDown](addons/markitdown.md), [Ponytail](addons/ponytail.md).
+Editors such as VS Code and Cursor can use Kedvio's own read-only tools through [MCP](reference/mcp-clients.md).
 
-## Reporting and limits
+## What Kedvio doesn't do
 
-- [Terminal dashboard](guides/dashboard.md)
-- [Prompt caching and measurement](concepts/prompt-caching.md)
-- [Transcript consent and cache reports](reference/transcripts.md)
-- [Storage and privacy](concepts/storage-and-privacy.md)
-- [Process architecture](concepts/zero-daemon-architecture.md)
+It doesn't run in the background or sit between your agent and its provider. One optional third-party tool, [Codebase Memory](addons/codebase-memory.md), does start its own background process.
 
-Byte reductions, estimated tokens, provider-reported cache usage and estimated costs are different measurements. None alone proves a reduction in a provider invoice or an improvement in model answers. Reduction and execution time depend on the workload. Fixed warm Mac fixtures pass the approved core-hook p95 limits of 10ms passthrough and 50ms durable transformation; this is not a universal latency guarantee.
-
-## Technical reference
-
-- [Directory structure](reference/directory-structure.md)
-- [Read-only stdio MCP tools](reference/mcp-server.md)
-- [Structured management commands](reference/management.md)
+It also doesn't promise a smaller bill. It reports the sizes it saw, and [What the numbers mean](concepts/measurements.md) explains why that isn't the same thing.

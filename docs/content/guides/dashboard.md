@@ -1,58 +1,58 @@
 ---
-title: "Interactive Context Savings Dashboard"
-description: "Interactive Context Savings Dashboard usage, behavior and limits for the Kedvio CLI."
-slug: "guides/dashboard"
+title: 'Recording and dashboard'
+seoTitle: 'Record sizes and read the Kedvio dashboard'
+description: 'Turn on local recording, open the terminal dashboard, and get the same figures as text or JSON.'
+slug: 'guides/dashboard'
 ---
 
-Kedvio features an interactive terminal dashboard (TUI) built with Rust and Ratatui that shows recorded byte reductions, estimated token reductions with their list price, and tool compression rates while its terminal process is running. Displayed costs are estimates; the dashboard does not cause provider savings.
+Kedvio records nothing until you turn it on:
 
----
+```sh
+kedvio metrics enable
+kedvio metrics status
+```
 
-## Launching the Dashboard
+From then on it notes the size of each result it handled, before and after. The records stay on your Mac and hold no content. [Storage and privacy](../concepts/storage-and-privacy.md) lists every field.
 
-```bash
-# Launch interactive dashboard
+## Open the dashboard
+
+```sh
 kedvio dashboard
-
-# Or run savings in watch mode
-kedvio savings --watch
 ```
 
----
+It shows estimated tokens saved, their list price, a breakdown by tool and recent events. If RTK is installed, its totals appear too. If you let Kedvio read [transcripts](../reference/transcripts.md), so does prompt-cache use.
 
-## Key Features
+| Key                                 | Action                                       |
+| :---------------------------------- | :------------------------------------------- |
+| `Tab` or `1` to `3`                 | Switch between Overview, Tools and Activity  |
+| `↑` `↓`, `j` `k` or the mouse wheel | Scroll                                       |
+| `f`                                 | Show one tool at a time in Tools or Activity |
+| `r`                                 | Read the files again now                     |
+| `x` or `Shift+R`                    | Delete Kedvio's records, after asking        |
+| `q` or `Esc`                        | Close                                        |
 
-1. **Live Stat Cards**: Displays estimated tokens saved, the list price of those tokens, aggregate compression percentage, and total tracked events.
-2. **Installed tools**: `kedvio dashboard` shows local Kedvio aggregates and a bounded summary from the installed RTK tool; no raw command history or shared `/tmp` database is imported.
-3. **Tools Breakdown Table**: Inspects savings per tool (`outline`, `rtk`, `optimizer`) including event counts, estimated input/output tokens, and compression ratios.
-4. **Recent Activity Feed**: Recent recorded events with timestamps and byte deltas, including commands that saved zero bytes.
+Overview always shows the total, whatever the filter. RTK reports totals only, so its commands don't appear one by one in Activity.
 
----
+## Get the figures as text
 
-## Keyboard Navigation
-
-| Key                                  | Action                                                                           |
-| :----------------------------------- | :------------------------------------------------------------------------------- |
-| `q` or `Esc`                         | Exit dashboard immediately (returns to the shell)                                |
-| `Tab` or `1`-`3`                     | Switch between Overview, Tools Breakdown, and Live Activity tabs                 |
-| `r`                                  | Force immediate metrics refresh from disk (flashes timestamp confirmation badge) |
-| `f`                                  | Cycle the tool filter in Tools Breakdown or Live Activity.                       |
-| `x` or `Shift+R`                     | Reset local Kedvio metrics? [y/N] (external RTK statistics are retained)         |
-| `↑` / `↓`, `j` / `k`, or mouse wheel | Scroll within Tools Breakdown or Live Activity                                   |
-
----
-
-## Verify recording in a restricted session
-
-Run `kedvio metrics status` in the session where you use Kedvio. On macOS, `kedvio dashboard` saves staged aggregate events and RTK totals when it has write access. In a regular terminal, `kedvio savings --include-rtk` also saves both, and `kedvio metrics status` saves Kedvio events. Newly staged activity can be lost if macOS purges it before one of these commands saves it.
-
-The tool filter cycles back to All. Overview always shows overall totals. RTK supplies aggregate command counts, so individual RTK calls do not appear in Activity.
-
-## Customizing Cost Rates
-
-By default, that price is calculated at **$3.00 per 1M tokens** as a configurable estimate, not verified current provider pricing. You can specify a custom rate to reflect your model tier (e.g., Opus at $15/1M or local models at $0/1M):
-
-```bash
-# Price tokens at $15.00 per million
-kedvio dashboard --cost-per-million 15.00
+```sh
+kedvio savings
+kedvio savings --client claude --since 2026-12-01T00:00:00Z
+kedvio savings --json
 ```
+
+Add `--include-rtk` for RTK's totals. The [reference](../reference/cli.md#kedvio-savings) has every filter.
+
+## Change the price
+
+Prices use $3 per million input tokens. Set your own rate, or 0 for a local model:
+
+```sh
+kedvio dashboard --cost-per-million 15
+```
+
+This is a list price for the estimated tokens, not a measured saving. See [What the numbers mean](../concepts/measurements.md).
+
+## If an agent runs in a sandbox
+
+Some agents block writes to Kedvio's folder. Kedvio then keeps the records in a private temporary folder and moves them over the next time you open the dashboard. macOS can clear temporary files, so records you never opened may be lost.

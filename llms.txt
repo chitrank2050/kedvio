@@ -1,6 +1,6 @@
 # Kedvio
 
-> Local context tools and opt-in coding-agent integrations for macOS Apple Silicon.
+> Outlines, maps and packs code for coding agents, installs their tools and records output sizes. macOS on Apple Silicon.
 
 ## Core commands
 
@@ -30,4 +30,5 @@ Ordinary Kedvio commands exit after use. Codebase Memory is separately selected 
 - [Managed integrations](docs/content/addons/overview.md)
 - [Reviewed management commands](docs/content/reference/management.md)
 - [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
+- [What the numbers mean](docs/content/concepts/measurements.md)
 - [Troubleshooting](docs/content/troubleshooting.md)

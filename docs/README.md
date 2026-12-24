@@ -1,17 +1,33 @@
 # Kedvio documentation sources
 
-Start with the [CLI documentation](content/index.md).
+[`content/`](content/index.md) holds the user documentation. It is the only folder published on the docs site; everything else here is for people working on Kedvio.
 
-[PLAN.md](../PLAN.md) is the sole active CLI release contract. The [maintainer runbook](release/maintainer-runbook.md) defines release mechanics; the existing [release record](evaluations/cli-gap-closure/acceptance.md) records execution. Historical plans and receipts preserve evidence and supply no additional release gates.
+| Folder         | What's in it                                                                                 |
+| :------------- | :------------------------------------------------------------------------------------------- |
+| `content/`     | User documentation                                                                           |
+| `development/` | [Local builds](development/local-cargo.md) and [acceptance tests](development/acceptance.md) |
+| `release/`     | The [maintainer runbook](release/maintainer-runbook.md), live acceptance and release notes   |
+| `evaluations/` | Dated measurements. Each result applies only to the versions and inputs it names             |
+| `plans/`       | Past designs. [PLAN.md](../PLAN.md) is the only active one                                   |
+| `archive/`     | Finished plans                                                                               |
 
-## Layout
+## Preview the site
 
-- `content/`: maintained user documentation and the only intended input for the future documentation site.
-- `plans/`: historical implementation/design records; PLAN.md is the only active release plan.
-- `evaluations/`: dated evidence and receipts with their original provenance.
-- `release/` and `development/`: maintainer procedures.
-- `archive/`: historical plans.
+The site is built with [Monoline Docs](https://www.npmjs.com/package/@chitrank2050/monoline-docs) and needs Node.js 24.14 or newer. From this folder:
 
-Engineering and app material stays outside the site content directory. Monoline adoption and site deployment are separate work; neither is installed here.
+```sh
+npm ci
+npm run dev
+npm run build
+```
 
-Closed research tooling is preserved at Git revision `6e165d0`; see the [development guide](development/local-cargo.md#check-the-product) for reproduction. Keep its results historical and retain fixtures used by current product tests. The [release runbook](release/maintainer-runbook.md) and `scripts/dev-local.sh check` are the maintained procedure and offline check entrypoint.
+`npm run build` writes the site to `dist/` and fails on a broken link between pages. The settings and the sidebar are in `monoline-docs.yml`.
+
+The site isn't hosted yet. Before it is, set `site` to its address and remove `indexing: false`.
+
+## Writing a page
+
+- Start with `title` and `description`. The title is the page's only top heading, so sections start at `##`.
+- Link to another page by its Markdown file. Link to a file outside `content/` by its GitHub address, because the site can't reach it.
+- Add the page to `navigation` in `monoline-docs.yml`.
+- Check commands against `kedvio <command> --help`. Don't state a saving without saying what was measured.

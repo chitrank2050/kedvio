@@ -1,7 +1,8 @@
 ---
-title: "Scoped stdio MCP server"
-description: "Scoped stdio MCP server usage, behavior and limits for the Kedvio CLI."
-slug: "reference/mcp-server"
+title: 'MCP server'
+seoTitle: 'Kedvio MCP server reference'
+description: 'The read-only tools, access rules and limits of kedvio serve.'
+slug: 'reference/mcp-server'
 ---
 
 `kedvio serve --mcp --root /absolute/workspace` exposes read-only context tools on Unix. The client must launch it with stdin/stdout FIFO pipes or Unix stream socket pairs; terminals and regular-file streams are rejected. It installs no daemon or network listener. The attached session and its short-lived tool worker consume memory while active.
@@ -17,7 +18,7 @@ Only explicitly supplied roots are accessible (up to eight). Client root notific
 
 Expansion is absent unless startup includes `--artifact-id <64-lowercase-hex-id>`, repeatable up to 64 times. Workspace grants never authorize historical artifacts. Expansion verifies ownership, private regular-file permissions and the SHA-256 content identity. It provides no listing or prefix resolution.
 
-## Bounds and failure behavior
+## Limits and errors
 
 The supported protocol version is **2025-11-25**. Requests use newline-delimited JSON-RPC. Input frames are limited to 64 KiB and complete encoded responses to 2 MiB. Up to eight requests may be admitted; only one tool worker runs, without a work queue. Busy calls return a tool error. Unknown methods and malformed requests receive protocol errors; notifications receive no response.
 
@@ -29,20 +30,8 @@ Token budgets are estimates over serialized output, not tokenizer guarantees, an
 
 ## Client setup
 
-Use [explicit client onboarding](mcp-clients.md) to store the absolute installed executable and approved roots through the client adapters. Setup verifies the local command; editor reload, permissions and real tool invocation are separate acceptance gates.
+Use [explicit client onboarding](mcp-clients.md) to store the absolute installed executable and approved roots through the client adapters. Setup checks that the server starts. You still need to reload the editor and approve the server there.
 
-## Privacy and acceptance
+## Privacy
 
 The server does not ingest transcripts, create metrics state, invoke a shell, fetch network content or modify client configuration. Optional verbose diagnostics contain worker PIDs only; SDK tracing is disabled to avoid logging request content.
-
-The process suite is `cargo test --test mcp_stdio_test`. Repeat the isolated Mac acceptance against a **fresh install**, preserving existing client settings:
-
-```sh
-prefix=$(mktemp -d /private/tmp/kedvio-mcp-install.XXXXXX)
-cargo install --path . --locked --root "$prefix"
-python3 tools/mcp-acceptance/run.py --install-prefix "$prefix" \
-  --stable-kedvio /path/to/verified/stable/kedvio \
-  --report /private/tmp/kedvio-mcp-acceptance.json
-```
-
-The committed acceptance report records binary provenance, synthetic requests, stable-command comparisons, initialization timings and sampled memory. Worker-start RSS is not peak memory. These generic stdio checks do not certify Cursor, Windsurf, VS Code or Claude Desktop integration; client adapters, rollback and versioned editor acceptance remain the next task.

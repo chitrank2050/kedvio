@@ -12,7 +12,8 @@ collected separately and labelled with its actual environment.
 
 1. Build or install the exact candidate binary and record its version and SHA-256.
 2. Run `kedvio clients` and record detected clients.
-3. Run `kedvio setup --yes --json`, retaining the JSON output and the command log.
+3. Run `kedvio setup --preset full --yes` and keep the command log. The `full` and
+   `focused` presets accept `--json` only with `--dry-run`.
 4. Confirm the managed Python and Node executables run from Kedvio-owned paths.
 5. Open each detected client and verify Context7, Serena, and Codebase Memory
    respond to a real MCP request.

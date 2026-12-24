@@ -1,10 +1,13 @@
 ---
-title: "Core inspection and optional native management"
-description: "Core inspection and optional native management usage, behavior and limits for the Kedvio CLI."
-slug: "reference/management"
+title: 'Reviewed changes'
+seoTitle: 'Plan and apply changes with kedvio manage'
+description: 'The versioned JSON interface the Mac app and scripts use to plan, review and apply changes.'
+slug: 'reference/management'
 ---
 
-`kedvio inspect --json` is a passive, versioned interface shared by terminal users and the optional Mac app. It does not launch clients, contact providers, refresh transcripts, enable collection or create Kedvio state directories.
+This is the interface for programs. For everyday use, the ordinary commands do the same things.
+
+`kedvio inspect --json` is a passive, versioned interface shared by terminal users and the Mac app. It does not launch clients, contact providers, refresh transcripts, enable collection or create Kedvio state directories.
 
 Schema 1 identifies the running executable, compiled version and selected state root, then reports supported client mechanisms independently. A matching version string is not a substitute for checking advertised schemas. Unix cores advertising `management_schema: 1` support the reviewed operations described below. A null schema means that executable has no management contract; an empty `supported_actions` list must not be treated as an enabled control.
 

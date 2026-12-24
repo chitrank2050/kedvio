@@ -1,141 +1,93 @@
 ---
-title: "Quickstart Walkthrough"
-description: "Quickstart Walkthrough usage, behavior and limits for the Kedvio CLI."
-slug: "getting-started/quickstart"
+title: 'Quickstart'
+seoTitle: 'Install Kedvio and try your first commands'
+description: 'Install the Kedvio CLI, read a repository with it, then connect tools to your coding agents.'
+slug: 'getting-started/quickstart'
 ---
 
-This walkthrough takes you from zero to running Kedvio with your AI coding agents on macOS Apple Silicon.
+You need a Mac with Apple Silicon. Kedvio downloads its own Python and Node when a tool needs them, and leaves yours alone.
 
----
-
-## 1. Installation
-
-### Install the latest release
-
-Run this on Apple Silicon:
+## Install
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+kedvio --version
 ```
 
-The installer resolves the latest stable release, verifies its checksum, and installs to `$HOME/.local/bin`. For a reproducible install, set `KEDVIO_VERSION` to the release tag when invoking the script.
+The script finds the latest release, checks its SHA-256 checksum and installs `kedvio` to `~/.local/bin`. If your shell can't find the command, [add that folder to your `PATH`](../troubleshooting.md#command-not-found).
 
-Run `kedvio --version` after installation. If the command is not found, add `$HOME/.local/bin` to your `PATH`.
+Set `KEDVIO_VERSION` to a release tag such as `v0.5.3` to install that version, or `KEDVIO_INSTALL_DIR` to install somewhere else.
 
-### Compiling from Source
+To build from source you need Rust 1.89 or newer:
 
-If you prefer building from source using Rust:
-
-```bash
+```sh
 git clone https://github.com/chitrank2050/kedvio.git
 cd kedvio
 cargo install --path . --locked
 ```
 
----
+## Try it on a repository
 
-> [!NOTE]
-> These docs track the source branch. If your installed release does not recognize an option, check `kedvio <command> --help` and consult the docs at your release tag.
+These three commands read files and print a result. They change no settings:
 
-## 2. Optional Integrations & Agent Configuration
-
-Core workspace tools are available immediately after installation. They require no tool-server setup:
-
-```bash
+```sh
 kedvio outline src/main.rs
-kedvio pack . --format json --max-tokens 12000
-kedvio map . --focus src/main.rs --max-tokens 500
+kedvio map . --max-tokens 500
+kedvio pack . --max-tokens 12000 --output context.xml
 ```
 
-Run setup in your terminal:
+`outline` lists what a file declares, with line numbers. `map` ranks source files by how many others import them. `pack` puts a repository into one document and stops with an error, writing nothing, if it can't fit the limit.
 
-```bash
+## Connect your agents
+
+See what the recommended setup would do, then open the wizard:
+
+```sh
+kedvio plan
 kedvio setup
 ```
 
-The setup wizard asks which tools and agents (Claude Code, OpenAI Codex CLI, OpenCode) you want. Each tool says what it does when you move to it. Choices start unchecked, and nothing changes until you confirm the list of downloads. Codebase Memory is separately selected and labeled as starting a detached local daemon; it is not part of the recommended bundle. It then:
+Choose tools and agents with Space and continue with Enter. Nothing is ticked at the start, and Kedvio lists what it will download before asking you to confirm. Esc leaves without changing anything.
 
-1. Downloads only selected catalog-pinned tools and their required runtimes into isolated directories.
-2. Updates client configuration through format-preserving adapters, retaining unrelated settings and comments. Claude MCP registrations live in `~/.claude.json`; hooks live in `~/.claude/settings.json`.
-3. Maintains supported managed instruction blocks while preserving user-authored content outside them.
+Restart your agent afterwards so that it loads the new settings.
 
-### Choose a preset
+### Use a preset
 
-Preview a preset, then apply the same selection:
+| Preset        | What it sets up                                                                                                                                                  |
+| :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recommended` | MarkItDown, Context7, Serena, RTK and Ponytail                                                                                                                   |
+| `full`        | Those five and Codebase Memory, which runs its own background process                                                                                            |
+| `focused`     | Installs everything but leaves Codebase Memory as the only active MCP server, turns on Codex guidance when Codex is included, and starts recording sizes locally |
 
-```bash
-kedvio plan --preset recommended
-kedvio setup --preset recommended
+```sh
+kedvio plan --preset recommended --client codex
+kedvio setup --preset recommended --client codex
 ```
 
-The recommended bundle excludes Codebase Memory. Add `--client claude`, `--client codex` or `--client opencode` to both commands to target one client.
+Leave out `--client` to set up Claude Code, Codex and OpenCode together.
 
-The source branch also supports `full` and `focused`; check `kedvio setup --help` before using them. The [setup reference](../reference/cli.md#kedvio-setup) is the canonical description of each preset and its side effects. Transcript ingestion always requires separate consent.
+### Run it from a script
 
-To match an existing client, inspect `kedvio status` and `kedvio mcp list` first. Install only missing tools with `--tools` and the target `--client`, then match each MCP server's enabled state. Matching tools does not require enabling the target client's output optimizer.
+A script has to name what it wants and pass `--yes`. Preview with `--dry-run` first:
 
-For automation, use `--yes` with a preset or explicit tool list. Add `--dry-run` to preview an exact tool selection:
-
-```bash
+```sh
 kedvio setup --tools context7,rtk --client opencode --dry-run --json
 kedvio setup --tools context7,rtk --client opencode --yes --json
 ```
 
----
+`--json` only changes the output format. It never counts as a yes.
 
-## 3. Verify System Health
+## Check the result
 
-Inspect installed tools and MCP enablement before running diagnostics:
-
-```bash
+```sh
 kedvio status
-kedvio mcp list
 kedvio doctor
 ```
 
-Doctor respects explicit MCP disablement and repair leaves those servers disabled. Older installations did not record that intent: repeat `kedvio mcp disable <tool> --client <client>` with the updated binary for each server you want to keep disabled. Missing entries without a disablement record remain repairable. Preview the repair plan before applying it:
+`status` lists each tool and the agents it's on in. `doctor` looks for problems and prints the command that fixes each one.
 
-```bash
-kedvio repair --dry-run
-```
+## Next
 
----
-
-## 4. First Optimizations
-
-### Inspect Code Skeletons Without Blowing Context
-
-Before letting an agent read large files, inspect their symbol signatures and line ranges:
-
-```bash
-kedvio outline src/main.rs
-```
-
-Agents use these emitted line ranges (e.g. `L025-L048`) to make surgical reads instead of filling the prompt buffer.
-
-### Minify MCP Tool Schemas
-
-Compact explicitly embedded tool metadata in supported configuration files. Dynamic registrations may have no embedded metadata and remain unchanged; configuration-byte reduction is not prompt-token savings:
-
-```bash
-kedvio mcp compact
-```
-
-### Inspect Local Measurements
-
-Launch the interactive terminal dashboard to inspect recorded byte reductions and separately consented cache observations. These measurements do not establish provider-billed savings:
-
-```bash
-kedvio dashboard
-```
-
-Press `q` or `Esc` to return to your shell. The dashboard process exits; separately launched MCP sessions and managed tools have independent lifetimes.
-
----
-
-## Next Steps
-
-- [CLI Reference Manual](../reference/cli.md): Commands, flags and limitations.
-- [Claude Code Integration](../clients/claude-code.md): Configure transient hooks, TOON compacting, and reversible breadcrumbs.
-- [OpenCode & Local Models](../clients/opencode.md): Optimize Qwen 27B on Apple Silicon using outline reads.
-- [Managing Addons](../addons/overview.md): Toggle heavy tools dynamically.
+- [Shorten command output](../guides/token-optimization.md). This is separate from setup and off until you enable it.
+- [Record sizes and open the dashboard](../guides/dashboard.md).
+- Read the page for your agent: [Claude Code](../clients/claude-code.md), [Codex](../clients/codex.md) or [OpenCode](../clients/opencode.md).

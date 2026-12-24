@@ -1,10 +1,11 @@
 ---
-title: "Workspace Module Maps"
-description: "Workspace Module Maps usage, behavior and limits for the Kedvio CLI."
-slug: "guides/module-maps"
+title: 'Maps'
+seoTitle: 'Find the important files in a repository'
+description: 'Rank source files by how many others import them, within a size limit.'
+slug: 'guides/module-maps'
 ---
 
-`kedvio map` gives an agent a compact overview of important source files without reading the entire workspace. It builds an approximate module dependency graph in memory, ranks files by incoming dependencies and exits. It does not run a server, execute source code, change agent instructions or persist source content to metrics.
+`kedvio map` lists the files that matter most in a repository, so an agent knows where to start. It works out which files import which, ranks them, prints a short summary and exits. It doesn't run your code or save anything.
 
 ```bash
 kedvio map .
@@ -12,7 +13,7 @@ kedvio map src --max-tokens 1000
 kedvio map . --json --max-tokens 500
 ```
 
-The root defaults to `.`; the complete serialized digest defaults to a 500-token estimate. `--json` emits the same bounded selection as machine-readable records. Use the library `build_graph` API to inspect the complete graph, rather than assuming a digest contains every module.
+The root defaults to `.`; the complete serialized digest defaults to a 500-token estimate. `--json` emits the same bounded selection as machine-readable records. A digest doesn't always contain every file; it says how many it left out.
 
 ## What the graph means
 

@@ -1,10 +1,13 @@
 ---
-title: "Connect the scoped server to a client"
-description: "Connect the scoped server to a client usage, behavior and limits for the Kedvio CLI."
-slug: "reference/mcp-clients"
+title: 'Connect an editor'
+seoTitle: 'Connect Kedvio to VS Code, Cursor and other editors'
+description: 'Give an editor or agent read-only access to folders you choose, through MCP.'
+slug: 'reference/mcp-clients'
 ---
 
-Scoped MCP setup is explicit and independent of ordinary tool installation. Use an installed Kedvio binary in a durable location: the client stores its absolute executable path, so a development `target/debug` binary or a temporary install will stop working when removed.
+`kedvio mcp connect` lets an editor or agent outline, map and pack files in folders you choose. It can't change files, and it can't see other folders. This is separate from installing tools.
+
+The client stores the full path of your `kedvio` program, so run this from the installed copy, not a development build.
 
 ```sh
 kedvio mcp connect --client vscode --root /absolute/project
@@ -15,11 +18,11 @@ kedvio mcp disconnect --client vscode
 
 Repeat `--root` for up to eight approved directories. Roots are bound in argument order; no current-directory or editor-root grant is inferred. Setup performs a local initialize/tools-list/EOF check before changing configuration. It grants no historical artifacts and never enables transcript ingestion or metrics. Exact artifact expansion remains an independently granted manual server-launch option.
 
-## Qualified client scope
+## Which clients were tested
 
-Pinned native checks cover VS Code 1.144.0 and Antigravity IDE 2.5.5 within isolated synthetic-workspace tests. Configuration/protocol coverage for other adapters is not native-client qualification. Custom profiles and broader versions remain unqualified. Reload and verify the installed client before relying on an integration.
+The connection was tested inside VS Code 1.144.0 and Antigravity IDE 2.5.5. For the others, Kedvio's tests cover the settings file and the protocol, not the client itself. Custom profiles are untested.
 
-## Configuration targets
+## Where the settings go
 
 These are default local configuration locations on macOS. Custom profiles, remote workspaces, Insiders builds, alternate config directories and organization-managed configurations are not auto-detected or rewritten.
 
@@ -51,4 +54,4 @@ Kedvio checks for document changes before write and verifies after write with on
 
 `mcp list` labels an unchanged owned entry **configured**, an altered/unowned entry **external_or_customized**, and a malformed document **invalid_config**. An empty or blank config file holds no servers, the same as a missing one. These labels do not imply that a running editor has loaded or trusted the server.
 
-Reload the client, approve the server/workspace through its normal UI, discover tools and invoke one on synthetic data to establish actual-client compatibility. Setup does not edit trust stores or bypass approvals. The server accepts both FIFO pipes and Unix stream socket-pair stdio used by native clients. The VS Code and Antigravity release targets require pinned-version reload, permission, invocation, cancellation/recovery and lifecycle acceptance; local configuration/protocol tests alone do not close that gate.
+Reload the client, approve the server/workspace through its normal UI, discover tools and invoke one on synthetic data to establish actual-client compatibility. Setup does not edit trust stores or bypass approvals. The server accepts both FIFO pipes and Unix stream socket-pair stdio used by native clients.
