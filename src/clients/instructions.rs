@@ -389,13 +389,18 @@ pub(super) fn write_managed_file(
 
 /// Removes the managed block from an instructions file, and the file too when nothing else is
 /// left in it. A symbolic link belongs to the user, so its target is emptied instead.
+/// A file without the block is not touched, even when it is blank.
 pub(super) fn remove_managed_file(
     path: &std::path::Path,
 ) -> Result<(), crate::core::error::KedvioError> {
     if !path.exists() {
         return Ok(());
     }
-    let stripped = strip_managed_block(&std::fs::read_to_string(path)?);
+    let existing = std::fs::read_to_string(path)?;
+    let stripped = strip_managed_block(&existing);
+    if stripped == existing {
+        return Ok(());
+    }
     if stripped.trim().is_empty() && !path.is_symlink() {
         std::fs::remove_file(path)?;
     } else {

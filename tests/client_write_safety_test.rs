@@ -8,8 +8,9 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use kedvio::catalog::schema::McpEntry;
 use kedvio::clients::shell::ShellManager;
@@ -114,6 +115,53 @@ fn linked_instructions_keep_their_link_and_permissions() {
             assert_eq!(fs::read_to_string(&target).unwrap(), original);
             assert_eq!(mode(&target), 0o640);
         }
+    }
+}
+
+#[test]
+fn instructions_without_a_kedvio_block_are_not_touched() {
+    let long_ago = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    for original in ["# My rules\n\n\n\nkeep   \n", "\n \n\n", ""] {
+        for linked in [false, true] {
+            let temp = TempDir::new().unwrap();
+            for (adapter, path) in adapters(temp.path()) {
+                let case = format!("{} {original:?} linked: {linked}", adapter.id());
+                let file = if linked {
+                    temp.path().join("dotfiles").join(adapter.id())
+                } else {
+                    path.clone()
+                };
+                seed(&file, original.as_bytes());
+                if linked {
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    symlink(&file, &path).unwrap();
+                }
+                let opened = fs::File::options().write(true).open(&file).unwrap();
+                opened.set_modified(long_ago).unwrap();
+                let inode = fs::metadata(&file).unwrap().ino();
+
+                adapter.remove_managed_instructions().unwrap();
+                // Codex and OpenCode refuse to edit a linked file here; it must stay as it was.
+                let _ = adapter.remove_tool_instructions("markitdown", "Convert documents.");
+
+                assert_eq!(path.is_symlink(), linked, "{case}");
+                assert_eq!(fs::read_to_string(&path).unwrap(), original, "{case}");
+                let after = fs::metadata(&file).unwrap();
+                assert_eq!(after.modified().unwrap(), long_ago, "{case}");
+                assert_eq!(after.ino(), inode, "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_file_with_only_a_kedvio_block_is_removed_with_it() {
+    let temp = TempDir::new().unwrap();
+    for (adapter, path) in adapters(temp.path()) {
+        adapter.write_managed_instructions("Kedvio rules").unwrap();
+        assert!(path.is_file());
+        adapter.remove_managed_instructions().unwrap();
+        assert!(!path.exists(), "{}", adapter.id());
     }
 }
 
