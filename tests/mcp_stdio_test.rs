@@ -322,6 +322,64 @@ fn cancellation_stops_and_reaps_active_work_and_session_remains_usable() {
     server.exit();
 }
 #[test]
+fn cancelled_requests_free_their_slots_once_and_are_never_answered() {
+    let cancel = |server: &mut Session, id: &str| {
+        server.send(
+            json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":id}}),
+        );
+    };
+    let outline = |id: &str| json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"kedvio_outline","arguments":{"path":"m0.rs"}}});
+    let (_tmp, root, state) = fixture();
+    heavy(&root);
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    // Twice as many as there are slots, each cancelled twice while its worker runs.
+    for _ in 0..16 {
+        let pid = active(&mut server);
+        cancel(&mut server, "long");
+        cancel(&mut server, "long");
+        gone(pid);
+        // The ID can be used again once its slot is free.
+        let mut value = Value::Null;
+        for _ in 0..100 {
+            server.send(outline("long"));
+            value = server.recv();
+            if value["error"]["code"] != -32000 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(value["id"], "long");
+        assert!(text(&value).contains("recurring"), "{value}");
+        let _ = server.errors.recv_timeout(Duration::from_secs(3)).unwrap();
+    }
+    // Cancelled before the work starts, after it finished, and never sent.
+    for i in 0..16 {
+        let id = format!("early{i}");
+        let mut frames = serde_json::to_vec(&outline(&id)).unwrap();
+        frames.extend_from_slice(b"\n{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":\"");
+        frames.extend_from_slice(id.as_bytes());
+        frames.extend_from_slice(b"\"}}\n");
+        server.raw(&frames);
+        cancel(&mut server, "unknown");
+        server.send(json!({"jsonrpc":"2.0","id":"ping","method":"ping"}));
+        let value = server.recv();
+        assert!(
+            value["id"] == "ping" && value["result"].is_object(),
+            "{value}"
+        );
+        cancel(&mut server, "ping");
+    }
+    // Every slot is free again: eight requests fit at once.
+    for i in 0..8 {
+        server.send(json!({"jsonrpc":"2.0","id":i,"method":"ping"}));
+    }
+    for _ in 0..8 {
+        assert!(server.recv()["result"].is_object());
+    }
+    server.exit();
+}
+#[test]
 fn eof_and_termination_reap_workers_and_end_the_session() {
     for terminate in [false, true] {
         let (_tmp, root, state) = fixture();
