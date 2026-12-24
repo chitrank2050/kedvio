@@ -546,7 +546,7 @@ mod tests {
             let home = directory.path().join("home");
             std::fs::create_dir(&home).unwrap();
             let paths = KedvioPaths::from_root(directory.path().join("state"));
-            let metadata = serde_json::json!({"tag_name":"v0.3.2","draft":false,"prerelease":false,
+            let metadata = serde_json::json!({"tag_name":"v99.3.2","draft":false,"prerelease":false,
                 "assets":[{"name":releases::ARCHIVE,"size":bytes.len()}, {"name":format!("{}.sha256",releases::ARCHIVE),"size":120}]}).to_string();
             let sum = if wrong_checksum {
                 "ff".repeat(32)
