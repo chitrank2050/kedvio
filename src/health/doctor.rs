@@ -646,6 +646,18 @@ pub fn diagnose(
                             "Optimizer is enabled but OpenCode optimizer plugin file is missing",
                             true,
                         ));
+                    } else if crate::commands::optimize::opencode_plugin_outdated(
+                        paths,
+                        &opencode_receipt,
+                        &plugin_file,
+                    ) {
+                        issues.push(DriftIssue::new(
+                            "optimizer",
+                            "opencode_plugin",
+                            DriftKind::ConfigDrift,
+                            "OpenCode optimizer plugin was written by another version of Kedvio",
+                            true,
+                        ));
                     }
                 }
             }

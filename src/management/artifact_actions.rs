@@ -46,8 +46,8 @@ fn ids(directory: &File) -> Result<Vec<String>, Error> {
             continue;
         }
         seen += 1;
-        // 32,768 outputs, at two files each: the largest limit holds that many averaging 16 KB.
-        if seen > 65_536 {
+        // 524,288 outputs, at two files each: the largest limit holds that many averaging 1 KB.
+        if seen > 1_048_576 {
             return Err(Error::Storage);
         }
         let Ok(name) = entry.file_name().to_str() else {

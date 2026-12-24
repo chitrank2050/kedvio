@@ -577,3 +577,58 @@ fn test_opencode_optimizer_plugin_lifecycle() {
     assert!(adapter.remove_plugin(&addon).is_ok());
     assert!(!plugin_file.exists(), "plugin file must be removed");
 }
+
+/// An update of Kedvio leaves the plugin it wrote before in place, so doctor has to notice it.
+#[test]
+fn doctor_notices_and_repairs_an_outdated_opencode_plugin() {
+    let temp = tempfile::tempdir().expect("temp");
+    let home = temp.path().join("home");
+    let root = temp.path().join("state");
+    fs::create_dir(&home).expect("home");
+    let run = |args: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(args)
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &root)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .expect("run");
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let noticed = || run(&["doctor", "--json"]).contains("another version of Kedvio");
+    run(&["optimize", "enable", "--client", "opencode"]);
+    let plugin = home.join(".config/opencode/plugins/kedvio-output-optimizer.js");
+    let receipt = root.join("receipts/opencode_plugin_kedvio-output-optimizer.json");
+    let current = fs::read_to_string(&plugin).expect("plugin");
+    assert!(!noticed(), "a current plugin is fine");
+
+    // Bound to another executable, but the same code: not outdated.
+    let write_owned = |source: &str| {
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&receipt).expect("receipt")).expect("json");
+        value["plugin_ref"] = source.into();
+        fs::write(&receipt, value.to_string()).expect("receipt");
+        fs::write(&plugin, source).expect("plugin");
+    };
+    let (_, rest) = current.split_once("KEDVIO_MANAGED_BIN = ").expect("bin");
+    let (_, rest) = rest.split_once('\n').expect("line");
+    let (head, _) = current.split_once("KEDVIO_MANAGED_BIN = ").expect("bin");
+    write_owned(&format!(
+        "{head}KEDVIO_MANAGED_BIN = \"/opt/kedvio\";\n{rest}"
+    ));
+    assert!(!noticed(), "another executable is not another version");
+
+    let old = current.replace("optimizeOutput", "olderOptimizeOutput");
+    write_owned(&old);
+    assert!(noticed());
+    run(&["repair", "--tool", "optimizer", "--yes"]);
+    assert!(fs::read_to_string(&plugin).expect("plugin") == current);
+    assert!(!noticed());
+
+    // Edited by hand: left alone.
+    let edited = format!("{current}// mine\n");
+    fs::write(&plugin, &edited).expect("edit");
+    assert!(!noticed());
+    run(&["repair", "--tool", "optimizer", "--yes"]);
+    assert!(fs::read_to_string(&plugin).expect("plugin") == edited);
+}

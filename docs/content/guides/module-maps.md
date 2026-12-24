@@ -37,12 +37,12 @@ The dedicated lexical scanner skips comments, quoted strings, raw Rust strings, 
 
 ## Discovery, masking and budgets
 
-Discovery reuses [workspace packing](workspace-packing.md) rules: workspace-local ignores, generated-directory defaults, normalized paths, deterministic ordering, and symlink, `.git` and linked-worktree exclusions. Only supported source files are read. `--max-file-size` defaults to 1,048,576 bytes; oversized, binary, non-UTF-8 and ignored files are excluded from the graph. `total_modules` counts eligible scanned source nodes, not every file on disk.
+Discovery reuses [workspace packing](workspace-packing.md) rules: workspace-local ignores, generated-directory defaults, normalized paths, deterministic ordering, and symlink, `.git` and linked-worktree exclusions. Only supported source files are read. `--max-file-size` defaults to 1,048,576 bytes; oversized, binary, non-UTF-8 and ignored files are excluded from the graph. The digest says how many source files were too large and names the first three. `total_modules` counts eligible scanned source nodes, not every file on disk.
 
 Targeted credential masking is applied before scanning, and again to generated headers and displayed paths. It has the same bounded coverage as `pack`; no universal secret/PII guarantee is implied. No source bodies, doc comments or initializer values are included in a digest.
 
 The complete output is estimated with `ceil(UTF-8 bytes / 4)`, including headers, paths, metadata and delimiters. This is not an exact model-tokenizer count. Whole ranked entries are selected under the budget; per-module declaration/import lists start at at most three each and are reduced as needed. Omission counts disclose modules, declarations and imports absent from the digest. If even a useful minimal entry or empty-workspace header cannot fit, the command exits nonzero before writing stdout. Limits must be positive.
 
-JSON uses schema version 1 and `kind: "approximate_module_map"`, with total/omitted module counts and selected `modules`. Each record has `path`, `rank`, `imports`, `omitted_imports`, `symbols` (signature records) and `omitted_symbols`.
+JSON uses schema version 1 and `kind: "approximate_module_map"`, with total/omitted module counts and selected `modules`. Each record has `path`, `rank`, `imports`, `omitted_imports`, `symbols` (signature records) and `omitted_symbols`. When source files were too large to read, `oversized_files` counts them and `oversized_examples` names up to three.
 
 Syntax references: [Rust use declarations](https://doc.rust-lang.org/reference/items/use-declarations.html), [TypeScript module reference](https://www.typescriptlang.org/docs/handbook/modules/reference.html), [Python import system](https://docs.python.org/3/reference/import.html). Kedvio intentionally implements only the subset described above.

@@ -18,6 +18,14 @@ struct Digest<'a> {
     total_modules: usize,
     omitted_modules: usize,
     modules: &'a [Entry],
+    /// Source files left out for their size, and the first few of them.
+    #[serde(skip_serializing_if = "is_zero")]
+    oversized_files: usize,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    oversized_examples: &'a [String],
+}
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 pub(super) fn digest(
     graph: &ModuleGraph,
@@ -26,7 +34,7 @@ pub(super) fn digest(
 ) -> Result<String, KedvioError> {
     let mut entries = Vec::new();
     let total = graph.modules.len();
-    let empty = serialize(&entries, total, json)?;
+    let empty = serialize(&entries, graph, json)?;
     if estimate_tokens(&empty) > budget {
         return Err(KedvioError::TokenBudgetExceeded {
             budget,
@@ -45,7 +53,7 @@ pub(super) fn digest(
         };
         loop {
             entries.push(entry.clone());
-            let candidate = serialize(&entries, total, json)?;
+            let candidate = serialize(&entries, graph, json)?;
             if estimate_tokens(&candidate) <= budget {
                 break;
             }
@@ -66,15 +74,20 @@ pub(super) fn digest(
             estimated: smallest,
         });
     }
-    serialize(&entries, total, json)
+    serialize(&entries, graph, json)
 }
-fn serialize(entries: &[Entry], total: usize, json: bool) -> Result<String, KedvioError> {
+fn serialize(entries: &[Entry], graph: &ModuleGraph, json: bool) -> Result<String, KedvioError> {
+    let total = graph.modules.len();
+    let oversized = &graph.oversized;
+    let examples = &oversized[..oversized.len().min(3)];
     let digest = Digest {
         schema_version: 1,
         kind: "approximate_module_map",
         total_modules: total,
         omitted_modules: total - entries.len(),
         modules: entries,
+        oversized_files: oversized.len(),
+        oversized_examples: examples,
     };
     if json {
         return Ok(serde_json::to_string_pretty(&digest)? + "\n");
@@ -85,6 +98,18 @@ fn serialize(entries: &[Entry], total: usize, json: bool) -> Result<String, Kedv
         total - entries.len(),
         total
     );
+    if !oversized.is_empty() {
+        out.push_str(&format!(
+            "Left out {} source file{} too large to read: {}",
+            oversized.len(),
+            if oversized.len() == 1 { "" } else { "s" },
+            serde_json::to_string(examples)?
+        ));
+        if oversized.len() > examples.len() {
+            out.push_str(&format!(" +{} more", oversized.len() - examples.len()));
+        }
+        out.push('\n');
+    }
     for entry in entries {
         let path = serde_json::to_string(&entry.path)?;
         out.push_str(&format!("{path} rank={:.6}\n", entry.rank));

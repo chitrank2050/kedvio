@@ -840,3 +840,35 @@ fn output_reset_rechecks_snapshot_after_waiting_for_metrics_writer() {
     assert!(!result.status.success());
     assert_eq!(fs::read(&paths.metrics).unwrap(), updated);
 }
+
+/// The largest limits allow far more small outputs than the 32,768 the report once stopped at.
+#[test]
+fn storage_counts_more_than_32768_outputs() {
+    let temporary = tempfile::tempdir().unwrap();
+    let home = temporary.path().join("home");
+    let root = temporary.path().join("state");
+    let artifacts = root.join("artifacts");
+    fs::create_dir(&home).unwrap();
+    fs::create_dir_all(&artifacts).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    for directory in [&root, &artifacts] {
+        fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    for index in 0..33_000 {
+        fs::write(artifacts.join(format!("{index:064x}.log")), "x").unwrap();
+        fs::write(artifacts.join(format!("{index:064x}.meta.json")), "").unwrap();
+    }
+    let output = command(
+        &home,
+        &root,
+        &["manage", "query", "--kind", "storage", "--json"],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["data"]["artifactCount"], 33_000);
+    assert_eq!(report["data"]["artifactBytes"], 33_000);
+}
