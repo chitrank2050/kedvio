@@ -3,3 +3,4 @@
 [env]
 CLAUDE_CONFIG_DIR = { value = "target/test-clients/claude", relative = true }
 CODEX_HOME = { value = "target/test-clients/codex", relative = true }
+CBM_RUNTIME_DIR = { value = "target/test-clients/codebase-memory", relative = true }

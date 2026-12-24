@@ -36,6 +36,79 @@ pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
 /// Environment variable for persistent cache location.
 pub const CACHE_ENV_VAR: &str = "CBM_CACHE_DIR";
 
+/// Environment variable for the folder that holds the helper's own temporary folder.
+pub const RUNTIME_ENV_VAR: &str = "CBM_RUNTIME_DIR";
+
+/// Where the server keeps its helper's temporary folder, as the server itself decides it.
+pub(crate) fn runtime_root() -> PathBuf {
+    std::env::var_os(RUNTIME_ENV_VAR)
+        .filter(|root| !root.is_empty())
+        .map_or_else(|| PathBuf::from("/tmp"), PathBuf::from)
+}
+
+/// Finds the sockets left by crashed helpers that stop every later start.
+///
+/// The server replaces its own dead socket only while the `.identity` file beside it exists.
+/// A system clean-up of old temporary files can remove that file but leaves the socket, and
+/// the server then fails at once with "could not start within 30000 ms".
+#[cfg(unix)]
+pub fn stuck_sockets(runtime_root: &Path) -> Vec<PathBuf> {
+    use std::io::ErrorKind;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::time::Duration;
+
+    let user = rustix::process::getuid().as_raw();
+    let folder = runtime_root.join(format!("cbm-daemon-{user}"));
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let is_helper_socket = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("cbm-") && name.ends_with(".sock"));
+            is_helper_socket
+                && !path.with_extension("sock.identity").exists()
+                && fs::symlink_metadata(path).is_ok_and(|metadata| {
+                    metadata.file_type().is_socket()
+                        && metadata.uid() == user
+                        // A helper that is starting has a socket before it answers.
+                        && metadata
+                            .modified()
+                            .ok()
+                            .and_then(|modified| modified.elapsed().ok())
+                            .is_some_and(|age| age > Duration::from_secs(60))
+                })
+                && std::os::unix::net::UnixStream::connect(path)
+                    .is_err_and(|error| error.kind() == ErrorKind::ConnectionRefused)
+                && is_closed(path)
+        })
+        .collect()
+}
+
+/// Whether no process has `socket` open. A live but busy helper refuses connections too, so a
+/// refusal alone proves nothing. Any doubt counts as open.
+#[cfg(unix)]
+fn is_closed(socket: &Path) -> bool {
+    let lsof = if cfg!(target_os = "macos") {
+        "/usr/sbin/lsof"
+    } else {
+        "lsof"
+    };
+    std::process::Command::new(lsof)
+        .args(["-w", "-t", "--"])
+        .arg(socket)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|output| {
+            // It exits with 1 and prints nothing when nobody has the file open.
+            output.status.code() == Some(1) && output.stdout.is_empty() && output.stderr.is_empty()
+        })
+}
+
 /// Default prebuilt release archive URL for macOS Apple Silicon.
 pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.10.8/codebase-memory-mcp-darwin-arm64.tar.gz";
 
