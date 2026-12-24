@@ -184,16 +184,78 @@ exit 0
         fs::set_permissions(&npm_path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let dest = temp.path().join("tools/context7/versions/4.9.15");
+    let dest = temp.path().join("tools/context7/versions/4.0.6");
     runtime
-        .npm_install("@upstash/context7-mcp", "4.9.15", &dest)
+        .npm_install("@upstash/context7-mcp", "4.0.6", &dest)
         .unwrap();
 
     let installed_file = dest
         .join("node_modules")
-        .join("@upstash/context7-mcp@4.9.15")
+        .join("@upstash/context7-mcp@4.0.6")
         .join("package.json");
     assert!(installed_file.is_file());
+}
+
+/// Bumping a tool's version without `scripts/update-tool-locks.sh` would quietly unpin it.
+#[test]
+fn every_shipped_tool_version_has_a_bundled_package_list() {
+    use kedvio::integrations::{context7, markitdown, serena};
+    assert!(kedvio::runtime::node::is_locked(
+        context7::DEFAULT_CONTEXT7_PACKAGE,
+        context7::DEFAULT_CONTEXT7_VERSION
+    ));
+    for (package, version) in [
+        (
+            markitdown::DEFAULT_MARKITDOWN_PACKAGE,
+            markitdown::DEFAULT_MARKITDOWN_VERSION,
+        ),
+        (
+            serena::DEFAULT_SERENA_PACKAGE,
+            serena::DEFAULT_SERENA_VERSION,
+        ),
+    ] {
+        let spec = format!("{package}=={version}");
+        assert!(
+            kedvio::runtime::python::locked_requirements(&spec).is_some(),
+            "{spec}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shipped_npm_version_installs_only_the_bundled_list() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let runtime = NodeRuntime::new(setup_paths(&temp));
+    fs::create_dir_all(runtime.bin_dir()).unwrap();
+    for (path, script) in [
+        (runtime.node_path(), "#!/bin/sh\n"),
+        (runtime.npm_path(), "#!/bin/sh\necho \"$*\" > arguments\n"),
+    ] {
+        fs::write(&path, script).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let dest = temp.path().join("context7");
+    runtime
+        .npm_install(
+            "@upstash/context7-mcp",
+            kedvio::integrations::context7::DEFAULT_CONTEXT7_VERSION,
+            &dest,
+        )
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(dest.join("arguments")).unwrap().trim(),
+        "ci --no-audit --no-fund --ignore-scripts"
+    );
+    let lock: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dest.join("package-lock.json")).unwrap()).unwrap();
+    for (name, package) in lock["packages"].as_object().unwrap() {
+        assert!(
+            name.is_empty() || package["integrity"].is_string(),
+            "{name} has no hash"
+        );
+    }
 }
 
 #[test]
