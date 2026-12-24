@@ -72,7 +72,8 @@ function foldRepeatedLines(text) {
 }
 
 function optimizeOutput(text, toolName) {
-  if (!text || typeof text !== "string") return text;
+  // Same limit as the Claude Code hook: larger output is passed on, never copied to disk.
+  if (!text || typeof text !== "string" || text.length > 256 * 1024) return text;
   const toon = tryToonEncode(text);
   let candidate = null;
   let isToon = false;
@@ -654,8 +655,9 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
         let plugin_file = self.plugin_path(&addon.id);
-        if plugin_file.exists() {
-            let _ = std::fs::remove_file(&plugin_file);
+        match std::fs::remove_file(&plugin_file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
         }
         self.delete_plugin_receipt(&addon.id);
         Ok(())

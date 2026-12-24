@@ -189,7 +189,11 @@ impl Reserved {
     }
     fn denies(&self, file: &File) -> Result<bool, Error> {
         let m = file.metadata().map_err(|_| Error::Access)?;
-        Ok(self.identity == Some((m.dev(), m.ino())))
+        let found = Some((m.dev(), m.ino()));
+        // Looked up each time: the store may be created after the server starts, and a path in
+        // another letter case still reaches it on macOS.
+        let current = std::fs::metadata(&self.path).ok();
+        Ok(found == self.identity || found == current.map(|m| (m.dev(), m.ino())))
     }
 }
 

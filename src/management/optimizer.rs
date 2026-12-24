@@ -85,7 +85,7 @@ pub(super) fn enable_locked(
     Ok(())
 }
 
-pub(super) fn disable_locked(
+pub(crate) fn disable_locked(
     paths: &KedvioPaths,
     home: &Path,
     client: &str,

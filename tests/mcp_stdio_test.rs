@@ -707,6 +707,34 @@ fn workspace_grants_never_substitute_for_exact_artifact_grants() {
 }
 
 #[test]
+fn an_artifact_store_created_after_startup_stays_private() {
+    use kedvio::state::artifacts::ArtifactStore;
+    let (_tmp, root, _state) = fixture();
+    let state = root.join("manager-state");
+    std::fs::create_dir(&state).unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    let store = ArtifactStore::new(state.join("artifacts"));
+    let artifact = store.store("PRIVATE_HISTORY_SENTINEL", None, None).unwrap();
+    // On a case-insensitive disk these spellings open the same folder; elsewhere they fail.
+    for (name, path) in [
+        ("kedvio_pack", "manager-state/Artifacts".to_string()),
+        ("kedvio_pack", "MANAGER-STATE".to_string()),
+        (
+            "kedvio_outline",
+            format!("manager-state/ARTIFACTS/{}.log", artifact.id),
+        ),
+    ] {
+        let value = server.call(name, json!({"path": path}));
+        assert!(
+            !value.to_string().contains("PRIVATE_HISTORY_SENTINEL"),
+            "{name} {path}: {value}"
+        );
+    }
+    server.exit();
+}
+
+#[test]
 fn source_expressions_are_not_reinterpreted_as_configuration_secrets() {
     let (_temp, root, state) = fixture();
     let source = "def auth(password: bytes | str) -> str:\n    password = str(password)\n    return password\n";

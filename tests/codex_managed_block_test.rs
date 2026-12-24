@@ -205,6 +205,37 @@ fn optimize_disable_for_codex_removes_nested_guidance() {
 }
 
 #[test]
+fn optimize_disable_for_every_agent_reports_what_it_could_not_remove() {
+    let harness = Harness::new(NESTED);
+    let opencode = OpenCodeAdapter::new(harness.home.clone(), harness.paths.receipts.clone());
+    opencode
+        .install_plugin(&kedvio::commands::optimize::opencode_optimizer_plugin_addon())
+        .unwrap();
+    let plugin = harness
+        .home
+        .join(".config/opencode/plugins/kedvio-output-optimizer.js");
+    let original = fs::read_to_string(&plugin).unwrap();
+    fs::write(&plugin, format!("{original}// edited by the user\n")).unwrap();
+    fs::write(&harness.paths.optimizer_enabled, "enabled\n").unwrap();
+
+    let disable = || run_cli(&harness.home, &harness.paths.root, &["optimize", "disable"]);
+    let output = disable();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(stderr.contains("OpenCode"), "{stderr}");
+    assert!(!stderr.contains("Codex"), "{stderr}");
+    assert!(plugin.exists(), "a user's edit is kept");
+    // One agent's failure does not stop the others.
+    assert_eq!(harness.read(), user_content());
+    assert!(!harness.paths.optimizer_enabled.exists());
+
+    fs::write(&plugin, original).unwrap();
+    let output = disable();
+    assert!(output.status.success(), "{output:?}");
+    assert!(!plugin.exists());
+}
+
+#[test]
 fn purge_uninstall_removes_nested_guidance() {
     let harness = Harness::new(NESTED);
     let claude = ClaudeCodeAdapter::new(harness.home.clone(), harness.paths.receipts.clone());

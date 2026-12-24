@@ -162,24 +162,32 @@ pub fn enable_codex_with(paths: &KedvioPaths, adapter: &CodexAdapter) -> Result<
 }
 
 fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
-    if paths.optimizer_enabled.exists() {
-        std::fs::remove_file(&paths.optimizer_enabled)?;
+    // Clearing the marker stops the Claude Code hook even if a removal below fails.
+    match std::fs::remove_file(&paths.optimizer_enabled) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
     }
     let base_dirs = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let claude_adapter =
-        ClaudeCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    if let Ok(hook) = optimizer_hook_spec_for(paths) {
-        let _ = disable_with(paths, &claude_adapter, &hook);
+    let mut failures = Vec::new();
+    for client in ["claude", "codex", "opencode"] {
+        if let Err(error) =
+            crate::management::optimizer::disable_locked(paths, base_dirs.home_dir(), client)
+        {
+            failures.push(format!(
+                "{}: {error}",
+                crate::clients::display_names(&[client.to_string()])
+            ));
+        }
     }
-    let opencode_adapter =
-        OpenCodeAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    let opencode_addon = opencode_optimizer_plugin_addon();
-    let _ = opencode_adapter.remove_plugin(&opencode_addon);
-    let codex_adapter =
-        CodexAdapter::new(base_dirs.home_dir().to_path_buf(), paths.receipts.clone());
-    let _ = codex_adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS);
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(KedvioError::Other(format!(
+            "output optimization could not be turned off everywhere. {}",
+            failures.join(". ")
+        )))
+    }
 }
 
 /// Enables the optimizer hook using the specified adapter and hook specification.
