@@ -166,6 +166,11 @@ impl SerenaIntegration {
             .pip_install_in_venv(&venv_dir, &self.package, &self.version)?;
 
         let prev_symlink_target = fs::read_link(self.current_symlink()).ok();
+        // Reinstalling the version in use: once its files pass the checks below, a later failure
+        // must not delete them, or the tool that worked before would be gone.
+        let already_in_use = fs::canonicalize(self.current_symlink()).is_ok_and(|current| {
+            fs::canonicalize(self.version_dir()).is_ok_and(|new| new == current)
+        });
 
         // 1. Validate version before activation
         let serena_version_bin = self.version_dir().join("venv/bin/serena");
@@ -192,7 +197,9 @@ impl SerenaIntegration {
 
         // 2. Atomically create or swap the `current` symlink
         if let Err(e) = create_atomic_symlink(&self.version_dir(), &self.current_symlink()) {
-            let _ = fs::remove_dir_all(self.version_dir());
+            if !already_in_use {
+                let _ = fs::remove_dir_all(self.version_dir());
+            }
             return Err(e);
         }
 
@@ -234,7 +241,9 @@ impl SerenaIntegration {
                     } else {
                         let _ = fs::remove_file(self.current_symlink());
                     }
-                    let _ = fs::remove_dir_all(self.version_dir());
+                    if !already_in_use {
+                        let _ = fs::remove_dir_all(self.version_dir());
+                    }
                     return Err(e);
                 }
                 if matches!(registered, Ok(true)) {
@@ -281,7 +290,9 @@ impl SerenaIntegration {
             } else {
                 let _ = fs::remove_file(self.current_symlink());
             }
-            let _ = fs::remove_dir_all(self.version_dir());
+            if !already_in_use {
+                let _ = fs::remove_dir_all(self.version_dir());
+            }
             return Err(e);
         }
 
