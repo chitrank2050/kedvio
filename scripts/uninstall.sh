@@ -22,13 +22,18 @@ fi
 
 # Only Kedvio can undo its own changes to client settings. If that fails, the command has to
 # stay: without it, those settings would point at a program that is gone.
+# It gets no input, because under `curl | sh` that would be the rest of this script.
 echo "Reverting client configurations and removing managed tools..."
-if ! "$kedvio_command" uninstall --purge --yes; then
+if ! "$kedvio_command" uninstall --purge --yes </dev/null; then
     echo "Clean-up didn't finish, so Kedvio is still installed." >&2
     echo "Fix the problem above, then run: kedvio uninstall --purge" >&2
     exit 1
 fi
 
 rm -f "$KEDVIO_BIN"
+if [ -e "$kedvio_command" ]; then
+    echo "Kedvio cleaned up, but its program couldn't be deleted. Remove it yourself: $kedvio_command" >&2
+    exit 1
+fi
 
 echo "✓ Kedvio has been uninstalled."

@@ -7,23 +7,29 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output};
 
-/// Runs the script with a stand-in home folder, so no real Kedvio is ever found.
+/// Runs the script as `curl | sh` does, with a stand-in home folder, so no real Kedvio is found.
 fn uninstall(home: &Path) -> Output {
     Command::new("/bin/sh")
-        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/uninstall.sh"))
+        .stdin(
+            fs::File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/uninstall.sh")).unwrap(),
+        )
         .env_clear()
         .env("HOME", home)
-        .env("PATH", "/usr/bin:/bin")
+        .env(
+            "PATH",
+            format!("{}/elsewhere:/usr/bin:/bin", home.display()),
+        )
         .output()
         .unwrap()
 }
 
-/// A stand-in `kedvio` that notes its arguments and exits with `code`.
-fn install(home: &Path, code: i32) -> std::path::PathBuf {
-    let bin = home.join(".local/bin");
+/// A stand-in `kedvio` that reads its input, notes its arguments and exits with `code`.
+fn install(home: &Path, folder: &str, code: i32) -> std::path::PathBuf {
+    let bin = home.join(folder);
     fs::create_dir_all(&bin).unwrap();
     let command = bin.join("kedvio");
-    let script = format!("#!/bin/sh\necho \"$@\" > \"$HOME/called\"\nexit {code}\n");
+    let script =
+        format!("#!/bin/sh\ncat > /dev/null\necho \"$@\" > \"$HOME/called\"\nexit {code}\n");
     fs::write(&command, script).unwrap();
     fs::set_permissions(&command, fs::Permissions::from_mode(0o755)).unwrap();
     command
@@ -32,7 +38,7 @@ fn install(home: &Path, code: i32) -> std::path::PathBuf {
 #[test]
 fn keeps_the_command_when_clean_up_fails() {
     let home = tempfile::tempdir().unwrap();
-    let command = install(home.path(), 1);
+    let command = install(home.path(), ".local/bin", 1);
     let output = uninstall(home.path());
     assert!(!output.status.success());
     assert!(command.exists(), "needed to run the clean-up again");
@@ -43,7 +49,7 @@ fn keeps_the_command_when_clean_up_fails() {
 #[test]
 fn removes_the_command_after_a_clean_up() {
     let home = tempfile::tempdir().unwrap();
-    let command = install(home.path(), 0);
+    let command = install(home.path(), ".local/bin", 0);
     let output = uninstall(home.path());
     assert!(output.status.success());
     assert!(!command.exists());
@@ -57,4 +63,14 @@ fn says_so_when_the_command_is_missing() {
     let output = uninstall(home.path());
     assert!(!output.status.success());
     assert!(!String::from_utf8_lossy(&output.stdout).contains('✓'));
+}
+
+#[test]
+fn says_so_when_the_command_is_still_there() {
+    let home = tempfile::tempdir().unwrap();
+    let command = install(home.path(), "elsewhere", 0);
+    let output = uninstall(home.path());
+    assert!(command.exists());
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains(&command.display().to_string()));
 }
