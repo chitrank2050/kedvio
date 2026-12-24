@@ -322,6 +322,24 @@ pub fn diagnose(
                 }
             }
 
+            #[cfg(unix)]
+            if tool_id == "codebase-memory" {
+                use crate::integrations::codebase_memory::{runtime_root, stuck_sockets};
+                for socket in stuck_sockets(&runtime_root()) {
+                    issues.push(DriftIssue::new(
+                        tool_id,
+                        "helper_socket",
+                        DriftKind::ConfigDrift,
+                        format!(
+                            "Its background helper crashed and left a socket at {} that stops it from starting",
+                            socket.display()
+                        ),
+                        true,
+                    ));
+                    tool_has_issues = true;
+                }
+            }
+
             // Check hook script if applicable
             if let Some((hook_path, expected)) = managed_hook_script(paths, shell_manager, tool_id)
             {

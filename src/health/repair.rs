@@ -41,7 +41,11 @@ pub fn plan_repairs(report: &DoctorReport) -> Vec<RepairAction> {
         .map(|issue| RepairAction {
             tool_id: issue.tool_id.clone(),
             component: issue.component.clone(),
-            description: format!("Restore {}: {}", issue.component, issue.description),
+            description: if issue.component == "helper_socket" {
+                format!("Remove the dead socket: {}", issue.description)
+            } else {
+                format!("Restore {}: {}", issue.component, issue.description)
+            },
         })
         // Clearing out the store is the one repair that deletes something of the person's.
         .map(|mut action| {
@@ -245,6 +249,18 @@ pub fn apply_repairs(
                             "  ⚠ [ponytail] Could not restore it in {}: {error}",
                             adapter.name()
                         ),
+                    }
+                }
+            }
+            #[cfg(unix)]
+            "helper_socket" => {
+                use crate::integrations::codebase_memory::{runtime_root, stuck_sockets};
+                // Looked up again, so a helper that has started since then is left alone.
+                for socket in stuck_sockets(&runtime_root()) {
+                    match fs::remove_file(socket) {
+                        Ok(()) => fixed_count += 1,
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error.into()),
                     }
                 }
             }

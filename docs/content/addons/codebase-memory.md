@@ -22,6 +22,13 @@ kedvio mcp list
 
 Kedvio installs the pinned Apple Silicon binary with its catalogue checksum and registers it through the selected client adapter. Replace `codex` with `claude` or `opencode` for another supported client. Existing unrelated configuration is preserved.
 
+## If it stops connecting
+
+If the server says its helper "could not start within 30000 ms", run `kedvio doctor`. A helper
+that crashed can leave a socket behind that blocks every later start. Doctor reports it, and
+`kedvio repair --tool codebase-memory` removes that socket and nothing else in the helper's
+folder. Your indexes are kept.
+
 ## Disable or re-enable registration
 
 ```bash
