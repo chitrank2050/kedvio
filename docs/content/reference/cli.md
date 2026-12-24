@@ -5,7 +5,7 @@ description: 'Every Kedvio command and option, with its default and its limits.'
 slug: 'reference/cli'
 ---
 
-This page covers Kedvio 0.5.3. `kedvio <command> --help` shows the options of the version you have.
+This page covers Kedvio 0.5.4. `kedvio <command> --help` shows the options of the version you have.
 
 ## Global options
 
@@ -377,10 +377,10 @@ kedvio rollback
 
 ### `kedvio uninstall`
 
-Reverts all Kedvio-managed client configurations and removes tool packages from disk.
+Reverts all Kedvio-managed client configurations and removes tool packages from disk. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command says which part and keeps what a second try needs.
 
 - `--purge`: Also deletes the `kedvio` program that is running. Without it, Kedvio asks.
-- `--keep-cache`: Keeps the `cache` folder under the Kedvio root.
+- `--keep-cache`: Keeps the `cache` folder, and also recorded sizes, transcript counts, saved outputs and your Context7 key.
 - `--dry-run`: Previews uninstallation steps without removing installed tools or client configuration.
 - `--yes`, `-y`: Skips confirmation prompts.
 
@@ -396,7 +396,7 @@ kedvio uninstall --purge --yes
 
 | Variable                 | What it does                                                        | Default                                |
 | :----------------------- | :------------------------------------------------------------------ | :------------------------------------- |
-| `KEDVIO_ROOT`            | The folder for everything Kedvio stores                             | `~/Library/Application Support/Kedvio` |
+| `KEDVIO_ROOT`            | The folder for everything Kedvio stores. Must be a full path        | `~/Library/Application Support/Kedvio` |
 | `KEDVIO_INSTALL_DIR`     | Where the install and uninstall scripts put or look for the program | `~/.local/bin`                         |
 | `KEDVIO_VERSION`         | The release the install script downloads                            | The latest                             |
 | `KEDVIO_NON_INTERACTIVE` | Set to stop `kedvio metrics` from asking questions                  | Unset                                  |

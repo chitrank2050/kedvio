@@ -389,3 +389,63 @@ fn changed_selection_never_runs_a_repository_filter() {
         assert_eq!(files[0]["path"], "a.rs");
     }
 }
+
+/// Git 2.54 and later run hooks that a repository defines in its own configuration.
+#[cfg(unix)]
+#[test]
+fn changed_selection_runs_no_hook_from_repository_configuration() {
+    use std::io::Write;
+    let root = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let marker = outside.path().join("ran");
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(root.path())
+            .args([
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=f@example.invalid",
+            ])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    git(&["init", "--quiet"]);
+    fs::write(root.path().join("same.rs"), "pub fn same() {}\n").unwrap();
+    fs::write(root.path().join("edit.rs"), "pub fn old() {}\n").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "fixture"]);
+    let mut config = fs::OpenOptions::new()
+        .append(true)
+        .open(root.path().join(".git/config"))
+        .unwrap();
+    for name in ["plain", "a=b.c", "MiXed name"] {
+        writeln!(
+            config,
+            "[hook \"{name}\"]\n\tevent = post-index-change\n\tenabled = true\n\tcommand = \"touch '{}'; true\"",
+            marker.display()
+        )
+        .unwrap();
+    }
+    // The same content with another time makes Git refresh its index, which runs the hook.
+    let same = root.path().join("same.rs");
+    let stale = || {
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let file = fs::OpenOptions::new().write(true).open(&same).unwrap();
+        file.set_modified(old).unwrap();
+    };
+    fs::write(root.path().join("edit.rs"), "pub fn new() {}\n").unwrap();
+    stale();
+    let result = run(&root, &["--format", "json", "--changed-since", "HEAD"]);
+    assert!(result.status.success(), "{result:?}");
+    let files: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(files.as_array().unwrap().len(), 1);
+    assert_eq!(files[0]["path"], "edit.rs");
+    assert!(!marker.exists(), "a hook from the repository ran");
+}

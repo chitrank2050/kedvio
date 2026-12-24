@@ -11,6 +11,17 @@ use std::{
     io::{Read, Write},
 };
 
+/// Folders of records under `management/`.
+pub(crate) const BUCKETS: [&str; 7] = [
+    "plans",
+    "releases",
+    "operations",
+    "cancellations",
+    "backups",
+    "installations",
+    "learning",
+];
+
 /// Largest record that is read back.
 const RECORD_LIMIT: u64 = 2 * 1024 * 1024;
 
@@ -29,15 +40,7 @@ impl Store {
     pub fn open(paths: &KedvioPaths) -> Result<Self, Error> {
         let root = private::directory(&paths.root, true)?;
         let dir = private::child(&root, "management", true)?;
-        for name in [
-            "plans",
-            "releases",
-            "operations",
-            "cancellations",
-            "backups",
-            "installations",
-            "learning",
-        ] {
+        for name in BUCKETS {
             private::child(&dir, name, true)?;
         }
         Ok(Self {

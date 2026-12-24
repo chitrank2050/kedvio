@@ -5,7 +5,7 @@ description: 'Every file and folder Kedvio creates in its own folder, and how to
 slug: 'reference/directory-structure'
 ---
 
-Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDVIO_ROOT` to use another folder. Optional features create their files only when used.
+Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDVIO_ROOT` to the full path of another folder to use that instead. Optional features create their files only when used.
 
 ```text
 ~/Library/Application Support/Kedvio/

@@ -83,7 +83,15 @@ kedvio uninstall --dry-run
 kedvio uninstall
 ```
 
-This removes the tools, the settings Kedvio added and Kedvio's own folder, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Add `--keep-cache` to keep the cache.
+This removes the tools, the settings Kedvio added and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs and your Context7 key.
+
+To remove everything, program included, without being asked:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/uninstall.sh | sh
+```
+
+If the clean-up fails, the script stops and leaves the program installed. Fix the problem it shows, then run `kedvio uninstall --purge`.
 
 If you've already deleted the program, install it again and then uninstall. Deleting its folder by hand would leave your agents pointing at tools that are gone.
 

@@ -26,4 +26,4 @@ markitdown spec.pdf > spec.md
 
 If a conversion fails, the agent gets the original file.
 
-Claude Code's converted copies are kept in `cache/markitdown` in Kedvio's folder, readable only by you, and reused until the file changes. They contain the document's text. `kedvio uninstall` deletes them.
+Claude Code's converted copies are kept in `cache/markitdown` in Kedvio's folder, readable only by you, and reused until the file changes. They contain the document's text. `kedvio uninstall` deletes them, unless you add `--keep-cache`.

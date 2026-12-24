@@ -89,24 +89,31 @@ impl Selection {
 fn invalid(message: &str) -> KedvioError {
     KedvioError::InvalidConfig(message.into())
 }
-/// Settings that switch off every filter program the repository's own configuration names.
+/// Settings that switch off every filter and hook the repository's own configuration names.
 ///
-/// `git diff` hashes an edited file through its clean filter, which is a command. They travel
-/// as environment variables because a driver name may contain `=`, which `-c` can't express.
-fn without_filters(root: &Path) -> Result<Vec<(String, String)>, KedvioError> {
+/// `git diff` hashes an edited file through its clean filter, which is a command. It also
+/// refreshes the index, which runs hooks: `core.hooksPath` covers hook files, but not the hooks
+/// that configuration defines. The settings travel as environment variables because a name may
+/// contain `=`, which `-c` can't express.
+fn without_repository_commands(root: &Path) -> Result<Vec<(String, String)>, KedvioError> {
     let names = git(root, &["config", "--name-only", "-z", "--list"], &[])?;
     let names = std::str::from_utf8(&names).map_err(|_| invalid("Git settings are not UTF-8"))?;
-    let drivers: BTreeSet<&str> = names
-        .split('\0')
-        .filter_map(|name| Some(name.strip_prefix("filter.")?.rsplit_once('.')?.0))
-        .collect();
-    let settings = drivers.iter().flat_map(|driver| {
+    let named = |section: &str| -> BTreeSet<&str> {
+        names
+            .split('\0')
+            .filter_map(|name| Some(name.strip_prefix(section)?.rsplit_once('.')?.0))
+            .collect()
+    };
+    let filters = named("filter.").into_iter().flat_map(|driver| {
         [("clean", ""), ("process", ""), ("required", "false")]
             .map(|(key, value)| (format!("filter.{driver}.{key}"), value))
     });
+    let hooks = named("hook.")
+        .into_iter()
+        .map(|hook| (format!("hook.{hook}.enabled"), "false"));
     let mut environment = Vec::new();
     let mut count = 0;
-    for (key, value) in settings {
+    for (key, value) in filters.chain(hooks) {
         environment.push((format!("GIT_CONFIG_KEY_{count}"), key));
         environment.push((format!("GIT_CONFIG_VALUE_{count}"), value.to_owned()));
         count += 1;
@@ -223,7 +230,7 @@ fn changed_files(root: &Path, reference: &str) -> Result<BTreeSet<String>, Kedvi
             "--",
             ".",
         ],
-        &without_filters(root)?,
+        &without_repository_commands(root)?,
     )?;
     output
         .split(|byte| *byte == 0)

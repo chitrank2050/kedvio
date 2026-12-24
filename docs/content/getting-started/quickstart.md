@@ -16,7 +16,7 @@ kedvio --version
 
 The script finds the latest release, checks its SHA-256 checksum and installs `kedvio` to `~/.local/bin`. If your shell can't find the command, [add that folder to your `PATH`](../troubleshooting.md#command-not-found).
 
-Set `KEDVIO_VERSION` to a release tag such as `v0.5.3` to install that version, or `KEDVIO_INSTALL_DIR` to install somewhere else.
+Set `KEDVIO_VERSION` to a release tag such as `v0.5.4` to install that version, or `KEDVIO_INSTALL_DIR` to install somewhere else. There is no Homebrew package.
 
 To build from source you need Rust 1.89 or newer:
 

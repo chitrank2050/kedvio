@@ -382,3 +382,48 @@ async fn failed_authentication_preserves_previous_or_absent_credential() {
         assert_eq!(fs::read(&config).unwrap(), original_config);
     }
 }
+
+#[tokio::test]
+async fn failed_registration_on_reinstall_keeps_the_working_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let (_, codex) = setup_client_adapters(&temp, &paths);
+    let integration = Context7Integration::new(paths, runtime);
+    integration.install(&[&codex]).await.unwrap();
+
+    let agents = temp.path().join("codex_home/.codex/AGENTS.md");
+    let mut text = fs::read_to_string(&agents).unwrap();
+    text.push_str("\n<!-- BEGIN KEDVIO CONTEXT7 GUIDANCE -->\n");
+    fs::write(&agents, text).unwrap();
+
+    assert!(integration.install(&[&codex]).await.is_err());
+    assert!(integration.health_check().is_ok());
+}
+
+#[tokio::test]
+async fn failed_receipt_on_reinstall_keeps_the_working_version() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    let receipt = integration.install(&[]).await.unwrap();
+    // A folder in the receipt's place makes saving it fail.
+    let receipt_path = receipt.save(&paths.receipts).unwrap();
+    fs::remove_file(&receipt_path).unwrap();
+    fs::create_dir(&receipt_path).unwrap();
+
+    assert!(integration.install(&[]).await.is_err());
+    assert!(integration.health_check().is_ok());
+}
+
+#[tokio::test]
+async fn failed_first_install_leaves_no_version_behind() {
+    let temp = TempDir::new().unwrap();
+    let (paths, runtime) = setup_env(&temp);
+    let integration = Context7Integration::new(paths.clone(), runtime);
+    fs::remove_dir_all(&paths.receipts).unwrap();
+    fs::write(&paths.receipts, "not a folder").unwrap();
+
+    assert!(integration.install(&[]).await.is_err());
+    assert!(!integration.version_dir().exists());
+    assert!(fs::symlink_metadata(integration.current_symlink()).is_err());
+}

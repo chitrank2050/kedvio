@@ -67,7 +67,7 @@ command to use the new build.
 Recording and output optimization are off by default and independent of each other.
 The [recording](../content/guides/dashboard.md) and [optimization](../content/guides/token-optimization.md)
 guides cover both. They use the same Kedvio folder as an installed copy; set `KEDVIO_ROOT`
-to keep a test separate. Agent settings are still the real ones.
+to a full path to keep a test separate. Agent settings are still the real ones.
 
 `kedvio benchmark` times commands, hooks and the ledger with synthetic input. It
 changes no settings and says nothing about token savings.

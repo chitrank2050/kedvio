@@ -23,7 +23,9 @@ Four things are off until you turn them on, each separately. The one exception i
 - **Converted documents.** MarkItDown's cache holds the text of files it converted.
 - **Your Context7 key**, if you added one, as plain text in `credentials/context7.env`.
 
-`kedvio uninstall` deletes all of these.
+`kedvio uninstall` deletes all of these from Kedvio's folder. With `--keep-cache`, the saved originals, converted documents and Context7 key stay.
+
+Set `KEDVIO_ROOT` to a full path to use another folder. A relative path is refused, and an empty value counts as unset. If that folder also holds files Kedvio didn't create, uninstalling leaves them, and the folder, in place.
 
 ## What recording keeps
 

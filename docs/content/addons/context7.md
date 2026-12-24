@@ -46,7 +46,7 @@ In a script, pipe the key in with `--api-key-stdin`. If you leave out `--client`
 
 The key is stored as plain text in `credentials/context7.env` in Kedvio's folder, readable only by you. It never appears in agent settings or command arguments. All agents that use Kedvio's Context7 share this file, so restart them after changing the key. If `CONTEXT7_API_KEY` is set in the environment, that value wins.
 
-Switching Context7 off keeps the key. `kedvio uninstall` deletes it.
+Switching Context7 off keeps the key. `kedvio uninstall` deletes it, unless you add `--keep-cache`.
 
 ## Switch it off
 

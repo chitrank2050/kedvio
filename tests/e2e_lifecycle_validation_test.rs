@@ -173,7 +173,7 @@ async fn test_full_lifecycle_sequence() {
 
     // Add hook to Claude
     let hook_spec = HookSpec {
-        id: "rtk-hook".to_string(),
+        id: "rtk".to_string(),
         name: "RTK Hook".to_string(),
         version: "1.4.0".to_string(),
         client: "claude".to_string(),

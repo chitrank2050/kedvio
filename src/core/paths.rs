@@ -46,10 +46,19 @@ impl KedvioPaths {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::core::error::KedvioError::Other`] if no home directory can be resolved.
+    /// Returns [`crate::core::error::KedvioError::Other`] if `KEDVIO_ROOT` is a relative path or no
+    /// home directory can be resolved.
     pub fn new() -> Result<Self, crate::core::error::KedvioError> {
-        if let Some(root) = std::env::var_os("KEDVIO_ROOT") {
-            return Ok(Self::from_root(PathBuf::from(root)));
+        // An empty value counts as unset. As a path it would mean whatever folder you are in.
+        if let Some(root) = std::env::var_os("KEDVIO_ROOT").filter(|root| !root.is_empty()) {
+            let root = PathBuf::from(root);
+            if !root.is_absolute() {
+                return Err(crate::core::error::KedvioError::Other(format!(
+                    "KEDVIO_ROOT must be a full path, not '{}'",
+                    root.display()
+                )));
+            }
+            return Ok(Self::from_root(root));
         }
         let Some(project) = directories::ProjectDirs::from("", "", APP_DIR) else {
             return Err(crate::core::error::KedvioError::Other(
