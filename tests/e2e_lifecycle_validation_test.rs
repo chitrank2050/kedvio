@@ -67,6 +67,11 @@ async fn test_full_lifecycle_sequence() {
     for (tool_id, version) in mcp_tools {
         let tool_dir = paths.tools.join(tool_id).join("versions").join(version);
         fs::create_dir_all(&tool_dir).unwrap();
+        if tool_id == "context7" {
+            let program = tool_dir.join(kedvio::integrations::context7::CONTEXT7_ENTRYPOINT_REL);
+            fs::create_dir_all(program.parent().unwrap()).unwrap();
+            fs::write(program, "").unwrap();
+        }
         let current_symlink = paths.tools.join(tool_id).join("current");
         #[cfg(unix)]
         let _ = std::os::unix::fs::symlink(&tool_dir, &current_symlink);

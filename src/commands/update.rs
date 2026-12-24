@@ -95,6 +95,7 @@ fn needs_update(paths: &KedvioPaths, tool_id: &str, pinned: &str) -> Result<bool
             .exists();
     Ok(active.as_deref() != Some(pinned)
         || files_gone
+        || crate::commands::rollback::program_missing(paths, tool_id, pinned)
         || crate::commands::rollback::update_unfinished(paths, tool_id, pinned))
 }
 

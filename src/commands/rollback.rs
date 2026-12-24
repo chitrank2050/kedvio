@@ -120,6 +120,17 @@ pub fn update_unfinished(paths: &KedvioPaths, tool: &str, pinned: &str) -> bool 
         && installed_receipt(paths, tool, pinned).is_some_and(|receipt| receipt.version != pinned)
 }
 
+/// Whether `version` of `tool` has its folder but not the program that agents start, for example
+/// after an interrupted npm install. Checked for Context7, the only tool npm installs in place.
+pub fn program_missing(paths: &KedvioPaths, tool: &str, version: &str) -> bool {
+    let folder = paths.tools.join(tool).join("versions").join(version);
+    tool == "context7"
+        && folder.exists()
+        && !folder
+            .join(crate::integrations::context7::CONTEXT7_ENTRYPOINT_REL)
+            .is_file()
+}
+
 /// Swaps the `current` symlink of `tool` back to the previously retained version.
 ///
 /// # Errors
