@@ -111,7 +111,7 @@ pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
         KedvioError::ChecksumMismatch { expected, actual } => DiagnosticMessage {
             class: ErrorClass::VersionConflict,
             user_message: format!("Checksum mismatch: expected {expected}, got {actual}."),
-            suggestion: "The download may be corrupted. Run with --keep-cache=false or clear ~/.kedvio/cache to re-download.".to_string(),
+            suggestion: "The download may be corrupted and was not installed. Run the command again to download it afresh.".to_string(),
         },
         KedvioError::ConfigRace { client } => DiagnosticMessage {
             class: ErrorClass::VersionConflict,
@@ -208,7 +208,7 @@ pub fn classify_error(err: &KedvioError) -> DiagnosticMessage {
         KedvioError::ArchiveUnsafe(detail) => DiagnosticMessage {
             class: ErrorClass::Unknown,
             user_message: format!("Archive security violation: {detail}."),
-            suggestion: "The download archive may be corrupted or unsafe. Clear ~/.kedvio/cache to re-download.".to_string(),
+            suggestion: "The download archive may be corrupted or unsafe and was not installed. Run the command again to download it afresh.".to_string(),
         },
         KedvioError::RuntimeSetup(detail) => DiagnosticMessage {
             class: ErrorClass::Unknown,

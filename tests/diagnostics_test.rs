@@ -89,7 +89,12 @@ fn test_classify_version_conflicts() {
     };
     let diag = classify_error(&err);
     assert_eq!(diag.class, ErrorClass::VersionConflict);
-    assert!(diag.suggestion.contains("cache"));
+    assert!(diag.suggestion.contains("again"));
+    let archive = classify_error(&KedvioError::ArchiveUnsafe("fixture".into()));
+    for text in [&diag.suggestion, &archive.suggestion] {
+        // Failed downloads are already deleted, and neither of these exists.
+        assert!(!text.contains("cache"), "{text}");
+    }
 
     let race = KedvioError::ConfigRace {
         client: "codex".to_string(),
@@ -140,7 +145,7 @@ fn test_classify_archive_unsafe() {
 
     assert_eq!(diag.class, ErrorClass::Unknown);
     assert!(diag.user_message.contains("Archive security violation"));
-    assert!(diag.suggestion.contains("cache"));
+    assert!(diag.suggestion.contains("again"));
 }
 
 #[test]
