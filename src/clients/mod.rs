@@ -34,6 +34,20 @@ pub fn normalize_client_id(id: &str) -> String {
     }
 }
 
+/// Client IDs as the names people know, for text output.
+pub(crate) fn display_names(ids: &[String]) -> String {
+    let names: Vec<_> = ids
+        .iter()
+        .map(|id| match id.as_str() {
+            "claude" | "claude_code" => "Claude Code",
+            "codex" => "Codex",
+            "opencode" => "OpenCode",
+            other => other,
+        })
+        .collect();
+    names.join(", ")
+}
+
 /// Returns true if two client identifiers match after normalization.
 pub fn matches_client(a: &str, b: &str) -> bool {
     normalize_client_id(a) == normalize_client_id(b)
