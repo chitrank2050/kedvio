@@ -223,7 +223,8 @@ kedvio expand 7a9f1c2d --head 25
 Inspects and manages stored tool output artifacts.
 
 - `kedvio artifacts list [--json]`: Lists stored output artifacts, generation timestamps, and sizes.
-- `kedvio artifacts prune [--days <N>] [--max-mb <MB>]`: Prunes artifacts older than the specified age (default: 7 days) or exceeding directory disk quotas (default: 50 MB).
+- `kedvio artifacts prune [--days <N>] [--max-mb <MB>]`: Prunes artifacts older than the specified age (default: 7 days) or exceeding directory disk quotas (default: 50 MB). Without options it uses your own limits.
+- `kedvio artifacts limits [--days <1-90>] [--max-mb <10-500>]`: Shows or changes your limits. Saving a new original deletes anything past them automatically.
 
 ```bash
 kedvio artifacts list

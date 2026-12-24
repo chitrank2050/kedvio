@@ -674,17 +674,36 @@ pub fn diagnose(
     // 6. Diagnose Artifact Store Health
     if paths.artifacts.exists() {
         let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
-        if let Ok(stats) = store.stats(crate::state::artifacts::DEFAULT_MAX_RETENTION_AGE) {
+        let limits = store.limits();
+        if let Err(error) = &limits {
+            issues.push(DriftIssue::new(
+                "artifacts",
+                "limits",
+                DriftKind::ConfigDrift,
+                error.to_string(),
+                false,
+            ));
+        }
+        if let Some((limits, stats)) = limits
+            .ok()
+            .and_then(|limits| Some((limits, store.stats(limits.age()).ok()?)))
+        {
             let mut passed = Vec::new();
             if stats.old_count > 0 {
                 passed.push(format!(
-                    "has {} artifact(s) older than the recommended 7 days",
-                    stats.old_count
+                    "has {} {} older than {}",
+                    stats.old_count,
+                    if stats.old_count == 1 {
+                        "artifact"
+                    } else {
+                        "artifacts"
+                    },
+                    limits.days_label()
                 ));
             }
-            if stats.total_bytes > crate::state::artifacts::DEFAULT_MAX_STORAGE_BYTES {
+            if stats.total_bytes > limits.bytes() {
                 let mb = (stats.total_bytes as f64) / (1024.0 * 1024.0);
-                passed.push(format!("uses {mb:.1} MB, more than the recommended 50 MB"));
+                passed.push(format!("uses {mb:.1} MB, more than {} MB", limits.max_mb));
             }
             if !passed.is_empty() {
                 issues.push(DriftIssue::new(

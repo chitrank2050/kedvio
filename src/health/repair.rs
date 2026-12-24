@@ -50,7 +50,11 @@ pub fn plan_repairs(report: &DoctorReport) -> Vec<RepairAction> {
         // Clearing out the store is the one repair that deletes something of the person's.
         .map(|mut action| {
             if action.component == "store" {
-                action.description = "Delete saved full outputs that are over 7 days old, or the oldest ones past 50 MB".into();
+                action.description = action.description.replacen(
+                    "Restore store: ",
+                    "Delete saved full outputs past your limits: ",
+                    1,
+                );
             }
             action
         })

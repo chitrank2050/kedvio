@@ -455,6 +455,30 @@ fn test_doctor_and_repair_stale_artifacts() {
 
     let planned = plan_repairs(&report);
     assert!(planned[0].description.starts_with("Delete "), "{planned:?}");
+    assert!(
+        planned[0].description.contains("older than 7 days"),
+        "{planned:?}"
+    );
+    // The plan names the person's own limits, not the defaults.
+    let limits = |days| kedvio::state::artifacts::Limits { days, max_mb: 50 };
+    store.set_limits(limits(3)).unwrap();
+    let chosen = plan_repairs(&diagnose(&paths, &adapters, &shell).unwrap());
+    assert!(
+        chosen[0].description.contains("older than 3 days"),
+        "{chosen:?}"
+    );
+    // With damaged limits nothing is judged against defaults the person may not have chosen.
+    let file = paths.root.join("artifacts.limits.json");
+    fs::write(&file, "{").unwrap();
+    let damaged = diagnose(&paths, &adapters, &shell).unwrap();
+    let parts: Vec<_> = damaged
+        .issues
+        .iter()
+        .filter(|i| i.tool_id == "artifacts")
+        .map(|i| i.component.as_str())
+        .collect();
+    assert_eq!(parts, ["limits"]);
+    fs::remove_file(&file).unwrap();
     let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
     assert_eq!(count, 1);
 
@@ -468,23 +492,20 @@ fn artifact_warning_names_only_the_limit_that_was_passed() {
         (
             true,
             false,
-            "Artifact store has 1 artifact(s) older than the recommended 7 days",
+            "Artifact store has 1 artifact older than 7 days",
         ),
-        (
-            false,
-            true,
-            "Artifact store uses 60.0 MB, more than the recommended 50 MB",
-        ),
+        (false, true, "Artifact store uses 60.0 MB, more than 50 MB"),
         (
             true,
             true,
-            "Artifact store has 1 artifact(s) older than the recommended 7 days and uses 60.0 MB, more than the recommended 50 MB",
+            "Artifact store has 1 artifact older than 7 days and uses 60.0 MB, more than 50 MB",
         ),
     ] {
         let temp = TempDir::new().unwrap();
         let (paths, shell) = setup_env(&temp);
         fs::create_dir_all(&paths.artifacts).unwrap();
-        let file = fs::File::create(paths.artifacts.join("sample.log")).unwrap();
+        let file =
+            fs::File::create(paths.artifacts.join(format!("{}.log", "a".repeat(64)))).unwrap();
         if large {
             file.set_len(60 * 1024 * 1024).unwrap();
         }

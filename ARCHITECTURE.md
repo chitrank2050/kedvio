@@ -198,7 +198,7 @@ V3 transforms Kedvio into a high-performance context optimization control plane 
    - Tool outputs folded or transformed by transient hooks are written to a local content-addressed store at `~/.local/state/kedvio/artifacts/<sha256>.log` under `0o600` permissions.
    - The agent receives a lightweight factual breadcrumb: `[Kedvio: Folded X lines. Run 'kedvio expand <id>' to inspect full output]`.
    - The agent recovers full original content on demand via `kedvio expand <id>` without needing an in-path HTTP proxy.
-   - Automatic age-based (7 days) and size-based (50 MB) pruning runs during `kedvio doctor` and `kedvio repair`.
+   - Saving an original prunes by age (7 days) and size (50 MB) at most once an hour; `kedvio artifacts limits` changes both. `kedvio doctor` reports a store past its limits and `kedvio repair` prunes it.
 
 2. **Deterministic Prompt Cache Alignment (Prefix Stabilization)**:
    - Client configuration keys (`claude.json`, `opencode.json`, `config.toml`) and MCP tool registrations are sorted alphabetically.

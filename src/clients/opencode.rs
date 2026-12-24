@@ -117,6 +117,18 @@ function optimizeOutput(text, toolName) {
       command: toolName || undefined
     };
     fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), { mode: 0o600 });
+    if (typeof KEDVIO_MANAGED_BIN === "string") {
+      try {
+        // Clears originals past Kedvio's limits at most hourly, as the Claude Code hook does.
+        let sinceCleanup = Infinity;
+        try { sinceCleanup = Date.now() - fs.statSync(path.join(baseDir, "artifacts.pruned")).mtimeMs; } catch (_) {}
+        if (sinceCleanup < 0 || sinceCleanup >= 3600 * 1000) {
+          require("child_process").spawn(KEDVIO_MANAGED_BIN, ["artifacts", "prune", "--if-due"], {
+            detached: true, stdio: "ignore", env: { ...process.env, KEDVIO_ROOT: baseDir },
+          }).on("error", () => {}).unref();
+        }
+      } catch (_) {}
+    }
     const shortId = id.slice(0, 12);
     const savedBytes = text.length - candidate.length;
     const savedKb = (savedBytes / 1024).toFixed(1);

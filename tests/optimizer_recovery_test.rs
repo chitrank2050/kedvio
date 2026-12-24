@@ -96,3 +96,38 @@ fn opencode_passes_large_output_on_without_storing_it() {
         assert_eq!(root.join("artifacts").exists(), stored, "{lines} lines");
     }
 }
+
+#[test]
+fn opencode_starts_a_clean_up_at_most_hourly() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("Skipping optional plugin clean-up check: Node is not installed");
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("state");
+    let source = kedvio::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS
+        .replace("export const ", "const ")
+        .replace("export default KedvioOutputOptimizer;", "");
+    let binary = serde_json::to_string(env!("CARGO_BIN_EXE_kedvio")).unwrap();
+    let script = temp.path().join("plugin.cjs");
+    fs::write(&script, format!("const KEDVIO_MANAGED_BIN = {binary};\n{source}\nKedvioOutputOptimizer().then(plugin => plugin['tool.execute.after']({{tool:'bash'}}, {{output: 'same line\\n'.repeat(1000)}}));")).unwrap();
+    let run = || {
+        let status = Command::new("node")
+            .arg(&script)
+            .env("HOME", temp.path())
+            .env("KEDVIO_ROOT", &root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    let stamp = root.join("artifacts.pruned");
+    run();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !stamp.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let first = fs::metadata(&stamp).unwrap().modified().unwrap();
+    run();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(fs::metadata(&stamp).unwrap().modified().unwrap(), first);
+}

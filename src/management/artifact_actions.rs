@@ -2,6 +2,7 @@
 
 use super::error::Error;
 use crate::core::paths::KedvioPaths;
+use crate::state::artifacts::{ArtifactStore, Limits};
 use rustix::fs::{self, AtFlags, Mode, OFlags};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -45,7 +46,8 @@ fn ids(directory: &File) -> Result<Vec<String>, Error> {
             continue;
         }
         seen += 1;
-        if seen > 4096 {
+        // 32,768 outputs, at two files each: the largest limit holds that many averaging 16 KB.
+        if seen > 65_536 {
             return Err(Error::Storage);
         }
         let Ok(name) = entry.file_name().to_str() else {
@@ -72,8 +74,14 @@ pub(super) fn storage(paths: &KedvioPaths) -> Result<Value, Error> {
     if let Some(directory) = directory(paths)? {
         for id in ids(&directory)? {
             let name = format!("{id}.log");
-            let stat = fs::statat(&directory, name.as_str(), AtFlags::SYMLINK_NOFOLLOW)
-                .map_err(|_| Error::Storage)?;
+            let stat = match fs::statat(&directory, name.as_str(), AtFlags::SYMLINK_NOFOLLOW) {
+                // Caught while a clean-up was removing it: no longer a stored output.
+                Ok(stat) if stat.st_nlink == 0 => continue,
+                Ok(stat) => stat,
+                // An automatic clean-up removed it since it was listed.
+                Err(rustix::io::Errno::NOENT) => continue,
+                Err(_) => return Err(Error::Storage),
+            };
             if fs::FileType::from_raw_mode(stat.st_mode) != fs::FileType::RegularFile
                 || stat.st_nlink != 1
                 || stat.st_size < 0
@@ -86,9 +94,20 @@ pub(super) fn storage(paths: &KedvioPaths) -> Result<Value, Error> {
                 .ok_or(Error::Storage)?;
         }
     }
-    Ok(
-        json!({"artifactCount": count, "artifactBytes": bytes, "defaultRetentionDays": 7, "defaultMaxMb": 50, "automaticCleanup": false}),
-    )
+    let limits = ArtifactStore::new(&paths.artifacts).limits().ok();
+    let default = Limits::default();
+    Ok(json!({
+        "artifactCount": count,
+        "artifactBytes": bytes,
+        "defaultRetentionDays": default.days,
+        "defaultMaxMb": default.max_mb,
+        // Without readable limits nothing is deleted automatically.
+        "automaticCleanup": limits.is_some(),
+        "retentionDays": limits.map(|limits| limits.days),
+        "maxMb": limits.map(|limits| limits.max_mb),
+        "retentionDaysRange": [Limits::DAYS.start(), Limits::DAYS.end()],
+        "maxMbRange": [Limits::MAX_MB.start(), Limits::MAX_MB.end()],
+    }))
 }
 
 pub(super) fn artifact(paths: &KedvioPaths, prefix: &str) -> Result<Value, Error> {

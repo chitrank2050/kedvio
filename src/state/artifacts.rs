@@ -2,6 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -42,11 +43,49 @@ impl ArtifactMetadata {
     }
 }
 
-/// Default artifact retention duration (7 days).
-pub const DEFAULT_MAX_RETENTION_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+/// How long originals are kept and how much space they may use before the oldest are deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Limits {
+    /// Days an original is kept after it was last saved.
+    pub days: u64,
+    /// Megabytes all originals may use together.
+    pub max_mb: u64,
+}
 
-/// Default artifact storage quota (50 MB).
-pub const DEFAULT_MAX_STORAGE_BYTES: u64 = 50 * 1024 * 1024;
+impl Limits {
+    /// The days a person can choose. Originals can hold private output, so there is always a limit.
+    pub const DAYS: RangeInclusive<u64> = 1..=90;
+    /// The megabytes a person can choose.
+    pub const MAX_MB: RangeInclusive<u64> = 10..=500;
+
+    /// The kept time as a duration.
+    pub fn age(self) -> Duration {
+        Duration::from_secs(self.days.saturating_mul(86_400))
+    }
+
+    /// The kept time in words, such as "7 days".
+    pub fn days_label(self) -> String {
+        format!(
+            "{} {}",
+            self.days,
+            if self.days == 1 { "day" } else { "days" }
+        )
+    }
+
+    /// The kept space in bytes.
+    pub fn bytes(self) -> u64 {
+        self.max_mb.saturating_mul(1024 * 1024)
+    }
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            days: 7,
+            max_mb: 50,
+        }
+    }
+}
 
 /// Result of an artifact cleanup and pruning operation.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +126,8 @@ impl ArtifactStore {
     /// Stores raw content in the artifact store with strict permissions (`0o600`).
     ///
     /// Content is written to `<id>.log` and its metadata envelope is written to `<id>.meta.json`.
+    /// Then, at most once an hour, anything past the limits is removed, oldest first. Failing to
+    /// is not an error.
     ///
     /// # Errors
     ///
@@ -123,6 +164,7 @@ impl ArtifactStore {
             KedvioError::Other(format!("failed to serialize artifact metadata: {e}"))
         })?;
         write_atomic_private(&meta_path, &meta_json)?;
+        let _ = self.prune_if_due();
 
         Ok(meta)
     }
@@ -259,6 +301,16 @@ impl ArtifactStore {
         max_age: Option<Duration>,
         max_total_bytes: Option<u64>,
     ) -> Result<PruneResult, KedvioError> {
+        self.prune_at_most(max_age, max_total_bytes, usize::MAX)
+    }
+
+    /// Prunes, removing no more than `most` artifacts in this run.
+    fn prune_at_most(
+        &self,
+        max_age: Option<Duration>,
+        max_total_bytes: Option<u64>,
+        most: usize,
+    ) -> Result<PruneResult, KedvioError> {
         if !self.dir.exists() {
             return Ok(PruneResult::default());
         }
@@ -270,7 +322,7 @@ impl ArtifactStore {
         for entry in entries {
             let entry = entry?;
             let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) == Some("log") {
+            if is_original(&path) {
                 if let Some(id) = path.file_stem().and_then(|s| s.to_str()) {
                     let meta = entry.metadata()?;
                     let modified = meta.modified().unwrap_or_else(|_| SystemTime::now());
@@ -286,13 +338,13 @@ impl ArtifactStore {
         }
 
         let now = SystemTime::now();
-        let mut to_remove: Vec<(String, u64)> = Vec::new();
+        let mut to_remove: Vec<(String, SystemTime, u64)> = Vec::new();
 
         if let Some(max_age_dur) = max_age {
             entries_with_times.retain(|(id, modified, size)| {
                 if let Ok(age) = now.duration_since(*modified) {
                     if age > max_age_dur {
-                        to_remove.push((id.clone(), *size));
+                        to_remove.push((id.clone(), *modified, *size));
                         return false;
                     }
                 }
@@ -300,32 +352,38 @@ impl ArtifactStore {
             });
         }
 
-        entries_with_times.sort_by_key(|a| a.1);
+        // A date in the future comes from a clock that was wrong. It counts as the oldest, or the
+        // output just saved would be deleted before it.
+        entries_with_times.sort_by_key(|a| (a.1 <= now, a.1));
 
         if let Some(max_bytes) = max_total_bytes {
             let mut current_total = total_size
                 - to_remove
                     .iter()
-                    .map(|(_, s)| *s)
+                    .map(|(_, _, s)| *s)
                     .fold(0u64, |acc, x| acc.saturating_add(x));
 
-            for (id, _, size) in entries_with_times {
+            for (id, modified, size) in entries_with_times {
                 if current_total <= max_bytes {
                     break;
                 }
                 current_total = current_total.saturating_sub(size);
-                to_remove.push((id, size));
+                to_remove.push((id, modified, size));
             }
         }
 
         let mut result = PruneResult::default();
-        for (id, size) in to_remove {
+        for (id, scanned, size) in to_remove.into_iter().take(most) {
             let log_path = self.log_path(&id);
-            let meta_path = self.meta_path(&id);
-            let _ = fs::remove_file(log_path);
-            let _ = fs::remove_file(meta_path);
-            result.removed_count += 1;
-            result.bytes_reclaimed += size;
+            // Saved again since the scan: an agent was just told it can expand this one.
+            let unchanged = fs::symlink_metadata(&log_path)
+                .and_then(|meta| meta.modified())
+                .is_ok_and(|modified| modified == scanned);
+            if unchanged && fs::remove_file(&log_path).is_ok() {
+                let _ = fs::remove_file(self.meta_path(&id));
+                result.removed_count += 1;
+                result.bytes_reclaimed += size;
+            }
         }
 
         Ok(result)
@@ -350,7 +408,7 @@ impl ArtifactStore {
         for entry in entries {
             let entry = entry?;
             let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) == Some("log") {
+            if is_original(&path) {
                 count += 1;
                 if let Ok(meta) = entry.metadata() {
                     let log_size = meta.len();
@@ -378,16 +436,106 @@ impl ArtifactStore {
         })
     }
 
-    /// Prunes artifacts using default retention limits (7 days and 50 MB).
+    /// Prunes artifacts past the person's own limits, or the defaults when they chose none.
     ///
     /// # Errors
     ///
-    /// Returns [`KedvioError`] if pruning operations fail.
+    /// Returns [`KedvioError`] if the limits can't be read or pruning fails.
     pub fn prune_default(&self) -> Result<PruneResult, KedvioError> {
-        self.prune(
-            Some(DEFAULT_MAX_RETENTION_AGE),
-            Some(DEFAULT_MAX_STORAGE_BYTES),
-        )
+        let limits = self.limits()?;
+        self.prune(Some(limits.age()), Some(limits.bytes()))
+    }
+
+    /// Prunes past the person's limits unless that was done in the last hour: reading a store of
+    /// thousands of outputs on every save would slow the hook down.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the limits can't be read or pruning fails.
+    pub fn prune_if_due(&self) -> Result<PruneResult, KedvioError> {
+        /// Deleting this many takes well under the hook's two-second timeout.
+        const MOST: usize = 2_000;
+        let stamp = self.stamp_path();
+        let recent = fs::metadata(&stamp)
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|at| {
+                at.elapsed()
+                    .is_ok_and(|age| age < Duration::from_secs(3600))
+            });
+        if recent {
+            return Ok(PruneResult::default());
+        }
+        write_atomic_private(&stamp, b"")?;
+        let limits = self.limits()?;
+        let result = self.prune_at_most(Some(limits.age()), Some(limits.bytes()), MOST)?;
+        if result.removed_count == MOST {
+            // More may be left, so the next save carries on.
+            let _ = fs::remove_file(&stamp);
+        }
+        Ok(result)
+    }
+
+    /// Returns the chosen limits, or the defaults when none were chosen.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if the saved limits are damaged or out of range. Falling back to
+    /// the defaults then could delete originals the person chose to keep.
+    pub fn limits(&self) -> Result<Limits, KedvioError> {
+        let bytes = match fs::read(self.limits_path()) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Limits::default());
+            }
+            Err(error) => return Err(KedvioError::Io(error)),
+        };
+        serde_json::from_slice(&bytes)
+            .ok()
+            .filter(|limits: &Limits| {
+                Limits::DAYS.contains(&limits.days) && Limits::MAX_MB.contains(&limits.max_mb)
+            })
+            .ok_or_else(|| {
+                KedvioError::Other(format!(
+                    "The saved limits in {} can't be read, so nothing is deleted automatically. Set them again with `kedvio artifacts limits --days <DAYS> --max-mb <MB>`",
+                    self.limits_path().display()
+                ))
+            })
+    }
+
+    /// Saves new limits. They apply the next time an original is saved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KedvioError`] if a value is out of range or the file can't be written.
+    pub fn set_limits(&self, limits: Limits) -> Result<(), KedvioError> {
+        if !Limits::DAYS.contains(&limits.days) || !Limits::MAX_MB.contains(&limits.max_mb) {
+            return Err(KedvioError::Other(format!(
+                "choose {}-{} days and {}-{} MB",
+                Limits::DAYS.start(),
+                Limits::DAYS.end(),
+                Limits::MAX_MB.start(),
+                Limits::MAX_MB.end()
+            )));
+        }
+        let json = serde_json::to_vec(&limits).map_err(|e| KedvioError::Other(e.to_string()))?;
+        write_atomic_private(&self.limits_path(), &json)?;
+        // The next save applies them, however recent the last clean-up was.
+        match fs::remove_file(self.stamp_path()) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(KedvioError::Io(error))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// `artifacts.pruned`, whose modification time is the last automatic clean-up.
+    fn stamp_path(&self) -> PathBuf {
+        self.dir.with_extension("pruned")
+    }
+
+    /// `artifacts.limits.json`, beside the artifact folder.
+    fn limits_path(&self) -> PathBuf {
+        self.dir.with_extension("limits.json")
     }
 
     /// Returns the filesystem path to an artifact's `.log` file.
@@ -399,6 +547,15 @@ impl ArtifactStore {
     pub fn meta_path(&self, id: &str) -> PathBuf {
         self.dir.join(format!("{id}.meta.json"))
     }
+}
+
+/// Whether `path` is named like an original saved here, `<sha256>.log`. Any other file isn't ours.
+fn is_original(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "log")
+        && path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .is_some_and(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 fn write_atomic_private(path: &Path, content: &[u8]) -> Result<(), KedvioError> {
@@ -505,6 +662,132 @@ mod tests {
 
         let prune_res = store.prune_default()?;
         assert_eq!(prune_res.removed_count, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn saving_an_output_clears_expired_ones_but_no_other_files()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        let age = |path: &Path, days: u64| -> std::io::Result<()> {
+            let modified = SystemTime::now() - Duration::from_secs(days * 86_400);
+            let file = fs::File::options().write(true).open(path)?;
+            file.set_times(fs::FileTimes::new().set_modified(modified))
+        };
+        let expired = store.store("eight days old", None, None)?;
+        let recent = store.store("six days old", None, None)?;
+        age(&store.log_path(&expired.id), 8)?;
+        age(&store.log_path(&recent.id), 6)?;
+        let other = store.dir().join("build.log");
+        fs::write(&other, "not saved by Kedvio")?;
+        age(&other, 30)?;
+
+        // The earlier saves already checked within the hour, so this one leaves it alone.
+        store.store("same hour", None, None)?;
+        assert!(store.log_path(&expired.id).exists());
+        age(&store.stamp_path(), 1)?;
+        let new = store.store("new", None, None)?;
+        assert!(!store.log_path(&expired.id).exists());
+        assert!(!store.meta_path(&expired.id).exists());
+        assert!(store.log_path(&recent.id).exists());
+        assert!(store.log_path(&new.id).exists());
+        assert!(other.exists());
+
+        // Past the size limit, the oldest goes first and the new one stays.
+        let large = fs::File::options()
+            .write(true)
+            .open(store.log_path(&recent.id))?;
+        large.set_len(Limits::default().bytes() + 1)?;
+        age(&store.log_path(&recent.id), 6)?;
+        age(&store.stamp_path(), 1)?;
+        let newest = store.store("newest", None, None)?;
+        assert!(!store.log_path(&recent.id).exists());
+        assert!(store.log_path(&new.id).exists());
+        assert!(store.log_path(&newest.id).exists());
+
+        // Saving the same output again keeps it for another seven days.
+        age(&store.log_path(&new.id), 8)?;
+        age(&store.stamp_path(), 1)?;
+        store.store("new", None, None)?;
+        assert!(store.log_path(&new.id).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn chosen_limits_replace_the_defaults_and_damaged_ones_delete_nothing()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        assert_eq!(store.limits()?, Limits::default());
+        for (days, max_mb) in [(0, 50), (91, 50), (7, 9), (7, 501)] {
+            assert!(store.set_limits(Limits { days, max_mb }).is_err());
+        }
+        let old = store.store("twenty days old", None, None)?;
+        let age = || -> std::io::Result<()> {
+            let modified = SystemTime::now() - Duration::from_secs(20 * 86_400);
+            fs::File::options()
+                .write(true)
+                .open(store.log_path(&old.id))?
+                .set_times(fs::FileTimes::new().set_modified(modified))
+        };
+        age()?;
+
+        let chosen = Limits {
+            days: 30,
+            max_mb: 100,
+        };
+        store.set_limits(chosen)?;
+        assert_eq!(store.limits()?, chosen);
+        store.store("kept by thirty days", None, None)?;
+        assert!(store.log_path(&old.id).exists());
+
+        for damaged in [&b"{"[..], br#"{"days":0,"max_mb":50}"#, b"\xff"] {
+            fs::write(store.limits_path(), damaged)?;
+            let error = store.limits().err().ok_or("damaged limits were accepted")?;
+            assert!(error.to_string().contains("kedvio artifacts limits"));
+            fs::remove_file(store.stamp_path())?;
+            store.store("saved with damaged limits", None, None)?;
+            assert!(store.log_path(&old.id).exists());
+        }
+
+        store.set_limits(Limits::default())?;
+        store.store("deleted by seven days", None, None)?;
+        assert!(!store.log_path(&old.id).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn future_dated_outputs_go_before_the_one_just_saved() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let temp = TempDir::new()?;
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        let ahead = store.store("saved while the clock was ahead", None, None)?;
+        let file = fs::File::options()
+            .write(true)
+            .open(store.log_path(&ahead.id))?;
+        file.set_len(Limits::default().bytes() + 1)?;
+        let modified = SystemTime::now() + Duration::from_secs(10 * 86_400);
+        file.set_times(fs::FileTimes::new().set_modified(modified))?;
+        fs::remove_file(store.stamp_path())?;
+        let new = store.store("new", None, None)?;
+        assert!(store.log_path(&new.id).exists());
+        assert!(!store.log_path(&ahead.id).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn pruning_counts_only_what_it_removed_and_stops_at_its_cap()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let temp = TempDir::new()?;
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        for content in ["a", "b", "c"] {
+            store.store(content, None, None)?;
+        }
+        // Named like an original, but a folder can't be removed as one.
+        fs::create_dir(store.log_path(&"0".repeat(64)))?;
+        assert_eq!(store.prune_at_most(None, Some(0), 0)?.removed_count, 0);
+        assert_eq!(store.prune(None, Some(0))?.removed_count, 3);
         Ok(())
     }
 }
