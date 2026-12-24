@@ -519,3 +519,113 @@ fn uninstall_leaves_a_plugin_kedvio_did_not_install() {
         ]
     );
 }
+
+/// Runs `kedvio uninstall --yes` in `folder` with `KEDVIO_ROOT` set to `root`.
+#[cfg(unix)]
+fn uninstall_with_root(home: &TempDir, folder: &std::path::Path, root: &str) -> (bool, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(["uninstall", "--yes"])
+        .current_dir(folder)
+        .env("HOME", home.path())
+        .env("KEDVIO_ROOT", root)
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let text = [output.stdout, output.stderr].concat();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&text).into(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_keeps_files_kedvio_did_not_create() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("shared");
+    let paths = KedvioPaths::from_root(root.clone());
+    paths.ensure_dirs().unwrap();
+    let hash = "a".repeat(64);
+    let own = [
+        "tools/rtk/current".to_string(),
+        "runtimes/node/bin".into(),
+        "cache/markitdown/a.md".into(),
+        "staging/download/x".into(),
+        "receipts/rtk-1_4_0.json".into(),
+        "receipts/codex_backups/a.bak".into(),
+        "backups/settings.json.backup.12".into(),
+        "backups/setup-receipts/a".into(),
+        format!("artifacts/{hash}.log"),
+        format!("artifacts/{hash}.meta.json"),
+        "artifacts.pruned".into(),
+        "management/key".into(),
+        "transcripts/snapshot.json".into(),
+        "credentials/context7.env".into(),
+        "bin/kedvio".into(),
+        "metrics.jsonl".into(),
+        "metrics.enabled".into(),
+        "metrics.corrupt.1".into(),
+        "state.json".into(),
+        "rtk-sandbox-totals.json".into(),
+    ];
+    let mine = [
+        "thesis/chapter.txt",
+        "notes.md",
+        "metrics.csv",
+        "state.txt",
+        "tools/hammer.txt",
+        "cache/mine",
+        "staging/mine",
+        "receipts/hotel.pdf",
+        "backups/photos/a.jpg",
+        "logs/diary.txt",
+        "artifacts/vase.log",
+        "credentials/other",
+        "bin/script",
+    ];
+    for file in own.iter().map(String::as_str).chain(mine) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "x").unwrap();
+    }
+
+    let (success, text) = uninstall_with_root(&temp, temp.path(), root.to_str().unwrap());
+
+    assert!(success, "{text}");
+    assert!(text.contains("were kept in"), "{text}");
+    for file in &own {
+        assert!(!root.join(file).exists(), "{file} is Kedvio's");
+    }
+    for file in mine {
+        assert!(root.join(file).exists(), "{file} is not Kedvio's");
+    }
+    for folder in ["runtimes", "management", "transcripts"] {
+        assert!(!root.join(folder).exists(), "{folder} was left empty");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_removes_a_folder_that_holds_only_kedvio_files() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("own");
+    KedvioPaths::from_root(root.clone()).ensure_dirs().unwrap();
+    let (success, text) = uninstall_with_root(&temp, temp.path(), root.to_str().unwrap());
+    assert!(success, "{text}");
+    assert!(!root.exists(), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn empty_or_relative_root_never_means_the_current_folder() {
+    let temp = TempDir::new().unwrap();
+    let project = temp.path().join("project");
+    fs::create_dir_all(project.join("tools/rtk")).unwrap();
+    fs::write(project.join("tools/rtk/mine"), "x").unwrap();
+    for (root, works) in [("", true), (".", false)] {
+        let (success, text) = uninstall_with_root(&temp, &project, root);
+        assert_eq!(success, works, "{root:?}: {text}");
+        assert!(project.join("tools/rtk/mine").exists(), "{root:?}");
+        assert_eq!(fs::read_dir(&project).unwrap().count(), 1, "{root:?}");
+    }
+}

@@ -373,7 +373,7 @@ kedvio rollback
 
 ### `kedvio uninstall`
 
-Reverts all Kedvio-managed client configurations and removes tool packages from disk.
+Reverts all Kedvio-managed client configurations and removes tool packages from disk. In the data folder it deletes only what Kedvio created. If other files are there, they and the folder stay.
 
 - `--purge`: Also deletes the `kedvio` executable binary itself from `~/.local/bin`.
 - `--keep-cache`: Preserves the download cache directory under the selected Kedvio root.

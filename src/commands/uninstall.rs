@@ -1,13 +1,13 @@
 //! Uninstall command: cleanly and idempotently removes all Kedvio-managed components.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tracing::info;
 
 use crate::clients::shell::ShellManager;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
-use crate::commands::prompt;
+use crate::commands::{plan::SUPPORTED_TOOLS, prompt};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::{
@@ -119,7 +119,10 @@ pub fn run_with_adapters_and_target(
             "  - Remove receipts, backups, and state: {}",
             paths.receipts.display()
         );
-        println!("  - Remove Kedvio root directory: {}", paths.root.display());
+        println!(
+            "  - Remove the Kedvio folder, unless it holds files Kedvio didn't create: {}",
+            paths.root.display()
+        );
         if purge || purge_target.is_some() {
             println!("  - Remove Kedvio executable binary from disk");
         }
@@ -197,74 +200,60 @@ pub fn run_with_adapters_and_target(
         cleanup_errors.push(("shell_profiles".to_string(), e));
     }
 
-    // 6. Remove tool directories (retain directories for tools that failed cleanup)
-    if paths.tools.exists() {
-        if failed_tools.is_empty() {
-            let _ = fs::remove_dir_all(&paths.tools);
-        } else if let Ok(entries) = fs::read_dir(&paths.tools) {
-            for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str() {
-                    if !failed_tools.contains(name) {
-                        let _ = fs::remove_dir_all(entry.path());
-                    }
-                }
+    // 6. Remove Kedvio's own files. KEDVIO_ROOT can be a folder with other uses, so anything
+    // Kedvio doesn't recognise as its own stays.
+    let clean = failed_tools.is_empty();
+    remove_owned(&paths.tools, |name| {
+        SUPPORTED_TOOLS.contains(&name) && !failed_tools.contains(name)
+    });
+    remove_owned(&paths.staging, |name| name.starts_with("download"));
+    remove_owned(&paths.receipts, |name| {
+        // Receipts of failed tools stay, so later cleanup or recovery remains possible.
+        let needed = failed_tools.iter().any(|tool| {
+            if tool == "optimizer" {
+                name == "claude_code_hook_kedvio-output-optimizer.json"
+            } else {
+                name.starts_with(&format!("{tool}-"))
             }
+        });
+        !needed && is_receipt(name) && (clean || !name.ends_with("_backups"))
+    });
+    // Everything else remains necessary for integrations whose cleanup failed.
+    if clean {
+        remove_owned(&paths.runtimes, |name| matches!(name, "node" | "python"));
+        if !keep_cache {
+            remove_owned(&paths.cache, |name| {
+                matches!(name, "codebase-memory" | "markitdown")
+            });
         }
-    }
-
-    // Shared runtimes remain necessary for integrations whose cleanup failed.
-    if paths.runtimes.exists() && failed_tools.is_empty() {
-        let _ = fs::remove_dir_all(&paths.runtimes);
-    }
-
-    // 8. Remove staging directory
-    if paths.staging.exists() {
-        let _ = fs::remove_dir_all(&paths.staging);
-    }
-
-    // 9. Clean cache (unless keep_cache is specified)
-    if !keep_cache && paths.cache.exists() && failed_tools.is_empty() {
-        let _ = fs::remove_dir_all(&paths.cache);
-    }
-
-    // 10. Remove receipts, backups, state, logs (only if all tool uninstalls succeeded)
-    if failed_tools.is_empty() {
-        if paths.receipts.exists() {
-            let _ = fs::remove_dir_all(&paths.receipts);
-        }
-        if paths.backups.exists() {
-            let _ = fs::remove_dir_all(&paths.backups);
-        }
-    } else if paths.receipts.exists() {
-        // Retain receipts for failed tools so later cleanup/recovery remains possible
-        if let Ok(entries) = fs::read_dir(&paths.receipts) {
-            for entry in entries.flatten() {
-                if let Some(name) = entry.file_name().to_str() {
-                    let is_failed = failed_tools.iter().any(|tool| {
-                        if tool == "optimizer" {
-                            name == "claude_code_hook_kedvio-output-optimizer.json"
-                        } else {
-                            name.starts_with(&format!("{tool}-"))
-                        }
-                    });
-                    if !is_failed {
-                        let _ = fs::remove_file(entry.path());
-                    }
-                }
-            }
-        }
-    }
-
-    if paths.state.exists() && failed_tools.is_empty() {
+        remove_owned(&paths.backups, is_backup);
+        remove_owned(&paths.logs, |_| false);
         let _ = fs::remove_file(&paths.state);
-    }
-    if paths.logs.exists() && failed_tools.is_empty() {
-        let _ = fs::remove_dir_all(&paths.logs);
-    }
-
-    // 11. Clean up root directory if empty and no failures occurred
-    if !keep_cache && paths.root.exists() && failed_tools.is_empty() {
-        let _ = fs::remove_dir_all(&paths.root);
+        if !keep_cache {
+            remove_owned(&paths.artifacts, is_artifact);
+            for folder in ["transcripts", "transcripts-claude"] {
+                remove_owned(&paths.root.join(folder), |name| {
+                    name.starts_with("snapshot") || name == "writer.lock"
+                });
+            }
+            remove_owned(&paths.root.join("credentials"), |name| {
+                name.contains("context7")
+            });
+            remove_owned(&paths.root.join("bin"), |name| {
+                name == "kedvio" || name.starts_with("release-engine-")
+            });
+            remove_owned(&paths.root, is_root_file);
+            let kept = paths
+                .root
+                .read_dir()
+                .is_ok_and(|mut left| left.next().is_some());
+            if kept {
+                println!(
+                    "Files that Kedvio didn't create were kept in {}",
+                    paths.root.display()
+                );
+            }
+        }
     }
 
     if !cleanup_errors.is_empty() {
@@ -303,6 +292,72 @@ pub fn run_with_adapters_and_target(
 
     println!("✓ Kedvio and managed tools uninstalled successfully.");
     Ok(())
+}
+
+/// Removes the entries of `dir` that `owned` recognises, then `dir` itself if nothing is left.
+///
+/// A linked folder is the user's own choice of place: its entries go, the link and folder stay.
+fn remove_owned(dir: &Path, owned: impl Fn(&str) -> bool) {
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_str().is_some_and(&owned) {
+            let path = entry.path();
+            let _ = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                fs::remove_dir_all(path)
+            } else {
+                fs::remove_file(path)
+            };
+        }
+    }
+    let _ = fs::remove_dir(dir);
+}
+
+fn is_receipt(name: &str) -> bool {
+    name.ends_with("_backups")
+        || Path::new(name).extension().is_some_and(|extension| {
+            ["json", "disabled", "bak", "lock", "tmp"]
+                .iter()
+                .any(|known| extension == *known)
+        })
+}
+
+fn is_backup(name: &str) -> bool {
+    name == "setup-receipts"
+        || name.contains(".backup.")
+        || ["committed-", "tool-removal-", "artifacts-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
+/// `<sha256>.log`, its `.meta.json`, and what an interrupted write of either leaves.
+fn is_artifact(name: &str) -> bool {
+    name.split_once('.')
+        .is_some_and(|(id, _)| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+fn is_root_file(name: &str) -> bool {
+    matches!(
+        name,
+        "management"
+            | "lock"
+            | "state.json"
+            | "state.tmp"
+            | "optimizer.enabled"
+            | "metrics.json"
+            | "metrics.jsonl"
+            | "metrics.lock"
+            | "metrics.enabled"
+            | "artifacts.pruned"
+            | "artifacts.limits.json"
+            | "rtk-sandbox-totals.json"
+            | "rtk-sandbox-totals.lock"
+    ) || [
+        "metrics.corrupt.",
+        "artifacts.tmp.",
+        "artifacts.limits.tmp.",
+        ".kedvio-write-",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 /// Asks before uninstalling. `Some` says whether to delete the command too; `None` means stop,
