@@ -49,7 +49,7 @@ Tool versions come with Kedvio itself, so `update` installs the versions your Ke
 
 ## Remove everything
 
-`kedvio uninstall --dry-run` lists what would go. `kedvio uninstall` removes every tool and the settings Kedvio added. There is no command to uninstall a single tool, apart from the [reviewed operations](../reference/management.md) the Mac app uses.
+`kedvio uninstall --dry-run` lists what would go. `kedvio uninstall` removes every tool and its settings. If you used `kedvio mcp connect`, [disconnect first](../troubleshooting.md#uninstall). There is no command to uninstall a single tool, apart from the [reviewed operations](../reference/management.md) the Mac app uses.
 
 ## Compact embedded tool descriptions
 

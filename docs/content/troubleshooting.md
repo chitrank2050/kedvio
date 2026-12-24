@@ -98,16 +98,26 @@ If the dashboard was killed instead of closed with `q`, run `reset`.
 
 ## Uninstall
 
+If you used `kedvio mcp connect`, disconnect each agent and editor first, because uninstalling doesn't:
+
+```sh
+kedvio mcp disconnect --client claude
+```
+
+Then uninstall:
+
 ```sh
 kedvio uninstall --dry-run
 kedvio uninstall
 ```
 
-This removes the tools, the settings Kedvio added and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs, your Context7 key and some copies of agent settings.
+If you uninstalled without disconnecting, delete the `kedvio` entry from the MCP settings of each agent or editor by hand. Installing Kedvio again doesn't help, because `disconnect` no longer recognizes the entry.
+
+Uninstalling removes the tools, their settings and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs, your Context7 key and some copies of agent settings.
 
 Two things stay either way: RTK's own history, which includes the arguments of the commands it ran, in `~/Library/Application Support/rtk`, and any `AGENTS.md.kedvio-backup` files. Delete them yourself if you don't want them.
 
-To remove everything, program included, without being asked:
+To uninstall and delete the program without being asked:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/uninstall.sh | sh

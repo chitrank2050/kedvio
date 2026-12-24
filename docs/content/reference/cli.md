@@ -377,7 +377,7 @@ kedvio rollback
 
 ### `kedvio uninstall`
 
-Reverts all Kedvio-managed client configurations and removes tool packages from disk. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command says which part and keeps what a second try needs.
+Removes the tools and their settings in each agent. It leaves entries added by `kedvio mcp connect`, so run `kedvio mcp disconnect --client <CLIENT>` for each one first. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command says which part and keeps what a second try needs.
 
 - `--purge`: Also deletes the `kedvio` program that is running. Without it, Kedvio asks.
 - `--keep-cache`: Keeps the `cache` folder, and also recorded sizes, transcript counts, saved outputs, your Context7 key and the settings copies in `management/`.

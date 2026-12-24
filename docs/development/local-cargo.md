@@ -85,7 +85,8 @@ kedvio uninstall --dry-run
 Kedvio-managed components and application-support state while preserving
 unrelated client configuration.
 
-For a complete end-user removal including the executable binary, run:
+To remove the executable as well, first run `kedvio mcp disconnect --client <client>` for
+each agent or editor you connected with `kedvio mcp connect`, then:
 
 ```bash
 kedvio uninstall --purge
