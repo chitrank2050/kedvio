@@ -8,7 +8,7 @@ use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
-use crate::clients::{ClientAdapter, PluginState};
+use crate::clients::{ClientAdapter, HookSpec, PluginState};
 use crate::commands::rollback::{
     current_version, installed_receipt, program_missing, update_unfinished,
 };
@@ -18,6 +18,7 @@ use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
 use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::{NodeRuntime, PythonRuntime};
+use crate::state::receipt::ClientChange;
 
 /// Health status of a detected client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -527,6 +528,40 @@ pub fn diagnose(
                                 tool_has_issues = true;
                             }
                         }
+                        "hook" => {
+                            let Some(hook) = recorded_hook(tool_id, change) else {
+                                continue;
+                            };
+                            let (kind, description, repairable) = match adapter.hook_state(&hook) {
+                                Ok(HookState::Registered) => continue,
+                                Ok(HookState::Missing | HookState::NotInstalled) => (
+                                    DriftKind::Missing,
+                                    format!("Hook missing from {}'s settings", adapter.name()),
+                                    true,
+                                ),
+                                Ok(HookState::Customized) => (
+                                    DriftKind::UserModified,
+                                    format!("Hook in {} was modified by user", adapter.name()),
+                                    false,
+                                ),
+                                Err(_) => (
+                                    DriftKind::ConfigDrift,
+                                    format!(
+                                        "Cannot read {}'s settings; inspect them before repair",
+                                        adapter.name()
+                                    ),
+                                    false,
+                                ),
+                            };
+                            tool_has_issues |= kind != DriftKind::UserModified;
+                            issues.push(DriftIssue::new(
+                                tool_id,
+                                format!("{client_id}_hook"),
+                                kind,
+                                description,
+                                repairable,
+                            ));
+                        }
                         _ => {}
                     }
                 }
@@ -786,6 +821,14 @@ pub fn diagnose(
         tools: tool_healths,
         issues,
     })
+}
+
+/// The hook a tool's receipt says was added to a client.
+pub(crate) fn recorded_hook(tool_id: &str, change: &ClientChange) -> Option<HookSpec> {
+    (change.entry_type == "hook")
+        .then(|| serde_json::from_value::<HookSpec>(change.entry_content.clone()).ok())
+        .flatten()
+        .filter(|hook| hook.id == tool_id)
 }
 
 /// Returns the installed path and the current generated content of a tool's managed

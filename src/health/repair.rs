@@ -15,7 +15,7 @@ use crate::commands::rollback::{installed_receipt, list_versions};
 use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::health::doctor::DoctorReport;
+use crate::health::doctor::{DoctorReport, recorded_hook};
 use crate::health::drift::DriftKind;
 use crate::integrations::{MarkItDownIntegration, PonytailIntegration, RtkIntegration};
 use crate::runtime::PythonRuntime;
@@ -74,6 +74,38 @@ pub fn scope_repairs(actions: Vec<RepairAction>, tool_id: Option<&str>) -> Vec<R
             .collect(),
         None => actions,
     }
+}
+
+/// Hooks that installed `tools` added to these clients and that are no longer there.
+pub(crate) fn missing_hooks<'a>(
+    paths: &KedvioPaths,
+    adapters: &[&'a dyn ClientAdapter],
+    tools: &[String],
+) -> Result<Vec<(&'a dyn ClientAdapter, HookSpec)>, KedvioError> {
+    let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
+    let mut missing = Vec::new();
+    for tool in tools {
+        let Some(receipt) = catalog
+            .tools
+            .get(tool)
+            .and_then(|entry| installed_receipt(paths, tool, &entry.version))
+        else {
+            continue;
+        };
+        for adapter in adapters {
+            let hook = receipt
+                .clients
+                .get(adapter.id())
+                .and_then(|change| recorded_hook(tool, change));
+            if let Some(hook) = hook {
+                let state = adapter.hook_state(&hook)?;
+                if matches!(state, HookState::Missing | HookState::NotInstalled) {
+                    missing.push((*adapter, hook));
+                }
+            }
+        }
+    }
+    Ok(missing)
 }
 
 /// Puts a hook back, reporting whether the client now has it. A hook the user edited stays theirs.
@@ -334,6 +366,12 @@ pub fn apply_repairs(
                         fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
                     }
                     fixed_count += 1;
+                }
+            }
+            "claude_hook" => {
+                let hooks = missing_hooks(paths, adapters, std::slice::from_ref(&action.tool_id))?;
+                for (adapter, hook) in hooks {
+                    fixed_count += usize::from(restore_hook(adapter, &hook)?);
                 }
             }
             "shell_path" => {

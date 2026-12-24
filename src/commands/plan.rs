@@ -332,7 +332,7 @@ pub fn print_plan(plan: &SetupPlan) {
     println!();
     println!("Plan");
     if plan.is_empty() {
-        println!("  (everything is already up to date)");
+        println!("  (nothing to install)");
     } else {
         for step in &plan.runtime_steps {
             let size = step

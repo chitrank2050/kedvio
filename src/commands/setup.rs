@@ -15,6 +15,7 @@ use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAda
 use crate::commands::plan::{SetupPlan, build_plan_for_tools, print_plan, resolve_tools};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
+use crate::health::repair::{missing_hooks, restore_hook};
 use crate::integrations::{
     CodebaseMemoryIntegration, Context7Integration, MarkItDownIntegration, PonytailIntegration,
     RtkIntegration, SerenaIntegration, SwitchedOff,
@@ -342,6 +343,9 @@ async fn run_with_adapters_selected(
             println!("{json_output}");
         } else {
             print_plan(&plan);
+            for (adapter, hook) in missing_hooks(paths, &target_adapters, tools)? {
+                println!("  ⬡ Put back the {} hook in {}", hook.id, adapter.name());
+            }
         }
         return Ok(());
     }
@@ -378,6 +382,7 @@ async fn run_with_adapters_selected(
                 adapter.sync_mcp_guidance("context7")?;
             }
         }
+        let restored = restore_hooks(paths, &target_adapters, tools, json)?;
         if compact {
             compact_selected_configurations(paths, &target_adapters, json)?;
         }
@@ -393,11 +398,22 @@ async fn run_with_adapters_selected(
                 .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
             println!("{json_output}");
         } else if guide {
-            cliclack::outro("Everything you chose is already installed and up to date.")?;
+            cliclack::outro(if restored {
+                "Everything you chose is installed."
+            } else {
+                "Everything you chose is already installed and up to date."
+            })?;
         } else {
             println!("Kedvio Setup");
             println!();
-            println!("All runtimes and tools are already installed and up to date!");
+            println!(
+                "{}",
+                if restored {
+                    "All runtimes and tools are installed."
+                } else {
+                    "All runtimes and tools are already installed and up to date!"
+                }
+            );
         }
         return Ok(());
     }
@@ -445,6 +461,8 @@ async fn run_with_adapters_selected(
             adapter.sync_mcp_guidance("context7")?;
         }
     }
+
+    restore_hooks(paths, &target_adapters, tools, json)?;
 
     // 3. Build verification items
     let mut verifications = Vec::new();
@@ -503,6 +521,25 @@ async fn run_with_adapters_selected(
     }
 
     Ok(())
+}
+
+/// Puts back hooks that were removed from a client's settings since `tools` were installed.
+fn restore_hooks(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    tools: &[String],
+    json: bool,
+) -> Result<bool, KedvioError> {
+    let mut any = false;
+    for (adapter, hook) in missing_hooks(paths, adapters, tools)? {
+        if restore_hook(adapter, &hook)? {
+            any = true;
+            if !json {
+                println!("Put back the {} hook in {}.", hook.id, adapter.name());
+            }
+        }
+    }
+    Ok(any)
 }
 
 // The caller holds the setup lock; reacquiring it through the MCP command would fail.
