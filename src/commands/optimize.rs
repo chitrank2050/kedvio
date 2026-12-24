@@ -169,22 +169,53 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     }
     let base_dirs = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
-    let mut failures = Vec::new();
-    for client in ["claude", "codex", "opencode"] {
-        if let Err(error) =
-            crate::management::optimizer::disable_locked(paths, base_dirs.home_dir(), client)
+    let home = base_dirs.home_dir();
+    // An agent that holds nothing of ours counts as off, however its files are set up. These
+    // reads follow symlinks, so guidance or a hook in a linked settings file is still found.
+    let holds = |path: &str, ours: &str| match std::fs::read(home.join(path)) {
+        Ok(text) => Ok(String::from_utf8_lossy(&text).contains(ours)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(KedvioError::Io(error)),
+    };
+    let claude = || {
+        if optimizer_receipt_path(paths).exists()
+            || holds(".claude/settings.json", "optimize-hook")?
         {
-            failures.push(format!(
-                "{}: {error}",
-                crate::clients::display_names(&[client.to_string()])
-            ));
+            let adapter = ClaudeCodeAdapter::new(home.to_path_buf(), paths.receipts.clone());
+            disable_with(paths, &adapter, &optimizer_hook_spec_for(paths)?)?;
         }
-    }
+        Ok(())
+    };
+    let codex = || {
+        if holds(".codex/AGENTS.md", CODEX_OPTIMIZER_INSTRUCTIONS.trim())?
+            || holds(".codex/AGENTS.md", "KEDVIO TOOL optimizer")?
+        {
+            CodexAdapter::new(home.to_path_buf(), paths.receipts.clone())
+                .remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)?;
+        }
+        Ok(())
+    };
+    let opencode = || {
+        OpenCodeAdapter::new(home.to_path_buf(), paths.receipts.clone())
+            .remove_plugin(&opencode_optimizer_plugin_addon())
+    };
+    let results: [(&str, Result<(), KedvioError>); 3] = [
+        ("claude", claude()),
+        ("codex", codex()),
+        ("opencode", opencode()),
+    ];
+    let failures: Vec<_> = results
+        .into_iter()
+        .filter_map(|(client, result)| {
+            let name = crate::clients::display_names(&[client.to_string()]);
+            result.err().map(|error| format!("{name}: {error}"))
+        })
+        .collect();
     if failures.is_empty() {
         Ok(())
     } else {
         Err(KedvioError::Other(format!(
-            "output optimization could not be turned off everywhere. {}",
+            "output optimization could not be removed everywhere. {}",
             failures.join(". ")
         )))
     }
@@ -284,10 +315,12 @@ pub fn disable_with(
 
 /// Disables the optimizer and removes its managed client hooks/plugins during full uninstall.
 pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-    if let Some(opencode_adapter) = adapters.iter().find(|adapter| adapter.id() == "opencode") {
-        let addon = opencode_optimizer_plugin_addon();
-        let _ = opencode_adapter.remove_plugin(&addon);
-    }
+    let opencode_result = adapters
+        .iter()
+        .find(|adapter| adapter.id() == "opencode")
+        .map_or(Ok(()), |adapter| {
+            adapter.remove_plugin(&opencode_optimizer_plugin_addon())
+        });
     let codex_result = adapters
         .iter()
         .find(|adapter| adapter.id() == "codex")
@@ -310,9 +343,13 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         } else {
             Ok(())
         };
-        return codex_result.and(marker_result).and(hook_result);
+        return opencode_result
+            .and(codex_result)
+            .and(marker_result)
+            .and(hook_result);
     };
-    codex_result.and(disable_with(paths, *adapter, &hook))
+    let hook_result = disable_with(paths, *adapter, &hook);
+    opencode_result.and(codex_result).and(hook_result)
 }
 
 /// Returns the hook specification for the Claude Code output optimizer.

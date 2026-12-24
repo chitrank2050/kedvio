@@ -115,7 +115,9 @@ pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()> {
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
         builder.mode(0o700).create(dir)?;
-        if std::fs::metadata(dir)?.permissions().mode() & 0o077 != 0 {
+        // A linked folder is the user's own choice of place, perhaps shared, so it keeps its mode.
+        let meta = std::fs::symlink_metadata(dir)?;
+        if meta.is_dir() && meta.permissions().mode() & 0o077 != 0 {
             // A sandboxed agent may not change it; its command must still run.
             let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
         }
@@ -157,5 +159,13 @@ mod private_dir_tests {
             0o755,
             "a root the user chose is left alone"
         );
+
+        let shared = temp.path().join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        open(&shared);
+        std::fs::remove_dir(&paths.cache).unwrap();
+        std::os::unix::fs::symlink(&shared, &paths.cache).unwrap();
+        paths.ensure_dirs().unwrap();
+        assert_eq!(mode(&shared), 0o755, "a linked folder is left alone");
     }
 }

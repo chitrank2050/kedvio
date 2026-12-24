@@ -72,7 +72,7 @@ function foldRepeatedLines(text) {
 }
 
 function optimizeOutput(text, toolName) {
-  // Same limit as the Claude Code hook: larger output is passed on, never copied to disk.
+  // About the Claude Code hook's limit: larger output is passed on, never copied to disk.
   if (!text || typeof text !== "string" || text.length > 256 * 1024) return text;
   const toon = tryToonEncode(text);
   let candidate = null;

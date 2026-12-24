@@ -999,6 +999,11 @@ mod tests {
             assert_eq!(snapshot.events.len(), 1);
             assert_eq!(snapshot.events[0].client, "codex");
         }
+        let copies = std::fs::read_dir(root.path()).unwrap().filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            name.to_string_lossy().contains("corrupt")
+        });
+        assert_eq!(copies.count(), 1, "the refused line is kept beside it");
     }
 
     #[test]
