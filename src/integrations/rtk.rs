@@ -1225,3 +1225,80 @@ fn current_timestamp() -> String {
         Err(_) => "1970-01-01T00:00:00Z".to_string(),
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// Adds or removes the text of one tool in Codex's `AGENTS.md`.
+    fn change(codex: &crate::clients::CodexAdapter, tool: usize, add: bool) {
+        let agents = codex.instructions_file_path().unwrap();
+        let rtk_md = agents.with_file_name("RTK.md");
+        match (tool, add) {
+            (0, true) => codex.write_tool_instructions("optimizer", "Optimize."),
+            (0, false) => codex.remove_tool_instructions("optimizer", "Optimize."),
+            (1, true) => codex.sync_mcp_guidance("context7"),
+            (1, false) => codex.remove_mcp_entry("context7"),
+            (_, true) => {
+                codex.write_tool_instructions("rtk", "Use RTK.").unwrap();
+                RtkIntegration::write_codex_guidance(&agents, &rtk_md, None).map(|_| ())
+            }
+            (_, false) => {
+                codex.remove_tool_instructions("rtk", "Use RTK.").unwrap();
+                let owned = json!({
+                    "content": RtkIntegration::codex_rtk_md_content(),
+                    "include": format!("@{}", rtk_md.display()),
+                    "include_owned": true,
+                });
+                let change = ClientChange {
+                    entry_type: "instructions".into(),
+                    entry_name: "rtk".into(),
+                    entry_content: json!({"codex_guidance": owned}),
+                };
+                RtkIntegration::remove_owned_codex_guidance(codex, &change)
+            }
+        }
+        .unwrap();
+    }
+
+    fn restores(original: Option<&str>) {
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        for (added, removed) in orders
+            .iter()
+            .flat_map(|a| orders.iter().map(move |r| (a, r)))
+        {
+            let temp = tempfile::TempDir::new().unwrap();
+            let receipts = temp.path().join("receipts");
+            let codex = crate::clients::CodexAdapter::new(temp.path().into(), receipts);
+            let agents = codex.instructions_file_path().unwrap();
+            fs::create_dir_all(agents.parent().unwrap()).unwrap();
+            if let Some(original) = original {
+                fs::write(&agents, original).unwrap();
+            }
+            added.iter().for_each(|tool| change(&codex, *tool, true));
+            removed.iter().for_each(|tool| change(&codex, *tool, false));
+            assert_eq!(
+                fs::read_to_string(&agents).unwrap(),
+                original.unwrap_or_default(),
+                "{original:?}: added {added:?}, removed {removed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn guidance_added_and_removed_in_any_order_restores_the_file() {
+        std::thread::scope(|scope| {
+            for original in [None, Some(""), Some("mine"), Some("# T\n\nmine\n## Next\n")] {
+                scope.spawn(move || restores(original));
+            }
+        });
+    }
+}

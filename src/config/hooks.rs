@@ -211,10 +211,13 @@ fn recorded(file: &HookFile<'_>) -> Result<Option<(String, Value)>, KedvioError>
 
 /// What identifies each hook command Kedvio writes, whatever wraps it, and what it is for.
 const COMMANDS: [(&str, &str); 4] = [
-    ("optimize-hook", "output optimizer"),
-    ("tool-call-hook", "tool-call recording"),
-    ("rtk-bash-filter.sh", "RTK"),
-    ("markitdown-pretooluse.sh", "MarkItDown"),
+    (" optimize-hook", "output optimizer"),
+    (" tool-call-hook", "tool-call recording"),
+    ("/tools/rtk/hooks/rtk-bash-filter.sh", "RTK"),
+    (
+        "/tools/markitdown/hooks/markitdown-pretooluse.sh",
+        "MarkItDown",
+    ),
 ];
 
 /// Every hook in `path` that runs a command of Kedvio's, as what it is for and its event. Users
@@ -237,12 +240,22 @@ pub(crate) fn left(path: &std::path::Path) -> Vec<(&'static str, String)> {
             .filter_map(|hook| hook["command"].as_str())
             .collect();
         for (mark, name) in COMMANDS {
-            if commands.iter().any(|command| command.contains(mark)) {
+            if commands.iter().any(|command| runs(command, mark)) {
                 found.push((name, event.clone()));
             }
         }
     }
     found
+}
+
+/// Whether `command` has `mark` as a word or path of its own. A subcommand is Kedvio's only when
+/// the command names Kedvio, as its program or its data folder.
+fn runs(command: &str, mark: &str) -> bool {
+    let ends = |rest: &str| !rest.starts_with(|c: char| c.is_alphanumeric() || "-_.".contains(c));
+    command
+        .match_indices(mark)
+        .any(|(at, _)| ends(&command[at + mark.len()..]))
+        && (!mark.starts_with(' ') || command.to_lowercase().contains("kedvio"))
 }
 
 /// Whether `other` is Kedvio's `entry` after an edit, rather than a hook of the user's own.
@@ -258,7 +271,7 @@ fn is_edit(other: &Value, entry: &Value) -> bool {
     hooks
         .iter()
         .filter_map(|hook| hook["command"].as_str())
-        .any(|command| command.contains(mark))
+        .any(|command| runs(command, mark))
 }
 
 fn remove_entry(hooks: &mut Map<String, Value>, event: &str, entry: &Value) -> bool {

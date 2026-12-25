@@ -258,8 +258,11 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
         Ok(owned) => owned,
     };
     let mut left = false;
+    // Removing a block before this one can take the newline this one starts with.
     if let Some(block) = owned_block(&text)
-        && owned.rule_hash.as_deref() == Some(digest(block).as_str())
+        && [digest(block), digest(&format!("\n{block}"))]
+            .iter()
+            .any(|hash| owned.rule_hash.as_ref() == Some(hash))
     {
         write_verified(
             &agents,

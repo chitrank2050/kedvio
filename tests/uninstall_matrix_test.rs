@@ -539,6 +539,27 @@ fn hooks_the_user_moved_or_copied_are_named() {
 }
 
 #[test]
+fn similar_hooks_of_the_users_are_not_called_kedvios() {
+    let home = installed();
+    let path = home.path(".claude/settings.json");
+    let mut settings: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let own = [
+        "~/bin/image-optimize-hook.sh",
+        "bash ~/kedvio/optimize-hook.sh",
+        "/my/tool-call-hook",
+        "bash '/my/hooks/rtk-bash-filter.sh'",
+    ]
+    .map(|command| serde_json::json!({"hooks": [{"type": "command", "command": command}]}));
+    settings["hooks"]["Stop"] = own.to_vec().into();
+    fs::write(&path, settings.to_string()).unwrap();
+    let (success, text) = home.uninstall();
+    assert!(success && !text.contains("hook under"), "{text}");
+    let left: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(left["hooks"], serde_json::json!({"Stop": own}));
+}
+
+#[test]
 fn an_unfinished_uninstall_keeps_every_record() {
     let home = installed();
     // A kind of record this version has never heard of is kept too.
