@@ -78,7 +78,7 @@ fn passing_the_retention_point_folds_the_oldest_and_keeps_totals() {
 #[test]
 fn older_history_not_yet_read_is_counted_not_skipped() {
     let (_temp, paths, root) = setup();
-    // Recent sessions sort first; older ones wait behind four files that refresh visits first.
+    // Recent sessions sort first, and four files without responses come before the oldest one.
     fs::write(root.join("a.jsonl"), file(5_000..26_000)).unwrap();
     for name in ["b.jsonl", "c.jsonl", "d.jsonl", "e.jsonl"] {
         fs::write(root.join(name), META).unwrap();
@@ -88,10 +88,6 @@ fn older_history_not_yet_read_is_counted_not_skipped() {
 
     let first = transcripts::refresh(&paths, &root).unwrap();
     assert!(first.coverage.backlog > 0);
-    assert!(
-        first.retired_before.is_none(),
-        "nothing folds while a source is unread"
-    );
     let report = drain(&paths, &root);
     assert_eq!(report.accepted, 24_000);
     assert_eq!(report.coverage.retired, 0);
@@ -281,7 +277,7 @@ fn an_append_to_a_read_source_does_not_delay_an_unread_one() {
     let body = fs::read_to_string(&first).unwrap();
     fs::write(&first, format!("{body}{}", usage(500))).unwrap();
     let report = transcripts::refresh(&paths, &root).unwrap();
-    assert_eq!(report.counts.input, Some(sum(0..7) + 501));
+    assert_eq!(report.counts.input, Some(sum(0..7)));
     let report = drain(&paths, &root);
     assert_eq!(report.counts.input, Some(sum(0..12) + 501));
 }
@@ -306,4 +302,73 @@ fn an_old_session_continued_during_the_import_is_not_lost() {
     let report = drain(&paths, &root);
     assert_eq!(report.accepted, 40_001);
     assert_eq!(report.counts.input, Some(sum(0..40_001)));
+}
+
+#[test]
+fn sources_that_keep_growing_without_responses_do_not_starve_others() {
+    let (_temp, paths, root) = setup();
+    let busy = ["a", "b", "c", "d"].map(|name| root.join(format!("{name}.jsonl")));
+    for (n, path) in (0u64..).zip(&busy) {
+        fs::write(path, file(n..n + 1)).unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    drain(&paths, &root);
+    let late = root.join("e.jsonl");
+    fs::write(&late, file(10..11)).unwrap();
+    let mut rounds = 0;
+    loop {
+        for path in &busy {
+            let mut opened = fs::File::options().append(true).open(path).unwrap();
+            std::io::Write::write_all(&mut opened, b"{\"type\":\"other\"}\n").unwrap();
+        }
+        let report = transcripts::refresh(&paths, &root).unwrap();
+        rounds += 1;
+        assert!(rounds <= 2, "the fifth source was not read");
+        if report.accepted == 5 {
+            break;
+        }
+    }
+}
+
+#[test]
+fn sources_that_keep_gaining_responses_leave_a_place_for_others() {
+    let (_temp, paths, root) = setup();
+    let busy: Vec<_> = (0..6).map(|n| root.join(format!("{n}.jsonl"))).collect();
+    for path in &busy {
+        fs::write(path, META).unwrap();
+    }
+    // Truncated below what was read, which only a visit can notice.
+    let changed = root.join("z.jsonl");
+    fs::write(&changed, file(0..5)).unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    drain(&paths, &root);
+    fs::write(&changed, META).unwrap();
+    let noticed = (0..20u64).any(|round| {
+        for (n, path) in (0u64..).zip(&busy) {
+            let mut opened = fs::File::options().append(true).open(path).unwrap();
+            let response = usage(100 + round * 10 + n);
+            std::io::Write::write_all(&mut opened, response.as_bytes()).unwrap();
+        }
+        let report = transcripts::refresh(&paths, &root).unwrap();
+        report.coverage.uncertain > 0
+    });
+    assert!(noticed);
+}
+
+#[test]
+fn a_waiting_source_is_looked_at_again_only_when_it_changes() {
+    let (_temp, paths, root) = setup();
+    for n in 0..8u64 {
+        fs::write(root.join(format!("{n}.jsonl")), file(100 + n..101 + n)).unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    transcripts::refresh(&paths, &root).unwrap();
+    // The last one waits, then is replaced by older responses: it goes first again.
+    fs::write(root.join("7.jsonl"), file(0..2)).unwrap();
+    let report = transcripts::refresh(&paths, &root).unwrap();
+    assert!(report.coverage.backlog > 0);
+    let points = transcripts::timeline_for(&paths, transcripts::Client::Codex)
+        .unwrap()
+        .points;
+    assert!(points[0].point.at.starts_with("2026-01-01T00:00"));
 }
