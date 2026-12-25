@@ -263,3 +263,47 @@ fn files_beside_the_transcripts_do_not_use_up_the_entry_limit() {
     transcripts::enable(&paths, &root, History::Existing).unwrap();
     assert_eq!(drain(&paths, &root).accepted, 3);
 }
+
+#[test]
+fn an_append_to_a_read_source_does_not_delay_an_unread_one() {
+    let (_temp, paths, root) = setup();
+    for n in 0..12u64 {
+        let path = root.join(format!("{n:02}.jsonl"));
+        fs::write(&path, file(n..n + 1)).unwrap();
+        let ended = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_767_225_600 + n * 60);
+        let opened = fs::File::options().write(true).open(&path).unwrap();
+        opened.set_modified(ended).unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    transcripts::refresh(&paths, &root).unwrap();
+
+    let first = root.join("00.jsonl");
+    let body = fs::read_to_string(&first).unwrap();
+    fs::write(&first, format!("{body}{}", usage(500))).unwrap();
+    let report = transcripts::refresh(&paths, &root).unwrap();
+    assert_eq!(report.counts.input, Some(sum(0..7) + 501));
+    let report = drain(&paths, &root);
+    assert_eq!(report.counts.input, Some(sum(0..12) + 501));
+}
+
+#[test]
+fn an_old_session_continued_during_the_import_is_not_lost() {
+    let (_temp, paths, root) = setup();
+    // An early session was continued last, so neither its name nor its age gives it away.
+    for n in (0..40u64).filter(|n| *n != 5) {
+        fs::write(
+            root.join(format!("{n:02}.jsonl")),
+            file(n * 1_000..(n + 1) * 1_000),
+        )
+        .unwrap();
+    }
+    fs::write(
+        root.join("99.jsonl"),
+        format!("{}{}", file(5_000..6_000), usage(40_000)),
+    )
+    .unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let report = drain(&paths, &root);
+    assert_eq!(report.accepted, 40_001);
+    assert_eq!(report.counts.input, Some(sum(0..40_001)));
+}
