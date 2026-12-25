@@ -268,9 +268,9 @@ pub trait ClientAdapter {
     /// Remove an MCP entry for the given server ID.
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
 
-    /// Whether Kedvio has a record of adding this MCP entry.
-    fn has_mcp_record(&self, _server_id: &str) -> bool {
-        false
+    /// Kedvio's record of adding this MCP entry, if there is one.
+    fn mcp_record(&self, _server_id: &str) -> Option<std::path::PathBuf> {
+        None
     }
 
     /// Disables a managed MCP entry, retaining explicit user intent where supported.

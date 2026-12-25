@@ -209,13 +209,41 @@ fn recorded(file: &HookFile<'_>) -> Result<Option<(String, Value)>, KedvioError>
     Ok(Some((event, entry)))
 }
 
-/// What identifies each hook command Kedvio writes, whatever wraps it.
-const COMMANDS: [&str; 4] = [
-    "optimize-hook",
-    "tool-call-hook",
-    "rtk-bash-filter.sh",
-    "markitdown-pretooluse.sh",
+/// What identifies each hook command Kedvio writes, whatever wraps it, and what it is for.
+const COMMANDS: [(&str, &str); 4] = [
+    ("optimize-hook", "output optimizer"),
+    ("tool-call-hook", "tool-call recording"),
+    ("rtk-bash-filter.sh", "RTK"),
+    ("markitdown-pretooluse.sh", "MarkItDown"),
 ];
+
+/// Every hook in `path` that runs a command of Kedvio's, as what it is for and its event. Users
+/// move and copy entries, so no record tells about all of them.
+pub(crate) fn left(path: &std::path::Path) -> Vec<(&'static str, String)> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let settings: Value = match serde_json::from_str(&text) {
+        Ok(settings) => settings,
+        // Unreadable settings are searched as one command.
+        Err(_) => json!({"hooks": {"unknown": [{"hooks": [{"command": text}]}]}}),
+    };
+    let mut found = Vec::new();
+    for (event, entries) in settings["hooks"].as_object().into_iter().flatten() {
+        let commands: Vec<&str> = entries
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry["hooks"].as_array())
+            .flatten()
+            .filter_map(|hook| hook["command"].as_str())
+            .collect();
+        for (mark, name) in COMMANDS {
+            if commands.iter().any(|command| command.contains(mark)) {
+                found.push((name, event.clone()));
+            }
+        }
+    }
+    found
+}
 
 /// Whether `other` is Kedvio's `entry` after an edit, rather than a hook of the user's own.
 fn is_edit(other: &Value, entry: &Value) -> bool {
@@ -223,6 +251,7 @@ fn is_edit(other: &Value, entry: &Value) -> bool {
     let command = ours["command"].as_str().unwrap_or_default();
     let mark = COMMANDS
         .into_iter()
+        .map(|(mark, _)| mark)
         .find(|mark| command.contains(mark))
         .unwrap_or(command);
     let hooks = other["hooks"].as_array().map_or(&[][..], Vec::as_slice);

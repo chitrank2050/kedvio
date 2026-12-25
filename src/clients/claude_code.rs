@@ -235,8 +235,8 @@ impl ClientAdapter for ClaudeCodeAdapter {
         Ok(())
     }
 
-    fn has_mcp_record(&self, server_id: &str) -> bool {
-        self.receipt_path(server_id).exists()
+    fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {
+        Some(self.receipt_path(server_id)).filter(|path| path.exists())
     }
 
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {

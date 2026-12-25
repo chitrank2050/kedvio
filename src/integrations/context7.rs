@@ -286,13 +286,11 @@ impl Context7Integration {
     ///
     /// Returns [`KedvioError`] if client configuration removal fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = Receipt::load(&self.paths.receipts, CONTEXT7_TOOL_ID, &self.version).ok();
-        super::remove_all(adapters.iter().map(|adapter| {
-            let listed = receipt
-                .as_ref()
-                .is_some_and(|receipt| receipt.clients.contains_key(adapter.id()));
-            super::remove_mcp(*adapter, CONTEXT7_TOOL_ID, listed)
-        }))?;
+        super::remove_all(
+            adapters
+                .iter()
+                .map(|adapter| super::remove_mcp(*adapter, CONTEXT7_TOOL_ID, &self.paths.receipts)),
+        )?;
 
         // Remove symlink and version directory
         let symlink = self.current_symlink();

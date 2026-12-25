@@ -212,68 +212,72 @@ pub fn run_with_adapters_and_target(
     // Kedvio doesn't recognise as its own stays.
     let clean = failed_tools.is_empty();
     let mut stuck = Vec::new();
-    let mut remove_owned =
+    let mut clear =
         |dir: &Path, owned: &dyn Fn(&str) -> bool| stuck.extend(remove_owned(dir, owned));
-    remove_owned(&paths.tools, &|name| {
+    clear(&paths.tools, &|name| {
         SUPPORTED_TOOLS.contains(&name) && !failed_tools.contains(name)
     });
-    remove_owned(&paths.staging, &|name| {
+    clear(&paths.staging, &|name| {
         matches!(
             name,
             "download" | "node_runtime" | "python_runtime" | "rtk" | "codebase-memory"
         )
     });
-    if clean {
-        for client in CLIENTS {
-            let backups = paths.receipts.join(format!("{client}_backups"));
-            remove_owned(&backups, &is_client_backup);
-        }
-        // An unfinished uninstall keeps every record: they are what lets a retry tell Kedvio's
-        // entries from the user's. A tool that was removed has already dropped its own.
-        remove_owned(&paths.receipts, &is_receipt);
-    }
     // Everything else remains necessary for integrations whose cleanup failed.
     if clean {
-        remove_owned(&paths.runtimes, &|name| matches!(name, "node" | "python"));
+        clear(&paths.runtimes, &|name| matches!(name, "node" | "python"));
         if !keep_cache {
-            remove_owned(&paths.cache, &|name| {
+            clear(&paths.cache, &|name| {
                 matches!(name, "codebase-memory" | "markitdown")
             });
         }
-        remove_owned(&paths.backups.join("setup-receipts"), &is_backup);
-        remove_owned(&paths.backups, &is_backup);
-        remove_owned(&paths.logs, &|_| false);
+        clear(&paths.backups.join("setup-receipts"), &is_backup);
+        clear(&paths.backups, &is_backup);
+        clear(&paths.logs, &|_| false);
         let _ = fs::remove_file(&paths.state);
         if !keep_cache {
-            remove_owned(&paths.artifacts, &is_artifact);
+            clear(&paths.artifacts, &is_artifact);
             for folder in ["transcripts", "transcripts-claude"] {
-                remove_owned(&paths.root.join(folder), &|name| {
+                clear(&paths.root.join(folder), &|name| {
                     matches!(name, "snapshot.json" | "writer.lock") || is_record(name)
                 });
             }
-            remove_owned(&paths.root.join("credentials"), &|name| {
+            clear(&paths.root.join("credentials"), &|name| {
                 // An interrupted write leaves a temporary file that can hold the key.
                 name == "context7.env" || name.strip_prefix(".tmp").is_some_and(is_temporary_suffix)
             });
-            remove_owned(&paths.root.join("bin"), &|name| {
+            clear(&paths.root.join("bin"), &|name| {
                 name == "kedvio" || is_record(name)
             });
             let management = paths.root.join("management");
             for bucket in crate::management::BUCKETS {
-                remove_owned(&management.join(bucket), &is_record);
+                clear(&management.join(bucket), &is_record);
             }
-            remove_owned(&management, &|name| name == "key" || is_record(name));
-            remove_owned(&paths.root, &is_root_file);
-            let kept = paths
-                .root
-                .read_dir()
-                .is_ok_and(|mut left| left.next().is_some());
-            if kept && stuck.is_empty() {
-                println!(
-                    "Files that Kedvio didn't create were kept in {}",
-                    paths.root.display()
-                );
-            }
+            clear(&management, &|name| name == "key" || is_record(name));
+            clear(&paths.root, &is_root_file);
+        }
+    }
+    // Records go last, and only if nothing is stuck: they are what lets a retry tell Kedvio's
+    // entries from the user's, and name again what was kept. What was removed has already
+    // dropped its own.
+    if clean && stuck.is_empty() {
+        for client in CLIENTS {
+            let backups = paths.receipts.join(format!("{client}_backups"));
+            stuck.extend(remove_owned(&backups, &is_client_backup));
+        }
+        stuck.extend(remove_owned(&paths.receipts, &is_receipt));
+    }
+    if clean && !keep_cache && stuck.is_empty() {
+        remove_owned(&paths.root, &|_| false);
+        let kept = paths
+            .root
+            .read_dir()
+            .is_ok_and(|mut left| left.next().is_some());
+        if kept {
+            println!(
+                "Files that Kedvio didn't create were kept in {}",
+                paths.root.display()
+            );
         }
     }
 
@@ -324,9 +328,22 @@ pub fn run_with_adapters_and_target(
     Ok(())
 }
 
-/// Names every instructions file and shell profile that still holds a block of Kedvio's, which
-/// stays when the user edited it or Kedvio cannot write there, and the copies of the user's files.
+/// Names every hook that still runs a command of Kedvio's, every instructions file and shell
+/// profile that still holds a block of Kedvio's, which stays when the user edited it or Kedvio
+/// cannot write there, and the copies of the user's files.
 fn name_leftovers(adapters: &[&dyn ClientAdapter], shell_manager: &ShellManager) {
+    for adapter in adapters {
+        let Some(file) = crate::integrations::hook_file(*adapter) else {
+            continue;
+        };
+        for (what, event) in crate::config::hooks::left(&file) {
+            println!(
+                "{}: the {what} hook under {event} was changed after Kedvio added it, so it was kept in {}. Remove it there; what it runs is gone.",
+                adapter.name(),
+                file.display()
+            );
+        }
+    }
     let instructions = adapters
         .iter()
         .filter_map(|adapter| crate::integrations::instructions_file(*adapter));

@@ -25,6 +25,7 @@ pub use serena::SerenaIntegration;
 use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter, HookSpec, HookState};
 use crate::core::error::KedvioError;
+use crate::state::receipt::Receipt;
 
 /// What an installation does for a client where the user switched the MCP server off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -93,49 +94,55 @@ fn for_client(adapter: &dyn ClientAdapter, error: KedvioError) -> KedvioError {
     KedvioError::Other(format!("{}: {error}", adapter.name()))
 }
 
-/// Removes `hook` during an uninstall. One the user edited stays and is named.
+/// Removes `hook` during an uninstall. One the user edited stays; uninstall names every hook that
+/// still runs a command of Kedvio's once all tools are done.
 pub(crate) fn remove_hook(adapter: &dyn ClientAdapter, hook: &HookSpec) -> Result<(), KedvioError> {
-    let state = adapter
+    adapter
         .remove_hook(hook)
-        .and_then(|()| adapter.hook_state(hook))
-        .map_err(|error| for_client(adapter, error))?;
-    if state == HookState::Customized {
-        println!(
-            "{}: the {} hook was changed after Kedvio added it, so it was kept in {}. Remove it there; what it runs is being uninstalled.",
-            adapter.name(),
-            hook.name,
-            hook_file(adapter).display()
-        );
-    }
-    Ok(())
+        .map_err(|error| for_client(adapter, error))
 }
 
-/// The file `adapter` keeps hooks in, for messages.
-fn hook_file(adapter: &dyn ClientAdapter) -> std::path::PathBuf {
+/// The file `adapter` keeps command hooks in, for a client that has them.
+pub(crate) fn hook_file(adapter: &dyn ClientAdapter) -> Option<std::path::PathBuf> {
     let files = adapter.managed_files();
-    match files.iter().find(|path| path.ends_with("settings.json")) {
-        Some(settings) => settings.clone(),
-        None => files
+    match adapter.id() {
+        "claude" => files
+            .into_iter()
+            .find(|path| path.ends_with("settings.json")),
+        "codex" => files
             .first()
-            .map(|config| config.with_file_name("hooks.json"))
-            .unwrap_or_default(),
+            .map(|config| config.with_file_name("hooks.json")),
+        _ => None,
     }
 }
 
 /// Removes the MCP server `tool` during an uninstall. One that differs from what Kedvio recorded
-/// stays and is named. `listed` says whether the tool's own receipt names this client.
+/// stays, is named and keeps its records; otherwise the records go too.
 pub(crate) fn remove_mcp(
     adapter: &dyn ClientAdapter,
     tool: &str,
-    listed: bool,
+    receipts: &std::path::Path,
 ) -> Result<(), KedvioError> {
-    let left = adapter
-        .remove_mcp_entry(tool)
-        .and_then(|()| {
-            Ok((listed || adapter.has_mcp_record(tool)) && adapter.read_mcp_entry(tool)?.is_some())
-        })
-        .map_err(|error| for_client(adapter, error))?;
-    if left {
+    let recorded = Receipt::all(receipts, tool)
+        .iter()
+        .flatten()
+        .any(|receipt| receipt.has_client(adapter.id()));
+    let remove = || {
+        adapter.remove_mcp_entry(tool)?;
+        let record = adapter.mcp_record(tool);
+        if !recorded && record.is_none() {
+            return Ok(false);
+        }
+        if adapter.read_mcp_entry(tool)?.is_some() {
+            return Ok(true);
+        }
+        if let Some(record) = record {
+            std::fs::remove_file(record)?;
+        }
+        Receipt::forget_client(receipts, tool, adapter.id())?;
+        Ok(false)
+    };
+    if remove().map_err(|error| for_client(adapter, error))? {
         let file = adapter.managed_files().into_iter().next();
         println!(
             "{}: the \"{tool}\" MCP server is not as Kedvio recorded it, so it was kept in {}. Remove it there; what it runs is being uninstalled.",
@@ -175,7 +182,10 @@ pub(crate) fn remove_instructions(
     let text = match std::fs::read(&path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(for_client(adapter, error.into())),
+        Err(error) => {
+            let error = KedvioError::Other(format!("{}: {error}", path.display()));
+            return Err(for_client(adapter, error));
+        }
     };
     let balanced = crate::clients::instructions::find_managed_blocks(&text).is_some();
     let ours = text.contains(&format!("KEDVIO TOOL {tool} ")) || text.contains(expected.trim());

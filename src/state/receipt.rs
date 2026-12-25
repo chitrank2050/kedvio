@@ -86,20 +86,55 @@ impl Receipt {
         Ok(receipt)
     }
 
-    /// Every receipt of `tool`, whatever its version, with `None` for one that cannot be read.
-    pub(crate) fn all(receipts_dir: &Path, tool: &str) -> Vec<Option<Self>> {
+    /// The receipt files of `tool`, whatever its version.
+    fn files(receipts_dir: &Path, tool: &str) -> impl Iterator<Item = PathBuf> {
         std::fs::read_dir(receipts_dir)
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|entry| {
+            .filter(move |entry| {
                 let name = entry.file_name();
                 name.to_string_lossy()
                     .strip_prefix(tool)
                     .is_some_and(|rest| rest.starts_with('-') && rest.ends_with(".json"))
             })
-            .map(|entry| serde_json::from_slice(&std::fs::read(entry.path()).ok()?).ok())
+            .map(|entry| entry.path())
+    }
+
+    /// Every receipt of `tool`, whatever its version, with `None` for one that cannot be read.
+    pub(crate) fn all(receipts_dir: &Path, tool: &str) -> Vec<Option<Self>> {
+        Self::files(receipts_dir, tool)
+            .map(|path| serde_json::from_slice(&std::fs::read(path).ok()?).ok())
             .collect()
+    }
+
+    /// Whether this receipt records a change to `client`.
+    pub(crate) fn has_client(&self, client: &str) -> bool {
+        self.clients
+            .keys()
+            .any(|recorded| crate::clients::matches_client(recorded, client))
+    }
+
+    /// Drops `client` from every version's receipt of `tool`, once what they record there is
+    /// gone. A later uninstall would otherwise take what the user adds since for Kedvio's.
+    pub(crate) fn forget_client(
+        receipts_dir: &Path,
+        tool: &str,
+        client: &str,
+    ) -> Result<(), std::io::Error> {
+        for path in Self::files(receipts_dir, tool) {
+            // A damaged receipt proves nothing, so nothing is removed because of it.
+            let Ok(mut receipt) = serde_json::from_slice::<Self>(&std::fs::read(&path)?) else {
+                continue;
+            };
+            if receipt.has_client(client) {
+                receipt
+                    .clients
+                    .retain(|recorded, _| !crate::clients::matches_client(recorded, client));
+                crate::config::atomic_write(&path, &serde_json::to_vec_pretty(&receipt)?)?;
+            }
+        }
+        Ok(())
     }
 
     /// Deletes the receipt (used after successful uninstall).

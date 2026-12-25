@@ -30,9 +30,12 @@ const OWN: [(&str, &str); 11] = [
     (".claude/CLAUDE.md", "# mine\n"),
     (".codex/config.toml", "mine = true\n"),
     (".codex/hooks.json", r#"{"mine":true}"#),
-    (".codex/AGENTS.md", "# mine\n"),
+    (".codex/AGENTS.md", "# mine"),
     (".config/opencode/opencode.json", r#"{"mine":true}"#),
-    (".config/opencode/AGENTS.md", "# mine\n"),
+    (
+        ".config/opencode/AGENTS.md",
+        "# mine\r\n\r\n\r\n  indented\r\n## Next",
+    ),
     (".cursor/mcp.json", r#"{"mine":true}"#),
     (".zshrc", "# mine\n"),
     (".zshenv", "# mine\n"),
@@ -55,6 +58,9 @@ const LINKABLE: [&str; 13] = [
     ".zshrc",
 ];
 
+/// How Codex lists an installed Ponytail.
+const PONYTAIL: &str = r#"plugins = { "ponytail@ponytail" = { enabled = true } }"#;
+
 const TRACES: [&str; 7] = [
     "kedvio",
     "rtk",
@@ -66,13 +72,23 @@ const TRACES: [&str; 7] = [
 ];
 
 struct Home {
-    temp: TempDir,
+    folder: PathBuf,
+    /// Deletes the folder when the test ends.
+    _temp: Option<TempDir>,
     paths: KedvioPaths,
 }
 
 impl Home {
+    fn new(temp: TempDir) -> Self {
+        Self {
+            folder: temp.path().into(),
+            paths: KedvioPaths::from_root(temp.path().join("root")),
+            _temp: Some(temp),
+        }
+    }
+
     fn dir(&self) -> PathBuf {
-        self.temp.path().join("home")
+        self.folder.join("home")
     }
 
     fn path(&self, file: &str) -> PathBuf {
@@ -80,12 +96,13 @@ impl Home {
     }
 
     fn run(&self, args: &[&str]) -> (bool, String) {
-        let bin = self.temp.path().join("bin");
+        let bin = self.folder.join("bin");
         let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
             .args(args)
-            .current_dir(self.temp.path())
+            .current_dir(&self.folder)
             .env("HOME", self.dir())
             .env("KEDVIO_ROOT", &self.paths.root)
+            .env("KEDVIO_TEST_SKIP_SYNC", "1")
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("CODEX_HOME")
@@ -144,7 +161,12 @@ impl Home {
             let text = if backup { text } else { &messages };
             // A plugin is named by the command that removes it, a linked file by its link.
             let plugin = shown.contains("/plugins/installed_plugins.json")
-                || shown.contains("/plugins/cache/ponytail");
+                || shown.contains("/plugins/cache/ponytail")
+                || (shown.ends_with(".codex/config.toml")
+                    && fs::read_to_string(path)
+                        .unwrap()
+                        .lines()
+                        .all(|line| line == PONYTAIL || !TRACES.iter().any(|t| line.contains(t))));
             let named = text.contains(&shown)
                 || (plugin && text.contains("ponytail@ponytail"))
                 || LINKABLE.iter().any(|link| {
@@ -204,25 +226,53 @@ fn save_receipt(paths: &KedvioPaths, tool: &str, version: &str, kind: &str, clie
 }
 
 /// A home where every tool is installed for every client, with stand-in client programs.
+///
+/// Set up in a process of its own, where writes can skip waiting for the disk.
 fn installed() -> Home {
     let temp = TempDir::new().unwrap();
-    let paths = KedvioPaths::from_root(temp.path().join("root"));
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "install_child", "--nocapture"])
+        .env("KEDVIO_TEST_SKIP_SYNC", "1")
+        .env("KEDVIO_TEST_INSTALL_IN", temp.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    Home::new(temp)
+}
+
+#[test]
+fn install_child() {
+    let Some(folder) = std::env::var_os("KEDVIO_TEST_INSTALL_IN") else {
+        return;
+    };
+    let folder = PathBuf::from(folder);
+    let paths = KedvioPaths::from_root(folder.join("root"));
     paths.ensure_dirs().unwrap();
-    let home = Home { temp, paths };
+    install(&Home {
+        folder,
+        _temp: None,
+        paths,
+    });
+}
+
+fn install(home: &Home) {
     let (dir, paths) = (home.dir(), &home.paths);
     for (file, content) in OWN {
         fs::create_dir_all(home.path(file).parent().unwrap()).unwrap();
         fs::write(home.path(file), content).unwrap();
     }
 
-    // The client programs drop a plugin when asked to.
+    // The client programs drop a plugin when asked to. Codex also lists it in its settings.
+    let config = home.path(".codex/config.toml");
+    fs::write(&config, format!("{PONYTAIL}\nmine = true\n")).unwrap();
     let plugins = home.path(".claude/plugins");
     let cache = home.path(".codex/plugins/cache/ponytail");
-    let bin = home.temp.path().join("bin");
+    let bin = home.folder.join("bin");
     for (client, target) in [("claude", &plugins), ("codex", &cache)] {
         let body = format!(
-            "case \"$*\" in 'plugin uninstall '*|'plugin remove '*) rm -rf '{}';; esac\n",
-            target.display()
+            "case \"$*\" in 'plugin uninstall '*) rm -rf '{0}';;\n'plugin remove '*) rm -rf '{0}'; left=$(grep -v ponytail@ '{1}'); echo \"$left\" > '{1}';; esac\n",
+            target.display(),
+            config.display()
         );
         script(&bin.join(client), &body);
     }
@@ -253,7 +303,7 @@ fn installed() -> Home {
     claude.disable_mcp_entry("serena").unwrap();
 
     let shell = ShellManager::from_home(&dir);
-    let archive = home.temp.path().join("rtk.tar");
+    let archive = home.folder.join("rtk.tar");
     let program = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'rtk 1.4.0'; exit 0; fi\nif [ \"$1\" = init ]; then\nmkdir -p \"$XDG_CONFIG_HOME/opencode/plugins\"\necho '// rtk plugin' > \"$XDG_CONFIG_HOME/opencode/plugins/rtk.ts\"\nfi\nexit 0\n";
     let mut header = tar::Header::new_gnu();
     header.set_size(program.len() as u64);
@@ -300,7 +350,6 @@ fn installed() -> Home {
             .write_mcp_entry("kedvio", &entry("kedvio"))
             .unwrap();
     }
-    home
 }
 
 /// Runs one case and returns its row: what the first and second uninstall reported.
@@ -333,6 +382,160 @@ fn nothing_broken_leaves_nothing() {
     assert!(success, "{text}");
     let left = home.check_success("nothing broken", &text);
     assert!(left.is_empty(), "{left:?}\n{text}");
+    for (file, content) in OWN {
+        if file.ends_with(".md") || file.starts_with(".z") {
+            assert_eq!(
+                fs::read_to_string(home.path(file)).unwrap(),
+                content,
+                "{file}"
+            );
+        }
+    }
+}
+
+/// Uninstalls while Cursor's settings are broken, lets the user act, and uninstalls again.
+fn retry_after(home: &Home, act: impl FnOnce()) -> String {
+    let cursor = fs::read_to_string(home.path(".cursor/mcp.json")).unwrap();
+    fs::write(home.path(".cursor/mcp.json"), "{ broken").unwrap();
+    let (success, text) = home.uninstall();
+    assert!(!success, "{text}");
+    fs::write(home.path(".cursor/mcp.json"), cursor).unwrap();
+    act();
+    let (success, text) = home.uninstall();
+    assert!(success, "{text}");
+    text
+}
+
+#[test]
+fn a_retry_leaves_what_the_user_installed_since() {
+    let home = installed();
+    // Records of older versions are kept next to the current one.
+    let receipts = &home.paths.receipts;
+    for (tool, version) in [("ponytail", "1_0_0"), ("rtk", "1_4_0"), ("serena", "1_7_0")] {
+        let record = receipts.join(format!("{tool}-{version}.json"));
+        fs::copy(record, receipts.join(format!("{tool}-0_9_0.json"))).unwrap();
+    }
+    let guidance = home.path(".claude/CLAUDE.md");
+    let edited = fs::read_to_string(&guidance).unwrap() + "<!-- END KEDVIO CONTEXT7 GUIDANCE -->";
+    fs::write(&guidance, edited).unwrap();
+    let text = fs::read_to_string(&guidance).unwrap();
+    fs::write(
+        &guidance,
+        text.replace("Use Context7 for", "Prefer Context7 for"),
+    )
+    .unwrap();
+
+    let plugins = home.path(".claude/plugins");
+    let codex_plugin = home.path(".codex/plugins/cache/ponytail/ponytail/1.0.0");
+    let list = fs::read(plugins.join("installed_plugins.json")).unwrap();
+    let own: Vec<_> = [
+        ".config/opencode/plugins/rtk.ts",
+        ".codex/RTK.md",
+        ".claude/skills/context7-mcp/SKILL.md",
+    ]
+    .map(|file| (home.path(file), fs::read(home.path(file)).unwrap()))
+    .into();
+    retry_after(&home, || {
+        fs::create_dir_all(plugins.join("installed")).unwrap();
+        fs::write(plugins.join("installed_plugins.json"), &list).unwrap();
+        fs::create_dir_all(&codex_plugin).unwrap();
+        let config = home.path(".codex/config.toml");
+        let text = fs::read_to_string(&config).unwrap();
+        fs::write(&config, format!("{PONYTAIL}\n{text}")).unwrap();
+        for (path, content) in &own {
+            assert!(!path.exists(), "{path:?}");
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+    });
+    assert!(plugins.join("installed_plugins.json").exists());
+    assert!(codex_plugin.exists());
+    for (path, content) in own {
+        assert_eq!(fs::read(&path).ok(), Some(content), "{path:?}");
+    }
+}
+
+#[test]
+fn one_client_refusing_does_not_put_the_others_new_plugin_at_risk() {
+    let home = installed();
+    script(&home.folder.join("bin/codex"), "exit 1\n");
+    let plugins = home.path(".claude/plugins");
+    let list = fs::read(plugins.join("installed_plugins.json")).unwrap();
+    let text = retry_after(&home, || {
+        fs::create_dir_all(plugins.join("installed")).unwrap();
+        fs::write(plugins.join("installed_plugins.json"), &list).unwrap();
+    });
+    assert!(plugins.join("installed_plugins.json").exists(), "{text}");
+    assert!(text.contains("codex plugin remove"), "{text}");
+}
+
+#[test]
+fn a_retry_after_an_undeletable_file_names_everything_again() {
+    for stuck in ["root/tools/rtk", "root"] {
+        undeletable(stuck);
+    }
+}
+
+fn undeletable(stuck: &str) {
+    let home = installed();
+    let edits = [
+        (".claude.json", "/opt/kedvio/context7", "/my/context7"),
+        (".claude/settings.json", "optimize-hook", "optimize-hook -v"),
+        (".config/opencode/plugins/rtk.ts", "// rtk", "// my rtk"),
+    ];
+    for (file, from, to) in edits {
+        let content = fs::read_to_string(home.path(file)).unwrap();
+        fs::write(home.path(file), content.replacen(from, to, 1)).unwrap();
+    }
+    let folder = home.folder.join(stuck);
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o500)).unwrap();
+    let (success, text) = home.uninstall();
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(!success, "{text}");
+    let (success, text) = home.uninstall();
+    assert!(success, "{text}");
+    let left = home.check_success("undeletable tool", &text);
+    for (file, _, _) in edits {
+        assert!(left.contains(&home.path(file)), "{file}: {left:?}");
+    }
+}
+
+#[test]
+fn hooks_the_user_moved_or_copied_are_named() {
+    for copied in [false, true] {
+        for (file, command) in [
+            (".claude/settings.json", "rtk-bash-filter.sh"),
+            (".codex/hooks.json", "tool-call-hook"),
+        ] {
+            let home = installed();
+            let path = home.path(file);
+            let mut settings: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            let events = settings["hooks"].as_object_mut().unwrap();
+            let (event, index) = events
+                .iter()
+                .find_map(|(event, entries)| {
+                    let mut entries = entries.as_array()?.iter();
+                    let index = entries.position(|entry| entry.to_string().contains(command))?;
+                    Some((event.clone(), index))
+                })
+                .unwrap();
+            let entries = events[&event].as_array_mut().unwrap();
+            if copied {
+                let mut copy = entries[index].clone();
+                copy["matcher"] = "Read".into();
+                entries.push(copy);
+            } else {
+                let moved = entries.remove(index);
+                events.insert("Stop".into(), serde_json::json!([moved]));
+            }
+            fs::write(&path, settings.to_string()).unwrap();
+            let (success, text) = home.uninstall();
+            assert!(success, "{text}");
+            let left = home.check_success("moved hook", &text);
+            assert_eq!(left, [path], "{text}");
+        }
+    }
 }
 
 #[test]
@@ -440,16 +643,41 @@ fn linked_files() {
         home.check_success(file, &text);
         assert!(home.path(file).is_symlink(), "{file}: the link is gone");
         let content = fs::read_to_string(&target).unwrap();
-        if [
-            ".claude/CLAUDE.md",
-            ".codex/AGENTS.md",
-            ".config/opencode/AGENTS.md",
-        ]
-        .contains(&file)
-        {
-            assert_eq!(content.trim(), "# mine", "{file}");
+        if file.ends_with("CLAUDE.md") || file.ends_with("AGENTS.md") {
+            let original = OWN.iter().find(|(own, _)| *own == file).unwrap().1;
+            assert_eq!(content, original, "{file}");
         }
         println!("| linked {file} | finished, link kept | - |");
+    }
+}
+
+#[test]
+fn links_that_lead_nowhere_are_named() {
+    for file in [".claude/CLAUDE.md", ".codex/AGENTS.md"] {
+        // One link has no target, the other is its own.
+        for target in ["gone", file] {
+            let saved = std::cell::RefCell::new(String::new());
+            let text = case(
+                &format!("link {file} to {target}"),
+                |home| {
+                    let path = home.path(file);
+                    *saved.borrow_mut() = fs::read_to_string(&path).unwrap();
+                    fs::remove_file(&path).unwrap();
+                    symlink(home.path(target), path).unwrap();
+                },
+                |home| {
+                    fs::remove_file(home.path(file)).unwrap();
+                    fs::write(home.path(file), saved.borrow().as_str()).unwrap();
+                },
+            );
+            for problem in text
+                .split("; ")
+                .filter(|part| part.contains("symbolic links"))
+            {
+                assert!(problem.contains(file), "{text}");
+            }
+            assert!(text.contains("Error") && text.contains(file), "{text}");
+        }
     }
 }
 
@@ -529,7 +757,7 @@ fn a_retry_names_again_what_the_first_run_kept() {
         let content = content.replacen("Context7", "My Context7", 1) + "my edit\n";
         fs::write(home.path(file), content).unwrap();
     }
-    script(&home.temp.path().join("bin/claude"), "exit 1\n");
+    script(&home.folder.join("bin/claude"), "exit 1\n");
     let cursor = fs::read_to_string(home.path(".cursor/mcp.json")).unwrap();
     fs::write(home.path(".cursor/mcp.json"), "{ broken").unwrap();
     let (success, text) = home.uninstall();
@@ -563,7 +791,7 @@ fn damage_every_record(damage: &str) {
             },
             |home| fs::write(home.paths.receipts.join(name), saved.borrow().as_str()).unwrap(),
         );
-        if !text.contains("uninstalled successfully") {
+        if !text.contains("uninstalled successfully") || name.contains("_editor_") {
             assert!(text.contains(name.as_str()), "{name} isn't named\n{text}");
         }
     };
@@ -614,9 +842,8 @@ fn a_damaged_hook_record_leaves_the_other_hooks_to_be_removed() {
 #[test]
 fn linked_or_invalid_files_without_anything_of_kedvios_do_not_stop_uninstall() {
     let temp = TempDir::new().unwrap();
-    let paths = KedvioPaths::from_root(temp.path().join("root"));
-    paths.ensure_dirs().unwrap();
-    let home = Home { temp, paths };
+    let home = Home::new(temp);
+    home.paths.ensure_dirs().unwrap();
     fs::create_dir_all(home.path("dotfiles")).unwrap();
     for (file, _) in OWN {
         let target = home.path("dotfiles").join(file.replace('/', "_"));

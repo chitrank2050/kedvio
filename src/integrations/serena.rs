@@ -312,14 +312,11 @@ impl SerenaIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        // Each client's own record decides what is removed, so a damaged one here stops nothing.
-        let receipt = Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version).ok();
-        super::remove_all(adapters.iter().map(|adapter| {
-            let listed = receipt
-                .as_ref()
-                .is_some_and(|receipt| receipt.clients.contains_key(adapter.id()));
-            super::remove_mcp(*adapter, SERENA_TOOL_ID, listed)
-        }))?;
+        super::remove_all(
+            adapters
+                .iter()
+                .map(|adapter| super::remove_mcp(*adapter, SERENA_TOOL_ID, &self.paths.receipts)),
+        )?;
 
         // Remove version directory
         let version_dir = self.version_dir();

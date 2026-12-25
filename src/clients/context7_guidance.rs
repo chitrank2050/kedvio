@@ -45,9 +45,10 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
 pub(crate) fn read(path: &Path) -> Result<Option<String>, KedvioError> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
-            return Err(KedvioError::Other(
-                "Guidance path is not a regular file; preserving it".into(),
-            ));
+            return Err(KedvioError::Other(format!(
+                "{} is not a regular file, or is a link that can't be followed; preserving it",
+                path.display()
+            )));
         }
         Ok(_) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -242,7 +243,7 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
     let skill = skill_path(home, client);
     let text = read(&agents)?.unwrap_or_default();
     let skill_text = read(&resolved(&skill))?;
-    let owned = match ownership(receipts, client) {
+    let mut owned = match ownership(receipts, client) {
         // With nothing left to remove, the damaged record is all there is to clean up.
         Err(_) if !text.contains(BEGIN) && !text.contains(END) && skill_text.is_none() => {
             Ownership::default()
@@ -266,6 +267,7 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
             Some(&text),
             &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
         )?;
+        owned.rule_hash = None;
     } else if text.contains(BEGIN) || text.contains(END) {
         left = true;
         kept("Context7 guidance", &instructions);
@@ -274,13 +276,18 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
         let unchanged = owned.skill_hash.as_deref() == Some(digest(&text).as_str());
         if unchanged && !skill.is_symlink() {
             std::fs::remove_file(skill)?;
+            owned.skill_hash = None;
         } else if owned.skill_hash.is_some() {
             left = true;
             kept("Context7 skill", &skill);
         }
     }
-    // Removing it again has to name what was kept again, so the record stays with it.
-    if !left {
+    // A later removal names what was kept again, but must not take what the user adds since.
+    if left {
+        let kept = serde_json::to_vec(&owned)
+            .map_err(|_| KedvioError::Other("Cannot encode guidance receipt".into()))?;
+        crate::config::atomic_write(&receipt, &kept)?;
+    } else {
         std::fs::remove_file(receipt)?;
     }
     Ok(())

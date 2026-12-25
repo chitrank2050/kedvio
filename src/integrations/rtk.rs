@@ -613,14 +613,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         let text = previous.as_deref().unwrap_or_default();
         let added = !text.lines().any(|line| line.trim() == include);
         if added {
-            let separator = match text {
-                "" => "",
-                text if text.ends_with('\n') => "\n",
-                _ => "\n\n",
-            };
             if let Err(error) = crate::clients::context7_guidance::write_verified(
                 agents,
-                &format!("{text}{separator}{include}\n"),
+                &crate::clients::instructions::append(text, &include),
                 previous.as_deref(),
                 &agents.with_extension("md.kedvio-backup"),
             ) {
@@ -882,10 +877,16 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     if !text.lines().any(|line| line.trim() == expected) {
                         return Ok(());
                     }
-                    let updated: String = text
-                        .split_inclusive('\n')
-                        .filter(|line| line.trim() != expected)
-                        .collect();
+                    let mut updated = text.to_string();
+                    let mut end = text.len();
+                    for line in text.split_inclusive('\n').rev() {
+                        let start = end - line.len();
+                        if line.trim() == expected {
+                            let stop = start + line.trim_end().len();
+                            updated = crate::clients::instructions::cut(&updated, start, stop);
+                        }
+                        end = start;
+                    }
                     crate::clients::context7_guidance::write_verified(
                         &agents,
                         &updated,
@@ -993,6 +994,8 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                 {
                     eprintln!("{} still includes it.", instructions.display());
                 }
+            } else {
+                Receipt::forget_client(&self.paths.receipts, RTK_TOOL_ID, adapter.id())?;
             }
             Ok(())
         }))?;

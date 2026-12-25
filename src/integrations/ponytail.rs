@@ -929,7 +929,7 @@ impl PonytailIntegration {
             let ours = recorded
                 .iter()
                 .flatten()
-                .any(|receipt| receipt.clients.contains_key(id));
+                .any(|receipt| receipt.has_client(id));
             if !adapter.capabilities().contains(&Capability::Plugin) || !(ours || damaged) {
                 return Ok(());
             }
@@ -944,11 +944,18 @@ impl PonytailIntegration {
             }
             if adapter.plugin_state(&self.plugin_ref)? != crate::clients::PluginState::Missing {
                 kept.set(true);
+                let why = if ours {
+                    "could not be removed"
+                } else {
+                    "can't be checked, because Kedvio's record of it is damaged"
+                };
                 println!(
-                    "{}: the Ponytail plugin could not be removed, so it was kept. Remove it with `{id} plugin {command} {}`.",
+                    "{}: the Ponytail plugin {why}, so it was kept. Remove it with `{id} plugin {command} {}`.",
                     adapter.name(),
                     self.plugin_ref
                 );
+            } else {
+                Receipt::forget_client(&self.paths.receipts, PONYTAIL_TOOL_ID, id)?;
             }
             Ok(())
         }))?;

@@ -128,9 +128,15 @@ pub(crate) fn disconnect_owned(paths: &KedvioPaths) -> Vec<(&'static str, Kedvio
         } else if adapter.verify_mcp_entry(ID).is_ok() {
             adapter.remove_mcp_entry(ID)
         } else {
+            let why = match adapter.damaged_record(ID) {
+                Some(record) => {
+                    format!("can't be checked, because {} is damaged", record.display())
+                }
+                None => "was changed after Kedvio added it".into(),
+            };
             for path in adapter.managed_files() {
                 println!(
-                    "{}: the \"{ID}\" MCP server was changed after Kedvio added it, so it was kept in {}. Remove it there if you don't need it.",
+                    "{}: the \"{ID}\" MCP server {why}, so it was kept in {}. Remove it there if you don't need it.",
                     adapter.name(),
                     path.display()
                 );
@@ -180,11 +186,18 @@ pub(crate) fn drift(adapters: &McpClientAdapters) -> Vec<crate::health::drift::D
                     adapter.id()
                 ),
                 // Readable file, but the entry or Kedvio's record of it no longer matches.
-                _ => format!(
-                    "{} scoped Kedvio entry was changed outside Kedvio; check it with `kedvio mcp check --client {}`",
-                    adapter.name(),
-                    adapter.id()
-                ),
+                _ => match adapter.damaged_record(ID) {
+                    Some(record) => format!(
+                        "{} scoped Kedvio entry can't be checked, because {} is damaged",
+                        adapter.name(),
+                        record.display()
+                    ),
+                    None => format!(
+                        "{} scoped Kedvio entry was changed outside Kedvio; check it with `kedvio mcp check --client {}`",
+                        adapter.name(),
+                        adapter.id()
+                    ),
+                },
             }
         };
         issues.push(DriftIssue::new(

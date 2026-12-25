@@ -143,6 +143,18 @@ impl EditorAdapter {
             .and_then(|path| Ok(path.try_exists()?))
             .unwrap_or(false)
     }
+    /// Kedvio's record of entry `id`, if it is damaged.
+    pub(crate) fn damaged_record(&self, id: &str) -> Option<PathBuf> {
+        let entry = self.owned(id).and_then(|value| {
+            let value = value.ok_or_else(conflict)?;
+            self.decode(value)
+        });
+        if self.owns(id) && entry.is_err() {
+            self.receipt(id).ok()
+        } else {
+            None
+        }
+    }
     /// Returns the exact receipt-matched snapshot, without re-reading an executable afterward.
     pub fn verified_entry(&self, id: &str) -> Result<McpEntry, KedvioError> {
         self.receipt(id)?;
