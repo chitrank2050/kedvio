@@ -667,9 +667,20 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
         let plugin_file = self.plugin_path(&addon.id);
-        match std::fs::remove_file(&plugin_file) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
+        let recorded = std::fs::read(self.plugin_receipt_path(&addon.id))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<PluginAddon>(&bytes).ok())
+            .and_then(|written| written.plugin_ref);
+        let ours = recorded
+            .as_deref()
+            .or(addon.plugin_ref.as_deref())
+            .unwrap_or(OPENCODE_OPTIMIZER_PLUGIN_JS);
+        match std::fs::read(&plugin_file) {
+            // An edited plugin belongs to the user.
+            Ok(source) if source != ours.as_bytes() => return Ok(()),
+            Ok(_) => std::fs::remove_file(&plugin_file)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
         self.delete_plugin_receipt(&addon.id);
         Ok(())

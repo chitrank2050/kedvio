@@ -380,7 +380,7 @@ fn test_uninstall_clean_removes_hook_and_receipt() {
 }
 
 #[test]
-fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
+fn test_uninstall_customized_preserves_user_edits_and_finishes() {
     let harness = TestHarness::new();
 
     // 1. Enable optimizer
@@ -402,14 +402,10 @@ fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
     // 3. Run uninstall
     let adapters: Vec<&dyn ClientAdapter> = vec![&harness.adapter];
     let result = kedvio::commands::optimize::uninstall(&harness.paths, &adapters);
-    assert!(
-        result.is_err(),
-        "uninstall with customized hook must report incomplete cleanup"
-    );
+    assert!(result.is_ok(), "an edited hook is kept, not a failure");
 
-    // Marker is cleared, but receipt and user edit are retained
+    // Marker is cleared and the user edit is retained
     assert!(!harness.paths.optimizer_enabled.exists());
-    assert!(harness.optimizer_receipt().is_file());
     let settings_after: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
@@ -772,4 +768,73 @@ fn a_users_own_hook_with_the_same_time_limit_is_not_ours() {
         harness.adapter.hook_state(&harness.hook_spec).unwrap(),
         HookState::Missing
     );
+}
+
+/// What `optimize enable` writes for each client, and one edit a user could make to it.
+const WRITTEN: [(&str, &str, &str, &str); 3] = [
+    (
+        "claude",
+        ".claude/settings.json",
+        "env KEDVIO_ROOT",
+        "nice env KEDVIO_ROOT",
+    ),
+    (
+        "opencode",
+        ".config/opencode/plugins/kedvio-output-optimizer.js",
+        "function optimizeOutput",
+        "// mine\nfunction optimizeOutput",
+    ),
+    ("codex", ".codex/AGENTS.md", "150 lines", "300 lines"),
+];
+
+/// Runs the built program in a throwaway home with no client programs on `PATH`.
+fn kedvio_in(home: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(args)
+        .env("HOME", home)
+        .env("KEDVIO_ROOT", home.join("state"))
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let text = [output.stdout, output.stderr].concat();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&text).into(),
+    )
+}
+
+#[test]
+fn uninstall_keeps_and_names_edited_optimizer_content() {
+    for (client, file, from, to) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        let path = home.path().join(file);
+        let edited = fs::read_to_string(&path).unwrap().replace(from, to);
+        fs::write(&path, &edited).unwrap();
+
+        let (finished, text) = kedvio_in(home.path(), &["uninstall", "--yes"]);
+
+        assert!(finished, "{client}: {text}");
+        assert!(text.contains("kept"), "{client}: {text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited, "{client}");
+        assert!(!home.path().join("state").exists(), "{client}");
+    }
+}
+
+#[test]
+fn uninstall_keeps_codex_guidance_with_a_missing_end_marker() {
+    let home = TempDir::new().unwrap();
+    assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", "codex"]).0);
+    let path = home.path().join(".codex/AGENTS.md");
+    let whole = fs::read_to_string(&path).unwrap();
+    for marker in [
+        "<!-- END KEDVIO TOOL optimizer -->",
+        "<!-- END KEDVIO MANAGED -->",
+    ] {
+        let edited = whole.replace(marker, "");
+        fs::write(&path, &edited).unwrap();
+        let (finished, text) = kedvio_in(home.path(), &["uninstall", "--yes"]);
+        assert!(finished && text.contains("kept"), "{text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    }
 }

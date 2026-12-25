@@ -89,6 +89,32 @@ pub(crate) fn opencode_plugin_outdated(
     }
 }
 
+/// The OpenCode plugin file, when it is there.
+fn opencode_plugin_file(adapter: &dyn ClientAdapter) -> Option<std::path::PathBuf> {
+    let file = adapter
+        .managed_files()
+        .into_iter()
+        .nth(2)?
+        .join("kedvio-output-optimizer.js");
+    file.exists().then_some(file)
+}
+
+/// Whether Codex's instructions hold optimizer guidance that is no longer as Kedvio wrote it.
+pub(crate) fn codex_guidance_edited(adapter: &dyn ClientAdapter) -> bool {
+    use crate::clients::instructions::{read_all_managed_instructions, update_tool_instructions};
+    let Some(text) = adapter
+        .instructions_file_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+    else {
+        return false;
+    };
+    text.contains("KEDVIO TOOL optimizer")
+        && read_all_managed_instructions(&text).is_none_or(|body| {
+            update_tool_instructions(&body, "optimizer", CODEX_OPTIMIZER_INSTRUCTIONS, true)
+                .is_err()
+        })
+}
+
 /// Applies a user-selected optimizer action.
 pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(), KedvioError> {
     match action {
@@ -189,12 +215,16 @@ pub fn enable_codex_with(paths: &KedvioPaths, adapter: &CodexAdapter) -> Result<
     Ok(())
 }
 
+fn clear_marker(paths: &KedvioPaths) -> Result<(), KedvioError> {
+    match std::fs::remove_file(&paths.optimizer_enabled) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
+    }
+}
+
 fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     // Clearing the marker stops the Claude Code hook even if a removal below fails.
-    match std::fs::remove_file(&paths.optimizer_enabled) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-        _ => {}
-    }
+    clear_marker(paths)?;
     let base_dirs = directories::BaseDirs::new()
         .ok_or_else(|| KedvioError::Other("could not resolve user home directory".into()))?;
     let home = base_dirs.home_dir();
@@ -224,8 +254,15 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
         Ok(())
     };
     let opencode = || {
-        OpenCodeAdapter::new(home.to_path_buf(), paths.receipts.clone())
-            .remove_plugin(&opencode_optimizer_plugin_addon())
+        let adapter = OpenCodeAdapter::new(home.to_path_buf(), paths.receipts.clone());
+        adapter.remove_plugin(&opencode_optimizer_plugin_addon_for(paths)?)?;
+        match opencode_plugin_file(&adapter) {
+            Some(file) => Err(KedvioError::Other(format!(
+                "the plugin was changed after Kedvio added it, so it was kept and still runs. Delete {} to turn it off",
+                file.display()
+            ))),
+            None => Ok(()),
+        }
     };
     let results: [(&str, Result<(), KedvioError>); 3] = [
         ("claude", claude()),
@@ -325,11 +362,7 @@ pub fn disable_with(
     adapter: &dyn ClientAdapter,
     hook: &HookSpec,
 ) -> Result<(), KedvioError> {
-    let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(KedvioError::Io(error)),
-    };
+    let marker_result = clear_marker(paths);
     let hook_result = adapter.remove_hook(hook);
     let receipt_result = if optimizer_receipt_path(paths).exists() {
         Err(KedvioError::Other(
@@ -342,42 +375,51 @@ pub fn disable_with(
 }
 
 /// Disables the optimizer and removes its managed client hooks/plugins during full uninstall.
+///
+/// Content the user edited is kept and named; it does not stop the uninstall.
+///
+/// # Errors
+/// Fails when a client's files cannot be read or changed.
 pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-    let opencode_result = adapters
-        .iter()
-        .find(|adapter| adapter.id() == "opencode")
-        .map_or(Ok(()), |adapter| {
-            adapter.remove_plugin(&opencode_optimizer_plugin_addon())
-        });
-    let codex_result = adapters
-        .iter()
-        .find(|adapter| adapter.id() == "codex")
-        .map_or(Ok(()), |adapter| {
-            adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
-        });
-
-    let hook = optimizer_hook_spec_for(paths)?;
-    let Some(adapter) = adapters.iter().find(|adapter| adapter.id() == "claude") else {
-        let marker_result = match std::fs::remove_file(&paths.optimizer_enabled) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(KedvioError::Io(error)),
+    let find = |id: &str| adapters.iter().find(|adapter| adapter.id() == id).copied();
+    let opencode = || {
+        let Some(adapter) = find("opencode") else {
+            return Ok(());
         };
-        let receipt = optimizer_receipt_path(paths);
-        let hook_result = if receipt.exists() {
-            Err(KedvioError::Other(
-                "Claude Code adapter is required to remove the optimizer hook".into(),
-            ))
-        } else {
-            Ok(())
-        };
-        return opencode_result
-            .and(codex_result)
-            .and(marker_result)
-            .and(hook_result);
+        adapter.remove_plugin(&opencode_optimizer_plugin_addon_for(paths)?)?;
+        if let Some(file) = opencode_plugin_file(adapter) {
+            println!(
+                "OpenCode: the output optimizer plugin was changed after Kedvio added it, so it was kept. It still shortens output and saves the originals in {} until you delete {}.",
+                paths.artifacts.display(),
+                file.display()
+            );
+        }
+        Ok(())
     };
-    let hook_result = disable_with(paths, *adapter, &hook);
-    opencode_result.and(codex_result).and(hook_result)
+    let codex = || {
+        let Some(adapter) = find("codex") else {
+            return Ok(());
+        };
+        if codex_guidance_edited(adapter) {
+            println!(
+                "Codex: the output optimizer guidance was changed after Kedvio added it, so it was kept in AGENTS.md. Remove it there."
+            );
+            return Ok(());
+        }
+        adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
+    };
+    let claude = || match find("claude") {
+        Some(adapter) => {
+            crate::integrations::remove_hook(adapter, &optimizer_hook_spec_for(paths)?)
+        }
+        None if optimizer_receipt_path(paths).exists() => Err(KedvioError::Other(
+            "Claude Code adapter is required to remove the optimizer hook".into(),
+        )),
+        None => Ok(()),
+    };
+    let results: [Result<(), KedvioError>; 4] =
+        [clear_marker(paths), opencode(), codex(), claude()];
+    results.into_iter().collect()
 }
 
 /// Returns the hook specification for the Claude Code output optimizer.

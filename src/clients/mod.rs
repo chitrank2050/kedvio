@@ -284,7 +284,7 @@ pub trait ClientAdapter {
     /// Install a plugin (native CLI or marketplace).
     fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
 
-    /// Remove a previously installed plugin.
+    /// Remove a previously installed plugin. A plugin file the user edited is left in place.
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
 
     /// Remove a native plugin through an explicitly selected command with bounded cancellation.
