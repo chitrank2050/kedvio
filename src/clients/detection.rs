@@ -1,6 +1,5 @@
 //! Detection of installed AI coding clients.
 
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -73,21 +72,6 @@ pub fn detect_claude_code() -> Option<DetectedClient> {
     })
 }
 
-/// Detect Claude Desktop (`claude_desktop_config.json`).
-pub fn detect_claude_desktop() -> Option<DetectedClient> {
-    let config = home_dir().ok()?;
-    let path = config.join("Library/Application Support/Claude/claude_desktop_config.json");
-    if !path.exists() {
-        return None;
-    }
-    Some(DetectedClient {
-        id: "claude_desktop",
-        name: "Claude Desktop",
-        version: "unknown".to_string(),
-        capabilities: vec![Capability::Mcp],
-    })
-}
-
 /// Detect Codex CLI (`codex` + `~/.codex/config.toml`).
 pub fn detect_codex() -> Option<DetectedClient> {
     let version = cli_version("codex");
@@ -142,11 +126,4 @@ fn parse_version(output: &str) -> String {
         .last()
         .unwrap_or("unknown")
         .to_string()
-}
-
-/// Resolve the user's home directory.
-fn home_dir() -> Result<PathBuf, KedvioError> {
-    std::env::var("HOME")
-        .map(PathBuf::from)
-        .map_err(|_| KedvioError::Other("HOME environment variable is not set".to_string()))
 }

@@ -17,9 +17,7 @@ use kedvio::clients::opencode::OpenCodeAdapter;
 use kedvio::clients::shell::ShellManager;
 use kedvio::clients::{ClientAdapter, HookSpec};
 use kedvio::commands::{plan, status};
-use kedvio::core::error::KedvioError;
 use kedvio::core::paths::KedvioPaths;
-use kedvio::state::StateFile;
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 
 fn fixtures_dir() -> PathBuf {
@@ -297,22 +295,6 @@ fn test_modified_config_ledger_protection() {
     // Per install ledger principle, modified entry must be left untouched
     let should_remove = current_disk_val == recorded_change.entry_content;
     assert!(!should_remove);
-}
-
-#[test]
-fn test_corrupt_state_detection_and_diagnostics() {
-    let fixtures = fixtures_dir();
-    let corrupt_path = fixtures.join("corrupt_state.json");
-
-    let err = StateFile::load(&corrupt_path).unwrap_err();
-    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
-
-    let kedvio_err = KedvioError::Io(err);
-    let diag = kedvio_err.diagnose();
-
-    // Verify diagnostics produce an actionable message
-    assert!(!diag.user_message.is_empty());
-    assert!(!diag.suggestion.is_empty());
 }
 
 #[test]

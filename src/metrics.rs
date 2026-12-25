@@ -323,32 +323,6 @@ impl MetricsLedger {
         trim_events(&mut self.events);
     }
 
-    /// Reads a combined snapshot of two explicitly selected ledgers.
-    /// Both files remain unchanged; callers must not persist the snapshot as an import.
-    /// Locks are acquired in path order to serialize with writers without lock inversion.
-    pub fn load_with_fallback(path: &Path, fallback: &Path) -> Result<Self, io::Error> {
-        if path == fallback {
-            let _lock = acquire_metrics_lock(path)?;
-            return Self::read_single_file(path, false);
-        }
-        if path.with_extension("lock") == fallback.with_extension("lock") {
-            return Err(invalid_data("metrics ledgers must use distinct lock paths"));
-        }
-        let (first, second) = if path < fallback {
-            (path, fallback)
-        } else {
-            (fallback, path)
-        };
-        let _first_lock = acquire_metrics_lock(first)?;
-        let _second_lock = acquire_metrics_lock(second)?;
-        let mut ledger = Self::read_single_file(path, false)?;
-        let fallback = Self::read_single_file(fallback, false)?;
-        ledger.skipped_lines += fallback.skipped_lines;
-        ledger.events.extend(fallback.events);
-        ledger.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
-        Ok(ledger)
-    }
-
     /// Loads a single ledger file without merging fallback data.
     pub fn load_single_file(path: &Path) -> Result<Self, io::Error> {
         Self::read_single_file(path, true)
@@ -952,7 +926,7 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
         }
         file => file?,
     };
-    StateLock::wait_open_file(file, lock_path, LOCK_LIMIT).map_err(|error| match error.kind() {
+    StateLock::wait_open_file(file, LOCK_LIMIT).map_err(|error| match error.kind() {
         io::ErrorKind::TimedOut => io::Error::new(
             io::ErrorKind::TimedOut,
             "metrics lock acquisition timed out",

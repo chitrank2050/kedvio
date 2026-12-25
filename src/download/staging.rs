@@ -30,22 +30,3 @@ pub fn atomic_rename(src: &Path, dest: &Path) -> Result<(), KedvioError> {
 pub fn remove_staging_dir(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
-
-/// Cleans the entire staging root, removing any leftover in-flight work.
-pub fn clean_staging(paths: &KedvioPaths) {
-    let root = paths.staging_root();
-    if !root.exists() {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            let _ = std::fs::remove_dir_all(&path);
-        } else {
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-}

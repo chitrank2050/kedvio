@@ -285,8 +285,9 @@ impl ClientAdapter for EditorAdapter {
     fn install_hook(&self, _: &HookSpec) -> Result<(), KedvioError> {
         Err(unsupported())
     }
+    /// Editors have no hooks, so there is never one to remove.
     fn remove_hook(&self, _: &HookSpec) -> Result<(), KedvioError> {
-        Err(unsupported())
+        Ok(())
     }
     fn write_managed_instructions(&self, _: &str) -> Result<(), KedvioError> {
         Err(unsupported())

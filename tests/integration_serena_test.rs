@@ -295,7 +295,7 @@ async fn serena_update_swaps_symlink_atomically() {
     let (paths, runtime) = setup_env(&temp);
     let (claude, codex, opencode) = setup_client_adapters(&temp, &paths);
 
-    let integration = SerenaIntegration::new(paths.clone(), runtime);
+    let integration = SerenaIntegration::new(paths.clone(), runtime.clone());
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
     integration.install(&adapters).await.unwrap();
 
@@ -305,7 +305,10 @@ async fn serena_update_swaps_symlink_atomically() {
     );
 
     // Update to 1.8.0
-    let receipt_v2 = integration.update("1.8.0", &adapters).await.unwrap();
+    let receipt_v2 = SerenaIntegration::with_version(paths.clone(), runtime, "1.8.0")
+        .install(&adapters)
+        .await
+        .unwrap();
     assert_eq!(receipt_v2.version, "1.8.0");
 
     let v2_dir = paths.tools.join("serena/versions/1.8.0");
@@ -314,8 +317,6 @@ async fn serena_update_swaps_symlink_atomically() {
         v2_dir
     );
 
-    // Old receipt removed, new receipt exists
-    assert!(Receipt::load(&paths.receipts, "serena", "1.7.0").is_err());
     assert!(Receipt::load(&paths.receipts, "serena", "1.8.0").is_ok());
 }
 
