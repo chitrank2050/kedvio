@@ -47,25 +47,10 @@ pub enum KedvioError {
     /// A stored config value could not be parsed as an MCP entry.
     #[error("Invalid client config value: {0}")]
     InvalidConfig(String),
-    /// Operation requires a permission the user has not granted.
-    #[error("Permission denied: {path}")]
-    PermissionDenied {
-        /// Path that could not be accessed.
-        path: PathBuf,
-    },
-    /// No disk space remaining for the operation.
-    #[error("Disk full")]
-    DiskFull,
     /// A file was expected to be valid UTF-8 but is not.
     #[error("Non-UTF-8 file: {path}")]
     NonUtf8 {
         /// Path of the offending file.
-        path: PathBuf,
-    },
-    /// Failed to clear macOS quarantine attribute.
-    #[error("Quarantine removal failed: {path}")]
-    QuarantineFailed {
-        /// Path that could not be dequarantined.
         path: PathBuf,
     },
     /// Client does not support the requested operation.
@@ -95,11 +80,4 @@ pub enum KedvioError {
     /// Uncategorized error with a human-readable message.
     #[error("{0}")]
     Other(String),
-}
-
-impl KedvioError {
-    /// Classifies this error into an [`ErrorClass`](crate::core::diagnostics::ErrorClass) and pairs it with an actionable suggestion.
-    pub fn diagnose(&self) -> crate::core::diagnostics::DiagnosticMessage {
-        crate::core::diagnostics::classify_error(self)
-    }
 }

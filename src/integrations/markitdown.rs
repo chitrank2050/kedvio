@@ -553,61 +553,6 @@ fi
             }
         }
     }
-
-    /// Updates MarkItDown to a new version: installs new package into parallel venv,
-    /// runs health check, atomically swaps the `current` symlink, updates clients and receipt.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if installation or verification fails.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        let new_integration = Self::with_version(
-            self.paths.clone(),
-            self.python_runtime.clone(),
-            self.shell_manager.clone(),
-            new_version,
-        );
-
-        let new_venv = new_integration.venv_dir();
-        self.python_runtime.create_venv_at(&new_venv)?;
-        self.python_runtime
-            .pip_install_in_venv(&new_venv, &self.package, new_version)?;
-
-        // Atomically swap current symlink
-        create_atomic_symlink(&new_integration.version_dir(), &self.current_symlink())?;
-
-        // Verify functionality
-        new_integration.health_check()?;
-
-        // Deploy updated hook script pointing to new version
-        let hook_script = self.hook_script_path();
-        fs::write(&hook_script, new_integration.generate_hook_script())?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&hook_script, fs::Permissions::from_mode(0o755))?;
-        }
-
-        // Install new configuration and receipt
-        let new_receipt = new_integration.install(adapters).await?;
-
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, MARKITDOWN_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "MarkItDown updated successfully"
-        );
-
-        Ok(new_receipt)
-    }
 }
 
 /// Atomically creates or replaces a symlink pointing `link` to `target`.

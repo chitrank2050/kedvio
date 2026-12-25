@@ -70,12 +70,6 @@ pub fn estimate_tokens(text: &str) -> usize {
     text.len().div_ceil(4)
 }
 
-/// Builds and validates a bundle before writing stdout or replacing a destination.
-/// No source contents or paths are persisted to the metrics ledger.
-pub fn run(_paths: &KedvioPaths, options: PackOptions) -> Result<(), KedvioError> {
-    run_selected(_paths, options, &PackSelection::default())
-}
-
 /// Packs explicitly selected files through the existing redaction and budget contract.
 pub fn run_selected(
     _paths: &KedvioPaths,

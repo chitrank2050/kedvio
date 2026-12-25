@@ -132,10 +132,6 @@ pub(crate) fn graph_from_files(files: Vec<pack::PackedFile>) -> Result<ModuleGra
     modules.sort_by(|a, b| b.rank.total_cmp(&a.rank).then_with(|| a.path.cmp(&b.path)));
     Ok(ModuleGraph { modules, oversized })
 }
-/// Produces a complete bounded digest; overflow errors are returned before any output.
-pub fn build_digest(options: &MapOptions) -> Result<String, KedvioError> {
-    render::digest(&build_graph(options)?, options.max_tokens, options.json)
-}
 /// Produces a bounded digest from already scoped source records.
 pub fn digest_from_files(
     files: Vec<pack::PackedFile>,
@@ -205,15 +201,6 @@ pub fn run_focused(options: &MapOptions, focus: &[PathBuf]) -> Result<(), Kedvio
     let digest = build_focused_digest(options, focus)?;
     let mut stdout = std::io::stdout().lock();
     stdout.write_all(digest.as_bytes())?;
-    stdout.flush()?;
-    Ok(())
-}
-
-/// Writes a validated digest to stdout, then exits without a daemon or configuration edits.
-pub fn run(options: &MapOptions) -> Result<(), KedvioError> {
-    let output = build_digest(options)?;
-    let mut stdout = std::io::stdout().lock();
-    stdout.write_all(output.as_bytes())?;
     stdout.flush()?;
     Ok(())
 }

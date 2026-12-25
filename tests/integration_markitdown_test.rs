@@ -535,7 +535,7 @@ async fn markitdown_update_atomic_symlink() {
     let (paths, runtime, shell) = setup_env(&temp);
     let (claude, codex) = setup_client_adapters(&temp, &paths);
 
-    let integration = MarkItDownIntegration::new(paths.clone(), runtime, shell);
+    let integration = MarkItDownIntegration::new(paths.clone(), runtime.clone(), shell.clone());
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex];
     integration.install(&adapters).await.unwrap();
 
@@ -545,7 +545,10 @@ async fn markitdown_update_atomic_symlink() {
     );
 
     // Update to 0.2.0
-    let receipt_v2 = integration.update("0.2.0", &adapters).await.unwrap();
+    let receipt_v2 = MarkItDownIntegration::with_version(paths.clone(), runtime, shell, "0.2.0")
+        .install(&adapters)
+        .await
+        .unwrap();
     assert_eq!(receipt_v2.version, "0.2.0");
 
     let v2_dir = paths.tools.join("markitdown/versions/0.2.0");
@@ -554,8 +557,6 @@ async fn markitdown_update_atomic_symlink() {
         v2_dir
     );
 
-    // Old receipt removed, new receipt exists
-    assert!(Receipt::load(&paths.receipts, "markitdown", "0.1.10").is_err());
     assert!(Receipt::load(&paths.receipts, "markitdown", "0.2.0").is_ok());
 }
 

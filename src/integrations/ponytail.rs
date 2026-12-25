@@ -973,36 +973,6 @@ impl PonytailIntegration {
 
         Ok(())
     }
-
-    /// Verifies that Ponytail is responsive by checking client plugin listings.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if the health check query fails.
-    pub fn health_check(&self) -> Result<String, KedvioError> {
-        // Try Claude Code plugin listing first
-        if let Ok(output) = self.run_cli_cmd(&self.claude_bin, &["plugin", "list"]) {
-            if output.contains("ponytail") && self.pinned_checkout("claude")?.is_some() {
-                self.verify_installed_plugin("claude")?;
-                return Ok(format!("Ponytail active in Claude Code: {output}"));
-            }
-        }
-
-        // Try Codex plugin listing
-        if let Ok(output) = self.run_cli_cmd(
-            &self.codex_bin,
-            &["plugin", "list", "-m", &self.marketplace_name],
-        ) {
-            if output.contains("ponytail") && self.pinned_checkout("codex")?.is_some() {
-                self.verify_installed_plugin("codex")?;
-                return Ok(format!("Ponytail active in Codex: {output}"));
-            }
-        }
-
-        Err(KedvioError::Other(
-            "No approved pinned Ponytail registration was verified".into(),
-        ))
-    }
 }
 
 fn current_timestamp() -> String {

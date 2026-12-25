@@ -353,11 +353,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
     }
 
-    /// Retains API compatibility without changing user-owned RTK configuration.
-    ///
-    /// RTK defaults and explicit user settings are preserved; automatic tuning is disabled.
-    pub fn tune_rtk_config() {}
-
     /// Returns the markdown text for managed instructions in `AGENTS.md`.
     pub fn managed_instructions(&self) -> &'static str {
         "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
@@ -1102,75 +1097,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                 }
             }
         }
-    }
-
-    /// Updates RTK to a new version: extracts new version, switches symlink, updates hook script,
-    /// verifies smoke test, and records new receipt.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        new_url: &str,
-        new_sha256: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        let new_integration = Self::with_archive(
-            self.paths.clone(),
-            self.shell_manager.clone(),
-            new_version,
-            new_url,
-            new_sha256,
-        );
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Updating RTK"
-        );
-        let archive_path = download::download_and_verify(
-            &new_integration.url,
-            &new_integration.sha256,
-            &self.paths,
-        )
-        .await?;
-
-        let new_receipt = new_integration.install_from_archive(&archive_path, adapters)?;
-
-        // Remove old receipt if version changed
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "RTK updated successfully"
-        );
-
-        Ok(new_receipt)
-    }
-
-    /// Updates RTK directly from a local archive path.
-    pub fn update_from_archive(
-        &self,
-        new_version: &str,
-        archive_path: &Path,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        let new_integration = Self::with_archive(
-            self.paths.clone(),
-            self.shell_manager.clone(),
-            new_version,
-            &self.url,
-            &self.sha256,
-        );
-
-        let new_receipt = new_integration.install_from_archive(archive_path, adapters)?;
-
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
-        }
-
-        Ok(new_receipt)
     }
 }
 

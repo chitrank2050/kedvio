@@ -79,7 +79,7 @@ impl Store {
     }
     pub fn lock(&self) -> Result<StateLock, Error> {
         let file = private::file(&self.root, "lock", OFlags::RDWR | OFlags::CREATE)?;
-        StateLock::acquire_open_file(file, self.paths.lock.clone()).map_err(|_| Error::Busy)
+        StateLock::acquire_open_file(file).map_err(|_| Error::Busy)
     }
     fn key(&self, create: bool) -> Result<Vec<u8>, Error> {
         match fs::statat(&self.dir, "key", AtFlags::SYMLINK_NOFOLLOW) {
