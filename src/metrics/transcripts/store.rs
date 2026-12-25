@@ -205,6 +205,7 @@ impl Store {
         if bytes.len() > MAX_STATE {
             return Err(Error::Capacity);
         }
+        self.remove_abandoned();
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|_| Error::State)?;
         let name = format!("snapshot-{}.tmp", hex::encode(random));
@@ -229,6 +230,40 @@ impl Store {
             let _ = fs::unlinkat(&self.dir, &name, AtFlags::empty());
         }
         result
+    }
+    /// Removes day-old temporary snapshots that a killed refresh left behind. This store holds the
+    /// writer lock, so whatever wrote them is gone. Failures are ignored: the files only take up
+    /// room.
+    fn remove_abandoned(&self) {
+        const DAY: u64 = 24 * 60 * 60;
+        let Ok(entries) = fs::Dir::read_from(&self.dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let ours = name
+                .to_bytes()
+                .strip_prefix(b"snapshot-")
+                .and_then(|rest| rest.strip_suffix(b".tmp"))
+                .is_some_and(|id| {
+                    id.len() == 32 && id.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                });
+            if !ours {
+                continue;
+            }
+            // Doesn't follow a link, so a link is never a file here.
+            let Ok(stat) = fs::statat(&self.dir, name, AtFlags::SYMLINK_NOFOLLOW) else {
+                continue;
+            };
+            let old = u64::try_from(stat.st_mtime).is_ok_and(|seconds| {
+                (std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+                    .elapsed()
+                    .is_ok_and(|age| age.as_secs() > DAY)
+            });
+            if old && fs::FileType::from_raw_mode(stat.st_mode) == fs::FileType::RegularFile {
+                let _ = fs::unlinkat(&self.dir, name, AtFlags::empty());
+            }
+        }
     }
     pub(super) fn reset(&self) -> Result<(), Error> {
         // Unlink only the directory entry; never follow even a corrupt/symlink snapshot.

@@ -84,3 +84,60 @@ fn saving_an_original_removes_only_old_files_of_ended_writers() {
 
     assert_eq!(names(&dir), kept);
 }
+
+#[test]
+fn a_refresh_removes_only_old_temporary_snapshots() {
+    use kedvio::{core::paths::KedvioPaths, metrics::transcripts};
+    let temp = tempfile::tempdir().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    let source = temp.path().join("source");
+    std::fs::create_dir(&source).unwrap();
+    transcripts::enable(&paths, &source, transcripts::History::Existing).unwrap();
+    let dir = std::fs::read_dir(&paths.root)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.join("snapshot.json").exists())
+        .unwrap();
+    let id = "0a".repeat(16);
+    let abandoned = dir.join(format!("snapshot-{id}.tmp"));
+    aged(&abandoned, DAY + 60);
+    let fresh = dir.join(format!("snapshot-{}.tmp", "1b".repeat(16)));
+    aged(&fresh, DAY - 600);
+    let mut kept = vec![fresh];
+    for name in [
+        format!("snapshot-{id}0.tmp"),
+        format!("snapshot-{}.tmp", "4D".repeat(16)),
+        format!("snapshot-{id}.tmp.bak"),
+        format!("my-snapshot-{id}.tmp"),
+        "snapshot-notes.tmp".into(),
+    ] {
+        aged(&dir.join(&name), 9 * DAY);
+        kept.push(dir.join(name));
+    }
+    let folder = dir.join(format!("snapshot-{}.tmp", "2c".repeat(16)));
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::File::open(&folder)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(9 * DAY))
+        .unwrap();
+    kept.push(folder);
+    // An old link to an old file: neither goes.
+    let target = temp.path().join("target");
+    aged(&target, 9 * DAY);
+    let link = dir.join(format!("snapshot-{}.tmp", "3d".repeat(16)));
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let touched = std::process::Command::new("touch")
+        .args(["-h", "-t", "202001010000"])
+        .arg(&link)
+        .status()
+        .unwrap();
+    assert!(touched.success());
+    kept.extend([link, target]);
+
+    transcripts::refresh(&paths, &source).unwrap();
+
+    assert!(!abandoned.exists());
+    for path in kept {
+        assert!(path.symlink_metadata().is_ok(), "{}", path.display());
+    }
+}
