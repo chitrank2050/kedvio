@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::path::Path;
 
 use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
@@ -637,6 +638,10 @@ pub fn diagnose(
         .receipts
         .join("opencode_plugin_kedvio-output-optimizer.json");
 
+    // Content the user edited is theirs, whether or not the optimizer is on.
+    let edited = optimizer_edits(paths, adapters, &claude_receipt, &opencode_receipt)?;
+    let is_edited = |component: &str| edited.iter().any(|issue| issue.component == component);
+
     if optimizer_enabled {
         if claude_receipt.exists() {
             if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
@@ -682,7 +687,7 @@ pub fn diagnose(
             }
         }
     } else {
-        if claude_receipt.exists() {
+        if claude_receipt.exists() && !is_edited("claude_hook") {
             issues.push(DriftIssue::new(
                 "optimizer",
                 "claude_receipt",
@@ -691,7 +696,7 @@ pub fn diagnose(
                 true,
             ));
         }
-        if opencode_receipt.exists() {
+        if opencode_receipt.exists() && !is_edited("opencode_plugin") {
             issues.push(DriftIssue::new(
                 "optimizer",
                 "opencode_receipt",
@@ -701,6 +706,8 @@ pub fn diagnose(
             ));
         }
     }
+
+    issues.extend(edited);
 
     // 6. Diagnose Artifact Store Health
     if paths.artifacts.exists() {
@@ -828,6 +835,52 @@ pub fn diagnose(
         tools: tool_healths,
         issues,
     })
+}
+
+/// Advice about optimizer content the user edited, which repair and uninstall leave alone.
+fn optimizer_edits(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    claude_receipt: &Path,
+    opencode_receipt: &Path,
+) -> Result<Vec<DriftIssue>, KedvioError> {
+    use crate::commands::optimize;
+    let mut found = Vec::new();
+    for adapter in adapters {
+        let (component, what) = match adapter.id() {
+            "claude"
+                if claude_receipt.exists()
+                    && matches!(
+                        adapter.hook_state(&optimize::optimizer_hook_spec_for(paths)?),
+                        Ok(HookState::Customized)
+                    ) =>
+            {
+                ("claude_hook", "Hook")
+            }
+            "opencode"
+                if adapter.managed_files().get(2).is_some_and(|dir| {
+                    optimize::opencode_plugin_edited(
+                        opencode_receipt,
+                        &dir.join("kedvio-output-optimizer.js"),
+                    )
+                }) =>
+            {
+                ("opencode_plugin", "Plugin")
+            }
+            "codex" if optimize::codex_guidance_edited(*adapter) => {
+                ("codex_instructions", "Guidance")
+            }
+            _ => continue,
+        };
+        found.push(DriftIssue::new(
+            "optimizer",
+            component,
+            DriftKind::UserModified,
+            format!("{what} in {} was modified by user", adapter.name()),
+            false,
+        ));
+    }
+    Ok(found)
 }
 
 /// The hook a tool's receipt says was added to a client.

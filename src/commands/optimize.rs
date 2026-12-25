@@ -99,6 +99,18 @@ fn opencode_plugin_file(adapter: &dyn ClientAdapter) -> Option<std::path::PathBu
     file.exists().then_some(file)
 }
 
+/// Whether the OpenCode plugin differs from the one its receipt records.
+pub(crate) fn opencode_plugin_edited(receipt: &std::path::Path, plugin: &std::path::Path) -> bool {
+    let owned = std::fs::read(receipt)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<PluginAddon>(&bytes).ok())
+        .and_then(|addon| addon.plugin_ref);
+    match (std::fs::read(plugin), owned) {
+        (Ok(source), Some(owned)) => source != owned.as_bytes(),
+        _ => false,
+    }
+}
+
 /// Whether Codex's instructions hold optimizer guidance that is no longer as Kedvio wrote it.
 pub(crate) fn codex_guidance_edited(adapter: &dyn ClientAdapter) -> bool {
     use crate::clients::instructions::{read_all_managed_instructions, update_tool_instructions};

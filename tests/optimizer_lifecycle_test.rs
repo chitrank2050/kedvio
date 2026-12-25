@@ -803,6 +803,49 @@ fn kedvio_in(home: &std::path::Path, args: &[&str]) -> (bool, String) {
     )
 }
 
+fn optimizer_issues(home: &std::path::Path) -> Vec<(String, bool)> {
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(["doctor", "--json"])
+        .env("HOME", home)
+        .env("KEDVIO_ROOT", home.join("state"))
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|issue| issue["tool_id"] == "optimizer")
+        .map(|issue| {
+            (
+                issue["kind"].as_str().unwrap().to_string(),
+                issue["repairable"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn doctor_mentions_edited_optimizer_content_as_advice() {
+    for (client, file, from, to) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        assert_eq!(optimizer_issues(home.path()), [], "{client}");
+        let path = home.path().join(file);
+        let edited = fs::read_to_string(&path).unwrap().replace(from, to);
+        fs::write(&path, &edited).unwrap();
+
+        let advice = [("UserModified".to_string(), false)];
+        assert_eq!(optimizer_issues(home.path()), advice, "{client}");
+        // Turning the optimizer off keeps the edit, and doctor still doesn't call it a fault.
+        let (off, text) = kedvio_in(home.path(), &["optimize", "disable"]);
+        assert!(!off, "{client}: {text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited, "{client}");
+        assert_eq!(optimizer_issues(home.path()), advice, "{client}");
+    }
+}
+
 #[test]
 fn uninstall_keeps_and_names_edited_optimizer_content() {
     for (client, file, from, to) in WRITTEN {
