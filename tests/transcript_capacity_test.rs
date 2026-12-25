@@ -372,3 +372,24 @@ fn a_waiting_source_is_looked_at_again_only_when_it_changes() {
         .points;
     assert!(points[0].point.at.starts_with("2026-01-01T00:00"));
 }
+
+#[test]
+fn growing_unsupported_sources_do_not_starve_others() {
+    let (_temp, paths, root) = setup();
+    // No session metadata comes first, so these are never read however often they are visited.
+    let busy = ["a", "b", "c", "d"].map(|name| root.join(format!("{name}.jsonl")));
+    for path in &busy {
+        fs::write(path, usage(0)).unwrap();
+    }
+    fs::write(root.join("e.jsonl"), file(10..11)).unwrap();
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let read = (0..3).any(|_| {
+        let report = transcripts::refresh(&paths, &root).unwrap();
+        for path in &busy {
+            let mut opened = fs::File::options().append(true).open(path).unwrap();
+            std::io::Write::write_all(&mut opened, usage(1).as_bytes()).unwrap();
+        }
+        report.accepted == 1
+    });
+    assert!(read, "the supported source was not read");
+}

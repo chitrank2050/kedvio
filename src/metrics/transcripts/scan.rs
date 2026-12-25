@@ -772,6 +772,17 @@ fn first_time(file: &mut File, length: u64, offset: usize, s: &Snapshot) -> Resu
     let mut seen = 0;
     while seen < PROBE_BYTES {
         let (read, complete) = next_line(&mut reader, &mut line, &mut keyed, MAX_RECORD + 1)?;
+        // A visit reads nothing from a Codex source that doesn't start with a known version.
+        if offset == 0
+            && seen == 0
+            && s.client == super::Client::Codex
+            && !matches!(
+                native::parse_for(s.client, &line),
+                Ok(Record::Meta { version: Some(_) })
+            )
+        {
+            return Ok(Next::Nothing);
+        }
         if !complete && read <= MAX_RECORD {
             return Ok(Next::Nothing);
         }
