@@ -838,6 +838,10 @@ fn doctor_mentions_edited_optimizer_content_as_advice() {
 
         let advice = [("UserModified".to_string(), false)];
         assert_eq!(optimizer_issues(home.path()), advice, "{client}");
+        let (_, text) = kedvio_in(home.path(), &["doctor"]);
+        let (issues, advisories) = text.split_once("Advisories:").expect(&text);
+        assert!(advisories.contains("You changed this"), "{text}");
+        assert!(!issues.contains("You changed this"), "{text}");
         // Turning the optimizer off keeps the edit, and doctor still doesn't call it a fault.
         let (off, text) = kedvio_in(home.path(), &["optimize", "disable"]);
         assert!(!off, "{client}: {text}");
