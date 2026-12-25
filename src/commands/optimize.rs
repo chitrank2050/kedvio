@@ -113,17 +113,15 @@ pub(crate) fn opencode_plugin_edited(receipt: &std::path::Path, plugin: &std::pa
 
 /// Whether Codex's instructions hold optimizer guidance that is no longer as Kedvio wrote it.
 pub(crate) fn codex_guidance_edited(adapter: &dyn ClientAdapter) -> bool {
-    use crate::clients::instructions::{read_all_managed_instructions, update_tool_instructions};
-    let Some(text) = adapter
+    adapter
         .instructions_file_path()
         .and_then(|path| std::fs::read_to_string(path).ok())
-    else {
-        return false;
-    };
-    text.contains("KEDVIO TOOL optimizer")
-        && read_all_managed_instructions(&text).is_none_or(|body| {
-            update_tool_instructions(&body, "optimizer", CODEX_OPTIMIZER_INSTRUCTIONS, true)
-                .is_err()
+        .is_some_and(|text| {
+            crate::integrations::instructions_edited(
+                &text,
+                "optimizer",
+                CODEX_OPTIMIZER_INSTRUCTIONS,
+            )
         })
 }
 
@@ -412,13 +410,7 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         let Some(adapter) = find("codex") else {
             return Ok(());
         };
-        if codex_guidance_edited(adapter) {
-            println!(
-                "Codex: the output optimizer guidance was changed after Kedvio added it, so it was kept in AGENTS.md. Remove it there."
-            );
-            return Ok(());
-        }
-        adapter.remove_tool_instructions("optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
+        crate::integrations::remove_instructions(adapter, "optimizer", CODEX_OPTIMIZER_INSTRUCTIONS)
     };
     let claude = || match find("claude") {
         Some(adapter) => {
@@ -429,9 +421,7 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         )),
         None => Ok(()),
     };
-    let results: [Result<(), KedvioError>; 4] =
-        [clear_marker(paths), opencode(), codex(), claude()];
-    results.into_iter().collect()
+    crate::integrations::remove_all([clear_marker(paths), opencode(), codex(), claude()])
 }
 
 /// Returns the hook specification for the Claude Code output optimizer.

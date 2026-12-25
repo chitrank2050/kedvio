@@ -312,26 +312,14 @@ impl SerenaIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = match Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version) {
-            Ok(receipt) => Some(receipt),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                if let Some(r) = &receipt {
-                    if let Some(change) = r.clients.get(adapter.id()) {
-                        if change.entry_type == "mcp" {
-                            info!(client = adapter.id(), "Removing Serena MCP entry");
-                            adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
-                        }
-                        continue;
-                    }
-                }
-                adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
-            }
-        }
+        // Each client's own record decides what is removed, so a damaged one here stops nothing.
+        let receipt = Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version).ok();
+        super::remove_all(adapters.iter().map(|adapter| {
+            let listed = receipt
+                .as_ref()
+                .is_some_and(|receipt| receipt.clients.contains_key(adapter.id()));
+            super::remove_mcp(*adapter, SERENA_TOOL_ID, listed)
+        }))?;
 
         // Remove version directory
         let version_dir = self.version_dir();

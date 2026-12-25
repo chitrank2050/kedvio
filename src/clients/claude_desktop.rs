@@ -220,23 +220,19 @@ impl ClientAdapter for ClaudeDesktopAdapter {
     }
 
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
-        let live = self.read_mcp_entry(server_id)?;
-        let receipt = self.load_receipt(server_id);
-        match (live, receipt) {
-            (Some(live_entry), Some(receipt_entry)) => {
-                if live_entry == receipt_entry {
-                    self.do_remove(server_id)?;
-                    self.delete_receipt(server_id);
-                } else {
-                    tracing::info!("{server_id}: entry was user-modified, leaving it");
-                }
-            }
-            (Some(_), None) => {
-                tracing::info!("{server_id}: not installed by kedvio, leaving it");
-            }
-            (None, _) => {}
+        if super::entry_is_ours(&self.receipt_path(server_id), || {
+            self.read_mcp_entry(server_id)
+        })? {
+            self.do_remove(server_id)?;
+            self.delete_receipt(server_id);
+        } else {
+            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
         }
         Ok(())
+    }
+
+    fn has_mcp_record(&self, server_id: &str) -> bool {
+        self.receipt_path(server_id).exists()
     }
 
     fn verify_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {

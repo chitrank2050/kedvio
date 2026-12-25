@@ -916,32 +916,47 @@ impl PonytailIntegration {
     /// Returns [`KedvioError`] if client CLI uninstallation fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
         // Without a receipt, a Ponytail the client has is the user's own.
-        let Ok(receipt) = Receipt::load(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version)
-        else {
+        let recorded = Receipt::all(&self.paths.receipts, PONYTAIL_TOOL_ID);
+        if recorded.is_empty() {
             info!("Ponytail was not installed by Kedvio, leaving it");
             return Ok(());
-        };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Plugin) {
-                let id = adapter.id();
-                if receipt.clients.contains_key(id) {
-                    match id {
-                        "claude" | "claude_code" => {
-                            info!("Uninstalling Ponytail for Claude Code");
-                            let _ = self.uninstall_claude();
-                        }
-                        "codex" => {
-                            info!("Uninstalling Ponytail for Codex");
-                            let _ = self.uninstall_codex();
-                        }
-                        _ => {}
-                    }
-                }
-            }
         }
+        let damaged = recorded.iter().any(Option::is_none);
+        let kept = std::cell::Cell::new(false);
 
-        let _ = Receipt::remove(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version);
+        super::remove_all(adapters.iter().map(|adapter| {
+            let id = adapter.id();
+            let ours = recorded
+                .iter()
+                .flatten()
+                .any(|receipt| receipt.clients.contains_key(id));
+            if !adapter.capabilities().contains(&Capability::Plugin) || !(ours || damaged) {
+                return Ok(());
+            }
+            // The client's own files show below whether its command worked.
+            let command = if id == "codex" { "remove" } else { "uninstall" };
+            if ours {
+                info!(client = id, "Uninstalling Ponytail");
+                let _ = match id {
+                    "codex" => self.uninstall_codex(),
+                    _ => self.uninstall_claude(),
+                };
+            }
+            if adapter.plugin_state(&self.plugin_ref)? != crate::clients::PluginState::Missing {
+                kept.set(true);
+                println!(
+                    "{}: the Ponytail plugin could not be removed, so it was kept. Remove it with `{id} plugin {command} {}`.",
+                    adapter.name(),
+                    self.plugin_ref
+                );
+            }
+            Ok(())
+        }))?;
+
+        // If something was kept, a retry needs the receipt to name that again.
+        if !kept.get() {
+            let _ = Receipt::remove(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version);
+        }
 
         info!(
             tool = PONYTAIL_TOOL_ID,

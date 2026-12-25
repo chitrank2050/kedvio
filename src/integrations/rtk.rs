@@ -390,17 +390,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
     /// Every readable RTK receipt: this version's first, then the others from newest to oldest.
     fn recorded_receipts(&self) -> Vec<Receipt> {
-        let Ok(entries) = fs::read_dir(&self.paths.receipts) else {
-            return Vec::new();
-        };
-        let mut receipts: Vec<Receipt> = entries
+        let mut receipts: Vec<Receipt> = Receipt::all(&self.paths.receipts, RTK_TOOL_ID)
+            .into_iter()
             .flatten()
-            .filter(|entry| {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                name.starts_with("rtk-") && name.ends_with(".json")
-            })
-            .filter_map(|entry| serde_json::from_slice(&fs::read(entry.path()).ok()?).ok())
             .filter(|receipt: &Receipt| {
                 receipt.tool == RTK_TOOL_ID && receipt.schema_version == RECEIPT_SCHEMA_VERSION
             })
@@ -412,6 +404,21 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             ))
         });
         receipts
+    }
+
+    /// Whether RTK's own file for `client` came from Kedvio, as far as the receipts can tell: one
+    /// says so, or one is damaged.
+    fn may_own_client_file(&self, client: &str, receipts: &[Receipt]) -> bool {
+        Receipt::all(&self.paths.receipts, RTK_TOOL_ID)
+            .iter()
+            .any(Option::is_none)
+            || receipts.iter().any(|receipt| {
+                receipt.clients.get(client).is_some_and(|change| {
+                    ["codex_guidance", "opencode_plugin"]
+                        .iter()
+                        .any(|key| change.entry_content.get(key).is_some())
+                })
+            })
     }
 
     /// The latest ownership record stored under `key` for `client` by any retained version, so
@@ -849,8 +856,13 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             return Ok(());
         };
         let rtk_md = codex.join("RTK.md");
+        if rtk_md.is_symlink() {
+            return Ok(());
+        }
         let current = crate::clients::context7_guidance::read(&rtk_md)?;
-        if current.as_deref() != owned.get("content").and_then(serde_json::Value::as_str) {
+        if current.is_some()
+            && current.as_deref() != owned.get("content").and_then(serde_json::Value::as_str)
+        {
             return Ok(());
         }
         if owned
@@ -860,8 +872,13 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         {
             let expected = format!("@{}", rtk_md.display());
             if owned.get("include").and_then(serde_json::Value::as_str) == Some(expected.as_str()) {
+                let backup = agents.with_extension("md.kedvio-backup");
+                let agents = crate::clients::context7_guidance::resolved(&agents);
                 let previous = crate::clients::context7_guidance::read(&agents)?;
-                if let Some(text) = previous.as_deref() {
+                if let Some(text) = previous.as_deref()
+                    && text.contains(&expected)
+                {
+                    // An edited line still includes the file, so both stay.
                     if !text.lines().any(|line| line.trim() == expected) {
                         return Ok(());
                     }
@@ -873,7 +890,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                         &agents,
                         &updated,
                         Some(text),
-                        &agents.with_extension("md.kedvio-backup"),
+                        &backup,
                     )?;
                 }
             }
@@ -911,6 +928,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             return Ok(());
         };
         let plugin = config.join("plugins/rtk.ts");
+        if plugin.is_symlink() {
+            return Ok(());
+        }
         let Some(current) = crate::clients::context7_guidance::read(&plugin)? else {
             return Ok(());
         };
@@ -944,34 +964,38 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         // Every retained receipt counts: the installed version may predate the pinned one, and
         // clients may have been set up by different versions.
         let receipts = self.recorded_receipts();
-        if !receipts.is_empty() {
-            for adapter in adapters {
-                let changes = receipts.iter().filter_map(|r| r.clients.get(adapter.id()));
-                if changes.clone().any(|change| change.entry_type == "hook") {
-                    info!(client = adapter.id(), "Removing RTK hook");
-                    super::remove_hook(*adapter, &hook_spec)?;
-                }
-                for change in changes {
-                    if change.entry_type == "instructions" {
-                        info!(client = adapter.id(), "Removing RTK managed instructions");
-                        let _ =
-                            adapter.remove_tool_instructions("rtk", self.managed_instructions());
-
-                        Self::remove_owned_codex_guidance(*adapter, change)?;
-                        Self::remove_owned_opencode_plugin(*adapter, change)?;
-                    }
+        let kept = std::cell::Cell::new(false);
+        super::remove_all(adapters.iter().map(|adapter| {
+            let changes = receipts
+                .iter()
+                .filter_map(|receipt| receipt.clients.get(adapter.id()));
+            super::remove_all(
+                [
+                    super::remove_hook(*adapter, &hook_spec),
+                    super::remove_instructions(*adapter, RTK_TOOL_ID, self.managed_instructions()),
+                ]
+                .into_iter()
+                .chain(changes.map(|change| {
+                    Self::remove_owned_codex_guidance(*adapter, change)?;
+                    Self::remove_owned_opencode_plugin(*adapter, change)
+                })),
+            )?;
+            // Still there: edited, linked by the user, or its record is damaged.
+            if let Some(file) = Self::client_file(*adapter)
+                && file.exists()
+                && self.may_own_client_file(adapter.id(), &receipts)
+            {
+                kept.set(true);
+                crate::clients::context7_guidance::kept("RTK file", &file);
+                if let Some(instructions) = super::instructions_file(*adapter)
+                    && fs::read_to_string(&instructions)
+                        .is_ok_and(|text| text.contains(&format!("@{}", file.display())))
+                {
+                    eprintln!("{} still includes it.", instructions.display());
                 }
             }
-        } else {
-            for adapter in adapters {
-                let caps = adapter.capabilities();
-                if caps.contains(&Capability::Hook) {
-                    super::remove_hook(*adapter, &hook_spec)?;
-                } else if caps.contains(&Capability::Instructions) {
-                    let _ = adapter.remove_tool_instructions("rtk", self.managed_instructions());
-                }
-            }
-        }
+            Ok(())
+        }))?;
 
         // Remove from shell profile PATH
         let _ = self
@@ -997,8 +1021,10 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             let _ = fs::remove_dir_all(self.tool_dir());
         }
 
-        // Remove receipt
-        let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        // Remove receipt. If something was kept, a retry needs it to name that again.
+        if !kept.get() {
+            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        }
 
         info!(
             tool = RTK_TOOL_ID,

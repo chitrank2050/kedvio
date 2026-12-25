@@ -75,12 +75,31 @@ impl Receipt {
         }
         let content = std::fs::read_to_string(&path)?;
         let mut receipt: Self = serde_json::from_str(&content).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("bad receipt: {e}"))
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{} is damaged: {e}", path.display()),
+            )
         })?;
         if receipt.schema_version < RECEIPT_SCHEMA_VERSION {
             receipt = migrate_receipt(receipt)?;
         }
         Ok(receipt)
+    }
+
+    /// Every receipt of `tool`, whatever its version, with `None` for one that cannot be read.
+    pub(crate) fn all(receipts_dir: &Path, tool: &str) -> Vec<Option<Self>> {
+        std::fs::read_dir(receipts_dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name();
+                name.to_string_lossy()
+                    .strip_prefix(tool)
+                    .is_some_and(|rest| rest.starts_with('-') && rest.ends_with(".json"))
+            })
+            .map(|entry| serde_json::from_slice(&std::fs::read(entry.path()).ok()?).ok())
+            .collect()
     }
 
     /// Deletes the receipt (used after successful uninstall).

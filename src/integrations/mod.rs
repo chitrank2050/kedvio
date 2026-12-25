@@ -74,17 +74,117 @@ impl SwitchedOff {
     }
 }
 
+/// Runs every removal and reports all that failed, so that one does not stop the others.
+pub(crate) fn remove_all(
+    removals: impl IntoIterator<Item = Result<(), KedvioError>>,
+) -> Result<(), KedvioError> {
+    let failed: Vec<String> = removals
+        .into_iter()
+        .filter_map(|removal| removal.err().map(|error| error.to_string()))
+        .collect();
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(KedvioError::Other(failed.join("; ")))
+    }
+}
+
+fn for_client(adapter: &dyn ClientAdapter, error: KedvioError) -> KedvioError {
+    KedvioError::Other(format!("{}: {error}", adapter.name()))
+}
+
 /// Removes `hook` during an uninstall. One the user edited stays and is named.
 pub(crate) fn remove_hook(adapter: &dyn ClientAdapter, hook: &HookSpec) -> Result<(), KedvioError> {
-    adapter.remove_hook(hook)?;
-    if adapter.hook_state(hook)? == HookState::Customized {
+    let state = adapter
+        .remove_hook(hook)
+        .and_then(|()| adapter.hook_state(hook))
+        .map_err(|error| for_client(adapter, error))?;
+    if state == HookState::Customized {
         println!(
-            "{}: the {} hook was changed after Kedvio added it, so it was kept in the settings. Remove it there; what it runs is being uninstalled.",
+            "{}: the {} hook was changed after Kedvio added it, so it was kept in {}. Remove it there; what it runs is being uninstalled.",
             adapter.name(),
-            hook.name
+            hook.name,
+            hook_file(adapter).display()
         );
     }
     Ok(())
+}
+
+/// The file `adapter` keeps hooks in, for messages.
+fn hook_file(adapter: &dyn ClientAdapter) -> std::path::PathBuf {
+    let files = adapter.managed_files();
+    match files.iter().find(|path| path.ends_with("settings.json")) {
+        Some(settings) => settings.clone(),
+        None => files
+            .first()
+            .map(|config| config.with_file_name("hooks.json"))
+            .unwrap_or_default(),
+    }
+}
+
+/// Removes the MCP server `tool` during an uninstall. One that differs from what Kedvio recorded
+/// stays and is named. `listed` says whether the tool's own receipt names this client.
+pub(crate) fn remove_mcp(
+    adapter: &dyn ClientAdapter,
+    tool: &str,
+    listed: bool,
+) -> Result<(), KedvioError> {
+    let left = adapter
+        .remove_mcp_entry(tool)
+        .and_then(|()| {
+            Ok((listed || adapter.has_mcp_record(tool)) && adapter.read_mcp_entry(tool)?.is_some())
+        })
+        .map_err(|error| for_client(adapter, error))?;
+    if left {
+        let file = adapter.managed_files().into_iter().next();
+        println!(
+            "{}: the \"{tool}\" MCP server is not as Kedvio recorded it, so it was kept in {}. Remove it there; what it runs is being uninstalled.",
+            adapter.name(),
+            file.unwrap_or_default().display()
+        );
+    }
+    Ok(())
+}
+
+/// The Markdown file `adapter` reads instructions from.
+pub(crate) fn instructions_file(adapter: &dyn ClientAdapter) -> Option<std::path::PathBuf> {
+    adapter
+        .managed_files()
+        .into_iter()
+        .find(|path| path.extension().is_some_and(|extension| extension == "md"))
+}
+
+/// Whether `tool`'s guidance is there but no longer as Kedvio wrote it.
+pub(crate) fn instructions_edited(text: &str, tool: &str, expected: &str) -> bool {
+    use crate::clients::instructions::{read_all_managed_instructions, update_tool_instructions};
+    text.contains(&format!("KEDVIO TOOL {tool} "))
+        && read_all_managed_instructions(text)
+            .is_none_or(|body| update_tool_instructions(&body, tool, expected, true).is_err())
+}
+
+/// Removes `tool`'s guidance during an uninstall. What the user edited stays; uninstall names
+/// every file that still holds guidance once all tools are done.
+pub(crate) fn remove_instructions(
+    adapter: &dyn ClientAdapter,
+    tool: &str,
+    expected: &str,
+) -> Result<(), KedvioError> {
+    let Some(path) = instructions_file(adapter) else {
+        return Ok(());
+    };
+    let text = match std::fs::read(&path) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(for_client(adapter, error.into())),
+    };
+    let balanced = crate::clients::instructions::find_managed_blocks(&text).is_some();
+    let ours = text.contains(&format!("KEDVIO TOOL {tool} ")) || text.contains(expected.trim());
+    if !ours || !balanced || instructions_edited(&text, tool, expected) {
+        return Ok(());
+    }
+    adapter
+        .remove_tool_instructions(tool, expected)
+        .map_err(|error| for_client(adapter, error))
 }
 
 /// Fails when a client's record of whether `tool` is switched off cannot be read, so that an

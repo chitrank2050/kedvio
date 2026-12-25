@@ -378,6 +378,10 @@ pub(super) fn edit_tool_file(
     expected: &str,
     remove: bool,
 ) -> Result<(), crate::core::error::KedvioError> {
+    let backup = path.with_extension("md.kedvio-backup");
+    let resolved = super::context7_guidance::resolved(path);
+    // Adding guidance through a link stays refused; removing it edits the linked file.
+    let path = if remove { &resolved } else { path };
     let previous = super::context7_guidance::read(path)?;
     let existing = previous.as_deref().unwrap_or_default();
     let blocks = find_managed_blocks(existing).ok_or_else(|| {
@@ -404,12 +408,7 @@ pub(super) fn edit_tool_file(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    super::context7_guidance::write_verified(
-        path,
-        &content,
-        previous.as_deref(),
-        &path.with_extension("md.kedvio-backup"),
-    )
+    super::context7_guidance::write_verified(path, &content, previous.as_deref(), &backup)
 }
 
 #[cfg(test)]

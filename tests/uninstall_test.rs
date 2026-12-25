@@ -245,8 +245,9 @@ fn test_uninstall_preserves_cache_when_requested() {
     );
 }
 
-#[test]
-fn test_uninstall_preserves_user_customized_config() {
+/// Context7 installed in Codex, where Kedvio last wrote `args` and the user
+/// then made `edit`. Returns the arguments uninstall left.
+fn uninstall_context7_from_codex(args: &str, edit: impl Fn(&str) -> String) -> Option<Vec<String>> {
     let temp = TempDir::new().unwrap();
     let (paths, shell) = setup_env(&temp);
     let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
@@ -278,23 +279,37 @@ fn test_uninstall_preserves_user_customized_config() {
     };
     receipt.save(&paths.receipts).unwrap();
 
-    // User customized the MCP entry in codex config
-    let user_entry = kedvio::catalog::schema::McpEntry {
+    let entry = kedvio::catalog::schema::McpEntry {
         command: "node".to_string(),
-        args: vec!["customized_by_user".to_string()],
+        args: vec![args.to_string()],
         base_args: Vec::new(),
         env: BTreeMap::new(),
         env_var: None,
     };
-    codex.write_mcp_entry("context7", &user_entry).unwrap();
+    codex.write_mcp_entry("context7", &entry).unwrap();
+    let config = temp.path().join("codex_home/.codex/config.toml");
+    fs::write(&config, edit(&fs::read_to_string(&config).unwrap())).unwrap();
 
     // Run uninstall
     uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 
-    // Verify user's customized entry was NOT deleted from codex config
     let remaining = codex.read_mcp_entry("context7").unwrap();
-    assert!(remaining.is_some());
-    assert_eq!(remaining.unwrap().args, vec!["customized_by_user"]);
+    remaining.map(|entry| entry.args)
+}
+
+#[test]
+fn test_uninstall_preserves_user_customized_config() {
+    let left = uninstall_context7_from_codex("original", |config| {
+        config.replace("original", "customized_by_user")
+    });
+    assert_eq!(left, Some(vec!["customized_by_user".to_string()]));
+}
+
+#[test]
+fn an_entry_kedvio_rewrote_after_installing_is_removed() {
+    // Signing in to Context7 writes a new entry without a new tool receipt.
+    let left = uninstall_context7_from_codex("rewritten_by_kedvio", str::to_string);
+    assert_eq!(left, None);
 }
 
 #[test]

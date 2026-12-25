@@ -24,7 +24,7 @@ pub fn read_toml(path: &Path) -> Result<Option<DocumentMut>, KedvioError> {
     })?;
     let doc = text
         .parse::<DocumentMut>()
-        .map_err(|e| KedvioError::InvalidConfig(e.to_string()))?;
+        .map_err(|e| KedvioError::InvalidConfig(format!("{}: {e}", path.display())))?;
     Ok(Some(doc))
 }
 

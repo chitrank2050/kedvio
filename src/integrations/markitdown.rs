@@ -449,40 +449,17 @@ fi
     ///
     /// Returns [`KedvioError`] if client config updates or file deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = Receipt::load(&self.paths.receipts, MARKITDOWN_TOOL_ID, &self.version).ok();
-
         let hook_spec = self.hook_spec();
-
-        for adapter in adapters {
-            if let Some(r) = &receipt {
-                if let Some(change) = r.clients.get(adapter.id()) {
-                    match change.entry_type.as_str() {
-                        "hook" => {
-                            info!(client = adapter.id(), "Removing MarkItDown hook");
-                            super::remove_hook(*adapter, &hook_spec)?;
-                        }
-                        "instructions" => {
-                            info!(client = adapter.id(), "Removing MarkItDown instructions");
-                            let _ = adapter.remove_tool_instructions(
-                                "markitdown",
-                                self.managed_instructions(),
-                            );
-                        }
-                        _ => {}
-                    }
-                    continue;
-                }
-            }
-
-            // Fallback if receipt not present
-            let caps = adapter.capabilities();
-            if caps.contains(&Capability::Hook) {
-                super::remove_hook(*adapter, &hook_spec)?;
-            }
-            if caps.contains(&Capability::Instructions) {
-                let _ = adapter.remove_tool_instructions("markitdown", self.managed_instructions());
-            }
-        }
+        super::remove_all(adapters.iter().map(|adapter| {
+            super::remove_all([
+                super::remove_hook(*adapter, &hook_spec),
+                super::remove_instructions(
+                    *adapter,
+                    MARKITDOWN_TOOL_ID,
+                    self.managed_instructions(),
+                ),
+            ])
+        }))?;
 
         // Remove from shell profile PATH
         let _ = self.shell_manager.remove_path_block(&self.venv_bin_dir());

@@ -188,6 +188,27 @@ pub enum PluginState {
     Missing,
 }
 
+/// Whether the client's entry is exactly the one in Kedvio's `receipt`. Without a receipt the
+/// client's configuration is not read, so a broken file with nothing of Kedvio's stops nothing.
+fn entry_is_ours(
+    receipt: &std::path::Path,
+    live: impl FnOnce() -> Result<Option<crate::catalog::schema::McpEntry>, KedvioError>,
+) -> Result<bool, KedvioError> {
+    if !receipt.try_exists()? {
+        return Ok(false);
+    }
+    let Some(live) = live()? else {
+        return Ok(false);
+    };
+    let recorded = serde_json::from_slice(&std::fs::read(receipt)?).map_err(|_| {
+        KedvioError::Other(format!(
+            "{} is damaged. Remove the MCP server it was for and run this again",
+            receipt.display()
+        ))
+    })?;
+    Ok(live == recorded)
+}
+
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
 pub trait ClientAdapter {
     /// Reads whether the client itself still has a plugin installed and switched on.
@@ -246,6 +267,11 @@ pub trait ClientAdapter {
 
     /// Remove an MCP entry for the given server ID.
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
+
+    /// Whether Kedvio has a record of adding this MCP entry.
+    fn has_mcp_record(&self, _server_id: &str) -> bool {
+        false
+    }
 
     /// Disables a managed MCP entry, retaining explicit user intent where supported.
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {

@@ -37,7 +37,10 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
             file.client, hook.event
         )));
     }
-    let receipt = recorded(file)?;
+    let receipt = match recorded(file) {
+        Err(error) if !install => return remove_unrecorded(file, hook, error),
+        other => other?,
+    };
     if !install && receipt.is_none() {
         // Nothing of Kedvio's to remove, whatever state the user's file is in.
         return Ok(());
@@ -113,6 +116,29 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
     })
 }
 
+/// Finishes a removal whose record is `damaged`. Without the record nothing proves which entry is
+/// Kedvio's, so a hook that runs its command is left for the user to remove.
+fn remove_unrecorded(
+    file: &HookFile<'_>,
+    hook: &HookSpec,
+    damaged: KedvioError,
+) -> Result<(), KedvioError> {
+    let settings = json::read_json(&file.path)?.map_or(Value::Null, |(value, _)| value);
+    let ours = json!({"hooks": [{"command": hook.command}]});
+    let left = settings["hooks"][&hook.event]
+        .as_array()
+        .is_some_and(|entries| entries.iter().any(|entry| is_edit(entry, &ours)));
+    if left {
+        return Err(KedvioError::InvalidConfig(format!(
+            "{damaged}. Remove the {} hook from {} and run this again",
+            hook.event,
+            file.path.display()
+        )));
+    }
+    std::fs::remove_file(&file.receipt)?;
+    Ok(())
+}
+
 /// How a client's hooks file compares with the entry in Kedvio's receipt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HookState {
@@ -158,16 +184,29 @@ pub fn registered(file: &HookFile<'_>) -> bool {
 
 /// The event and entry in Kedvio's receipt. Older receipts hold only a `PreToolUse` entry.
 fn recorded(file: &HookFile<'_>) -> Result<Option<(String, Value)>, KedvioError> {
-    Ok(json::read_json(&file.receipt)?.map(|(value, _)| {
-        if value.get("entry").is_some() {
-            (
-                value["event"].as_str().unwrap_or("PreToolUse").to_string(),
-                value["entry"].clone(),
-            )
-        } else {
-            ("PreToolUse".to_string(), value)
-        }
-    }))
+    let damaged = || KedvioError::Other(format!("{} is damaged", file.receipt.display()));
+    let record = match json::read_json(&file.receipt) {
+        Err(KedvioError::Io(error)) => return Err(error.into()),
+        other => other.map_err(|_| damaged())?,
+    };
+    let Some((value, _)) = record else {
+        return Ok(None);
+    };
+    let (event, entry) = if value.get("entry").is_some() {
+        (
+            value["event"].as_str().unwrap_or("PreToolUse").to_string(),
+            value["entry"].clone(),
+        )
+    } else {
+        ("PreToolUse".to_string(), value)
+    };
+    if entry["hooks"][0]["command"]
+        .as_str()
+        .is_none_or(str::is_empty)
+    {
+        return Err(damaged());
+    }
+    Ok(Some((event, entry)))
 }
 
 /// What identifies each hook command Kedvio writes, whatever wraps it.

@@ -37,6 +37,11 @@ fn receipt_path(receipts: &Path, client: &str) -> PathBuf {
     receipts.join(format!("{client}_context7_guidance.json"))
 }
 
+/// `path`, or the file it links to. A removal edits what the user linked; the link stays.
+pub(crate) fn resolved(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 pub(crate) fn read(path: &Path) -> Result<Option<String>, KedvioError> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if !meta.is_file() || meta.file_type().is_symlink() => {
@@ -52,10 +57,19 @@ pub(crate) fn read(path: &Path) -> Result<Option<String>, KedvioError> {
 }
 
 fn ownership(receipts: &Path, client: &str) -> Result<Ownership, KedvioError> {
-    match read(&receipt_path(receipts, client))? {
-        Some(text) => serde_json::from_str(&text).map_err(|_| {
-            KedvioError::Other("Context7 guidance receipt is invalid; preserving files".into())
-        }),
+    let path = receipt_path(receipts, client);
+    match read(&path)? {
+        Some(text) => serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            // Kedvio always writes both fields, empty or not.
+            .filter(|value| value.get("rule_hash").is_some() && value.get("skill_hash").is_some())
+            .and_then(|value| serde_json::from_value(value).ok())
+            .ok_or_else(|| {
+                KedvioError::Other(format!(
+                    "Context7 guidance receipt {} is damaged; preserving files",
+                    path.display()
+                ))
+            }),
         None => Ok(Ownership::default()),
     }
 }
@@ -219,31 +233,65 @@ pub(super) fn ready(home: &Path, client: &str) -> Result<bool, KedvioError> {
 }
 
 pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), KedvioError> {
-    let owned = ownership(receipts, client)?;
-    let agents = instructions_path(home, client);
-    if let Some(text) = read(&agents)? {
-        if let Some(block) = owned_block(&text) {
-            if owned.rule_hash.as_deref() == Some(digest(block).as_str()) {
-                write_verified(
-                    &agents,
-                    &text.replacen(block, "", 1),
-                    Some(&text),
-                    &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
-                )?;
-            }
-        }
+    let receipt = receipt_path(receipts, client);
+    if !receipt.try_exists()? {
+        return Ok(());
     }
+    let instructions = instructions_path(home, client);
+    let agents = resolved(&instructions);
     let skill = skill_path(home, client);
-    if let Some(text) = read(&skill)? {
-        if owned.skill_hash.as_deref() == Some(digest(&text).as_str()) {
+    let text = read(&agents)?.unwrap_or_default();
+    let skill_text = read(&resolved(&skill))?;
+    let owned = match ownership(receipts, client) {
+        // With nothing left to remove, the damaged record is all there is to clean up.
+        Err(_) if !text.contains(BEGIN) && !text.contains(END) && skill_text.is_none() => {
+            Ownership::default()
+        }
+        Err(error) => {
+            return Err(KedvioError::Other(format!(
+                "{error}. Remove the Context7 text from {} and {}, then run this again",
+                instructions.display(),
+                skill.display()
+            )));
+        }
+        Ok(owned) => owned,
+    };
+    let mut left = false;
+    if let Some(block) = owned_block(&text)
+        && owned.rule_hash.as_deref() == Some(digest(block).as_str())
+    {
+        write_verified(
+            &agents,
+            &text.replacen(block, "", 1),
+            Some(&text),
+            &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
+        )?;
+    } else if text.contains(BEGIN) || text.contains(END) {
+        left = true;
+        kept("Context7 guidance", &instructions);
+    }
+    if let Some(text) = skill_text {
+        let unchanged = owned.skill_hash.as_deref() == Some(digest(&text).as_str());
+        if unchanged && !skill.is_symlink() {
             std::fs::remove_file(skill)?;
+        } else if owned.skill_hash.is_some() {
+            left = true;
+            kept("Context7 skill", &skill);
         }
     }
-    match std::fs::remove_file(receipt_path(receipts, client)) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.into()),
+    // Removing it again has to name what was kept again, so the record stays with it.
+    if !left {
+        std::fs::remove_file(receipt)?;
     }
+    Ok(())
+}
+
+/// Tells the user about something of Kedvio's that a removal left because they changed it.
+pub(crate) fn kept(what: &str, path: &Path) {
+    eprintln!(
+        "The {what} was changed after Kedvio added it, so it was kept in {}. Remove it there if you don't need it.",
+        path.display()
+    );
 }
 
 #[cfg(test)]
