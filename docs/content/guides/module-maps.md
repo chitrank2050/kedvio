@@ -13,13 +13,13 @@ slug: 'guides/module-maps'
 kedvio map .
 ```
 
-These are the first lines for Kedvio's own source:
+These were the first lines for Kedvio's own source in December 2026:
 
 ```text
-Approximate module map: 12 shown, 330 omitted (342 total).
-"src/core/error.rs" rank=0.094308
+Approximate module map: 12 shown, 329 omitted (341 total).
+"src/core/error.rs" rank=0.084596
   pub enum KedvioError
-"src/core/paths.rs" rank=0.054379
+"src/core/paths.rs" rank=0.053921
   pub struct KedvioPaths
 ```
 

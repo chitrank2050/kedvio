@@ -25,7 +25,7 @@ kedvio setup --tools context7 --client codex --dry-run
 kedvio setup --tools context7 --client codex
 ```
 
-Separate several tools with commas. Leave out `--client` to set up every agent the tool supports. Kedvio keeps tools you installed earlier.
+Separate several tools with commas. Leave out `--client` and Kedvio asks which agents to set up. With `--yes` it doesn't ask, and sets up every agent the tool supports. Kedvio keeps tools you installed earlier.
 
 ## Turn a server on or off
 
@@ -49,7 +49,7 @@ Tool versions come with Kedvio itself, so `update` installs the versions your Ke
 
 ## Remove everything
 
-`kedvio uninstall --dry-run` lists what would go. `kedvio uninstall` removes every tool and its settings. If you used `kedvio mcp connect`, [disconnect first](../troubleshooting.md#uninstall). There is no command to uninstall a single tool, apart from the [reviewed operations](../reference/management.md) the Mac app uses.
+`kedvio uninstall --dry-run` lists what would go. `kedvio uninstall` removes every tool and its settings. [Uninstall](../troubleshooting.md#uninstall) lists what stays. There is no command to uninstall a single tool, apart from the [reviewed operations](../reference/management.md) the Mac app uses.
 
 ## Compact embedded tool descriptions
 

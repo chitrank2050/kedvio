@@ -5,7 +5,7 @@ description: 'Every Kedvio command and option, with its default and its limits.'
 slug: 'reference/cli'
 ---
 
-This page covers Kedvio 0.5.4. `kedvio <command> --help` shows the options of the version you have.
+This page covers Kedvio 0.5.5. `kedvio <command> --help` shows the options of the version you have.
 
 ## Global options
 
@@ -17,7 +17,7 @@ This page covers Kedvio 0.5.4. `kedvio <command> --help` shows the options of th
 
 ### `kedvio setup`
 
-Installs explicitly selected catalog-pinned tools into isolated directories and configures only selected clients. In a terminal it asks which tools and agents you want, lists what it will install with sizes, and changes nothing until you confirm. Space selects, Enter continues and Esc cancels. Tools and agents start unchecked, and the confirmation starts on No. Existing unselected installations are retained.
+Installs explicitly selected catalog-pinned tools into isolated directories and configures only selected clients. In a terminal it asks which tools and agents you want, lists what it will install with sizes, and changes nothing until you confirm. Space selects, Enter continues and Esc cancels. Tools and agents start unchecked, and the confirmation starts on No. Existing unselected installations are retained. If the Claude Code hook of a selected, installed RTK or MarkItDown is missing, setup puts it back; `--dry-run` lists it, and `--json` has it in `hook_steps`.
 
 - `--client <CLIENT>`: Target a specific client (`claude`, `opencode`, or `codex`).
 - `--tools <ID,...>`: Exact catalogue IDs; accepts comma lists and repeated options. Unknown or incompatible selections are rejected.
@@ -39,11 +39,15 @@ kedvio setup --preset recommended --client codex --dry-run --json
 
 Intentionally disabled Claude/Codex MCP registrations are tracked separately from missing registrations. Doctor skips MCP and guidance checks for explicitly disabled servers, and repair rechecks disablement before restoring either. Existing installations must repeat `kedvio mcp disable <tool> --client <client>` once with the updated binary to record prior disablement; absence alone does not establish intent. Enabling or setting up a registration clears its disablement record. `mcp disable` records nothing for a server that is not installed.
 
-Validates tool binaries, checks file hashes, tests transient hook executions, and diagnoses configuration drift.
+Checks installed tools, hook scripts and agent settings. It changes nothing.
 
-Tools with a disabled MCP server are listed as `○ <tool> (<version>, off in <agents>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, or when its entry was removed or changed; these need a manual fix and are never repaired.
+Tools with a disabled MCP server are listed as `○ <tool> (<version>, off in <agents>)`, and `--json` gives them a `disabled_clients` list. OpenCode servers count as disabled when OpenCode's own config sets `enabled: false`. A scoped Kedvio server that Kedvio connected is reported when its client config can no longer be read, when its entry was removed or changed, or when Kedvio's record of it is damaged; these need a manual fix and are never repaired.
 
-The report ends with two lists. **Issues** are faults, each followed by the command that fixes it or a note that it needs a manual fix. Component names are in `--json`. **Advisories** (`ℹ`) say something could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks, or a Codex tool-call hook that Codex hasn't approved; they need no repair. In `--json` output, advisories have `"kind": "Unverified"`.
+A Claude Code hook for RTK, MarkItDown or the optimizer that is gone from the settings is an issue, and `repair` puts it back. A hook, OpenCode optimizer plugin or Codex optimizer block you edited is an advisory and is left alone. If `jq`, which the RTK and MarkItDown hooks need, isn't on doctor's own `PATH`, that is an advisory too.
+
+Doctor and `kedvio clients` ask each agent for its version and stop waiting after 5 seconds. The version is then shown as unknown.
+
+The report ends with two lists. **Issues** are faults, each followed by the command that fixes it or a note that it needs a manual fix. Component names are in `--json`. **Advisories** (`ℹ`) are things you changed, or that could not be confirmed, such as a client version whose transcript records stopped passing Kedvio's checks, or a Codex tool-call hook that Codex hasn't approved; they need no repair. In `--json` output, advisories have `"kind": "UserModified"` or `"Unverified"`.
 
 ```bash
 kedvio doctor
@@ -51,7 +55,7 @@ kedvio doctor
 
 ### `kedvio repair`
 
-Restores missing symlinks, repairs supported configuration drift, and repairs damaged tool installations back to catalog state. Managed hook scripts (RTK, MarkItDown) written by an older Kedvio are regenerated from the current CLI. Repair does not guarantee prompt-cache ordering or provider cache hits.
+Puts back missing links, hook scripts, agent settings and shell `PATH` entries. It can't bring back a tool's lost files; for those, `doctor` points to `kedvio update <tool>`. Managed hook scripts (RTK, MarkItDown) written by an older Kedvio are regenerated from the current CLI. Hooks missing from Claude Code's settings are put back; hooks you edited are not changed. Repair does not guarantee prompt-cache ordering or provider cache hits.
 
 - `--yes`, `-y`: Automatically apply all repairs without interactive prompts. Needed when there is no terminal; without it, repair stops and changes nothing.
 - `--dry-run`: Preview repair steps without applying repairs.
@@ -197,7 +201,7 @@ kedvio outline --json src/worker.py
 Looks for repeated fixes in recent commit subjects and saved outputs, and suggests fixed guidelines for `AGENTS.md` or `CLAUDE.md`. See [Suggest project guidelines](../guides/adaptive-learning.md).
 
 - `--commits <N>`: Number of recent git commits to analyze (default: `20`).
-- `--target <PATH>`: Target instruction file to update (default: `AGENTS.md`, else `CLAUDE.md`, else a new `AGENTS.md`).
+- `--target <PATH>`: Target instruction file to update (default: `AGENTS.md`, else `CLAUDE.md`, else a new `AGENTS.md`). It must be a regular file of at most 1 MiB; a pipe is refused.
 - `--yes`, `-y`: Add the rules without asking.
 - `--dry-run`: Print the rules without changing any file.
 
@@ -377,9 +381,9 @@ kedvio rollback
 
 ### `kedvio uninstall`
 
-Removes the tools and their settings in each agent. It leaves entries added by `kedvio mcp connect`, so run `kedvio mcp disconnect --client <CLIENT>` for each one first. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command says which part and keeps what a second try needs.
+Removes the tools and their settings in each agent, and entries added by `kedvio mcp connect`. Content you edited, and hooks you moved or copied, are kept and named; an edited OpenCode optimizer plugin keeps running until you delete its file. A linked `CLAUDE.md` or `AGENTS.md` is edited at its target and the link stays. Removing a block leaves the rest of the file byte for byte. Instructions files without a Kedvio block are not touched. `*.kedvio-backup` files are kept and listed. In the data folder it deletes the files and folders that have Kedvio's own names. Folders such as `tools/rtk` and `runtimes/node` go with everything inside them. If there is anything else in the data folder, it stays, and so does the folder. If part of the clean-up fails, the command exits with an error that says which part, and keeps the program and its records, so you can run it again. For a damaged hook record, it names the hook to remove by hand first. A damaged `mcp connect` record is reported and its entry kept.
 
-- `--purge`: Also deletes the `kedvio` program that is running. Without it, Kedvio asks.
+- `--purge`: Also deletes the `kedvio` program that is running. Without it, Kedvio asks, or keeps the program if you passed `--yes`.
 - `--keep-cache`: Keeps the `cache` folder, and also recorded sizes, transcript counts, saved outputs, your Context7 key and the settings copies in `management/`.
 - `--dry-run`: Previews uninstallation steps without removing installed tools or client configuration.
 - `--yes`, `-y`: Skips confirmation prompts.

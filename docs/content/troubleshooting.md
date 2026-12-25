@@ -5,7 +5,7 @@ description: 'Find out what is wrong with a Kedvio setup and fix it.'
 slug: 'troubleshooting'
 ---
 
-Start with `doctor`. It only looks, and it lists the command that fixes each problem it finds:
+Start with `doctor`. It only looks. For each problem it finds, it gives the command that fixes it or says that it needs a manual fix:
 
 ```sh
 kedvio doctor
@@ -13,7 +13,7 @@ kedvio repair --dry-run
 kedvio repair
 ```
 
-`repair` leaves settings you changed yourself alone. **Issues** in the report need a fix. **Advisories** (`ℹ`) are things Kedvio couldn't confirm, and don't need a repair.
+`repair` leaves settings you changed yourself alone. **Issues** in the report need a fix. **Advisories** (`ℹ`) are things Kedvio couldn't confirm or that you changed, and don't need a repair.
 
 ## Command not found
 
@@ -34,6 +34,8 @@ In fish, run `fish_add_path ~/.local/bin`. Then open a new terminal window.
 
 For Ponytail, check the agent's own plugin list too.
 
+Kedvio writes to `~/.claude` and `~/.codex`, even if `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder. Only Ponytail follows those, because the agent installs it.
+
 ## An agent isn't detected
 
 `kedvio clients` lists the agents Kedvio can find and their versions. Check that the agent's command, `claude`, `codex` or `opencode`, runs in the same terminal.
@@ -42,7 +44,23 @@ For Ponytail, check the agent's own plugin list too.
 
 - `kedvio metrics status` shows whether recording is on. It's off until you enable it.
 - For MCP calls, `kedvio metrics tool-calls status` also shows whether Codex is waiting for you to approve the hook.
-- The Claude Code hooks for RTK and MarkItDown need `jq`. Without it they do nothing. Check with `command -v jq`.
+- For RTK and MarkItDown in Claude Code, check [their hooks](#a-claude-code-hook-is-missing-or-does-nothing).
+
+## A Claude Code hook is missing or does nothing
+
+`kedvio doctor` lists an RTK, MarkItDown or output optimization hook that is gone from Claude Code's settings. To put it back:
+
+```sh
+kedvio repair
+```
+
+`kedvio setup` also puts back the RTK and MarkItDown hooks when you choose those tools. Neither command changes a hook you edited.
+
+If you deleted the RTK or MarkItDown hook on purpose, `kedvio update` leaves it out. `doctor` still lists it, and `repair` or `setup` would add it again. To turn off output optimization, use `kedvio optimize disable --client claude`. It also works if the hook is already gone.
+
+If you edited the optimizer's hook, OpenCode plugin or Codex instructions, `doctor` lists it under Advisories and leaves it alone, and `optimize disable` stops with an error. Delete the edited part yourself, then run `disable` again.
+
+The RTK and MarkItDown hooks need `jq`, and do nothing without it. `doctor` tells you when it can't find `jq`. Claude Code may look in different folders than your terminal, so this is an advisory. Check with `command -v jq`.
 
 ## `kedvio is already running`
 
@@ -88,7 +106,7 @@ Codex and OpenCode can also have `AGENTS.md.kedvio-backup` next to their `AGENTS
 3. Run `kedvio doctor`, then start the agent.
 
 > [!CAUTION]
-> Don't replace the whole file if you can avoid it. That removes entries Kedvio added after the copy was made, and `kedvio optimize` and `kedvio uninstall` can then stop with an error because the file no longer matches Kedvio's records.
+> Don't replace the whole file if you can avoid it. That removes entries Kedvio added after the copy was made, and `kedvio optimize` can then stop with an error. `kedvio repair` puts missing entries back, except those from `kedvio mcp connect`.
 
 Copies can contain keys that were in your settings, so keep them private.
 
@@ -98,24 +116,27 @@ If the dashboard was killed instead of closed with `q`, run `reset`.
 
 ## Uninstall
 
-If you used `kedvio mcp connect`, disconnect each agent and editor first, because uninstalling doesn't:
-
-```sh
-kedvio mcp disconnect --client claude
-```
-
-Then uninstall:
-
 ```sh
 kedvio uninstall --dry-run
 kedvio uninstall
 ```
 
-If you uninstalled without disconnecting, delete the `kedvio` entry from the MCP settings of each agent or editor by hand. Installing Kedvio again doesn't help, because `disconnect` no longer recognizes the entry.
+Uninstalling removes the tools, their settings, entries added by `kedvio mcp connect`, and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs, your Context7 key and some copies of agent settings.
 
-Uninstalling removes the tools, their settings and Kedvio's files, including history and saved outputs. It asks first, then asks whether to delete the `kedvio` program too. Files Kedvio didn't create stay in its folder. Add `--keep-cache` to keep the cache, history, saved outputs, your Context7 key and some copies of agent settings.
+Anything Kedvio added that you've since edited stays, and Kedvio names it so you can remove it yourself. That includes hooks you moved or copied. An edited OpenCode output plugin keeps shortening output, and saving originals, until you delete its file.
 
-Two things stay either way: RTK's own history, which includes the arguments of the commands it ran, in `~/Library/Application Support/rtk`, and any `AGENTS.md.kedvio-backup` files. Delete them yourself if you don't want them.
+Removing Kedvio's block from `CLAUDE.md` or `AGENTS.md` leaves the rest of the file exactly as it was. If the file is a link, Kedvio edits the linked file and keeps the link. It doesn't touch a file that has no Kedvio block.
+
+Two things stay either way. Delete them yourself if you don't want them:
+
+- RTK's own history, in `~/Library/Application Support/rtk`. It includes the arguments of the commands it ran.
+- Copies of your files ending in `.kedvio-backup`. Kedvio lists them when it finishes.
+
+If something can't be removed, for example because a settings file isn't valid, Kedvio removes what it can, names the rest and keeps its records. Fix the problem and run `kedvio uninstall` again. It leaves alone what you've installed yourself since, with one exception: if the agent refused to remove Ponytail the first time and you then reinstalled it, Kedvio tries to remove it again.
+
+If one of Kedvio's hook records is damaged, the message says which hook to remove by hand first. If the record of an `mcp connect` entry is damaged, Kedvio says so, keeps the entry and names its file.
+
+Kedvio 0.5.4 and earlier left `mcp connect` entries behind. If you uninstalled one of those, delete the `kedvio` entry from each agent's or editor's MCP settings by hand.
 
 To uninstall and delete the program without being asked:
 

@@ -36,7 +36,6 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 ├── artifacts/           # Original outputs saved by the optimizer; can contain anything a command printed
 ├── logs/                # Logs
 │
-├── state.json           # Installed versions
 ├── lock                 # Stops two commands changing things at once
 ├── metrics.jsonl        # Recorded sizes, if recording is on
 ├── metrics.lock         # Lock for the record above

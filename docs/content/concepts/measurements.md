@@ -37,5 +37,3 @@ With [transcript reading](../reference/transcripts.md) on, `kedvio savings --cac
 ## Speed
 
 If you enable the output hook, it runs after every Bash command, so it has a speed limit in its release tests. On a warm Mac with fixed inputs, 95% of runs must finish within 10 ms when there is nothing to change and 50 ms when it has to save the original. Other machines and first runs can be slower.
-
-The [test records](https://github.com/chitrank2050/kedvio/blob/main/docs/evaluations/cli-gap-closure/acceptance.md) list the versions, inputs and results.

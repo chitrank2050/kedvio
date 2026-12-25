@@ -25,7 +25,7 @@ Ordinary Kedvio commands exit after use. Codebase Memory is separately selected 
 
 ## Documentation
 
-- [Quickstart](docs/content/getting-started/quickstart.mdx)
+- [Quickstart](README.md#quickstart)
 - [CLI reference](docs/content/reference/cli.md)
 - [Managed integrations](docs/content/addons/overview.md)
 - [Reviewed management commands](docs/content/reference/management.md)

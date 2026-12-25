@@ -13,10 +13,10 @@ An agent can read an outline first, then only the lines it needs. How much readi
 kedvio outline src/state/receipt.rs --types-only
 ```
 
-This is the result for a file in Kedvio's own repository:
+This was the result for a file in Kedvio's own repository in December 2026:
 
 ```text
-Outline for src/state/receipt.rs (129 lines, 4.7 KB, Rust):
+Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
 
   /// Configuration change kedvio applied to a single client.
   L013-L020: pub struct ClientChange
@@ -24,7 +24,7 @@ Outline for src/state/receipt.rs (129 lines, 4.7 KB, Rust):
   L024-L042: pub struct Receipt
 ```
 
-An agent that needs `Receipt` can now read lines 24 to 42 instead of all 129.
+An agent that needs `Receipt` can now read lines 24 to 42 instead of all 183.
 
 ## Choose what it lists
 

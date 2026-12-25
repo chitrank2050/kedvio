@@ -31,4 +31,6 @@ Kedvio uses `AGENTS.md` if it exists, then `CLAUDE.md`, and otherwise creates `A
 kedvio learn --target docs/agents.md --dry-run
 ```
 
+The file can be at most 1 MiB.
+
 Rules go inside a block marked as Kedvio's. The rest of the file isn't changed.

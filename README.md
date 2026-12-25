@@ -3,7 +3,7 @@
   <h1>Kedvio</h1>
   <p>Control what your coding agents read, and see what it costs in tokens.</p>
 
-[Quickstart](#quickstart) · [Documentation](docs/content/index.mdx) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
+[Quickstart](#quickstart) · [Guides](#choose-a-task) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) ![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-black) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
@@ -25,7 +25,9 @@ You need a Mac with Apple Silicon.
 curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
 ```
 
-The script checks the release's SHA-256 checksum and installs `kedvio` to `~/.local/bin`. Open a repository and try these on your own files. The first two only print a result; the third writes `context.xml`:
+The script checks the release's SHA-256 checksum and installs `kedvio` to `~/.local/bin`. If that folder isn't on your `PATH`, the script prints the line to add; add it and open a new terminal window.
+
+Open a repository and try these on your own files. The first two only print a result; the third writes `context.xml`:
 
 ```sh
 kedvio outline src/main.rs
@@ -42,7 +44,7 @@ kedvio plan
 kedvio setup
 ```
 
-The [quickstart](docs/content/getting-started/quickstart.mdx) covers presets, scripts and checking the result.
+Then restart your agent and run `kedvio doctor` to check the result. [Managed tools](docs/content/addons/overview.md) shows how to install just one, and the [command reference](docs/content/reference/cli.md#kedvio-setup) covers presets and scripts.
 
 ## Choose a task
 
@@ -70,7 +72,7 @@ Kedvio can tell you that a command's output went from 40 KB to 6 KB. It can't te
 - Kedvio isn't a proxy, on purpose. A proxy could shorten more, but it would see your whole conversation and your provider login. Kedvio only works on files and command output.
 - [Codebase Memory](docs/content/addons/codebase-memory.md), an optional third-party tool, does start its own background process. It is never installed unless you pick it or the `full` or `focused` preset.
 - Recording sizes, reading transcripts and shortening output are three separate switches. All are off to start with.
-- `kedvio uninstall` removes the tools and their settings, but leaves RTK's own command history. If you used `kedvio mcp connect`, run `kedvio mcp disconnect --client <client>` for each agent and editor first. [Uninstall](docs/content/troubleshooting.md#uninstall) has the details.
+- `kedvio uninstall` removes the tools and their settings, but leaves RTK's own command history. [Uninstall](docs/content/troubleshooting.md#uninstall) has the details.
 
 Read [storage and privacy](docs/content/concepts/storage-and-privacy.md) for exactly what is kept, and [SECURITY.md](SECURITY.md) to report a problem.
 

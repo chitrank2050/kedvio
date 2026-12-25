@@ -1,6 +1,6 @@
 # Architecture
 
-This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [documentation](docs/content/index.mdx).
+This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [guides](README.md#choose-a-task).
 
 ## Principles
 
@@ -66,15 +66,14 @@ MarkItDown and Serena each get their own Python environment, because their depen
 
 A receipt is how Kedvio tells its own settings from yours. `repair`, `update` and `uninstall` compare the live setting with the receipt before touching it. `doctor` sorts what it finds into:
 
-| Kind                | Meaning                                       | Does `repair` change it? |
-| :------------------ | :-------------------------------------------- | :----------------------- |
-| `healthy`           | Matches                                       | No                       |
-| `missing`           | A file or setting is gone                     | Yes                      |
-| `version_mismatch`  | A different version is installed              | Yes                      |
-| `checksum_mismatch` | The file is damaged                           | Yes                      |
-| `config_drift`      | The setting differs, and you didn't change it | Yes                      |
-| `user_modified`     | You changed the setting                       | No                       |
-| `unverified`        | Kedvio couldn't confirm that it works         | No                       |
+| Kind               | Meaning                                                       | Does `repair` change it? |
+| :----------------- | :------------------------------------------------------------ | :----------------------- |
+| `healthy`          | Matches                                                       | No                       |
+| `missing`          | A file or setting is gone                                     | Usually                  |
+| `version_mismatch` | An update didn't finish, or Ponytail's source isn't on record | No                       |
+| `config_drift`     | The setting differs, and you didn't change it                 | Usually                  |
+| `user_modified`    | You changed the setting                                       | No                       |
+| `unverified`       | Kedvio couldn't confirm that it works                         | No                       |
 
 ## Reviewed changes
 

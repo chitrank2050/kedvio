@@ -22,7 +22,7 @@ You need a Mac with Apple Silicon. Steps 1 and 2 change no agent settings, so yo
     kedvio --version
     ```
 
-    The script finds the latest release, checks its SHA-256 checksum and installs `kedvio` to `~/.local/bin`.
+    The script finds the latest release, checks its SHA-256 checksum and installs `kedvio` to `~/.local/bin`. If that folder isn't on your `PATH`, the script prints the line to add. Add it and open a new terminal window.
 
   </Step>
   <Step>
@@ -60,7 +60,7 @@ You need a Mac with Apple Silicon. Steps 1 and 2 change no agent settings, so yo
     kedvio doctor
     ```
 
-    `status` lists each tool and the agents it's on in. `doctor` looks for problems and prints the command that fixes each one.
+    `status` lists each tool and the agents it's on in. `doctor` looks for problems and prints the command that fixes each one, or says that it needs a manual fix.
 
   </Step>
 </Steps>
@@ -108,7 +108,7 @@ kedvio setup --tools context7,rtk --client opencode --yes --json
 </Accordion>
 
 <Accordion title="Can I choose the version or the folder?">
-  Yes. Set `KEDVIO_VERSION` to a release tag such as `v0.5.4`, or `KEDVIO_INSTALL_DIR` to another folder, before running
+  Yes. Set `KEDVIO_VERSION` to a release tag such as `v0.5.5`, or `KEDVIO_INSTALL_DIR` to another folder, before running
   the script. There is no Homebrew package.
 </Accordion>
 

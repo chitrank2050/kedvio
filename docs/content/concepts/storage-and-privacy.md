@@ -7,7 +7,7 @@ slug: 'concepts/storage-and-privacy'
 
 Kedvio has no telemetry. What it stores stays in `~/Library/Application Support/Kedvio` on your Mac, readable only by your user account. [Files and folders](../reference/directory-structure.md) lists each file.
 
-Four things are off until you turn them on, each separately. The one exception is the `focused` preset, which turns on recording.
+Four things are off until you turn them on, each separately. The one exception is the `focused` preset, which turns on recording and, if you set up Codex, the optimizer's instructions for it.
 
 | Feature             | Turn it on with                                                     | What it keeps                             |
 | :------------------ | :------------------------------------------------------------------ | :---------------------------------------- |
@@ -49,7 +49,8 @@ If an agent's sandbox blocks writes to Kedvio's folder, records go to a private 
 
 ## When the network is used
 
-- `setup`, `update` and `repair` download tools, Python and Node.
+- `setup` and `update` download tools, Python and Node. So does installing, updating or repairing a tool in the Mac app.
+- `repair` uses it only to put Ponytail back, through the agent.
 - `update --check` and `manage release` ask GitHub for the latest Kedvio release.
 - `mcp check context7 --online` sends one fixed public question to Context7.
 - Context7 sends each lookup to its own service. Other tools and your agents have their own network use, which Kedvio doesn't control.
