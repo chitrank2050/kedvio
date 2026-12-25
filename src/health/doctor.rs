@@ -238,7 +238,8 @@ pub fn diagnose(
             let version_dir = tool_dir.join("versions").join(&receipt.version);
             let current_symlink = tool_dir.join("current");
 
-            // Check version dir (except ponytail which is plugin-only)
+            // Check version dir (except ponytail which is plugin-only). Only an update can bring the
+            // files back, and until then repair has nothing to link `current` to.
             if tool_id != "ponytail" && !version_dir.exists() {
                 issues.push(DriftIssue::new(
                     tool_id,
@@ -248,7 +249,7 @@ pub fn diagnose(
                         "Tool version directory missing at {}",
                         version_dir.display()
                     ),
-                    true,
+                    false,
                 ));
                 tool_has_issues = true;
             }
@@ -273,7 +274,7 @@ pub fn diagnose(
                         "current_symlink",
                         DriftKind::Missing,
                         format!("Current symlink missing at {}", current_symlink.display()),
-                        true,
+                        version_dir.exists(),
                     ));
                     tool_has_issues = true;
                 } else if let Ok(target) = fs::read_link(&current_symlink) {
@@ -283,7 +284,7 @@ pub fn diagnose(
                             "current_symlink",
                             DriftKind::Missing,
                             "Current symlink points to non-existent target",
-                            true,
+                            version_dir.exists(),
                         ));
                         tool_has_issues = true;
                     }
