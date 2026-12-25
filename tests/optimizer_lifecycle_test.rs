@@ -881,3 +881,32 @@ fn uninstall_keeps_codex_guidance_with_a_missing_end_marker() {
         assert_eq!(fs::read_to_string(&path).unwrap(), edited);
     }
 }
+
+#[test]
+fn disabling_an_optimizer_that_is_already_gone_succeeds() {
+    for (client, file, _, _) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        let path = home.path().join(file);
+        let own = (client == "claude").then_some(
+            r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]}}"#,
+        );
+        match own {
+            Some(own) => fs::write(&path, own).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+
+        let (off, text) = kedvio_in(home.path(), &["optimize", "disable", "--client", client]);
+
+        assert!(off, "{client}: {text}");
+        let state = home.path().join("state");
+        assert!(!state.join("optimizer.enabled").exists(), "{client}");
+        assert_eq!(optimizer_issues(home.path()), [], "{client}");
+        if let Some(own) = own {
+            assert_eq!(fs::read_to_string(&path).unwrap(), own);
+        }
+        // It can be turned on again without a repair.
+        let (on, text) = kedvio_in(home.path(), &["optimize", "enable", "--client", client]);
+        assert!(on, "{client}: {text}");
+    }
+}
