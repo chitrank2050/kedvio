@@ -367,3 +367,37 @@ fn tool_calls_cannot_crowd_other_sources_out_of_the_ledger() {
             .all(|e| e.timestamp.as_str() >= "2026-12-04T00:00:05Z")
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_response_of_many_small_values_is_measured_in_little_memory() {
+    let (temp, paths, _home) = setup();
+    manage(&paths, MetricsCommand::Enable).unwrap();
+    let rows = vec![r#"{"a":1}"#; 500_000].join(",");
+    let payload = temp.path().join("payload.json");
+    std::fs::write(
+        &payload,
+        format!(
+            r#"{{"hook_event_name":"PostToolUse","tool_name":"mcp__a__b","tool_input":[{rows}],"tool_response":{{"rows":[{rows}]}}}}"#
+        ),
+    )
+    .unwrap();
+    let output = Command::new("/usr/bin/time")
+        .args(["-l", env!("CARGO_BIN_EXE_kedvio")])
+        .args(["tool-call-hook", "--client", "claude"])
+        .env("KEDVIO_ROOT", &paths.root)
+        .stdin(std::fs::File::open(&payload).unwrap())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let events = MetricsLedger::load(&paths.metrics).unwrap().events;
+    assert_eq!(events[0].input_bytes, rows.len() as u64 + 11);
+    let report = String::from_utf8(output.stderr).unwrap();
+    let peak: u64 = report
+        .lines()
+        .find(|line| line.contains("maximum resident set size"))
+        .and_then(|line| line.split_whitespace().next()?.parse().ok())
+        .unwrap();
+    let size = std::fs::metadata(&payload).unwrap().len();
+    assert!(peak < size * 8, "{peak} bytes for a payload of {size}");
+}

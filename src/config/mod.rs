@@ -12,7 +12,7 @@ pub mod toml;
 ///
 /// Existing symlinks are followed and existing target permissions are retained.
 /// New files are private on Unix. Failed writes leave the destination intact and
-/// remove the temporary file.
+/// remove the temporary file. Ones that a killed process left behind are removed a day later.
 ///
 /// # Errors
 /// Returns an I/O error if resolving, creating, syncing, or replacing the file fails.
@@ -45,6 +45,10 @@ fn atomic_write_before_rename(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
+    remove_abandoned(parent, |name| {
+        let (pid, sequence) = name.strip_prefix(".kedvio-write-")?.split_once('-')?;
+        is_number(sequence).then_some(pid)
+    });
     let (temporary, mut file) = loop {
         let temporary = parent.join(format!(
             ".kedvio-write-{}-{}",
@@ -81,6 +85,57 @@ fn atomic_write_before_rename(
         let _ = std::fs::remove_file(&temporary);
     }
     result
+}
+
+/// Removes temporary files in `dir` that a killed Kedvio left behind. `writer` returns the process
+/// id in the name of such a file, and `None` for any other. A file goes only when it is a day old
+/// and that process is gone, so one still being written stays. Failures are ignored: the files
+/// only take up room.
+pub(crate) fn remove_abandoned(dir: &std::path::Path, writer: impl Fn(&str) -> Option<&str>) {
+    const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let gone = name.to_str().and_then(&writer).is_some_and(process_is_gone);
+        // Doesn't follow a link, so a link is never a file here.
+        let old = gone
+            && entry.metadata().is_ok_and(|metadata| {
+                metadata.is_file()
+                    && metadata
+                        .modified()
+                        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > DAY))
+            });
+        if old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Whether `pid` is a plain process id that no process has now.
+fn process_is_gone(pid: &str) -> bool {
+    #[cfg(unix)]
+    {
+        is_number(pid)
+            && pid
+                .parse()
+                .ok()
+                .filter(|pid| *pid > 0)
+                .and_then(rustix::process::Pid::from_raw)
+                .is_some_and(|pid| {
+                    rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH)
+                })
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        false
+    }
 }
 
 #[cfg(test)]

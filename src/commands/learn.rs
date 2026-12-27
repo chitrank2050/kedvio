@@ -6,6 +6,7 @@
 
 mod project;
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -309,6 +310,33 @@ fn resolve_target_file(specified: Option<&str>) -> PathBuf {
     }
 }
 
+/// Reads the instruction file, or nothing when there is none yet. The project may be someone
+/// else's, so anything but a regular file of a sensible size is refused.
+fn read_instructions(target: &Path) -> Result<String, KedvioError> {
+    const LIMIT: u64 = 1024 * 1024;
+    if !target.exists() {
+        return Ok(String::new());
+    }
+    let metadata = std::fs::metadata(target)?;
+    if !metadata.is_file() {
+        return Err(KedvioError::Other(format!(
+            "'{}' is not a regular file",
+            target.display()
+        )));
+    }
+    if metadata.len() > LIMIT {
+        return Err(KedvioError::Other(format!(
+            "'{}' is larger than 1 MiB",
+            target.display()
+        )));
+    }
+    let mut content = String::new();
+    std::fs::File::open(target)?
+        .take(LIMIT)
+        .read_to_string(&mut content)?;
+    Ok(content)
+}
+
 /// Refuses an instruction file that is a link to somewhere outside its project.
 ///
 /// The link comes from the repository, and a write follows it.
@@ -473,11 +501,7 @@ pub fn run(
     // 3. Resolve target file and existing content
     let target_path = resolve_target_file(target);
     refuse_outside_link(&target_path)?;
-    let existing_content = if target_path.exists() {
-        std::fs::read_to_string(&target_path)?
-    } else {
-        String::new()
-    };
+    let existing_content = read_instructions(&target_path)?;
 
     // 4. Filter out rules already present
     let new_rules = filter_new_rules(candidate_rules, &existing_content, &commands);

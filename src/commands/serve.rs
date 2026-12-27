@@ -52,6 +52,7 @@ struct State {
     artifact_ids: Vec<String>,
     pool: worker::Pool,
     stop: CancellationToken,
+    active: transport::Active,
     permit: Arc<Semaphore>,
     verbose: bool,
 }
@@ -91,7 +92,11 @@ impl ServerHandler for Handler {
         let operation =
             worker::Operation::parse(&request.name, request.arguments.unwrap_or_default())
                 .map_err(|_| rmcp::ErrorData::invalid_params("invalid tool arguments", None))?;
-        let result = self.execute(operation, context.ct).await;
+        let id = serde_json::json!(context.id).to_string();
+        let cancellation = self.0.active.lock().await.get(&id).cloned();
+        let result = self
+            .execute(operation, cancellation.unwrap_or(context.ct))
+            .await;
         let result = match result {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
@@ -228,6 +233,7 @@ async fn run_inner(
     }
     let reserved = access::Reserved::new(&paths.artifacts, artifacts.as_ref())?;
     let stop = CancellationToken::new();
+    let active = transport::Active::default();
     let state = Arc::new(State {
         roots,
         artifacts,
@@ -235,10 +241,11 @@ async fn run_inner(
         artifact_ids: artifact_ids.to_vec(),
         pool: worker::Pool::default(),
         stop: stop.clone(),
+        active: active.clone(),
         permit: Arc::new(Semaphore::new(1)),
         verbose,
     });
-    let transport = transport::Bounded::new(stop.clone()).map_err(|_| Error::Transport)?;
+    let transport = transport::Bounded::new(stop.clone(), active).map_err(|_| Error::Transport)?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         .map_err(|_| Error::Unavailable)?;
     let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())

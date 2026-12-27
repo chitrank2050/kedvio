@@ -6,7 +6,7 @@ use rmcp::{
     transport::Transport,
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, io, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, io, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader},
     net::unix::pipe::{Receiver as PipeReader, Sender as PipeWriter},
@@ -16,11 +16,14 @@ use tokio_util::sync::CancellationToken;
 
 type Input = Box<dyn AsyncRead + Unpin + Send + Sync>;
 type Output = Box<dyn AsyncWrite + Unpin + Send + Sync>;
+/// Admitted requests by ID. A slot is freed only in `Transport::send`, once the handler has
+/// returned, so a cancelled request keeps counting until its worker is gone.
+pub(super) type Active = Arc<Mutex<BTreeMap<String, CancellationToken>>>;
 
 struct Reader {
     read: BufReader<Input>,
     write: Arc<Mutex<Output>>,
-    active: Arc<Mutex<BTreeSet<String>>>,
+    active: Active,
     partial: Vec<u8>,
     discarding: bool,
     phase: u8,
@@ -72,18 +75,17 @@ impl Reader {
 }
 pub(super) struct Bounded {
     write: Arc<Mutex<Output>>,
-    active: Arc<Mutex<BTreeSet<String>>>,
+    active: Active,
     stop: CancellationToken,
     incoming: tokio::sync::mpsc::Receiver<RxJsonRpcMessage<RoleServer>>,
 }
 impl Bounded {
-    pub fn new(stop: CancellationToken) -> Result<Self, io::Error> {
+    pub fn new(stop: CancellationToken, active: Active) -> Result<Self, io::Error> {
         // Node/libuv clients use Unix socket pairs for stdio; other launchers use
         // FIFOs. Both stay owned and nonblocking, without global stdio locks.
         let input = input(rustix::io::dup(std::io::stdin())?)?;
         let output = output(rustix::io::dup(std::io::stdout())?)?;
         let write = Arc::new(Mutex::new(output));
-        let active = Arc::new(Mutex::new(BTreeSet::new()));
         let (sender, incoming) = tokio::sync::mpsc::channel(8);
         let mut reader = Reader {
             read: BufReader::with_capacity(8192, input),
@@ -208,6 +210,16 @@ impl Reader {
                     continue;
                 }
             }
+            // The SDK never answers a request it saw cancelled, which would keep the slot for good.
+            // Cancel the work here instead and let its answer free the slot unsent.
+            if is_notification && method == "notifications/cancelled" {
+                if let Some(id) = value.pointer("/params/requestId") {
+                    if let Some(request) = self.active.lock().await.get(&id.to_string()) {
+                        request.cancel();
+                    }
+                }
+                continue;
+            }
             let parsed: RxJsonRpcMessage<RoleServer> = match serde_json::from_value(value.clone()) {
                 Ok(p) => p,
                 Err(_) => {
@@ -230,8 +242,8 @@ impl Reader {
             if !is_notification {
                 let key = id.to_string();
                 let mut active = self.active.lock().await;
-                if active.contains(&key) || active.len() >= 8 {
-                    let duplicate = active.contains(&key);
+                if active.contains_key(&key) || active.len() >= 8 {
+                    let duplicate = active.contains_key(&key);
                     drop(active);
                     if !self
                         .reject(
@@ -245,7 +257,7 @@ impl Reader {
                     }
                     continue;
                 }
-                active.insert(key);
+                active.insert(key, CancellationToken::new());
             }
             if method == "initialize" {
                 self.phase = 1;
@@ -276,7 +288,15 @@ impl Transport<RoleServer> for Bounded {
             // Keep the slot until the entire frame has been written, and prevent
             // an already-delivered response from racing its final slot release.
             let mut admitted = active.lock().await;
-            let result = write(writer, value, stop).await;
+            let cancelled = id
+                .as_ref()
+                .and_then(|id| admitted.get(id))
+                .is_some_and(CancellationToken::is_cancelled);
+            let result = if cancelled {
+                Ok(())
+            } else {
+                write(writer, value, stop).await
+            };
             if let Some(id) = id {
                 admitted.remove(&id);
             }

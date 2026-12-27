@@ -1,5 +1,6 @@
 //! Core domain modules for kedvio.
 
+pub(crate) mod bounded_output;
 pub mod error;
 pub mod paths;
 #[cfg(unix)]

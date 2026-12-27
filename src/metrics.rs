@@ -20,6 +20,10 @@ pub const MAX_METRIC_EVENTS: usize = 10_000;
 /// Most MCP tool-call events kept, so frequent tool calls cannot push other sources out.
 pub const MAX_TOOL_CALL_EVENTS: usize = 3_000;
 
+/// Events the file may hold past each cap before it is rewritten. Rewriting it for every event
+/// at the cap made a burst of hooks wait for the lock until some gave up. Reads never show them.
+const TRIM_SLACK: usize = 1_000;
+
 /// Drops the oldest MCP tool-call events beyond their own cap, then the oldest events beyond
 /// the ledger cap. Events must be in timestamp order. Returns whether anything was dropped.
 fn trim_events(events: &mut Vec<MetricEvent>) -> bool {
@@ -254,6 +258,7 @@ impl MetricsLedger {
     fn snapshot_locked(path: &Path, persist: bool) -> io::Result<Self> {
         let mut ledger = Self::read_single_file(path, false)?;
         let Some(pending) = pending_path(path, false)? else {
+            trim_events(&mut ledger.events);
             return Ok(ledger);
         };
         let mut skipped = ledger.skipped_lines;
@@ -307,6 +312,7 @@ impl MetricsLedger {
             skipped += staged.skipped_lines;
             ledger.merge_events(staged.events);
         }
+        trim_events(&mut ledger.events);
         ledger.skipped_lines = skipped;
         Ok(ledger)
     }
@@ -473,45 +479,52 @@ impl MetricsLedger {
         event.timestamp = normalize_timestamp(&event.timestamp)?;
         validate_event(&event)?;
         let _lock = acquire_metrics_lock(path)?;
-        let mut current = if path.exists() {
-            Self::load(path)?
-        } else {
+        Self::append_locked(path, &event, &self.extra)?;
+        *self = Self::load(path)?;
+        trim_events(&mut self.events);
+        Ok(())
+    }
+
+    /// Adds a checked event while the caller holds the metrics lock. `extra` goes into the
+    /// header of a new ledger.
+    fn append_locked(
+        path: &Path,
+        event: &MetricEvent,
+        extra: &serde_json::Map<String, serde_json::Value>,
+    ) -> io::Result<()> {
+        if append_to_healthy(path, event)? {
+            return Ok(());
+        }
+        // An empty file holds nothing to protect, so it starts over like a missing one.
+        let new = !path.exists() || std::fs::metadata(path)?.len() == 0;
+        let mut current = if new {
             Self {
-                extra: self.extra.clone(),
+                extra: extra.clone(),
                 ..Self::default()
             }
+        } else {
+            Self::load(path)?
         };
         validate_append_boundary(path)?;
         current.events.push(event.clone());
         if trim_events(&mut current.events) {
-            current.rewrite(path, path)?;
-        } else if !path.exists() {
-            current.save(path)?;
+            current.rewrite(path, path)
+        } else if new || is_legacy_envelope(&std::fs::read(path)?) {
+            current.save(path)
         } else {
-            let is_legacy = std::fs::read(path).is_ok_and(|content| is_legacy_envelope(&content));
-            if is_legacy {
-                current.save(path)?;
-            } else {
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)?;
-                let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
-                line.push(b'\n');
-                file.write_all(&line)?;
-                file.flush()?;
-            }
+            append_line(path, event)
         }
-        *self = current;
-        Ok(())
     }
 
     /// Loads, appends, and saves an event while holding the metrics lock.
     /// `lock_path` must equal `path.with_extension("lock")` so all mutations serialize.
     pub fn record(path: &Path, lock_path: &Path, event: MetricEvent) -> Result<(), io::Error> {
         validate_lock_path(path, lock_path)?;
-        let mut ledger = Self::default();
-        ledger.append(path, event)
+        let mut event = event;
+        event.timestamp = normalize_timestamp(&event.timestamp)?;
+        validate_event(&event)?;
+        let _lock = acquire_metrics_lock(path)?;
+        Self::append_locked(path, &event, &serde_json::Map::new())
     }
 
     /// Returns whether the user explicitly enabled local metrics recording.
@@ -572,35 +585,10 @@ impl MetricsLedger {
                 return Err(error);
             }
             let pending = pending_path(path, true)?.ok_or(error)?;
-            Self::default().append(&pending, event)?;
+            Self::record(&pending, &pending.with_extension("lock"), event)?;
             return Ok(true);
         }
-        let mut current = if path.exists() {
-            Self::load(path)?
-        } else {
-            Self::default()
-        };
-        validate_append_boundary(path)?;
-        current.events.push(event.clone());
-        if trim_events(&mut current.events) {
-            current.rewrite(path, path)?;
-        } else if !path.exists() {
-            current.save(path)?;
-        } else {
-            let is_legacy = std::fs::read(path).is_ok_and(|content| is_legacy_envelope(&content));
-            if is_legacy {
-                current.save(path)?;
-            } else {
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(path)?;
-                let mut line = serde_json::to_vec(&event).map_err(invalid_data)?;
-                line.push(b'\n');
-                file.write_all(&line)?;
-                file.flush()?;
-            }
-        }
+        Self::append_locked(path, &event, &serde_json::Map::new())?;
         Ok(true)
     }
 
@@ -749,6 +737,82 @@ fn parse_event(line: &[u8]) -> io::Result<MetricEvent> {
     Ok(event)
 }
 
+/// Appends to a ledger whose lines all look as written here, without parsing every event.
+/// Returns `false`, changing nothing, when the file is missing, damaged, from another version
+/// or due for trimming, which all need the whole ledger.
+fn append_to_healthy(path: &Path, event: &MetricEvent) -> io::Result<bool> {
+    let mut content = Vec::new();
+    match std::fs::File::open(path) {
+        Ok(file) => file
+            .take(MAX_METRICS_BYTES as u64 + 1)
+            .read_to_end(&mut content)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if content.len() > MAX_METRICS_BYTES {
+        return Ok(false);
+    }
+    let Some(content) = content.strip_suffix(b"\n") else {
+        return Ok(false);
+    };
+    let mut lines = content.split(|&byte| byte == b'\n');
+    if !lines.next().is_some_and(|first| {
+        serde_json::from_slice::<HeaderLine>(first)
+            .is_ok_and(|line| line.header.schema_version <= METRICS_SCHEMA_VERSION)
+    }) {
+        return Ok(false);
+    }
+    let is_call = event.source == tool_calls::SOURCE;
+    let (mut events, mut calls) = (0, 0);
+    let mut last = None;
+    for line in lines {
+        if !line.starts_with(b"{\"timestamp\":\"") || !line.ends_with(b"}") {
+            return Ok(false);
+        }
+        events += 1;
+        let source = b"\"source\":\"mcp\"";
+        calls += usize::from(is_call && line.windows(source.len()).any(|part| part == source));
+        last = Some(line);
+    }
+    if last.is_some_and(|line| parse_event(line).is_err())
+        || events >= MAX_METRIC_EVENTS + TRIM_SLACK
+        || calls >= MAX_TOOL_CALL_EVENTS + TRIM_SLACK
+    {
+        return Ok(false);
+    }
+    append_line(path, event)?;
+    Ok(true)
+}
+
+/// Appends one event. A write cut short, as by a full disk, is taken back: the unfinished line
+/// would block every later event.
+fn append_line(path: &Path, event: &MetricEvent) -> io::Result<()> {
+    let mut line = serde_json::to_vec(event).map_err(invalid_data)?;
+    line.push(b'\n');
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .append(true)
+        .open(path)?;
+    let before = file.metadata()?.len();
+    let result = file.write_all(&line);
+    if result.is_err() {
+        take_back(&mut file, before, &line)?;
+    }
+    result
+}
+
+/// Removes an unfinished `line` that starts at `before`, unless anything else follows there.
+fn take_back(file: &mut std::fs::File, before: u64, line: &[u8]) -> io::Result<()> {
+    use std::io::{Seek, SeekFrom};
+    let mut added = Vec::new();
+    file.seek(SeekFrom::Start(before))?;
+    file.read_to_end(&mut added)?;
+    if !added.is_empty() && line.starts_with(&added) {
+        file.set_len(before)?;
+    }
+    Ok(())
+}
+
 /// Whether `content` is the single JSON object written before the ledger became JSON lines.
 fn is_legacy_envelope(content: &[u8]) -> bool {
     let content = content.trim_ascii_start();
@@ -879,6 +943,9 @@ fn validate_append_boundary(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
+    if content.is_empty() {
+        return Ok(());
+    }
     if is_legacy_envelope(&content) && serde_json::from_slice::<serde_json::Value>(&content).is_ok()
     {
         return Ok(());
@@ -951,6 +1018,32 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_our_own_unfinished_line_is_taken_back() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metrics.jsonl");
+        let ours = b"{\"timestamp\":\"now\"}\n";
+        for (added, kept) in [
+            (&ours[..9], ""),
+            (&ours[..0], ""),
+            (
+                b"{\"timestamp\":\"other\"}\n",
+                "{\"timestamp\":\"other\"}\n",
+            ),
+            (b"{\"timestamp\"{\"other", "{\"timestamp\"{\"other"),
+        ] {
+            std::fs::write(&path, [b"kept\n", added].concat()).unwrap();
+            let mut file = std::fs::OpenOptions::new()
+                .read(true)
+                .append(true)
+                .open(&path)
+                .unwrap();
+            take_back(&mut file, 5, ours).unwrap();
+            let left = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(left, format!("kept\n{kept}"));
+        }
+    }
 
     #[test]
     fn staged_events_that_recording_would_refuse_never_reach_the_ledger() {

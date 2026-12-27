@@ -577,3 +577,42 @@ fn learn_writes_only_the_rules_it_showed() {
         assert!(shown.contains(line), "not shown before writing: {line}");
     }
 }
+
+#[test]
+fn an_instruction_file_that_is_a_pipe_or_huge_is_refused() {
+    let project = repository(&[]);
+    let target = project.path().join("AGENTS.md");
+    for (problem, expected) in [
+        ("pipe", "not a regular file"),
+        ("huge", "larger than 1 MiB"),
+    ] {
+        let _ = fs::remove_file(&target);
+        if problem == "pipe" {
+            let made = Command::new("mkfifo").arg(&target).status().unwrap();
+            assert!(made.success());
+        } else {
+            fs::write(&target, "x\n".repeat(1024 * 1024)).unwrap();
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["learn", "--dry-run"])
+            .current_dir(project.path())
+            .env("KEDVIO_ROOT", project.path().join("state"))
+            .env("HOME", project.path())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let started = std::time::Instant::now();
+        while child.try_wait().unwrap().is_none() {
+            if started.elapsed() > std::time::Duration::from_secs(10) {
+                child.kill().unwrap();
+                panic!("learn never came back from a {problem}");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(expected), "{error}");
+    }
+}
