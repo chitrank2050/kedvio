@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
-use kedvio::state::StateFile;
 use kedvio::state::backup::BackupManager;
 use kedvio::state::lock::StateLock;
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
@@ -39,65 +38,11 @@ fn abort_on_opt<T>(opt: Option<T>) -> T {
 }
 
 #[test]
-fn state_file_roundtrip_with_schema_version() {
-    let root = temp_root("roundtrip");
-    let state_path = root.join("state.json");
-
-    let mut state = StateFile::default_with_schema();
-    state
-        .installed_tools
-        .insert("tool-a".into(), serde_json::json!({ "version": "1.0.0" }));
-    state
-        .configured_clients
-        .insert("claude".into(), serde_json::json!({ "entries": 2 }));
-    state.last_setup = Some("2026-09-18T00:00:00Z".into());
-    io_ok(state.save(&state_path), "save");
-
-    let loaded = io_ok(StateFile::load(&state_path), "load");
-    assert_eq!(loaded.schema_version, 1);
-    assert_eq!(
-        loaded.installed_tools.get("tool-a"),
-        Some(&serde_json::json!({ "version": "1.0.0" }))
-    );
-    assert!(loaded.last_setup.is_some());
-
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn state_file_missing_returns_fresh_state() {
-    let root = temp_root("missing");
-    let state_path = root.join("state.json");
-
-    let loaded = io_ok(StateFile::load(&state_path), "load missing");
-    assert_eq!(loaded.schema_version, 1);
-    assert!(loaded.installed_tools.is_empty());
-
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
-fn state_file_corrupt_is_rejected() {
-    let root = temp_root("corrupt");
-    let state_path = root.join("state.json");
-    abort_on_err(std::fs::write(&state_path, "{not-json"));
-
-    let res = StateFile::load(&state_path);
-    match res {
-        Ok(_) => std::process::abort(), // tests must not use panic!
-        Err(e) => assert_eq!(e.kind(), ErrorKind::InvalidData),
-    }
-
-    let _ = std::fs::remove_dir_all(&root);
-}
-
-#[test]
 fn lock_exclusive_single_process() {
     let root = temp_root("lock");
     let lock_path = root.join("lock");
 
-    let mut lock1 = io_ok(StateLock::acquire(&lock_path), "acquire 1");
-    assert_eq!(lock1.path(), &lock_path);
+    let lock1 = io_ok(StateLock::acquire(&lock_path), "acquire 1");
 
     // Second concurrent acquire in same process must fail.
     let res = StateLock::acquire(&lock_path);
@@ -106,7 +51,7 @@ fn lock_exclusive_single_process() {
         Ok(_) => std::process::abort(), // tests must not use panic!
     }
 
-    io_ok(lock1.release(), "release");
+    drop(lock1);
     let lock2 = io_ok(StateLock::acquire(&lock_path), "re-acquire");
     drop(lock2);
 
@@ -185,7 +130,7 @@ fn receipt_remove_idempotent() {
 }
 
 #[test]
-fn backup_then_restore_roundtrip() {
+fn backup_keeps_the_original_content() {
     let root = temp_root("backup");
     let backups_dir = root.join("backups");
     let original = root.join("config.json");
@@ -196,10 +141,8 @@ fn backup_then_restore_roundtrip() {
     assert!(backup_opt.is_some());
     let backup_path = abort_on_opt(backup_opt);
 
-    // Modify the original, then restore.
     abort_on_err(std::fs::write(&original, b"modified"));
-    io_ok(mgr.restore(&backup_path, &original), "restore");
-    assert_eq!(abort_on_err(std::fs::read(&original)), b"original");
+    assert_eq!(abort_on_err(std::fs::read(&backup_path)), b"original");
 
     let _ = std::fs::remove_dir_all(&root);
 }

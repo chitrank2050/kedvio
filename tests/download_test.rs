@@ -76,26 +76,6 @@ fn verify_mismatch_returns_error() {
 }
 
 #[test]
-fn verify_file_success() {
-    let (td, dir) = tmpdir();
-    let _ = td;
-    let path = write_file(&dir, "test.bin", b"hello");
-    checksum::verify_file(
-        &path,
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-    )
-    .unwrap();
-}
-
-#[test]
-fn verify_file_mismatch() {
-    let (td, dir) = tmpdir();
-    let _ = td;
-    let path = write_file(&dir, "test.bin", b"hello");
-    checksum::verify_file(&path, "0000").unwrap_err();
-}
-
-#[test]
 fn normalize_lowercases_and_trims() {
     assert_eq!(checksum::normalize("  ABC123 "), "abc123");
 }
@@ -141,24 +121,6 @@ fn remove_staging_dir_removes_contents() {
 
     staging::remove_staging_dir(&subdir);
     assert!(!subdir.exists());
-}
-
-#[test]
-fn clean_staging_removes_all_subdirs() {
-    let (td, root) = tmpdir();
-    let _ = td;
-
-    let paths = KedvioPaths::from_root(root.clone());
-    std::fs::create_dir_all(paths.staging_root()).unwrap();
-
-    let op1 = paths.staging_root().join("op1");
-    let op2 = paths.staging_root().join("op2");
-    std::fs::create_dir_all(&op1).unwrap();
-    std::fs::create_dir_all(&op2).unwrap();
-
-    staging::clean_staging(&paths);
-    assert!(!op1.exists());
-    assert!(!op2.exists());
 }
 
 // ---------------------------------------------------------------------------

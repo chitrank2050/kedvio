@@ -10,9 +10,8 @@
 use std::fs;
 use std::path::Path;
 
-use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
-};
+use kedvio::clients::editors::{EditorAdapter, EditorKind};
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use kedvio::core::paths::KedvioPaths;
 use kedvio::integrations::CodebaseMemoryIntegration;
 use kedvio::state::receipt::Receipt;
@@ -47,7 +46,7 @@ fn setup_client_adapters(
     paths: &KedvioPaths,
 ) -> (
     ClaudeCodeAdapter,
-    ClaudeDesktopAdapter,
+    EditorAdapter,
     CodexAdapter,
     OpenCodeAdapter,
 ) {
@@ -62,7 +61,11 @@ fn setup_client_adapters(
     fs::create_dir_all(&opencode_home).unwrap();
 
     let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let desktop = EditorAdapter::new(
+        desktop_home,
+        paths.receipts.clone(),
+        EditorKind::ClaudeDesktop,
+    );
     let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
 

@@ -369,55 +369,6 @@ impl Context7Integration {
 
         Ok("Context7 local runtime and script are present; MCP/documentation access not checked (run kedvio mcp check context7 --client codex --online)".into())
     }
-
-    /// Updates Context7 to a new version: installs new package in parallel, verifies health,
-    /// and atomically swaps the `current` symlink.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if installation or verification fails.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        super::check_switched_off_records(adapters, CONTEXT7_TOOL_ID)?;
-        let new_integration =
-            Self::with_version(self.paths.clone(), self.node_runtime.clone(), new_version)
-                .with_switched_off(SwitchedOff::Keep);
-
-        let new_version_dir = new_integration.version_dir();
-        fs::create_dir_all(&new_version_dir)?;
-
-        info!(
-            new_version = %new_version,
-            "Installing new Context7 version via npm"
-        );
-        self.node_runtime
-            .npm_install(&self.package, new_version, &new_version_dir)?;
-
-        // Atomically swap the `current` symlink to the new version
-        create_atomic_symlink(&new_version_dir, &self.current_symlink())?;
-
-        // Verify the new version is functional
-        new_integration.health_check()?;
-
-        // Update receipts and client configurations
-        let new_receipt = new_integration.install(adapters).await?;
-
-        // Clean up old receipt file if different version
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, CONTEXT7_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Context7 updated successfully"
-        );
-
-        Ok(new_receipt)
-    }
 }
 
 /// Atomically creates or replaces a symlink pointing `link` to `target`.

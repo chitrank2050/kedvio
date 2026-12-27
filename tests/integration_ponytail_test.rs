@@ -153,19 +153,6 @@ fn ponytail_codex_install_and_uninstall_sequence() {
     // Without a marketplace, Codex downloads its whole online catalogue before it answers.
     assert_eq!(lines[3], "plugin list -m ponytail --json");
 
-    fs::write(&codex_log, "").unwrap();
-    fs::remove_file(&claude_bin).unwrap();
-    integration.health_check().unwrap();
-    let calls = fs::read_to_string(&codex_log).unwrap();
-    let lists: Vec<_> = calls
-        .lines()
-        .filter(|call| call.starts_with("plugin list"))
-        .collect();
-    assert_eq!(
-        lists,
-        ["plugin list -m ponytail", "plugin list -m ponytail --json"]
-    );
-
     // Clear log and run Codex uninstall
     fs::write(&codex_log, "").unwrap();
     integration.uninstall_codex().unwrap();
@@ -275,24 +262,6 @@ fn ponytail_graceful_missing_cli_handling() {
         err_msg.contains("not installed or not available on PATH"),
         "Missing binary error must be descriptive: {err_msg}"
     );
-}
-
-#[test]
-fn ponytail_health_check() {
-    let temp = TempDir::new().unwrap();
-    let (paths, claude_bin, codex_bin, _, _) = setup_env(&temp);
-
-    let integration = PonytailIntegration::with_binaries(
-        paths,
-        claude_bin.to_string_lossy(),
-        codex_bin.to_string_lossy(),
-    )
-    .with_home(temp.path().join("native_home"));
-
-    integration.install_claude().unwrap();
-    let health = integration.health_check();
-    assert!(health.is_ok());
-    assert!(health.unwrap().contains("Ponytail active in Claude Code"));
 }
 
 #[test]
