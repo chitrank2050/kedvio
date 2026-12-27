@@ -212,7 +212,7 @@ impl ShellManager {
 
         let new_content = remove_from_block(content, path_substr);
         if new_content != content {
-            fs::write(target, new_content)?;
+            crate::config::atomic_write(target, new_content.as_bytes())?;
         }
 
         Ok(())

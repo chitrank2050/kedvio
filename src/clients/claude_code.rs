@@ -93,11 +93,8 @@ impl ClaudeCodeAdapter {
 
     fn save_receipt(&self, name: &str, entry: &McpEntry) -> Result<(), KedvioError> {
         let path = self.receipt_path(name);
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
         let text = serde_json::to_string(entry)?;
-        std::fs::write(&path, text)?;
+        crate::config::atomic_write(&path, text.as_bytes())?;
         Ok(())
     }
 
@@ -342,15 +339,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        let existing = std::fs::read_to_string(&path).unwrap_or_default();
-        let content = super::instructions::insert_or_update_managed_instructions(&existing, body);
-
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(&path, content)?;
-        Ok(())
+        super::instructions::write_managed_file(&self.instructions_path(), body)
     }
 
     fn read_managed_instructions(&self) -> Option<String> {
@@ -359,18 +348,7 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        if !path.exists() {
-            return Ok(());
-        }
-        let content = std::fs::read_to_string(&path)?;
-        let stripped = super::instructions::strip_managed_block(&content);
-        if stripped.trim().is_empty() {
-            std::fs::remove_file(&path)?;
-        } else {
-            std::fs::write(&path, stripped)?;
-        }
-        Ok(())
+        super::instructions::remove_managed_file(&self.instructions_path())
     }
 }
 
