@@ -916,32 +916,54 @@ impl PonytailIntegration {
     /// Returns [`KedvioError`] if client CLI uninstallation fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
         // Without a receipt, a Ponytail the client has is the user's own.
-        let Ok(receipt) = Receipt::load(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version)
-        else {
+        let recorded = Receipt::all(&self.paths.receipts, PONYTAIL_TOOL_ID);
+        if recorded.is_empty() {
             info!("Ponytail was not installed by Kedvio, leaving it");
             return Ok(());
-        };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Plugin) {
-                let id = adapter.id();
-                if receipt.clients.contains_key(id) {
-                    match id {
-                        "claude" | "claude_code" => {
-                            info!("Uninstalling Ponytail for Claude Code");
-                            let _ = self.uninstall_claude();
-                        }
-                        "codex" => {
-                            info!("Uninstalling Ponytail for Codex");
-                            let _ = self.uninstall_codex();
-                        }
-                        _ => {}
-                    }
-                }
-            }
         }
+        let damaged = recorded.iter().any(Option::is_none);
+        let kept = std::cell::Cell::new(false);
 
-        let _ = Receipt::remove(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version);
+        super::remove_all(adapters.iter().map(|adapter| {
+            let id = adapter.id();
+            let ours = recorded
+                .iter()
+                .flatten()
+                .any(|receipt| receipt.has_client(id));
+            if !adapter.capabilities().contains(&Capability::Plugin) || !(ours || damaged) {
+                return Ok(());
+            }
+            // The client's own files show below whether its command worked.
+            let command = if id == "codex" { "remove" } else { "uninstall" };
+            if ours {
+                info!(client = id, "Uninstalling Ponytail");
+                let _ = match id {
+                    "codex" => self.uninstall_codex(),
+                    _ => self.uninstall_claude(),
+                };
+            }
+            if adapter.plugin_state(&self.plugin_ref)? != crate::clients::PluginState::Missing {
+                kept.set(true);
+                let why = if ours {
+                    "could not be removed"
+                } else {
+                    "can't be checked, because Kedvio's record of it is damaged"
+                };
+                println!(
+                    "{}: the Ponytail plugin {why}, so it was kept. Remove it with `{id} plugin {command} {}`.",
+                    adapter.name(),
+                    self.plugin_ref
+                );
+            } else {
+                Receipt::forget_client(&self.paths.receipts, PONYTAIL_TOOL_ID, id)?;
+            }
+            Ok(())
+        }))?;
+
+        // If something was kept, a retry needs the receipt to name that again.
+        if !kept.get() {
+            let _ = Receipt::remove(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version);
+        }
 
         info!(
             tool = PONYTAIL_TOOL_ID,
@@ -950,36 +972,6 @@ impl PonytailIntegration {
         );
 
         Ok(())
-    }
-
-    /// Verifies that Ponytail is responsive by checking client plugin listings.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if the health check query fails.
-    pub fn health_check(&self) -> Result<String, KedvioError> {
-        // Try Claude Code plugin listing first
-        if let Ok(output) = self.run_cli_cmd(&self.claude_bin, &["plugin", "list"]) {
-            if output.contains("ponytail") && self.pinned_checkout("claude")?.is_some() {
-                self.verify_installed_plugin("claude")?;
-                return Ok(format!("Ponytail active in Claude Code: {output}"));
-            }
-        }
-
-        // Try Codex plugin listing
-        if let Ok(output) = self.run_cli_cmd(
-            &self.codex_bin,
-            &["plugin", "list", "-m", &self.marketplace_name],
-        ) {
-            if output.contains("ponytail") && self.pinned_checkout("codex")?.is_some() {
-                self.verify_installed_plugin("codex")?;
-                return Ok(format!("Ponytail active in Codex: {output}"));
-            }
-        }
-
-        Err(KedvioError::Other(
-            "No approved pinned Ponytail registration was verified".into(),
-        ))
     }
 }
 

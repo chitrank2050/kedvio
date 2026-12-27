@@ -49,6 +49,7 @@ pub struct RtkIntegration {
     version: String,
     url: String,
     sha256: String,
+    switched_off: super::SwitchedOff,
 }
 
 impl RtkIntegration {
@@ -60,6 +61,7 @@ impl RtkIntegration {
             version: DEFAULT_RTK_VERSION.to_string(),
             url: DEFAULT_DOWNLOAD_URL.to_string(),
             sha256: DEFAULT_SHA256.to_string(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -77,6 +79,7 @@ impl RtkIntegration {
             version: version.into(),
             url: url.into(),
             sha256: sha256.into(),
+            switched_off: super::SwitchedOff::default(),
         }
     }
 
@@ -103,6 +106,12 @@ impl RtkIntegration {
     /// Returns the path to the installed `rtk` binary via `current`.
     pub fn binary_path(&self) -> PathBuf {
         self.current_symlink().join(DEFAULT_BINARY_NAME)
+    }
+
+    /// Chooses what happens for clients where the user removed this tool's hook.
+    pub fn with_switched_off(mut self, switched_off: super::SwitchedOff) -> Self {
+        self.switched_off = switched_off;
+        self
     }
 
     /// Returns the hooks directory (`tools/rtk/hooks`).
@@ -344,11 +353,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
     }
 
-    /// Retains API compatibility without changing user-owned RTK configuration.
-    ///
-    /// RTK defaults and explicit user settings are preserved; automatic tuning is disabled.
-    pub fn tune_rtk_config() {}
-
     /// Returns the markdown text for managed instructions in `AGENTS.md`.
     pub fn managed_instructions(&self) -> &'static str {
         "When running verbose CLI commands (such as `cargo test`, `npm test`, `git status`, \
@@ -381,17 +385,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
     /// Every readable RTK receipt: this version's first, then the others from newest to oldest.
     fn recorded_receipts(&self) -> Vec<Receipt> {
-        let Ok(entries) = fs::read_dir(&self.paths.receipts) else {
-            return Vec::new();
-        };
-        let mut receipts: Vec<Receipt> = entries
+        let mut receipts: Vec<Receipt> = Receipt::all(&self.paths.receipts, RTK_TOOL_ID)
+            .into_iter()
             .flatten()
-            .filter(|entry| {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                name.starts_with("rtk-") && name.ends_with(".json")
-            })
-            .filter_map(|entry| serde_json::from_slice(&fs::read(entry.path()).ok()?).ok())
             .filter(|receipt: &Receipt| {
                 receipt.tool == RTK_TOOL_ID && receipt.schema_version == RECEIPT_SCHEMA_VERSION
             })
@@ -403,6 +399,21 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             ))
         });
         receipts
+    }
+
+    /// Whether RTK's own file for `client` came from Kedvio, as far as the receipts can tell: one
+    /// says so, or one is damaged.
+    fn may_own_client_file(&self, client: &str, receipts: &[Receipt]) -> bool {
+        Receipt::all(&self.paths.receipts, RTK_TOOL_ID)
+            .iter()
+            .any(Option::is_none)
+            || receipts.iter().any(|receipt| {
+                receipt.clients.get(client).is_some_and(|change| {
+                    ["codex_guidance", "opencode_plugin"]
+                        .iter()
+                        .any(|key| change.entry_content.get(key).is_some())
+                })
+            })
     }
 
     /// The latest ownership record stored under `key` for `client` by any retained version, so
@@ -597,14 +608,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         let text = previous.as_deref().unwrap_or_default();
         let added = !text.lines().any(|line| line.trim() == include);
         if added {
-            let separator = match text {
-                "" => "",
-                text if text.ends_with('\n') => "\n",
-                _ => "\n\n",
-            };
             if let Err(error) = crate::clients::context7_guidance::write_verified(
                 agents,
-                &format!("{text}{separator}{include}\n"),
+                &crate::clients::instructions::append(text, &include),
                 previous.as_deref(),
                 &agents.with_extension("md.kedvio-backup"),
             ) {
@@ -716,7 +722,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             let caps = adapter.capabilities();
             if caps.contains(&Capability::Hook) {
                 info!(client = adapter.id(), "Installing RTK PreToolUse hook");
-                adapter.install_hook(&hook_spec)?;
+                self.switched_off.install_hook(*adapter, &hook_spec)?;
 
                 let entry_value = serde_json::to_value(&hook_spec)
                     .map_err(|e| KedvioError::Other(e.to_string()))?;
@@ -840,8 +846,13 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             return Ok(());
         };
         let rtk_md = codex.join("RTK.md");
+        if rtk_md.is_symlink() {
+            return Ok(());
+        }
         let current = crate::clients::context7_guidance::read(&rtk_md)?;
-        if current.as_deref() != owned.get("content").and_then(serde_json::Value::as_str) {
+        if current.is_some()
+            && current.as_deref() != owned.get("content").and_then(serde_json::Value::as_str)
+        {
             return Ok(());
         }
         if owned
@@ -851,20 +862,31 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         {
             let expected = format!("@{}", rtk_md.display());
             if owned.get("include").and_then(serde_json::Value::as_str) == Some(expected.as_str()) {
+                let backup = agents.with_extension("md.kedvio-backup");
+                let agents = crate::clients::context7_guidance::resolved(&agents);
                 let previous = crate::clients::context7_guidance::read(&agents)?;
-                if let Some(text) = previous.as_deref() {
+                if let Some(text) = previous.as_deref()
+                    && text.contains(&expected)
+                {
+                    // An edited line still includes the file, so both stay.
                     if !text.lines().any(|line| line.trim() == expected) {
                         return Ok(());
                     }
-                    let updated: String = text
-                        .split_inclusive('\n')
-                        .filter(|line| line.trim() != expected)
-                        .collect();
+                    let mut updated = text.to_string();
+                    let mut end = text.len();
+                    for line in text.split_inclusive('\n').rev() {
+                        let start = end - line.len();
+                        if line.trim() == expected {
+                            let stop = start + line.trim_end().len();
+                            updated = crate::clients::instructions::cut(&updated, start, stop);
+                        }
+                        end = start;
+                    }
                     crate::clients::context7_guidance::write_verified(
                         &agents,
                         &updated,
                         Some(text),
-                        &agents.with_extension("md.kedvio-backup"),
+                        &backup,
                     )?;
                 }
             }
@@ -902,6 +924,9 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             return Ok(());
         };
         let plugin = config.join("plugins/rtk.ts");
+        if plugin.is_symlink() {
+            return Ok(());
+        }
         let Some(current) = crate::clients::context7_guidance::read(&plugin)? else {
             return Ok(());
         };
@@ -935,39 +960,40 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         // Every retained receipt counts: the installed version may predate the pinned one, and
         // clients may have been set up by different versions.
         let receipts = self.recorded_receipts();
-        if !receipts.is_empty() {
-            for adapter in adapters {
-                for change in receipts
-                    .iter()
-                    .filter_map(|receipt| receipt.clients.get(adapter.id()))
+        let kept = std::cell::Cell::new(false);
+        super::remove_all(adapters.iter().map(|adapter| {
+            let changes = receipts
+                .iter()
+                .filter_map(|receipt| receipt.clients.get(adapter.id()));
+            super::remove_all(
+                [
+                    super::remove_hook(*adapter, &hook_spec),
+                    super::remove_instructions(*adapter, RTK_TOOL_ID, self.managed_instructions()),
+                ]
+                .into_iter()
+                .chain(changes.map(|change| {
+                    Self::remove_owned_codex_guidance(*adapter, change)?;
+                    Self::remove_owned_opencode_plugin(*adapter, change)
+                })),
+            )?;
+            // Still there: edited, linked by the user, or its record is damaged.
+            if let Some(file) = Self::client_file(*adapter)
+                && file.exists()
+                && self.may_own_client_file(adapter.id(), &receipts)
+            {
+                kept.set(true);
+                crate::clients::context7_guidance::kept("RTK file", &file);
+                if let Some(instructions) = super::instructions_file(*adapter)
+                    && fs::read_to_string(&instructions)
+                        .is_ok_and(|text| text.contains(&format!("@{}", file.display())))
                 {
-                    match change.entry_type.as_str() {
-                        "hook" => {
-                            info!(client = adapter.id(), "Removing RTK hook");
-                            let _ = adapter.remove_hook(&hook_spec);
-                        }
-                        "instructions" => {
-                            info!(client = adapter.id(), "Removing RTK managed instructions");
-                            let _ = adapter
-                                .remove_tool_instructions("rtk", self.managed_instructions());
-
-                            Self::remove_owned_codex_guidance(*adapter, change)?;
-                            Self::remove_owned_opencode_plugin(*adapter, change)?;
-                        }
-                        _ => {}
-                    }
+                    eprintln!("{} still includes it.", instructions.display());
                 }
+            } else {
+                Receipt::forget_client(&self.paths.receipts, RTK_TOOL_ID, adapter.id())?;
             }
-        } else {
-            for adapter in adapters {
-                let caps = adapter.capabilities();
-                if caps.contains(&Capability::Hook) {
-                    let _ = adapter.remove_hook(&hook_spec);
-                } else if caps.contains(&Capability::Instructions) {
-                    let _ = adapter.remove_tool_instructions("rtk", self.managed_instructions());
-                }
-            }
-        }
+            Ok(())
+        }))?;
 
         // Remove from shell profile PATH
         let _ = self
@@ -993,8 +1019,10 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             let _ = fs::remove_dir_all(self.tool_dir());
         }
 
-        // Remove receipt
-        let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        // Remove receipt. If something was kept, a retry needs it to name that again.
+        if !kept.get() {
+            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
+        }
 
         info!(
             tool = RTK_TOOL_ID,
@@ -1070,75 +1098,6 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             }
         }
     }
-
-    /// Updates RTK to a new version: extracts new version, switches symlink, updates hook script,
-    /// verifies smoke test, and records new receipt.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        new_url: &str,
-        new_sha256: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        let new_integration = Self::with_archive(
-            self.paths.clone(),
-            self.shell_manager.clone(),
-            new_version,
-            new_url,
-            new_sha256,
-        );
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Updating RTK"
-        );
-        let archive_path = download::download_and_verify(
-            &new_integration.url,
-            &new_integration.sha256,
-            &self.paths,
-        )
-        .await?;
-
-        let new_receipt = new_integration.install_from_archive(&archive_path, adapters)?;
-
-        // Remove old receipt if version changed
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "RTK updated successfully"
-        );
-
-        Ok(new_receipt)
-    }
-
-    /// Updates RTK directly from a local archive path.
-    pub fn update_from_archive(
-        &self,
-        new_version: &str,
-        archive_path: &Path,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        let new_integration = Self::with_archive(
-            self.paths.clone(),
-            self.shell_manager.clone(),
-            new_version,
-            &self.url,
-            &self.sha256,
-        );
-
-        let new_receipt = new_integration.install_from_archive(archive_path, adapters)?;
-
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, RTK_TOOL_ID, &self.version);
-        }
-
-        Ok(new_receipt)
-    }
 }
 
 /// Recursively searches for a binary named `target` within `dir`.
@@ -1190,5 +1149,82 @@ fn current_timestamp() -> String {
     match SystemTime::now().duration_since(UNIX_EPOCH) {
         Ok(d) => format!("{}.{:03}Z", d.as_secs(), d.subsec_millis()),
         Err(_) => "1970-01-01T00:00:00Z".to_string(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// Adds or removes the text of one tool in Codex's `AGENTS.md`.
+    fn change(codex: &crate::clients::CodexAdapter, tool: usize, add: bool) {
+        let agents = codex.instructions_file_path().unwrap();
+        let rtk_md = agents.with_file_name("RTK.md");
+        match (tool, add) {
+            (0, true) => codex.write_tool_instructions("optimizer", "Optimize."),
+            (0, false) => codex.remove_tool_instructions("optimizer", "Optimize."),
+            (1, true) => codex.sync_mcp_guidance("context7"),
+            (1, false) => codex.remove_mcp_entry("context7"),
+            (_, true) => {
+                codex.write_tool_instructions("rtk", "Use RTK.").unwrap();
+                RtkIntegration::write_codex_guidance(&agents, &rtk_md, None).map(|_| ())
+            }
+            (_, false) => {
+                codex.remove_tool_instructions("rtk", "Use RTK.").unwrap();
+                let owned = json!({
+                    "content": RtkIntegration::codex_rtk_md_content(),
+                    "include": format!("@{}", rtk_md.display()),
+                    "include_owned": true,
+                });
+                let change = ClientChange {
+                    entry_type: "instructions".into(),
+                    entry_name: "rtk".into(),
+                    entry_content: json!({"codex_guidance": owned}),
+                };
+                RtkIntegration::remove_owned_codex_guidance(codex, &change)
+            }
+        }
+        .unwrap();
+    }
+
+    fn restores(original: Option<&str>) {
+        let orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ];
+        for (added, removed) in orders
+            .iter()
+            .flat_map(|a| orders.iter().map(move |r| (a, r)))
+        {
+            let temp = tempfile::TempDir::new().unwrap();
+            let receipts = temp.path().join("receipts");
+            let codex = crate::clients::CodexAdapter::new(temp.path().into(), receipts);
+            let agents = codex.instructions_file_path().unwrap();
+            fs::create_dir_all(agents.parent().unwrap()).unwrap();
+            if let Some(original) = original {
+                fs::write(&agents, original).unwrap();
+            }
+            added.iter().for_each(|tool| change(&codex, *tool, true));
+            removed.iter().for_each(|tool| change(&codex, *tool, false));
+            assert_eq!(
+                fs::read_to_string(&agents).unwrap(),
+                original.unwrap_or_default(),
+                "{original:?}: added {added:?}, removed {removed:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn guidance_added_and_removed_in_any_order_restores_the_file() {
+        std::thread::scope(|scope| {
+            for original in [None, Some(""), Some("mine"), Some("# T\n\nmine\n## Next\n")] {
+                scope.spawn(move || restores(original));
+            }
+        });
     }
 }

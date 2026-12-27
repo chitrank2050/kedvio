@@ -312,26 +312,11 @@ impl SerenaIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt = match Receipt::load(&self.paths.receipts, SERENA_TOOL_ID, &self.version) {
-            Ok(receipt) => Some(receipt),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.into()),
-        };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                if let Some(r) = &receipt {
-                    if let Some(change) = r.clients.get(adapter.id()) {
-                        if change.entry_type == "mcp" {
-                            info!(client = adapter.id(), "Removing Serena MCP entry");
-                            adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
-                        }
-                        continue;
-                    }
-                }
-                adapter.remove_mcp_entry(SERENA_TOOL_ID)?;
-            }
-        }
+        super::remove_all(
+            adapters
+                .iter()
+                .map(|adapter| super::remove_mcp(*adapter, SERENA_TOOL_ID, &self.paths.receipts)),
+        )?;
 
         // Remove version directory
         let version_dir = self.version_dir();
@@ -426,49 +411,6 @@ impl SerenaIntegration {
                 }
             }
         }
-    }
-
-    /// Updates Serena to a new version: installs new package in parallel, verifies health,
-    /// and atomically swaps the `current` symlink.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if installation or verification fails.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        super::check_switched_off_records(adapters, SERENA_TOOL_ID)?;
-        let new_integration =
-            Self::with_version(self.paths.clone(), self.python_runtime.clone(), new_version)
-                .with_switched_off(SwitchedOff::Keep);
-
-        let new_venv = new_integration.venv_dir();
-        self.python_runtime.create_venv_at(&new_venv)?;
-        self.python_runtime
-            .pip_install_in_venv(&new_venv, &self.package, new_version)?;
-
-        // Atomically swap the `current` symlink
-        create_atomic_symlink(&new_integration.version_dir(), &self.current_symlink())?;
-
-        // Verify functionality
-        new_integration.health_check()?;
-
-        // Install client configurations and receipt
-        let new_receipt = new_integration.install(adapters).await?;
-
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, SERENA_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Serena updated successfully"
-        );
-
-        Ok(new_receipt)
     }
 }
 

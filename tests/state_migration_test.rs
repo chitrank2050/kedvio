@@ -1,4 +1,4 @@
-//! Tests for forward-compatible state and receipt schema migrations and unknown field preservation.
+//! Tests for forward-compatible receipt schema migrations and unknown field preservation.
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -6,59 +6,7 @@ use std::collections::BTreeMap;
 use std::fs;
 
 use kedvio::state::receipt::{RECEIPT_SCHEMA_VERSION, Receipt, migrate_receipt};
-use kedvio::state::{STATE_SCHEMA_VERSION, StateFile, migrate_state};
 use tempfile::TempDir;
-
-#[test]
-fn test_state_file_preserves_future_unknown_fields() {
-    let temp = TempDir::new().unwrap();
-    let state_path = temp.path().join("state.json");
-
-    let future_state_json = serde_json::json!({
-        "schema_version": STATE_SCHEMA_VERSION,
-        "installed_tools": {},
-        "configured_clients": {},
-        "last_setup": null,
-        "future_feature_toggle": true,
-        "future_build_id": 9999,
-        "future_nested_meta": {
-            "branch": "experimental",
-            "flags": ["fast_path", "enhanced_tracing"]
-        }
-    });
-
-    fs::write(
-        &state_path,
-        serde_json::to_string_pretty(&future_state_json).unwrap(),
-    )
-    .unwrap();
-
-    // Load state
-    let mut state = StateFile::load(&state_path).expect("future state should load without error");
-    assert_eq!(
-        state
-            .extra
-            .get("future_feature_toggle")
-            .and_then(|v| v.as_bool()),
-        Some(true)
-    );
-    assert_eq!(
-        state.extra.get("future_build_id").and_then(|v| v.as_i64()),
-        Some(9999)
-    );
-
-    // Modify a known field and save
-    state.last_setup = Some("2026-09-22T12:00:00Z".to_string());
-    state.save(&state_path).expect("save should succeed");
-
-    // Read raw JSON from disk and verify unknown fields were preserved
-    let raw_saved: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&state_path).unwrap()).unwrap();
-    assert_eq!(raw_saved["future_feature_toggle"], true);
-    assert_eq!(raw_saved["future_build_id"], 9999);
-    assert_eq!(raw_saved["future_nested_meta"]["branch"], "experimental");
-    assert_eq!(raw_saved["last_setup"], "2026-09-22T12:00:00Z");
-}
 
 #[test]
 fn test_receipt_preserves_future_unknown_fields() {
@@ -114,24 +62,8 @@ fn test_receipt_preserves_future_unknown_fields() {
 }
 
 #[test]
-fn test_state_migration_framework_validates_versions() {
-    // Unsupported schema version returns error
-    let unsupported_state = StateFile {
-        schema_version: 0,
-        installed_tools: BTreeMap::new(),
-        configured_clients: BTreeMap::new(),
-        last_setup: None,
-        extra: BTreeMap::new(),
-    };
-    let err = migrate_state(unsupported_state);
-    assert!(err.is_err());
-    assert!(
-        err.unwrap_err()
-            .to_string()
-            .contains("Unsupported state schema version 0")
-    );
-
-    let unsupported_receipt = Receipt {
+fn unsupported_receipt_version_is_rejected() {
+    let receipt = Receipt {
         schema_version: 0,
         tool: "serena".to_string(),
         version: "1.7.0".to_string(),
@@ -141,11 +73,9 @@ fn test_state_migration_framework_validates_versions() {
         clients: BTreeMap::new(),
         extra: BTreeMap::new(),
     };
-    let err_rec = migrate_receipt(unsupported_receipt);
-    assert!(err_rec.is_err());
+    let error = migrate_receipt(receipt).unwrap_err();
     assert!(
-        err_rec
-            .unwrap_err()
+        error
             .to_string()
             .contains("Unsupported receipt schema version 0")
     );

@@ -11,10 +11,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
+use kedvio::clients::editors::{EditorAdapter, EditorKind};
 use kedvio::clients::shell::ShellManager;
-use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
-};
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use kedvio::core::paths::KedvioPaths;
 use kedvio::integrations::rtk::{RTK_TOOL_ID, RtkIntegration};
 use kedvio::state::receipt::Receipt;
@@ -54,7 +53,7 @@ fn setup_client_adapters(
     paths: &KedvioPaths,
 ) -> (
     ClaudeCodeAdapter,
-    ClaudeDesktopAdapter,
+    EditorAdapter,
     CodexAdapter,
     OpenCodeAdapter,
 ) {
@@ -69,7 +68,11 @@ fn setup_client_adapters(
     fs::create_dir_all(&opencode_home).unwrap();
 
     let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let desktop = EditorAdapter::new(
+        desktop_home,
+        paths.receipts.clone(),
+        EditorKind::ClaudeDesktop,
+    );
     let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
 
@@ -276,7 +279,7 @@ fn rtk_uninstall_cleans_up_all_artifacts() {
 }
 
 #[test]
-fn rtk_update_from_archive_switches_version() {
+fn rtk_installing_another_version_switches_to_it() {
     let temp = TempDir::new().unwrap();
     let (paths, shell_manager) = setup_env(&temp);
     let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
@@ -298,12 +301,6 @@ fn rtk_update_from_archive_switches_version() {
     let archive_v2 = temp.path().join("rtk-v2.tar");
     create_test_tar(&archive_v2, &[("rtk", mock_bin_v2.as_bytes(), true)]);
 
-    let update_receipt = integration_v1
-        .update_from_archive("0.3.0", &archive_v2, &adapters)
-        .expect("update should succeed");
-
-    assert_eq!(update_receipt.version, "0.3.0");
-
     let integration_v2 = RtkIntegration::with_archive(
         paths.clone(),
         shell_manager,
@@ -311,10 +308,13 @@ fn rtk_update_from_archive_switches_version() {
         "https://example.com/rtk-0.3.0.tar.gz",
         "sha256:dummy",
     );
+    let update_receipt = integration_v2
+        .install_from_archive(&archive_v2, &adapters)
+        .expect("update should succeed");
+    assert_eq!(update_receipt.version, "0.3.0");
 
     assert_eq!(integration_v2.health_check().unwrap(), "rtk 0.3.0");
     assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.3.0").is_ok());
-    assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.2.2").is_err());
 }
 
 fn execute_rtk_hook_with_json(
@@ -1356,4 +1356,65 @@ fn a_receipt_naming_another_version_is_not_used() {
     assert!(
         kedvio::commands::rollback::installed_receipt(&clients.paths, "rtk", "1.4.0").is_none()
     );
+}
+
+/// RTK installed in Claude Code by an older Kedvio, and the settings file holding its hook.
+fn claude_with_old_rtk(clients: &Clients) -> (ClaudeCodeAdapter, std::path::PathBuf) {
+    let claude = ClaudeCodeAdapter::new(clients.home.clone(), clients.paths.receipts.clone());
+    clients
+        .old()
+        .install_from_archive(&clients.archive, &[&claude])
+        .unwrap();
+    (claude, clients.home.join(".claude/settings.json"))
+}
+
+#[test]
+fn an_update_does_not_bring_back_a_hook_the_user_deleted() {
+    use kedvio::clients::HookState;
+    use kedvio::integrations::SwitchedOff;
+    let clients = Clients::new();
+    let (claude, settings) = claude_with_old_rtk(&clients);
+    let update = || {
+        clients
+            .pinned()
+            .with_switched_off(SwitchedOff::Keep)
+            .install_from_archive(&clients.archive, &[&claude])
+            .unwrap()
+    };
+
+    update();
+    assert!(
+        fs::read_to_string(&settings)
+            .unwrap()
+            .contains("rtk-bash-filter.sh")
+    );
+
+    fs::write(&settings, "{}").unwrap();
+    let receipt = update();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{}");
+    // Still recorded, so doctor reports it and repair can restore it.
+    assert!(receipt.clients.contains_key("claude"));
+    let hook = clients.pinned().hook_spec();
+    assert_eq!(claude.hook_state(&hook).unwrap(), HookState::Missing);
+
+    // Choosing the tool in setup does restore it.
+    clients
+        .pinned()
+        .install_from_archive(&clients.archive, &[&claude])
+        .unwrap();
+    assert_eq!(claude.hook_state(&hook).unwrap(), HookState::Registered);
+}
+
+#[test]
+fn uninstall_keeps_files_while_the_hook_cannot_be_removed() {
+    let clients = Clients::new();
+    let (claude, settings) = claude_with_old_rtk(&clients);
+    let installed = fs::read_to_string(&settings).unwrap();
+    fs::write(&settings, "{ broken").unwrap();
+    assert!(clients.pinned().uninstall(&[&claude]).is_err());
+    assert!(clients.pinned().hook_script_path().exists());
+
+    fs::write(&settings, installed).unwrap();
+    clients.pinned().uninstall(&[&claude]).unwrap();
+    assert!(!fs::read_to_string(&settings).unwrap().contains("rtk-bash"));
 }

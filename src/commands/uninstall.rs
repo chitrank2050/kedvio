@@ -109,8 +109,7 @@ pub fn run_with_adapters_and_target(
         println!("  - Remove staging directory: {}", paths.staging.display());
         if keep_cache {
             println!(
-                "  - Preserve cache directory: {} (--keep-cache)",
-                paths.cache.display()
+                "  - Keep caches, saved outputs, usage history and the saved Context7 key (--keep-cache)"
             );
         } else {
             println!("  - Remove cache directory: {}", paths.cache.display());
@@ -119,10 +118,12 @@ pub fn run_with_adapters_and_target(
             "  - Remove receipts, backups, and state: {}",
             paths.receipts.display()
         );
-        println!(
-            "  - Remove the Kedvio folder, unless it holds files Kedvio didn't create: {}",
-            paths.root.display()
-        );
+        if !keep_cache {
+            println!(
+                "  - Remove the Kedvio folder, unless it holds files Kedvio didn't create: {}",
+                paths.root.display()
+            );
+        }
         if purge || purge_target.is_some() {
             println!("  - Remove Kedvio executable binary from disk");
         }
@@ -194,6 +195,13 @@ pub fn run_with_adapters_and_target(
         }
     }
 
+    // Servers added with `mcp connect`, while the receipts that prove Kedvio wrote them exist.
+    #[cfg(unix)]
+    for (client, error) in crate::commands::mcp::scoped::disconnect_owned(paths) {
+        failed_tools.insert(format!("{client}_editor_kedvio"));
+        cleanup_errors.push((format!("{client} MCP server"), error));
+    }
+
     // 5. Remove shell profile managed blocks
     if let Err(e) = shell_manager.remove_all_managed_blocks() {
         failed_tools.insert("shell_profiles".to_string());
@@ -203,75 +211,83 @@ pub fn run_with_adapters_and_target(
     // 6. Remove Kedvio's own files. KEDVIO_ROOT can be a folder with other uses, so anything
     // Kedvio doesn't recognise as its own stays.
     let clean = failed_tools.is_empty();
-    remove_owned(&paths.tools, |name| {
+    let mut stuck = Vec::new();
+    let mut clear =
+        |dir: &Path, owned: &dyn Fn(&str) -> bool| stuck.extend(remove_owned(dir, owned));
+    clear(&paths.tools, &|name| {
         SUPPORTED_TOOLS.contains(&name) && !failed_tools.contains(name)
     });
-    remove_owned(&paths.staging, |name| {
+    clear(&paths.staging, &|name| {
         matches!(
             name,
             "download" | "node_runtime" | "python_runtime" | "rtk" | "codebase-memory"
         )
     });
-    if clean {
-        for client in CLIENTS {
-            let backups = paths.receipts.join(format!("{client}_backups"));
-            remove_owned(&backups, is_client_backup);
-        }
-    }
-    remove_owned(&paths.receipts, |name| {
-        // Receipts of failed tools stay, so later cleanup or recovery remains possible.
-        let needed = failed_tools.iter().any(|tool| {
-            if tool == "optimizer" {
-                name == "claude_code_hook_kedvio-output-optimizer.json"
-            } else {
-                name.starts_with(&format!("{tool}-"))
-            }
-        });
-        !needed && is_receipt(name)
-    });
     // Everything else remains necessary for integrations whose cleanup failed.
     if clean {
-        remove_owned(&paths.runtimes, |name| matches!(name, "node" | "python"));
+        clear(&paths.runtimes, &|name| matches!(name, "node" | "python"));
         if !keep_cache {
-            remove_owned(&paths.cache, |name| {
+            clear(&paths.cache, &|name| {
                 matches!(name, "codebase-memory" | "markitdown")
             });
         }
-        remove_owned(&paths.backups.join("setup-receipts"), is_backup);
-        remove_owned(&paths.backups, is_backup);
-        remove_owned(&paths.logs, |_| false);
+        clear(&paths.backups.join("setup-receipts"), &is_backup);
+        clear(&paths.backups, &is_backup);
+        clear(&paths.logs, &|_| false);
         let _ = fs::remove_file(&paths.state);
         if !keep_cache {
-            remove_owned(&paths.artifacts, is_artifact);
+            clear(&paths.artifacts, &is_artifact);
             for folder in ["transcripts", "transcripts-claude"] {
-                remove_owned(&paths.root.join(folder), |name| {
+                clear(&paths.root.join(folder), &|name| {
                     matches!(name, "snapshot.json" | "writer.lock") || is_record(name)
                 });
             }
-            remove_owned(&paths.root.join("credentials"), |name| {
+            clear(&paths.root.join("credentials"), &|name| {
                 // An interrupted write leaves a temporary file that can hold the key.
                 name == "context7.env" || name.strip_prefix(".tmp").is_some_and(is_temporary_suffix)
             });
-            remove_owned(&paths.root.join("bin"), |name| {
+            clear(&paths.root.join("bin"), &|name| {
                 name == "kedvio" || is_record(name)
             });
             let management = paths.root.join("management");
             for bucket in crate::management::BUCKETS {
-                remove_owned(&management.join(bucket), is_record);
+                clear(&management.join(bucket), &is_record);
             }
-            remove_owned(&management, |name| name == "key" || is_record(name));
-            remove_owned(&paths.root, is_root_file);
-            let kept = paths
-                .root
-                .read_dir()
-                .is_ok_and(|mut left| left.next().is_some());
-            if kept {
-                println!(
-                    "Files that Kedvio didn't create were kept in {}",
-                    paths.root.display()
-                );
-            }
+            clear(&management, &|name| name == "key" || is_record(name));
+            clear(&paths.root, &is_root_file);
         }
+    }
+    // Records go last, and only if nothing is stuck: they are what lets a retry tell Kedvio's
+    // entries from the user's, and name again what was kept. What was removed has already
+    // dropped its own.
+    if clean && stuck.is_empty() {
+        for client in CLIENTS {
+            let backups = paths.receipts.join(format!("{client}_backups"));
+            stuck.extend(remove_owned(&backups, &is_client_backup));
+        }
+        stuck.extend(remove_owned(&paths.receipts, &is_receipt));
+    }
+    if clean && !keep_cache && stuck.is_empty() {
+        remove_owned(&paths.root, &|_| false);
+        let kept = paths
+            .root
+            .read_dir()
+            .is_ok_and(|mut left| left.next().is_some());
+        if kept {
+            println!(
+                "Files that Kedvio didn't create were kept in {}",
+                paths.root.display()
+            );
+        }
+    }
+
+    if clean {
+        name_leftovers(adapters, shell_manager);
+    }
+    if !stuck.is_empty() {
+        failed_tools.insert("files".to_string());
+        let error = KedvioError::Other(format!("could not delete {}", stuck.join(", ")));
+        cleanup_errors.push(("Kedvio's files".to_string(), error));
     }
 
     if !cleanup_errors.is_empty() {
@@ -312,23 +328,82 @@ pub fn run_with_adapters_and_target(
     Ok(())
 }
 
+/// Names every hook that still runs a command of Kedvio's, every instructions file and shell
+/// profile that still holds a block of Kedvio's, which stays when the user edited it or Kedvio
+/// cannot write there, and the copies of the user's files.
+fn name_leftovers(adapters: &[&dyn ClientAdapter], shell_manager: &ShellManager) {
+    for adapter in adapters {
+        let Some(file) = crate::integrations::hook_file(*adapter) else {
+            continue;
+        };
+        for (what, event) in crate::config::hooks::left(&file) {
+            println!(
+                "{}: the {what} hook under {event} was changed after Kedvio added it, so it was kept in {}. Remove it there; what it runs is gone.",
+                adapter.name(),
+                file.display()
+            );
+        }
+    }
+    let instructions = adapters
+        .iter()
+        .filter_map(|adapter| crate::integrations::instructions_file(*adapter));
+    let mut folders = std::collections::BTreeSet::new();
+    for file in instructions.chain(shell_manager.targets().iter().cloned()) {
+        let text = fs::read(&file).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
+        if text.contains("BEGIN KEDVIO ") || text.contains("END KEDVIO ") {
+            println!(
+                "Text Kedvio added was kept in {}, because it was changed or the file can't be written. Remove what is between the KEDVIO lines there.",
+                file.display()
+            );
+        }
+        if let Some(folder) = file.parent() {
+            folders.extend([folder.to_path_buf(), folder.join("plugins")]);
+        }
+    }
+    for entry in folders
+        .iter()
+        .filter_map(|folder| fs::read_dir(folder).ok())
+        .flatten()
+        .flatten()
+    {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".kedvio-backup")
+        {
+            println!("A backup was kept: {}", entry.path().display());
+        }
+    }
+}
+
 /// Removes the entries of `dir` that `owned` recognises, what an interrupted settings write leaves
-/// there, and then `dir` itself if nothing but Finder's `.DS_Store` is left.
+/// there, and then `dir` itself if nothing but Finder's `.DS_Store` is left. Returns the paths it
+/// could not delete.
 ///
 /// A linked folder is the user's own choice of place: its entries go, the link and folder stay.
-fn remove_owned(dir: &Path, owned: impl Fn(&str) -> bool) {
-    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+fn remove_owned(dir: &Path, owned: &dyn Fn(&str) -> bool) -> Vec<String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(_) => return vec![dir.display().to_string()],
+    };
+    let mut stuck = Vec::new();
+    for entry in entries.flatten() {
         if entry
             .file_name()
             .to_str()
             .is_some_and(|name| name.starts_with(".kedvio-write-") || owned(name))
         {
             let path = entry.path();
-            let _ = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                fs::remove_dir_all(path)
+            let removed = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                fs::remove_dir_all(&path)
             } else {
-                fs::remove_file(path)
+                fs::remove_file(&path)
             };
+            if removed.is_err() && path.symlink_metadata().is_ok() {
+                stuck.push(path.display().to_string());
+            }
         }
     }
     let mut left = fs::read_dir(dir).into_iter().flatten().flatten();
@@ -336,6 +411,7 @@ fn remove_owned(dir: &Path, owned: impl Fn(&str) -> bool) {
         let _ = fs::remove_file(dir.join(".DS_Store"));
         let _ = fs::remove_dir(dir);
     }
+    stuck
 }
 
 /// Client names that start the names of receipts. A name comes before any shorter one it contains.

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter};
@@ -286,36 +286,11 @@ impl Context7Integration {
     ///
     /// Returns [`KedvioError`] if client configuration removal fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let recorded_receipt =
-            Receipt::load(&self.paths.receipts, CONTEXT7_TOOL_ID, &self.version).ok();
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                let should_remove =
-                    match (&recorded_receipt, adapter.read_mcp_entry(CONTEXT7_TOOL_ID)?) {
-                        (Some(receipt), Some(current_entry)) => {
-                            if let Some(recorded_change) = receipt.clients.get(adapter.id()) {
-                                let current_value = serde_json::to_value(&current_entry)
-                                    .map_err(|e| KedvioError::Other(e.to_string()))?;
-                                current_value == recorded_change.entry_content
-                            } else {
-                                true
-                            }
-                        }
-                        _ => true,
-                    };
-
-                if should_remove {
-                    info!(client = adapter.id(), "Removing Context7 MCP entry");
-                    adapter.remove_mcp_entry(CONTEXT7_TOOL_ID)?;
-                } else {
-                    warn!(
-                        client = adapter.id(),
-                        "Preserving Context7 MCP entry because it was customized by the user"
-                    );
-                }
-            }
-        }
+        super::remove_all(
+            adapters
+                .iter()
+                .map(|adapter| super::remove_mcp(*adapter, CONTEXT7_TOOL_ID, &self.paths.receipts)),
+        )?;
 
         // Remove symlink and version directory
         let symlink = self.current_symlink();
@@ -368,55 +343,6 @@ impl Context7Integration {
         }
 
         Ok("Context7 local runtime and script are present; MCP/documentation access not checked (run kedvio mcp check context7 --client codex --online)".into())
-    }
-
-    /// Updates Context7 to a new version: installs new package in parallel, verifies health,
-    /// and atomically swaps the `current` symlink.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if installation or verification fails.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        super::check_switched_off_records(adapters, CONTEXT7_TOOL_ID)?;
-        let new_integration =
-            Self::with_version(self.paths.clone(), self.node_runtime.clone(), new_version)
-                .with_switched_off(SwitchedOff::Keep);
-
-        let new_version_dir = new_integration.version_dir();
-        fs::create_dir_all(&new_version_dir)?;
-
-        info!(
-            new_version = %new_version,
-            "Installing new Context7 version via npm"
-        );
-        self.node_runtime
-            .npm_install(&self.package, new_version, &new_version_dir)?;
-
-        // Atomically swap the `current` symlink to the new version
-        create_atomic_symlink(&new_version_dir, &self.current_symlink())?;
-
-        // Verify the new version is functional
-        new_integration.health_check()?;
-
-        // Update receipts and client configurations
-        let new_receipt = new_integration.install(adapters).await?;
-
-        // Clean up old receipt file if different version
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, CONTEXT7_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Context7 updated successfully"
-        );
-
-        Ok(new_receipt)
     }
 }
 

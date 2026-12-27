@@ -71,6 +71,55 @@ fn clients_command_detects_versions_from_isolated_fake_client_binaries() {
     assert!(stdout.contains("OpenCode     1.18.31"), "{stdout}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_client_that_never_answers_does_not_hold_up_the_others() {
+    let temp = TempDir::new().unwrap();
+    for (name, body) in [
+        ("claude", "/bin/sleep 60 & wait"),
+        ("codex", "echo codex-cli 0.155.1"),
+        ("opencode", "echo opencode 1.18.31"),
+    ] {
+        let binary = temp.path().join(name);
+        fs::write(&binary, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let started = std::time::Instant::now();
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("clients")
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", temp.path().join("state"))
+        .env("PATH", temp.path())
+        .output()
+        .unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Claude Code  version unknown"), "{stdout}");
+    assert!(stdout.contains("Codex        0.155.1"), "{stdout}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_client_that_leaves_a_program_running_still_shows_its_version() {
+    let temp = TempDir::new().unwrap();
+    for name in ["claude", "codex", "opencode"] {
+        let binary = temp.path().join(name);
+        fs::write(&binary, "#!/bin/sh\necho 2.1.267\n/bin/sleep 60 &\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let started = std::time::Instant::now();
+    let output = ProcessCommand::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("clients")
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", temp.path().join("state"))
+        .env("PATH", temp.path())
+        .output()
+        .unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.matches("2.1.267").count(), 3, "{stdout}");
+}
+
 /// Each known client id, if detected, reports a non-empty version.
 #[test]
 fn detected_clients_report_versions() {

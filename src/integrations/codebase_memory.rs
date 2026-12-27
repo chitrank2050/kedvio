@@ -364,27 +364,9 @@ impl CodebaseMemoryIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt =
-            match Receipt::load(&self.paths.receipts, CODEBASE_MEMORY_TOOL_ID, &self.version) {
-                Ok(receipt) => Some(receipt),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-                Err(error) => return Err(error.into()),
-            };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                if let Some(r) = &receipt {
-                    if let Some(change) = r.clients.get(adapter.id()) {
-                        if change.entry_type == "mcp" {
-                            info!(client = adapter.id(), "Removing Codebase Memory MCP entry");
-                            adapter.remove_mcp_entry(CODEBASE_MEMORY_TOOL_ID)?;
-                        }
-                        continue;
-                    }
-                }
-                adapter.remove_mcp_entry(CODEBASE_MEMORY_TOOL_ID)?;
-            }
-        }
+        super::remove_all(adapters.iter().map(|adapter| {
+            super::remove_mcp(*adapter, CODEBASE_MEMORY_TOOL_ID, &self.paths.receipts)
+        }))?;
 
         // Remove version directory
         let version_dir = self.version_dir();
@@ -481,52 +463,6 @@ impl CodebaseMemoryIntegration {
                 }
             }
         }
-    }
-
-    /// Updates Codebase Memory to a new version: downloads archive, verifies, stages,
-    /// swaps the `current` symlink atomically, updates client configs, and preserves the cache.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KedvioError`] if installation or verification fails.
-    pub async fn update(
-        &self,
-        new_version: &str,
-        new_url: &str,
-        new_sha256: &str,
-        adapters: &[&dyn ClientAdapter],
-    ) -> Result<Receipt, KedvioError> {
-        super::check_switched_off_records(adapters, CODEBASE_MEMORY_TOOL_ID)?;
-        let new_integration =
-            Self::with_source(self.paths.clone(), new_version, new_url, new_sha256)
-                .with_switched_off(SwitchedOff::Keep);
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Installing updated Codebase Memory version"
-        );
-        let archive_path = download::download_and_verify(
-            &new_integration.url,
-            &new_integration.sha256,
-            &self.paths,
-        )
-        .await?;
-
-        let new_receipt = new_integration.install_from_archive(&archive_path, adapters)?;
-
-        // Remove old receipt if version changed
-        if self.version != new_version {
-            let _ = Receipt::remove(&self.paths.receipts, CODEBASE_MEMORY_TOOL_ID, &self.version);
-        }
-
-        info!(
-            from = %self.version,
-            to = %new_version,
-            "Codebase Memory updated successfully"
-        );
-
-        Ok(new_receipt)
     }
 }
 

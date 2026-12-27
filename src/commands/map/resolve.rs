@@ -1,5 +1,5 @@
 //! Conventional module resolution without compiler, package-manager or runtime state.
-mod rust;
+pub(super) mod rust;
 
 use super::{
     SourceModule,
@@ -18,7 +18,6 @@ pub(super) struct Resolver<'a> {
     /// For each Swift type, the file declaring it at or below a directory; `None` when several do.
     swift_types: BTreeMap<&'a str, BTreeMap<&'a str, Option<usize>>>,
     rust: Vec<RustTree>,
-    rust_bindings: Vec<rust::Bindings>,
 }
 impl<'a> Resolver<'a> {
     pub fn new(modules: &'a [SourceModule]) -> Self {
@@ -46,16 +45,6 @@ impl<'a> Resolver<'a> {
             files,
             swift_types,
             rust: Vec::new(),
-            rust_bindings: modules
-                .iter()
-                .map(|module| {
-                    if module.language == SourceLanguage::Rust {
-                        rust::Bindings::parse(&module.tokens)
-                    } else {
-                        rust::Bindings::default()
-                    }
-                })
-                .collect(),
         };
         for (i, m) in modules.iter().enumerate() {
             if m.language == SourceLanguage::Rust
@@ -71,7 +60,7 @@ impl<'a> Resolver<'a> {
                         continue;
                     }
                     let directory = rust_directory(&modules[file].path);
-                    for name in rust_children(&modules[file].tokens) {
+                    for name in &modules[file].children {
                         let paths = [
                             format!("{directory}/{name}.rs"),
                             format!("{directory}/{name}/mod.rs"),
@@ -82,7 +71,7 @@ impl<'a> Resolver<'a> {
                             .collect();
                         if candidates.len() == 1 {
                             let mut child = logical.clone();
-                            child.push(name);
+                            child.push(name.clone());
                             pending.push((child, candidates[0]));
                         }
                     }
@@ -279,7 +268,8 @@ fn rust_directory(path: &str) -> String {
         path.strip_suffix(".rs").unwrap_or(path).to_string()
     }
 }
-fn rust_children(tokens: &[Token]) -> Vec<String> {
+/// Names of the child modules a Rust file declares with `mod name;`.
+pub(super) fn rust_children(tokens: &[Token]) -> Vec<String> {
     let mut names = Vec::new();
     for i in 0..tokens.len().saturating_sub(2) {
         let window = &tokens[i..i + 3];

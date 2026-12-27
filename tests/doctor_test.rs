@@ -7,10 +7,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use kedvio::catalog::schema::McpEntry;
+use kedvio::clients::editors::{EditorAdapter, EditorKind};
 use kedvio::clients::shell::ShellManager;
-use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter,
-};
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use kedvio::commands::doctor;
 use kedvio::commands::repair;
 use kedvio::core::paths::KedvioPaths;
@@ -37,7 +36,7 @@ fn setup_client_adapters(
     paths: &KedvioPaths,
 ) -> (
     ClaudeCodeAdapter,
-    ClaudeDesktopAdapter,
+    EditorAdapter,
     CodexAdapter,
     OpenCodeAdapter,
 ) {
@@ -52,7 +51,11 @@ fn setup_client_adapters(
     fs::create_dir_all(&opencode_home).unwrap();
 
     let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let desktop = EditorAdapter::new(
+        desktop_home,
+        paths.receipts.clone(),
+        EditorKind::ClaudeDesktop,
+    );
     let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
 
@@ -1139,4 +1142,204 @@ fn a_context7_folder_without_its_program_is_reported_and_reinstalled() {
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(program, "").unwrap();
     assert_eq!(state(), (false, 0));
+}
+
+/// Records RTK and MarkItDown as installed with their Claude Code hooks, and returns the settings.
+fn mock_hook_tools(
+    paths: &KedvioPaths,
+    shell: &ShellManager,
+    claude: &ClaudeCodeAdapter,
+) -> std::path::PathBuf {
+    let rtk = kedvio::integrations::RtkIntegration::new(paths.clone(), shell.clone());
+    let markitdown = kedvio::integrations::MarkItDownIntegration::new(
+        paths.clone(),
+        kedvio::runtime::PythonRuntime::new(paths.clone()),
+        shell.clone(),
+    );
+    for hook in [rtk.hook_spec(), markitdown.hook_spec()] {
+        claude.install_hook(&hook).unwrap();
+        Receipt {
+            schema_version: RECEIPT_SCHEMA_VERSION,
+            tool: hook.id.clone(),
+            version: hook.version.clone(),
+            checksum: "sha256:dummy".into(),
+            installed_at: "2026-09-22T00:00:00Z".into(),
+            paths: vec![],
+            clients: BTreeMap::from([(
+                "claude".to_string(),
+                ClientChange {
+                    entry_type: "hook".into(),
+                    entry_name: hook.id.clone(),
+                    entry_content: serde_json::to_value(&hook).unwrap(),
+                },
+            )]),
+            extra: BTreeMap::new(),
+        }
+        .save(&paths.receipts)
+        .unwrap();
+    }
+    claude
+        .managed_files()
+        .into_iter()
+        .find(|path| path.ends_with("settings.json"))
+        .unwrap()
+}
+
+#[test]
+fn removed_tool_hooks_are_reported_and_restored() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, ..) = setup_client_adapters(&temp, &paths);
+    let settings = mock_hook_tools(&paths, &shell, &claude);
+    let hooks = || {
+        let mut issues = diagnose(&paths, &[&claude], &shell).unwrap().issues;
+        issues.retain(|issue| issue.component == "claude_hook");
+        issues
+    };
+    assert!(hooks().is_empty());
+
+    // The user's own Bash hook is not RTK's.
+    let own = r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]}}"#;
+    fs::write(&settings, own).unwrap();
+    let missing = hooks();
+    assert_eq!(missing.len(), 2);
+    assert!(
+        missing
+            .iter()
+            .all(|issue| issue.repairable && issue.kind == DriftKind::Missing)
+    );
+
+    let report = diagnose(&paths, &[&claude], &shell).unwrap();
+    let mut planned = plan_repairs(&report);
+    planned.retain(|action| action.component == "claude_hook");
+    assert_eq!(
+        apply_repairs(&paths, &planned, &[&claude], &shell).unwrap(),
+        2
+    );
+    assert!(hooks().is_empty());
+    assert!(fs::read_to_string(&settings).unwrap().contains("\"mine\""));
+}
+
+#[test]
+fn edited_or_switched_off_tool_hooks_are_not_broken() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, ..) = setup_client_adapters(&temp, &paths);
+    let settings = mock_hook_tools(&paths, &shell, &claude);
+
+    let edited = fs::read_to_string(&settings)
+        .unwrap()
+        .replace("\"Bash\"", "\"Bash|Task\"");
+    fs::write(&settings, edited).unwrap();
+    // Removing a tool from one client takes that client out of the tool's receipt.
+    let mut receipt = Receipt::load(&paths.receipts, "markitdown", "0.1.10").unwrap();
+    let change = receipt.clients.remove("claude").unwrap();
+    receipt.save(&paths.receipts).unwrap();
+    claude
+        .remove_hook(&serde_json::from_value(change.entry_content).unwrap())
+        .unwrap();
+
+    let report = diagnose(&paths, &[&claude], &shell).unwrap();
+    let hooks: Vec<_> = report
+        .issues
+        .iter()
+        .filter(|issue| issue.component == "claude_hook")
+        .collect();
+    assert_eq!(hooks.len(), 1);
+    assert_eq!(hooks[0].tool_id, "rtk");
+    assert_eq!(hooks[0].kind, DriftKind::UserModified);
+    assert!(!hooks[0].repairable);
+}
+
+#[tokio::test]
+async fn setup_restores_a_removed_hook_without_reinstalling() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, ..) = setup_client_adapters(&temp, &paths);
+    let settings = mock_hook_tools(&paths, &shell, &claude);
+    fs::write(&settings, "{}").unwrap();
+    let setup = async |dry_run| {
+        kedvio::commands::setup::run_with_adapters(
+            &paths,
+            &[&claude],
+            shell.clone(),
+            None,
+            &["rtk".to_string()],
+            dry_run,
+            true,
+            false,
+            false,
+        )
+        .await
+        .unwrap();
+        fs::read_to_string(&settings).unwrap()
+    };
+    assert_eq!(setup(true).await, "{}");
+    let restored = setup(false).await;
+    assert!(restored.contains("rtk-bash-filter.sh"), "{restored}");
+    assert!(!restored.contains("markitdown"), "only the selected tool");
+    assert!(!paths.tools.join("rtk/versions").exists(), "no download");
+}
+
+#[test]
+fn doctor_says_when_hooks_cannot_run_without_jq() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("home");
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    mock_hook_tools(&paths, &shell, &claude);
+    let bin = temp.path().join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    let hooks = || {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["doctor", "--json"])
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let mut issues = report["issues"].as_array().unwrap().clone();
+        issues.retain(|issue| issue["component"] == "claude_hook");
+        issues
+    };
+    let without = hooks();
+    assert_eq!(without.len(), 2);
+    for issue in without {
+        let text = issue["description"].as_str().unwrap();
+        assert!(text.contains("not found on this PATH"), "{text}");
+        // The agent may run hooks with another PATH, so this is not proof of a fault.
+        assert_eq!(issue["kind"], "Unverified");
+        assert_eq!(issue["repairable"], false);
+    }
+    fs::write(bin.join("jq"), "").unwrap();
+    assert!(hooks().is_empty());
+}
+
+#[test]
+fn json_setup_lists_the_hooks_it_restores() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let home = temp.path().join("home");
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    let settings = mock_hook_tools(&paths, &shell, &claude);
+    fs::write(&settings, "{}").unwrap();
+    let setup = |flag: &str| -> serde_json::Value {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(["setup", "--tools", "rtk", "--json", flag])
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let preview = setup("--dry-run");
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{}");
+    let done = setup("--yes");
+    for steps in [&preview["hook_steps"], &done["plan"]["hook_steps"]] {
+        assert_eq!(steps.as_array().map(Vec::len), Some(1), "{steps}");
+        assert_eq!(steps[0]["name"], "rtk hook");
+    }
+    assert!(setup("--dry-run").get("hook_steps").is_none());
 }

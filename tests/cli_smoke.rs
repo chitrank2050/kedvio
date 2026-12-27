@@ -1,6 +1,8 @@
 //! Smoke tests for the kedvio CLI: version output, help rendering, and parsing of
 //! every subcommand with its arguments.
 
+#![allow(clippy::unwrap_used)]
+
 use clap::CommandFactory;
 use clap::Parser;
 use clap::error::ErrorKind;
@@ -394,4 +396,39 @@ fn setup_and_plan_help_lists_exactly_the_clients_they_accept() -> Result<(), Str
         assert!(kedvio::clients::validate_client_id("claude-desktop").is_err());
     }
     Ok(())
+}
+
+fn help(command: &str) -> String {
+    let mut cli = Cli::command();
+    let command = cli.find_subcommand_mut(command).unwrap();
+    command.render_long_help().to_string()
+}
+
+#[test]
+fn help_says_what_keep_cache_keeps_and_who_the_optimizer_covers() {
+    let uninstall = help("uninstall");
+    for kept in ["caches", "saved outputs", "history", "Context7 key"] {
+        assert!(uninstall.contains(kept), "{kept}: {uninstall}");
+    }
+    let optimize = help("optimize");
+    for client in ["Claude Code", "OpenCode", "Codex"] {
+        assert!(optimize.contains(client), "{client}: {optimize}");
+    }
+}
+
+#[test]
+fn enabling_codex_optimization_does_not_claim_rtk() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(["optimize", "enable", "--client", "codex"])
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", temp.path().join("state"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        text.contains("AGENTS.md") && !text.contains("RTK"),
+        "{text}"
+    );
 }

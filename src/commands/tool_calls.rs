@@ -138,14 +138,16 @@ fn describe(on: bool, recording: bool, approval: Option<Approval>) -> &'static s
 /// # Errors
 /// Fails when a client's hooks file cannot be updated.
 pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-    for adapter in adapters {
-        if CLIENTS.contains(&adapter.id()) {
-            for spec in hook_specs(paths, adapter.id())? {
-                adapter.remove_hook(&spec)?;
-            }
-        }
-    }
-    Ok(())
+    use crate::integrations::{remove_all, remove_hook};
+    remove_all(
+        adapters
+            .iter()
+            .filter(|adapter| CLIENTS.contains(&adapter.id()))
+            .map(|adapter| {
+                let specs = hook_specs(paths, adapter.id())?;
+                remove_all(specs.iter().map(|spec| remove_hook(*adapter, spec)))
+            }),
+    )
 }
 
 /// Whether every tool-call hook for `client` is in place exactly as Kedvio wrote it.

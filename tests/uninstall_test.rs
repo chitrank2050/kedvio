@@ -5,10 +5,9 @@
 use std::collections::BTreeMap;
 use std::fs;
 
+use kedvio::clients::editors::{EditorAdapter, EditorKind};
 use kedvio::clients::shell::ShellManager;
-use kedvio::clients::{
-    ClaudeCodeAdapter, ClaudeDesktopAdapter, ClientAdapter, CodexAdapter, HookSpec, OpenCodeAdapter,
-};
+use kedvio::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookSpec, OpenCodeAdapter};
 use kedvio::commands::uninstall;
 use kedvio::core::paths::KedvioPaths;
 use kedvio::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
@@ -31,7 +30,7 @@ fn setup_client_adapters(
     paths: &KedvioPaths,
 ) -> (
     ClaudeCodeAdapter,
-    ClaudeDesktopAdapter,
+    EditorAdapter,
     CodexAdapter,
     OpenCodeAdapter,
 ) {
@@ -46,7 +45,11 @@ fn setup_client_adapters(
     fs::create_dir_all(&opencode_home).unwrap();
 
     let claude = ClaudeCodeAdapter::new(claude_home, paths.receipts.clone());
-    let desktop = ClaudeDesktopAdapter::new(desktop_home, paths.receipts.clone());
+    let desktop = EditorAdapter::new(
+        desktop_home,
+        paths.receipts.clone(),
+        EditorKind::ClaudeDesktop,
+    );
     let codex = CodexAdapter::new(codex_home, paths.receipts.clone());
     let opencode = OpenCodeAdapter::new(opencode_home, paths.receipts.clone());
 
@@ -245,8 +248,9 @@ fn test_uninstall_preserves_cache_when_requested() {
     );
 }
 
-#[test]
-fn test_uninstall_preserves_user_customized_config() {
+/// Context7 installed in Codex, where Kedvio last wrote `args` and the user
+/// then made `edit`. Returns the arguments uninstall left.
+fn uninstall_context7_from_codex(args: &str, edit: impl Fn(&str) -> String) -> Option<Vec<String>> {
     let temp = TempDir::new().unwrap();
     let (paths, shell) = setup_env(&temp);
     let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
@@ -278,23 +282,37 @@ fn test_uninstall_preserves_user_customized_config() {
     };
     receipt.save(&paths.receipts).unwrap();
 
-    // User customized the MCP entry in codex config
-    let user_entry = kedvio::catalog::schema::McpEntry {
+    let entry = kedvio::catalog::schema::McpEntry {
         command: "node".to_string(),
-        args: vec!["customized_by_user".to_string()],
+        args: vec![args.to_string()],
         base_args: Vec::new(),
         env: BTreeMap::new(),
         env_var: None,
     };
-    codex.write_mcp_entry("context7", &user_entry).unwrap();
+    codex.write_mcp_entry("context7", &entry).unwrap();
+    let config = temp.path().join("codex_home/.codex/config.toml");
+    fs::write(&config, edit(&fs::read_to_string(&config).unwrap())).unwrap();
 
     // Run uninstall
     uninstall::run_with_adapters(&paths, &adapters, &shell, false, false, true, false).unwrap();
 
-    // Verify user's customized entry was NOT deleted from codex config
     let remaining = codex.read_mcp_entry("context7").unwrap();
-    assert!(remaining.is_some());
-    assert_eq!(remaining.unwrap().args, vec!["customized_by_user"]);
+    remaining.map(|entry| entry.args)
+}
+
+#[test]
+fn test_uninstall_preserves_user_customized_config() {
+    let left = uninstall_context7_from_codex("original", |config| {
+        config.replace("original", "customized_by_user")
+    });
+    assert_eq!(left, Some(vec!["customized_by_user".to_string()]));
+}
+
+#[test]
+fn an_entry_kedvio_rewrote_after_installing_is_removed() {
+    // Signing in to Context7 writes a new entry without a new tool receipt.
+    let left = uninstall_context7_from_codex("rewritten_by_kedvio", str::to_string);
+    assert_eq!(left, None);
 }
 
 #[test]
@@ -640,7 +658,9 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
     for file in own.iter().map(String::as_str).chain(mine) {
         let path = root.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, "x").unwrap();
+        // Hook records are read before they are removed.
+        let content = if file.contains("_hook_") { "{}" } else { "x" };
+        fs::write(path, content).unwrap();
     }
 
     let (success, text) = uninstall_with_root(&temp, temp.path(), root.to_str().unwrap());
@@ -689,4 +709,129 @@ fn empty_or_relative_root_never_means_the_current_folder() {
         assert!(project.join("tools/rtk/mine").exists(), "{root:?}");
         assert_eq!(fs::read_dir(&project).unwrap().count(), 1, "{root:?}");
     }
+}
+
+/// RTK and MarkItDown recorded as installed, with their Claude Code hooks and hook scripts.
+fn seed_hook_tools(paths: &KedvioPaths, shell: &ShellManager, claude: &ClaudeCodeAdapter) {
+    let rtk = kedvio::integrations::RtkIntegration::new(paths.clone(), shell.clone());
+    let markitdown = kedvio::integrations::MarkItDownIntegration::new(
+        paths.clone(),
+        kedvio::runtime::PythonRuntime::new(paths.clone()),
+        shell.clone(),
+    );
+    for (hook, script) in [
+        (rtk.hook_spec(), rtk.hook_script_path()),
+        (markitdown.hook_spec(), markitdown.hook_script_path()),
+    ] {
+        fs::create_dir_all(script.parent().unwrap()).unwrap();
+        fs::write(script, "").unwrap();
+        claude.install_hook(&hook).unwrap();
+        Receipt {
+            schema_version: RECEIPT_SCHEMA_VERSION,
+            tool: hook.id.clone(),
+            version: hook.version.clone(),
+            checksum: "sha256:dummy".into(),
+            installed_at: "2026-09-22T00:00:00Z".into(),
+            paths: vec![],
+            clients: BTreeMap::from([(
+                "claude".to_string(),
+                ClientChange {
+                    entry_type: "hook".into(),
+                    entry_name: hook.id.clone(),
+                    entry_content: serde_json::to_value(&hook).unwrap(),
+                },
+            )]),
+            extra: BTreeMap::new(),
+        }
+        .save(&paths.receipts)
+        .unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_reports_tool_hooks_it_could_not_remove_and_can_retry() {
+    use std::os::unix::fs::PermissionsExt;
+    for unreadable in [true, false] {
+        let temp = TempDir::new().unwrap();
+        let (paths, shell) = setup_env(&temp);
+        let (claude, ..) = setup_client_adapters(&temp, &paths);
+        seed_hook_tools(&paths, &shell, &claude);
+        let folder = temp.path().join("claude_home/.claude");
+        let settings = folder.join("settings.json");
+        let installed = fs::read_to_string(&settings).unwrap();
+        let mode = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        if unreadable {
+            fs::write(&settings, "{ broken").unwrap();
+        } else {
+            mode(0o500);
+        }
+        let uninstall =
+            || uninstall::run_with_adapters(&paths, &[&claude], &shell, false, false, true, false);
+
+        let error = uninstall().unwrap_err().to_string();
+        mode(0o700);
+        for tool in ["rtk", "markitdown"] {
+            assert!(error.contains(tool), "{error}");
+            assert!(paths.tools.join(tool).join("hooks").exists());
+            let receipt = format!("claude_code_hook_{tool}.json");
+            assert!(paths.receipts.join(receipt).exists());
+        }
+
+        fs::write(&settings, installed).unwrap();
+        uninstall().unwrap();
+        let left = fs::read_to_string(&settings).unwrap();
+        assert!(
+            !left.contains("rtk") && !left.contains("markitdown"),
+            "{left}"
+        );
+        assert!(!paths.root.exists());
+    }
+}
+
+#[test]
+fn uninstall_ignores_invalid_settings_that_hold_nothing_of_kedvios() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let (claude, ..) = setup_client_adapters(&temp, &paths);
+    let settings = temp.path().join("claude_home/.claude/settings.json");
+    fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    fs::write(&settings, "{ broken").unwrap();
+    uninstall::run_with_adapters(&paths, &[&claude], &shell, false, false, true, false).unwrap();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{ broken");
+}
+
+#[test]
+fn uninstall_names_edited_hooks_and_the_dry_run_is_honest_about_the_folder() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("home");
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    paths.ensure_dirs().unwrap();
+    let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
+    seed_hook_tools(&paths, &ShellManager::with_targets(vec![]), &claude);
+    let settings = home.join(".claude/settings.json");
+    let edited = fs::read_to_string(&settings)
+        .unwrap()
+        .replace("\"Bash\"", "\"Bash|Task\"");
+    fs::write(&settings, edited).unwrap();
+    let run = |args: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .arg("uninstall")
+            .args(args)
+            .env("HOME", &home)
+            .env("KEDVIO_ROOT", &paths.root)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let folder = "Remove the Kedvio folder";
+    assert!(run(&["--dry-run"]).contains(folder));
+    assert!(!run(&["--dry-run", "--keep-cache"]).contains(folder));
+
+    let text = run(&["--yes"]);
+    assert!(text.contains("RTK") && text.contains("kept"), "{text}");
+    assert!(!text.contains("MarkItDown"), "{text}");
+    let left = fs::read_to_string(&settings).unwrap();
+    assert!(left.contains("rtk-bash-filter.sh") && !left.contains("markitdown"));
 }

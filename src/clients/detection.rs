@@ -1,8 +1,10 @@
 //! Detection of installed AI coding clients.
 
-use std::path::PathBuf;
+use std::process::Command;
+use std::time::Duration;
 
 use super::{Capability, DetectedClient};
+use crate::core::bounded_output::output_within;
 use crate::core::error::KedvioError;
 
 /// Describes configurable CLI clients without executing their commands.
@@ -61,7 +63,7 @@ pub fn detect_all_clients() -> Result<Vec<DetectedClient>, KedvioError> {
 
 /// Detect Claude Code CLI (`claude` CLI + `~/.claude.json`).
 pub fn detect_claude_code() -> Option<DetectedClient> {
-    let version = which_claude_version();
+    let version = cli_version("claude");
     Some(DetectedClient {
         id: "claude",
         name: "Claude Code CLI",
@@ -70,24 +72,9 @@ pub fn detect_claude_code() -> Option<DetectedClient> {
     })
 }
 
-/// Detect Claude Desktop (`claude_desktop_config.json`).
-pub fn detect_claude_desktop() -> Option<DetectedClient> {
-    let config = home_dir().ok()?;
-    let path = config.join("Library/Application Support/Claude/claude_desktop_config.json");
-    if !path.exists() {
-        return None;
-    }
-    Some(DetectedClient {
-        id: "claude_desktop",
-        name: "Claude Desktop",
-        version: "unknown".to_string(),
-        capabilities: vec![Capability::Mcp],
-    })
-}
-
 /// Detect Codex CLI (`codex` + `~/.codex/config.toml`).
 pub fn detect_codex() -> Option<DetectedClient> {
-    let version = which_codex_version();
+    let version = cli_version("codex");
     Some(DetectedClient {
         id: "codex",
         name: "Codex CLI",
@@ -102,7 +89,7 @@ pub fn detect_codex() -> Option<DetectedClient> {
 
 /// Detect OpenCode CLI (`opencode` CLI + `~/.config/opencode/opencode.json`).
 pub fn detect_opencode() -> Option<DetectedClient> {
-    let version = which_opencode_version();
+    let version = cli_version("opencode");
     Some(DetectedClient {
         id: "opencode",
         name: "OpenCode CLI",
@@ -111,43 +98,15 @@ pub fn detect_opencode() -> Option<DetectedClient> {
     })
 }
 
-/// Look up the `claude` CLI on PATH and extract its version.
-fn which_claude_version() -> String {
-    match std::process::Command::new("claude")
-        .arg("--version")
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            parse_version(&String::from_utf8_lossy(&output.stdout))
-        }
-        _ => "unknown".to_string(),
-    }
-}
-
-/// Look up the `codex` CLI on PATH and extract its version.
-fn which_codex_version() -> String {
-    match std::process::Command::new("codex")
-        .arg("--version")
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            parse_version(&String::from_utf8_lossy(&output.stdout))
-        }
-        _ => "unknown".to_string(),
-    }
-}
-
-/// Look up the `opencode` CLI on PATH and extract its version.
-fn which_opencode_version() -> String {
-    match std::process::Command::new("opencode")
-        .arg("--version")
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            parse_version(&String::from_utf8_lossy(&output.stdout))
-        }
-        _ => "unknown".to_string(),
-    }
+/// Looks up `program` on PATH and extracts its version, or returns "unknown" when it is missing,
+/// fails or doesn't answer in time.
+fn cli_version(program: &str) -> String {
+    /// A first start can be slow while macOS checks the program.
+    const LIMIT: Duration = Duration::from_secs(5);
+    output_within(Command::new(program).arg("--version"), LIMIT, 64 * 1024).map_or_else(
+        || "unknown".to_string(),
+        |output| parse_version(&String::from_utf8_lossy(&output)),
+    )
 }
 
 /// Extract the first semver-like token from a version output string.
@@ -167,11 +126,4 @@ fn parse_version(output: &str) -> String {
         .last()
         .unwrap_or("unknown")
         .to_string()
-}
-
-/// Resolve the user's home directory.
-fn home_dir() -> Result<PathBuf, KedvioError> {
-    std::env::var("HOME")
-        .map(PathBuf::from)
-        .map_err(|_| KedvioError::Other("HOME environment variable is not set".to_string()))
 }

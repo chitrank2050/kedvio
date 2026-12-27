@@ -242,26 +242,22 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
-        let live = self.read_mcp_entry(server_id)?;
         if server_id == "context7" {
             super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
-        let receipt = self.load_receipt(server_id);
-        match (live, receipt) {
-            (Some(live_entry), Some(receipt_entry)) => {
-                if live_entry == receipt_entry {
-                    self.do_remove(server_id)?;
-                    self.delete_receipt(server_id);
-                } else {
-                    tracing::info!("{server_id}: entry was user-modified, leaving it");
-                }
-            }
-            (Some(_), None) => {
-                tracing::info!("{server_id}: not installed by kedvio, leaving it");
-            }
-            (None, _) => {}
+        if super::entry_is_ours(&self.receipt_path(server_id), || {
+            self.read_mcp_entry(server_id)
+        })? {
+            self.do_remove(server_id)?;
+            self.delete_receipt(server_id);
+        } else {
+            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
         }
         Ok(())
+    }
+
+    fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {
+        Some(self.receipt_path(server_id)).filter(|path| path.exists())
     }
 
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
@@ -368,6 +364,10 @@ impl ClientAdapter for CodexAdapter {
         crate::config::hooks::mutate(&self.hook_file(hook), hook, false)
     }
 
+    fn hook_state(&self, hook: &HookSpec) -> Result<crate::config::hooks::HookState, KedvioError> {
+        crate::config::hooks::state(&self.hook_file(hook))
+    }
+
     fn instructions_file_path(&self) -> Option<PathBuf> {
         Some(self.instructions_path())
     }
@@ -381,15 +381,7 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        let existing = std::fs::read_to_string(&path).unwrap_or_default();
-        let content = super::instructions::insert_or_update_managed_instructions(&existing, body);
-
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        crate::config::atomic_write(&path, content.as_bytes())?;
-        Ok(())
+        super::instructions::write_managed_file(&self.instructions_path(), body)
     }
 
     fn read_managed_instructions(&self) -> Option<String> {
@@ -398,17 +390,6 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn remove_managed_instructions(&self) -> Result<(), KedvioError> {
-        let path = self.instructions_path();
-        if !path.exists() {
-            return Ok(());
-        }
-        let content = std::fs::read_to_string(&path)?;
-        let stripped = super::instructions::strip_managed_block(&content);
-        if stripped.trim().is_empty() {
-            std::fs::remove_file(&path)?;
-        } else {
-            crate::config::atomic_write(&path, stripped.as_bytes())?;
-        }
-        Ok(())
+        super::instructions::remove_managed_file(&self.instructions_path())
     }
 }

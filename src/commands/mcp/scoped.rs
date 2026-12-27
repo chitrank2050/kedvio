@@ -107,6 +107,49 @@ pub(super) fn disconnect(adapters: &McpClientAdapters, client: &str) -> Result<(
     );
     Ok(())
 }
+
+/// Removes every scoped entry this Kedvio wrote, before its records are deleted. Entries the user
+/// changed stay and are named. Returns the clients that could not be cleaned, with the reason.
+pub(crate) fn disconnect_owned(paths: &KedvioPaths) -> Vec<(&'static str, KedvioError)> {
+    let adapters = McpClientAdapters::new(paths);
+    let mut errors = Vec::new();
+    for client in CLIENTS {
+        let Ok(adapter) = adapter(&adapters, client) else {
+            continue;
+        };
+        if !adapter.owns(ID) {
+            continue;
+        }
+        let result = if let Some(reason) = adapter.unreadable() {
+            Err(failed(&format!("its MCP configuration {reason}")))
+        } else if matches!(adapter.read_mcp_entry(ID), Ok(None)) {
+            // Already gone from the client; only the record is left.
+            Ok(())
+        } else if adapter.verify_mcp_entry(ID).is_ok() {
+            adapter.remove_mcp_entry(ID)
+        } else {
+            let why = match adapter.damaged_record(ID) {
+                Some(record) => {
+                    format!("can't be checked, because {} is damaged", record.display())
+                }
+                None => "was changed after Kedvio added it".into(),
+            };
+            for path in adapter.managed_files() {
+                println!(
+                    "{}: the \"{ID}\" MCP server {why}, so it was kept in {}. Remove it there if you don't need it.",
+                    adapter.name(),
+                    path.display()
+                );
+            }
+            Ok(())
+        };
+        if let Err(error) = result {
+            errors.push((client, error));
+        }
+    }
+    errors
+}
+
 pub(super) fn check(adapters: &McpClientAdapters, client: &str) -> Result<(), KedvioError> {
     let adapter = adapter(adapters, client)?;
     probe::check(&verify(adapter)?)?;
@@ -143,11 +186,18 @@ pub(crate) fn drift(adapters: &McpClientAdapters) -> Vec<crate::health::drift::D
                     adapter.id()
                 ),
                 // Readable file, but the entry or Kedvio's record of it no longer matches.
-                _ => format!(
-                    "{} scoped Kedvio entry was changed outside Kedvio; check it with `kedvio mcp check --client {}`",
-                    adapter.name(),
-                    adapter.id()
-                ),
+                _ => match adapter.damaged_record(ID) {
+                    Some(record) => format!(
+                        "{} scoped Kedvio entry can't be checked, because {} is damaged",
+                        adapter.name(),
+                        record.display()
+                    ),
+                    None => format!(
+                        "{} scoped Kedvio entry was changed outside Kedvio; check it with `kedvio mcp check --client {}`",
+                        adapter.name(),
+                        adapter.id()
+                    ),
+                },
             }
         };
         issues.push(DriftIssue::new(

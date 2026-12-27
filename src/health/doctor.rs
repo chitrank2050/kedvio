@@ -3,20 +3,23 @@
 
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::path::Path;
 
 use crate::catalog::load_catalog;
 use crate::catalog::schema::McpEntry;
 use crate::clients::detection::detect_all_clients;
 use crate::clients::shell::ShellManager;
-use crate::clients::{ClientAdapter, PluginState};
+use crate::clients::{ClientAdapter, HookSpec, PluginState};
 use crate::commands::rollback::{
     current_version, installed_receipt, program_missing, update_unfinished,
 };
+use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::health::drift::{DriftIssue, DriftKind};
 use crate::integrations::{MarkItDownIntegration, RtkIntegration};
 use crate::runtime::{NodeRuntime, PythonRuntime};
+use crate::state::receipt::ClientChange;
 
 /// Health status of a detected client.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -235,7 +238,8 @@ pub fn diagnose(
             let version_dir = tool_dir.join("versions").join(&receipt.version);
             let current_symlink = tool_dir.join("current");
 
-            // Check version dir (except ponytail which is plugin-only)
+            // Check version dir (except ponytail which is plugin-only). Only an update can bring the
+            // files back, and until then repair has nothing to link `current` to.
             if tool_id != "ponytail" && !version_dir.exists() {
                 issues.push(DriftIssue::new(
                     tool_id,
@@ -245,7 +249,7 @@ pub fn diagnose(
                         "Tool version directory missing at {}",
                         version_dir.display()
                     ),
-                    true,
+                    false,
                 ));
                 tool_has_issues = true;
             }
@@ -270,7 +274,7 @@ pub fn diagnose(
                         "current_symlink",
                         DriftKind::Missing,
                         format!("Current symlink missing at {}", current_symlink.display()),
-                        true,
+                        version_dir.exists(),
                     ));
                     tool_has_issues = true;
                 } else if let Ok(target) = fs::read_link(&current_symlink) {
@@ -280,7 +284,7 @@ pub fn diagnose(
                             "current_symlink",
                             DriftKind::Missing,
                             "Current symlink points to non-existent target",
-                            true,
+                            version_dir.exists(),
                         ));
                         tool_has_issues = true;
                     }
@@ -526,6 +530,47 @@ pub fn diagnose(
                                 tool_has_issues = true;
                             }
                         }
+                        "hook" => {
+                            let Some(hook) = recorded_hook(tool_id, change) else {
+                                continue;
+                            };
+                            let (kind, description, repairable) = match adapter.hook_state(&hook) {
+                                Ok(HookState::Registered) if on_path("jq") => continue,
+                                // The agent may run hooks with a different PATH.
+                                Ok(HookState::Registered) => (
+                                    DriftKind::Unverified,
+                                    "`jq` was not found on this PATH; the hook does nothing where it cannot find jq".into(),
+                                    false,
+                                ),
+                                Ok(HookState::Missing | HookState::NotInstalled) => (
+                                    DriftKind::Missing,
+                                    format!("Hook missing from {}'s settings", adapter.name()),
+                                    true,
+                                ),
+                                Ok(HookState::Customized) => (
+                                    DriftKind::UserModified,
+                                    format!("Hook in {} was modified by user", adapter.name()),
+                                    false,
+                                ),
+                                Err(_) => (
+                                    DriftKind::ConfigDrift,
+                                    format!(
+                                        "Cannot read {}'s settings; inspect them before repair",
+                                        adapter.name()
+                                    ),
+                                    false,
+                                ),
+                            };
+                            tool_has_issues |=
+                                !matches!(kind, DriftKind::UserModified | DriftKind::Unverified);
+                            issues.push(DriftIssue::new(
+                                tool_id,
+                                format!("{client_id}_hook"),
+                                kind,
+                                description,
+                                repairable,
+                            ));
+                        }
                         _ => {}
                     }
                 }
@@ -594,42 +639,22 @@ pub fn diagnose(
         .receipts
         .join("opencode_plugin_kedvio-output-optimizer.json");
 
+    // Content the user edited is theirs, whether or not the optimizer is on.
+    let edited = optimizer_edits(paths, adapters, &claude_receipt, &opencode_receipt)?;
+    let is_edited = |component: &str| edited.iter().any(|issue| issue.component == component);
+
     if optimizer_enabled {
         if claude_receipt.exists() {
             if let Some(adapter) = adapters.iter().find(|a| a.id() == "claude") {
-                if let Ok(receipt_content) = fs::read_to_string(&claude_receipt) {
-                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&receipt_content)
-                    {
-                        let desired = parsed.get("entry");
-                        let settings_path = adapter.managed_files().into_iter().nth(1);
-                        if let Some(path) = settings_path {
-                            if let Ok(Some((settings, _))) = crate::config::json::read_json(&path) {
-                                let has_hook = settings
-                                    .get("hooks")
-                                    .and_then(|h| h.get("PostToolUse"))
-                                    .and_then(|arr| arr.as_array())
-                                    .map(|entries| {
-                                        entries.iter().any(|entry| {
-                                            desired.is_some_and(|d| entry == d)
-                                                || entry
-                                                    .to_string()
-                                                    .contains("kedvio-output-optimizer")
-                                                || entry.to_string().contains("optimize-hook")
-                                        })
-                                    })
-                                    .unwrap_or(false);
-                                if !has_hook {
-                                    issues.push(DriftIssue::new(
-                                        "optimizer",
-                                        "claude_hook",
-                                        DriftKind::Missing,
-                                        "Optimizer is enabled but Claude Code hook is missing from settings",
-                                        true,
-                                    ));
-                                }
-                            }
-                        }
-                    }
+                let hook = crate::commands::optimize::optimizer_hook_spec_for(paths)?;
+                if matches!(adapter.hook_state(&hook), Ok(HookState::Missing)) {
+                    issues.push(DriftIssue::new(
+                        "optimizer",
+                        "claude_hook",
+                        DriftKind::Missing,
+                        "Optimizer is enabled but Claude Code hook is missing from settings",
+                        true,
+                    ));
                 }
             }
         }
@@ -663,7 +688,7 @@ pub fn diagnose(
             }
         }
     } else {
-        if claude_receipt.exists() {
+        if claude_receipt.exists() && !is_edited("claude_hook") {
             issues.push(DriftIssue::new(
                 "optimizer",
                 "claude_receipt",
@@ -672,7 +697,7 @@ pub fn diagnose(
                 true,
             ));
         }
-        if opencode_receipt.exists() {
+        if opencode_receipt.exists() && !is_edited("opencode_plugin") {
             issues.push(DriftIssue::new(
                 "optimizer",
                 "opencode_receipt",
@@ -682,6 +707,8 @@ pub fn diagnose(
             ));
         }
     }
+
+    issues.extend(edited);
 
     // 6. Diagnose Artifact Store Health
     if paths.artifacts.exists() {
@@ -809,6 +836,65 @@ pub fn diagnose(
         tools: tool_healths,
         issues,
     })
+}
+
+/// Advice about optimizer content the user edited, which repair and uninstall leave alone.
+fn optimizer_edits(
+    paths: &KedvioPaths,
+    adapters: &[&dyn ClientAdapter],
+    claude_receipt: &Path,
+    opencode_receipt: &Path,
+) -> Result<Vec<DriftIssue>, KedvioError> {
+    use crate::commands::optimize;
+    let mut found = Vec::new();
+    for adapter in adapters {
+        let (component, what) = match adapter.id() {
+            "claude"
+                if claude_receipt.exists()
+                    && matches!(
+                        adapter.hook_state(&optimize::optimizer_hook_spec_for(paths)?),
+                        Ok(HookState::Customized)
+                    ) =>
+            {
+                ("claude_hook", "Hook")
+            }
+            "opencode"
+                if adapter.managed_files().get(2).is_some_and(|dir| {
+                    optimize::opencode_plugin_edited(
+                        opencode_receipt,
+                        &dir.join("kedvio-output-optimizer.js"),
+                    )
+                }) =>
+            {
+                ("opencode_plugin", "Plugin")
+            }
+            "codex" if optimize::codex_guidance_edited(*adapter) => {
+                ("codex_instructions", "Guidance")
+            }
+            _ => continue,
+        };
+        found.push(DriftIssue::new(
+            "optimizer",
+            component,
+            DriftKind::UserModified,
+            format!("{what} in {} was modified by user", adapter.name()),
+            false,
+        ));
+    }
+    Ok(found)
+}
+
+/// The hook a tool's receipt says was added to a client.
+pub(crate) fn recorded_hook(tool_id: &str, change: &ClientChange) -> Option<HookSpec> {
+    (change.entry_type == "hook")
+        .then(|| serde_json::from_value::<HookSpec>(change.entry_content.clone()).ok())
+        .flatten()
+        .filter(|hook| hook.id == tool_id)
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(program).is_file()))
 }
 
 /// Returns the installed path and the current generated content of a tool's managed

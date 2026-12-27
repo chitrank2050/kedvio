@@ -212,7 +212,7 @@ impl ShellManager {
 
         let new_content = remove_from_block(content, path_substr);
         if new_content != content {
-            fs::write(target, new_content)?;
+            crate::config::atomic_write(target, new_content.as_bytes())?;
         }
 
         Ok(())
@@ -251,20 +251,8 @@ fn insert_or_update_block(content: &str, export_line: &str) -> String {
         }
         _ => {
             // Append the block to the end of the file
-            let mut result = content.to_string();
-            if !result.is_empty() && !result.ends_with('\n') {
-                result.push('\n');
-            }
-            if !result.is_empty() && !result.ends_with("\n\n") {
-                result.push('\n');
-            }
-            result.push_str(MANAGED_BLOCK_BEGIN);
-            result.push('\n');
-            result.push_str(export_line);
-            result.push('\n');
-            result.push_str(MANAGED_BLOCK_END);
-            result.push('\n');
-            result
+            let block = format!("{MANAGED_BLOCK_BEGIN}\n{export_line}\n{MANAGED_BLOCK_END}");
+            super::instructions::append(content, &block)
         }
     }
 }
@@ -289,19 +277,7 @@ fn remove_from_block(content: &str, path_substr: &str) -> String {
                 .collect();
 
             if lines.is_empty() {
-                // Remove the block entirely, trimming leading/trailing redundant newlines
-                let trimmed_before = before.trim_end_matches('\n');
-                let trimmed_after = after_raw.trim_start_matches('\n');
-
-                if trimmed_before.is_empty() && trimmed_after.is_empty() {
-                    String::new()
-                } else if trimmed_before.is_empty() {
-                    format!("{trimmed_after}\n")
-                } else if trimmed_after.is_empty() {
-                    format!("{trimmed_before}\n")
-                } else {
-                    format!("{trimmed_before}\n\n{trimmed_after}\n")
-                }
+                super::instructions::cut(content, b, e + MANAGED_BLOCK_END.len())
             } else {
                 let managed_body = lines.join("\n");
                 format!(
@@ -315,4 +291,20 @@ fn remove_from_block(content: &str, path_substr: &str) -> String {
 
 fn is_permission_denied(err: &KedvioError) -> bool {
     matches!(err, KedvioError::Io(e) if e.kind() == ErrorKind::PermissionDenied)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removing_the_block_restores_the_exact_profile() {
+        for original in ["", "\n", "a", "a\n", "a\n\n\n", "a\r\n", "  a\n\n  b"] {
+            let added = insert_or_update_block(original, "export PATH=\"/tool:$PATH\"");
+            assert_eq!(remove_from_block(&added, "/tool"), original);
+            // Lines another program added later stay as they are.
+            let later = format!("{added}export X=1\n");
+            assert!(remove_from_block(&later, "/tool").ends_with("export X=1\n"));
+        }
+    }
 }

@@ -138,7 +138,7 @@ fn compaction_and_prune_back_up_a_damaged_ledger_before_rewriting_it() {
             .unwrap();
     }
     assert_eq!(
-        MetricsLedger::load(&path).unwrap().events.len(),
+        MetricsLedger::load_snapshot(&path).unwrap().events.len(),
         MAX_METRIC_EVENTS
     );
     assert_eq!(backups(root.path()), [content.into_bytes()]);

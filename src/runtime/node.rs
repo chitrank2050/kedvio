@@ -23,9 +23,6 @@ pub const DEFAULT_NODE_URL: &str =
 pub const DEFAULT_NODE_SHA256: &str =
     "61130f394c1630d211dd50aecc4353d379480f36d3ac913cd85dbba1aed585c6";
 
-/// Default Node.js version string.
-pub const DEFAULT_NODE_VERSION: &str = "22.23.2";
-
 /// Written by `scripts/update-tool-locks.sh`.
 const LOCKED_PACKAGE: &str = include_str!("../../assets/locks/context7/package.json");
 const PACKAGE_LOCK: &str = include_str!("../../assets/locks/context7/package-lock.json");

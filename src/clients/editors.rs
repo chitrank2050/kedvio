@@ -143,6 +143,18 @@ impl EditorAdapter {
             .and_then(|path| Ok(path.try_exists()?))
             .unwrap_or(false)
     }
+    /// Kedvio's record of entry `id`, if it is damaged.
+    pub(crate) fn damaged_record(&self, id: &str) -> Option<PathBuf> {
+        let entry = self.owned(id).and_then(|value| {
+            let value = value.ok_or_else(conflict)?;
+            self.decode(value)
+        });
+        if self.owns(id) && entry.is_err() {
+            self.receipt(id).ok()
+        } else {
+            None
+        }
+    }
     /// Returns the exact receipt-matched snapshot, without re-reading an executable afterward.
     pub fn verified_entry(&self, id: &str) -> Result<McpEntry, KedvioError> {
         self.receipt(id)?;
@@ -285,8 +297,9 @@ impl ClientAdapter for EditorAdapter {
     fn install_hook(&self, _: &HookSpec) -> Result<(), KedvioError> {
         Err(unsupported())
     }
+    /// Editors have no hooks, so there is never one to remove.
     fn remove_hook(&self, _: &HookSpec) -> Result<(), KedvioError> {
-        Err(unsupported())
+        Ok(())
     }
     fn write_managed_instructions(&self, _: &str) -> Result<(), KedvioError> {
         Err(unsupported())

@@ -4,6 +4,7 @@ use super::store::Keyed;
 use super::{Checkpoint, Coverage, Error, History, MAX_FILE, MAX_SOURCE, MAX_SOURCES, Snapshot};
 use rustix::fs::{self, Mode, OFlags};
 use std::{
+    collections::BTreeSet,
     ffi::OsString,
     fs::File,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
@@ -11,7 +12,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_ENTRIES: usize = 4096;
+/// Entries of any kind looked at. Claude Code keeps many tool results beside each transcript.
+const MAX_ENTRIES: usize = 65_536;
 const FILES_PER_REFRESH: usize = 4;
 const MAX_RECORD: usize = 1024 * 1024;
 /// Most bytes and records read past one source's checkpoint in a single visit.
@@ -293,9 +295,53 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     } else {
         None
     };
-    let count = files.len().min(FILES_PER_REFRESH);
+    let mut waiting = Vec::new();
+    for path in &files {
+        let Some((next, stamp)) = unread(root, s, path, true)? else {
+            continue;
+        };
+        if let Some(stamp) = stamp {
+            remember(s, path, &next, stamp)?;
+        }
+        waiting.push((next, path));
+    }
+    // The oldest unread responses go first. Folding makes room by closing the oldest time span,
+    // and responses read later from inside it are skipped. One place at least goes round the
+    // rest, to notice changed sources; it adds no responses that would need early folding.
+    waiting.sort();
+    let mut first = waiting
+        .iter()
+        .filter(|(next, _)| *next != Next::Nothing)
+        .map(|(_, path)| *path);
+    let mut visit: Vec<_> = first.by_ref().take(FILES_PER_REFRESH - 1).collect();
+    let later: BTreeSet<_> = first.collect();
     let start = s.cursor % files.len();
-    let mut stopped = None;
+    s.cursor = start;
+    for index in 0..files.len() {
+        if visit.len() == FILES_PER_REFRESH {
+            break;
+        }
+        let path = &files[(start + index) % files.len()];
+        s.cursor = (start + index + 1) % files.len();
+        if !visit.contains(&path) && !later.contains(path) {
+            visit.push(path);
+        }
+    }
+    if visit.len() < FILES_PER_REFRESH {
+        // Nothing else to go round: the next oldest takes the place.
+        visit.extend(
+            waiting
+                .iter()
+                .map(|(_, path)| *path)
+                .find(|path| later.contains(path)),
+        );
+    }
+    let checked: BTreeSet<_> = waiting
+        .iter()
+        .map(|(_, path)| *path)
+        .chain(visit.iter().copied())
+        .collect();
+    let mut stopped = false;
     // Times further ahead than this are clock errors; they must not move retirement limits.
     let horizon = time::OffsetDateTime::now_utc() + time::Duration::DAY;
     // The day a version was last in use is the newest day its records were written, never past
@@ -303,8 +349,7 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     let today = time::OffsetDateTime::now_utc().date();
     let written =
         |at: Option<time::OffsetDateTime>| at.map_or(today, |t| t.date().min(today)).to_string();
-    for index in 0..count {
-        let path = &files[(start + index) % files.len()];
+    for path in visit {
         let id = source_id(s, path)?;
         if s.sources.get(&id).is_some_and(|c| c.uncertain) {
             s.coverage.uncertain += 1;
@@ -387,7 +432,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         let mut discard = prior.is_some_and(|c| c.discard_tail);
         let mut model = prior.and_then(|c| c.model.clone());
         let mut window = prior.and_then(|c| c.window);
-        let mut latest = prior.and_then(|c| c.last.clone());
+        // Before anything is read, `last` can hold a time that was only looked up.
+        let mut latest = prior.filter(|c| c.offset > 0).and_then(|c| c.last.clone());
         // Unlinkable stand-in for the session: responses of one source share it.
         let session = session_id(s, path)?;
         let mut rejected = 0;
@@ -568,19 +614,18 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.coverage.rejected += rejected;
         s.coverage.oversized += oversized;
         if stalled {
-            stopped = Some(index);
+            stopped = true;
             break;
         }
     }
-    s.cursor = (start + stopped.unwrap_or(count)) % files.len();
     // Finding how far folding may reach reads unread sources, so only do it when folding is due.
-    let due = stopped.is_some() || s.identities() > super::RETAIN_EVENTS;
-    let (pending, limit) = backlog(root, s, &files, due)?;
+    let due = stopped || s.identities() > super::RETAIN_EVENTS;
+    let (pending, limit) = backlog(root, s, &checked, due)?;
     s.coverage.backlog = pending;
     if let Some(limit) = limit {
         s.retire(limit.as_deref())?;
     }
-    if stopped.is_some() {
+    if stopped {
         s.coverage.capacity = 1;
         // Folding below unread data could not make room: fold the oldest held responses
         // anyway. Unread records inside that span are then skipped and show in
@@ -592,6 +637,90 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     s.trim_compactions();
     Ok(())
 }
+/// What comes next in a source with unread data, the most urgent first.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Next {
+    /// No timed response was found within the bound.
+    Unknown,
+    /// A response of this minute.
+    At(String),
+    /// No timed response.
+    Nothing,
+}
+/// Looks at a source, and returns `None` when it has no data beyond what its checkpoint has read
+/// or set aside. The digest is there when what comes next is worth remembering. Without `probe`
+/// what comes next is not looked for.
+fn unread(
+    root: &Root,
+    s: &Snapshot,
+    path: &Path,
+    probe: bool,
+) -> Result<Option<(Next, Option<String>)>, Error> {
+    let checkpoint = s.sources.get(&source_id(s, path)?);
+    if checkpoint.is_some_and(|c| c.uncertain) {
+        return Ok(None);
+    }
+    // A source that vanished or turned unreadable is not waiting to be read, nor is one too
+    // large to read.
+    let Ok(mut file) = root.open_entry(path, false) else {
+        return Ok(None);
+    };
+    let Ok(m) = file.metadata() else {
+        return Ok(None);
+    };
+    let offset = checkpoint.map_or(0, |c| c.offset);
+    if m.len() > MAX_SOURCE as u64 || m.len() <= offset as u64 + checkpoint.map_or(0, |c| c.tail) {
+        return Ok(None);
+    }
+    if !probe {
+        return Ok(Some((Next::Unknown, None)));
+    }
+    if offset > 0 {
+        let next = first_time(&mut file, m.len(), offset, s).unwrap_or(Next::Unknown);
+        return Ok(Some((next, None)));
+    }
+    let state = [
+        m.ino() as i64,
+        m.len() as i64,
+        m.mtime(),
+        m.mtime_nsec(),
+        m.ctime(),
+        m.ctime_nsec(),
+    ];
+    let stamp = super::store::digest(&s.key, b"probe", &state.map(i64::to_le_bytes).concat())?;
+    if let Some(c) = checkpoint.filter(|c| c.prefix == stamp) {
+        let next = c.last.clone().map_or(Next::Nothing, Next::At);
+        return Ok(Some((next, None)));
+    }
+    let next = first_time(&mut file, m.len(), 0, s).unwrap_or(Next::Unknown);
+    let known = next != Next::Unknown;
+    Ok(Some((next, known.then_some(stamp))))
+}
+/// Keeps what comes next in a source not read yet, so that later refreshes needn't look again
+/// until it changes. Its checkpoint has no prefix to check, so `prefix` holds `stamp` instead.
+/// Earlier versions read `last` the same way: unread responses are no older.
+fn remember(s: &mut Snapshot, path: &Path, next: &Next, stamp: String) -> Result<(), Error> {
+    let id = source_id(s, path)?;
+    if s.sources.len() >= MAX_SOURCES && !s.sources.contains_key(&id) {
+        return Ok(());
+    }
+    let checkpoint = s.sources.entry(id).or_insert_with(|| Checkpoint {
+        offset: 0,
+        prefix: String::new(),
+        discard_tail: false,
+        uncertain: false,
+        model: None,
+        window: None,
+        tail: 0,
+        last: None,
+    });
+    checkpoint.prefix = stamp;
+    checkpoint.last = match next {
+        Next::At(at) => Some(at.clone()),
+        Next::Unknown | Next::Nothing => None,
+    };
+    Ok(())
+}
 /// Sources with data beyond what their checkpoint has read or set aside, and how far back
 /// retirement may reach: `None` when that is unknown, otherwise the earliest minute unread
 /// records can have, less a margin for records appended slightly out of order (`Some(None)`
@@ -599,47 +728,23 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
 fn backlog(
     root: &Root,
     s: &Snapshot,
-    files: &[PathBuf],
+    files: &BTreeSet<&PathBuf>,
     probe: bool,
 ) -> Result<(usize, Option<Option<String>>), Error> {
     let mut pending = 0;
     let mut earliest: Option<Option<String>> = probe.then_some(None);
     for path in files {
-        let checkpoint = s.sources.get(&source_id(s, path)?);
-        if checkpoint.is_some_and(|c| c.uncertain) {
-            continue;
-        }
-        // A source that vanished or turned unreadable is not waiting to be read.
-        let Some(length) = root
-            .open_entry(path, false)
-            .ok()
-            .and_then(|f| f.metadata().ok())
-            .map(|m| m.len())
-        else {
+        let Some((next, _)) = unread(root, s, path, earliest.is_some())? else {
             continue;
         };
-        // Sources too large to read are never waiting either.
-        if length > MAX_SOURCE as u64 {
-            continue;
-        }
-        let read = checkpoint.map_or(0, |c| c.offset as u64 + c.tail);
-        if length <= read {
-            continue;
-        }
         pending += 1;
         let Some(current) = &mut earliest else {
             continue;
         };
-        // Records appended after the latest one read are no older than it; a source without
-        // one is probed for the first timed record it still has to read.
-        let offset = checkpoint.map_or(0, |c| c.offset);
-        let first = match checkpoint.and_then(|c| c.last.clone()) {
-            Some(last) => Some(last),
-            None => first_time(root, path, offset, s).unwrap_or(None),
-        };
-        match first {
-            None => earliest = None,
-            Some(first) => {
+        match next {
+            Next::Nothing => {}
+            Next::Unknown => earliest = None,
+            Next::At(first) => {
                 if current.as_ref().is_none_or(|c| first < *c) {
                     *current = Some(first);
                 }
@@ -657,26 +762,31 @@ fn backlog(
     };
     Ok((pending, limit))
 }
-/// Minute of the first timed response at or after `offset`, looking at a bounded number of
-/// records. `None` when none is found within the bound.
-fn first_time(
-    root: &Root,
-    path: &Path,
-    offset: usize,
-    s: &Snapshot,
-) -> Result<Option<String>, Error> {
-    let mut file = root.open_entry(path, false)?;
-    let length = file.metadata().map_err(|_| Error::Source)?.len();
+/// Finds the first timed response at or after `offset`, looking at a bounded number of records.
+fn first_time(file: &mut File, length: u64, offset: usize, s: &Snapshot) -> Result<Next, Error> {
     file.seek(SeekFrom::Start(offset as u64))
         .map_err(|_| Error::Source)?;
-    let mut reader =
-        BufReader::new(Read::by_ref(&mut file).take(length.saturating_sub(offset as u64)));
+    let mut reader = BufReader::new(Read::by_ref(file).take(length.saturating_sub(offset as u64)));
     let mut keyed = Keyed::new(&s.key, b"probe")?;
     let mut line = Vec::new();
     let mut seen = 0;
     while seen < PROBE_BYTES {
         let (read, complete) = next_line(&mut reader, &mut line, &mut keyed, MAX_RECORD + 1)?;
-        if read == 0 || !complete {
+        // A visit reads nothing from a Codex source that doesn't start with a known version.
+        if offset == 0
+            && seen == 0
+            && s.client == super::Client::Codex
+            && !matches!(
+                native::parse_for(s.client, &line),
+                Ok(Record::Meta { version: Some(_) })
+            )
+        {
+            return Ok(Next::Nothing);
+        }
+        if !complete && read <= MAX_RECORD {
+            return Ok(Next::Nothing);
+        }
+        if !complete {
             break;
         }
         seen += read;
@@ -685,9 +795,9 @@ fn first_time(
         }
         if let Ok(Record::Usage(o)) = native::parse_for(s.client, &line) {
             if let Some(at) = o.at {
-                return Ok(Some(super::minute(at)?));
+                return Ok(Next::At(super::minute(at)?));
             }
         }
     }
-    Ok(None)
+    Ok(Next::Unknown)
 }

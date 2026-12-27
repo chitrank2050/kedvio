@@ -18,8 +18,18 @@ pub(super) struct Token {
 }
 
 pub(super) fn scan(source: &str, language: SourceLanguage) -> Vec<Token> {
+    scan_into(source, language, Vec::new())
+}
+
+/// Like [`scan`], reusing the room of an earlier result. Growing a new one for every file leaves
+/// many large freed blocks, which the system allocator keeps for a while.
+pub(super) fn scan_into(
+    source: &str,
+    language: SourceLanguage,
+    mut tokens: Vec<Token>,
+) -> Vec<Token> {
     let bytes = source.as_bytes();
-    let mut tokens = Vec::new();
+    tokens.clear();
     let mut i = 0;
     let mut line = 1;
     let mut column = 0;
