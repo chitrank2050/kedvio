@@ -1,11 +1,17 @@
 ---
-title: 'Suggest project guidelines'
+title: 'Suggest rules'
 seoTitle: 'Suggest agent guidelines from Git history'
-description: 'Use kedvio learn to turn repeated fixes in your Git history into short rules for your agent.'
+description: 'Use kedvio learn to turn fixes in your Git history into short rules for your agent.'
 slug: 'guides/adaptive-learning'
 ---
 
-`kedvio learn` looks for mistakes that keep coming back and suggests a short rule for each one. You choose whether to add them to `AGENTS.md` or `CLAUDE.md`.
+`kedvio learn` looks through your recent commit messages for fixes and reverts, and suggests a rule for each kind it finds. One matching commit is enough. After a revert, for example, it suggests:
+
+```text
+- **Incremental Progress**: Make surgical, incremental modifications and verify each step before advancing to avoid rollbacks.
+```
+
+You choose whether to add the rules to `AGENTS.md` or `CLAUDE.md`:
 
 ```sh
 kedvio learn --dry-run
@@ -16,16 +22,15 @@ kedvio learn
 
 ## Where suggestions come from
 
-- **Commit subjects.** It reads the last 20, or the number you give with `--commits`. Fixes for lint, tests or builds, and reverts, each lead to one rule.
-- **Saved command output.** If [output optimization](token-optimization.md) has saved originals, it looks there for a few common errors, such as a missing Python or Node module.
+Kedvio reads the subjects of your last 20 commits, or as many as you give with `--commits`. Fixes for lint, tests or builds, and reverts, each lead to one rule. If [shortening](token-optimization.md) has saved any originals, it also looks there for a few common errors, such as a missing Python or Node module.
 
-The matching is by keyword. It doesn't read your code or your commits' contents, and it doesn't use a model. The rules are ready-made sentences, so read them and drop any that don't fit.
+It matches keywords and picks from ready-made sentences, so expect some that don't fit. No model is involved, and it doesn't read your code.
 
 Where a rule names a command, Kedvio takes it from the nearest `Cargo.toml`, `Package.swift`, `package.json`, `pyproject.toml` or `go.mod`. If there isn't one, the rule names no command.
 
 ## Choose the file
 
-Kedvio uses `AGENTS.md` if it exists, then `CLAUDE.md`, and otherwise creates `AGENTS.md`. To use another file:
+Kedvio uses `AGENTS.md` if it exists, then `CLAUDE.md`, and otherwise creates `AGENTS.md`. If your agent reads only `CLAUDE.md`, add `--target CLAUDE.md`. Any other file works too:
 
 ```sh
 kedvio learn --target docs/agents.md --dry-run

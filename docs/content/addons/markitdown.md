@@ -13,7 +13,7 @@ slug: 'addons/markitdown'
 kedvio setup --tools markitdown --client claude
 ```
 
-It goes into its own Python environment, so its packages don't mix with yours. Kedvio also adds it to your shell's `PATH`, so you can run it yourself:
+It goes into its own Python environment, so its packages don't mix with yours. Kedvio also adds it to your shell's `PATH` through a marked block in [your shell files](../getting-started/what-it-changes.md#your-shell-files), so you can run it yourself:
 
 ```sh
 markitdown spec.pdf > spec.md
@@ -21,11 +21,10 @@ markitdown spec.pdf > spec.md
 
 ## How agents use it
 
-- **Claude Code:** a hook runs before the Read tool. When the file is one of the four formats, Claude Code reads the converted copy instead. The hook needs `jq`; without it, Claude Code reads the original.
-- **Codex and OpenCode:** instructions ask the agent to run `markitdown` first. The agent may not follow them.
+In Claude Code, a hook runs before the Read tool. When the file is one of the four formats, Claude Code reads the converted copy instead. The hook needs `jq`; without it, Claude Code reads the original.
+
+Codex and OpenCode get instructions to run `markitdown` first, and may not follow them.
 
 If a conversion fails, the agent gets the original file.
-
-Installing MarkItDown also adds a marked block to `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, so your shell can find it. Kedvio creates any of these files you don't have.
 
 Claude Code's converted copies are kept in `cache/markitdown` in Kedvio's folder, readable only by you, and reused until the file changes. They contain the document's text. `kedvio uninstall` deletes them, unless you add `--keep-cache`.

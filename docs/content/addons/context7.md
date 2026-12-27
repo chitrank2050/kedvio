@@ -42,7 +42,7 @@ Create a key in the [Context7 dashboard](https://context7.com/dashboard), then p
 kedvio mcp auth context7 --client codex
 ```
 
-In a script, pipe the key in with `--api-key-stdin`. If you leave out `--client`, `auth` and `check` use Codex.
+Name the agent you use. The key is shared, so you only do this once. Without `--client`, `auth` and `check` assume Codex. In a script, pipe the key in with `--api-key-stdin`.
 
 The key is stored as plain text in `credentials/context7.env` in Kedvio's folder, readable only by you. It never appears in agent settings or command arguments. All agents that use Kedvio's Context7 share this file, so restart them after changing the key. If `CONTEXT7_API_KEY` is set in the environment, that value wins.
 

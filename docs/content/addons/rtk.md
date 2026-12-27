@@ -5,7 +5,7 @@ description: 'How Kedvio connects RTK to each agent, what filtering can hide, an
 slug: 'addons/rtk'
 ---
 
-[RTK](https://github.com/rtk-ai/rtk) runs a command for the agent and prints a shorter version of its output. A passing test run becomes a count, for example.
+[RTK](https://github.com/rtk-ai/rtk) runs a command for the agent and prints a shorter version of its output. When tests pass, for example, the agent sees how many passed instead of a line for each one.
 
 ## Install
 
@@ -13,18 +13,17 @@ slug: 'addons/rtk'
 kedvio setup --tools rtk --client claude
 ```
 
-How it's used depends on the agent:
+In Claude Code, a hook rewrites supported commands before they run, so `cargo test` becomes `rtk cargo test`. Other commands are left alone. The hook needs `jq`; without it, commands run as usual.
 
-- **Claude Code:** a hook rewrites supported commands before they run, so `cargo test` becomes `rtk cargo test`. Other commands are left alone. The hook needs `jq`; without it, commands run as usual.
-- **Codex and OpenCode:** instructions ask the agent to add `rtk` itself. For OpenCode, Kedvio also adds RTK's own plugin when that wouldn't replace a file you have.
+Codex and OpenCode get instructions to add `rtk` themselves. The same instructions tell them to outline files of more than 150 lines before reading them, and to avoid broad searches. For OpenCode, Kedvio also adds RTK's own plugin when that wouldn't replace a file you have.
 
-Installing RTK also adds a marked block to `~/.zshenv`, `~/.zprofile` and `~/.zshrc`, so your shell can find it. Kedvio creates any of these files you don't have.
+It also goes on your shell's `PATH`, through a marked block in [your shell files](../getting-started/what-it-changes.md#your-shell-files).
 
 ## What it can hide
 
-RTK decides what to leave out before Kedvio sees the result, so `kedvio expand` can't bring it back. When you need exact lines, locations or spacing, run the command without `rtk`.
+RTK decides what to leave out before Kedvio sees the result, so `kedvio expand` can't bring it back. When you need exact lines, locations or spacing, run `rtk proxy <command>`. In Claude Code, leaving out `rtk` isn't enough, because the hook adds it.
 
-RTK and Kedvio's [output optimization](../guides/token-optimization.md) can both be on. Output that RTK already shortened usually has little left to remove.
+RTK and Kedvio's [own shortening](../guides/token-optimization.md) can both be on. Output that RTK already shortened usually has little left to remove.
 
 ## Its history and totals
 
@@ -37,4 +36,4 @@ kedvio savings --include-rtk-commands
 
 The first shows RTK's own totals. The second lists commands by name, such as `cargo test`, without their arguments. It marks commands that RTK leaves out of its totals because their output was very large. `kedvio dashboard` shows the totals too.
 
-To clear both histories, use `kedvio metrics reset --all`. Uninstalling Kedvio leaves RTK's history, including command arguments, in `~/Library/Application Support/rtk`.
+To clear Kedvio's records and RTK's totals, use `kedvio metrics reset --all`. RTK's history also holds the arguments of your commands. To be sure those are gone, delete `~/Library/Application Support/rtk`. Uninstalling Kedvio doesn't.

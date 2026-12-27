@@ -1,47 +1,36 @@
 ---
 title: 'Outlines'
 seoTitle: 'List what a source file declares'
-description: 'List the types and functions in a file with line numbers, so an agent reads only the lines it needs.'
+description: 'See the types and functions in a file with their line numbers, and read only the part you need.'
 slug: 'guides/symbol-outlines'
 ---
 
-An agent can read an outline first, then only the lines it needs. How much reading that saves depends on the file and the task.
-
-## Outline a file
+An outline lists what a file declares, with line numbers, so an agent can open only the part it needs.
 
 ```sh
-kedvio outline src/state/receipt.rs --types-only
+kedvio outline src/state/receipt.rs
 ```
 
-This was the result for a file in Kedvio's own repository in December 2026:
+These are some of the lines it prints for a file in Kedvio 0.5.5:
 
 ```text
 Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
 
-  /// Configuration change kedvio applied to a single client.
-  L013-L020: pub struct ClientChange
   /// Ledger entry recording one tool install and every config change it made.
   L024-L042: pub struct Receipt
+  L044-L148: impl Receipt
+  /// Serializes the receipt to a path under the receipts directory.
+  L046-L065: pub fn save(&self, receipts_dir: &Path) -> Result<PathBuf, std::io::Error>
 ```
 
-An agent that needs `Receipt` can now read lines 24 to 42 instead of all 183.
+`--types-only` leaves out imports, constants and functions. `--json` prints the list for a script, with start and end lines.
 
-## Choose what it lists
+It works on Rust (`.rs`), TypeScript and JavaScript (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`), Python (`.py`) and Swift (`.swift`).
 
-| Command                              | What you get                                       |
-| :----------------------------------- | :------------------------------------------------- |
-| `kedvio outline <file>`              | Imports, constants, types and functions            |
-| `kedvio outline <file> --types-only` | Only types                                         |
-| `kedvio outline <file> --json`       | The same symbols as JSON, with start and end lines |
+## When it's wrong
 
-## Supported languages
+Kedvio scans the text and doesn't run a compiler, which is why it's instant and needs no setup. The price is that a brace in an odd place, or unusual syntax, can throw a line range off. If a range looks wrong, open the file.
 
-| Language                  | File endings                                 |
-| :------------------------ | :------------------------------------------- |
-| Rust                      | `.rs`                                        |
-| TypeScript and JavaScript | `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs` |
-| Python                    | `.py`                                        |
-| Swift                     | `.swift`                                     |
+For questions an outline can't answer, such as "who calls this function?", use [Serena](../addons/serena.md).
 
-> [!NOTE]
-> The scanner reads text. It doesn't use a language grammar or follow calls between files. Braces in strings or comments, and complex syntax, can make a line range wrong, so check the source before relying on one.
+To have your agent ask for outlines by itself, see [Let your agent use it](../getting-started/using-with-your-agent.md).

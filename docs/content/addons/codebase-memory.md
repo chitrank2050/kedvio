@@ -5,15 +5,14 @@ description: 'Install Codebase Memory, understand the process it keeps running, 
 slug: 'addons/codebase-memory'
 ---
 
-Codebase Memory is an MCP server that indexes a repository and answers questions about how its symbols relate.
+Codebase Memory is an MCP server that builds an index of a repository, so your agent can ask how functions and types relate without searching file by file. That pays off in a large repository you return to every day. For a one-time overview, [`kedvio map`](../guides/module-maps.md) needs no index.
 
 > [!WARNING]
-> It starts its own background process, which keeps running after your agent closes. Kedvio's other parts don't do this. The recommended preset leaves it out; the `full` and `focused` presets include it.
+> **It keeps running.** Codebase Memory starts its own background process, which stays after your agent closes. That's why the recommended preset leaves it out.
 
 ## Install
 
 ```sh
-kedvio setup --tools codebase-memory --client codex --dry-run
 kedvio setup --tools codebase-memory --client codex
 ```
 
@@ -34,5 +33,3 @@ kedvio mcp disable codebase-memory --client codex
 ```
 
 The agent stops using it. Its indexes stay on disk, and a background process that is already running may stay until you restart your Mac.
-
-For a quick overview without an index, use [`kedvio map`](../guides/module-maps.md).

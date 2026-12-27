@@ -1,9 +1,6 @@
----
-title: 'Reviewed changes'
-seoTitle: 'Plan and apply changes with kedvio manage'
-description: 'The versioned JSON interface the Mac app and scripts use to plan, review and apply changes.'
-slug: 'reference/management'
----
+# The kedvio manage interface
+
+The JSON interface that the Mac app and scripts use to plan, review and apply changes. People can use the ordinary commands instead.
 
 This is the interface for programs. For everyday use, the ordinary commands do the same things.
 
@@ -71,7 +68,7 @@ All mutations use the same fifteen-minute plan/apply boundary:
 - `set-output-recording --enabled true|false` changes only future local output recording. It preserves existing observations and independent transcript consent.
 - `enable-transcript-accounting --client claude|codex --source-root /absolute/source --history existing|new` grants separate provider consent. Existing history adds no counts until explicit refresh. New history performs bounded baselining of existing source files and usage identities, then counts only subsequent eligible observations.
 - `refresh-transcript-accounting --client claude|codex --source-root /absolute/source` reads one bounded slice from the previously consented root. Disabled consent refuses refresh before probing that source. `disable-transcript-accounting --client CLIENT` stops ingestion and preserves observations.
-- `reset-measurements --target output|claude|codex` clears only the selected observations, preserving consent and original source logs. Transcript resets retain history, source checkpoints and bounded excluded response identities so old responses cannot be counted again. They do not free that identity-capacity limit. This differs from the legacy transcript reset command, which deletes the complete consent snapshot. `--include-rtk` is explicitly unavailable: the existing RTK history reset path has no verified ownership/result contract. Settings expose that limitation. The reviewed management reset leaves RTK history alone; the separate [CLI metrics reset](cli.md#kedvio-metrics) has an explicit `--all` option.
+- `reset-measurements --target output|claude|codex` clears only the selected observations, preserving consent and original source logs. Transcript resets retain history, source checkpoints and bounded excluded response identities so old responses cannot be counted again. They do not free that identity-capacity limit. This differs from the legacy transcript reset command, which deletes the complete consent snapshot. `--include-rtk` is explicitly unavailable: the existing RTK history reset path has no verified ownership/result contract. Settings expose that limitation. The reviewed management reset leaves RTK history alone; the separate [CLI metrics reset](../content/reference/cli.md#kedvio-metrics) has an explicit `--all` option.
 - `prune-measurements --before TIMESTAMP` removes output observations before a normalized RFC 3339 or Unix-second cutoff. Output reset/prune recheck the reviewed ledger while holding its existing writer lock; a concurrent new observation requires a new review.
 - `prune-artifacts --days N --max-mb N` reviews exact active-store candidates. New/replaced entries require a fresh review. Apply moves selected files into a private per-operation recovery backup, records committed files and preserves measurements/source data. This removes artifacts from the active store, **does not reclaim backup disk space**, and creates no background cleanup job.
 

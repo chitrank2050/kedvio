@@ -1,6 +1,6 @@
 # Architecture
 
-This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [guides](README.md#choose-a-task).
+This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [guides](README.md#what-else-it-does).
 
 ## Principles
 
@@ -77,7 +77,7 @@ A receipt is how Kedvio tells its own settings from yours. `repair`, `update` an
 
 ## Reviewed changes
 
-The Mac app never edits agent settings. For most changes it asks `kedvio manage plan` for a plan, shows it, and applies it by ID. Where there is no plan action, such as turning an MCP server on or off, it shows the ordinary command and runs it when you confirm. A plan expires after 15 minutes, and is refused if the files changed since. The [interface reference](docs/content/reference/management.md) has the contract; change it there and in the app together.
+The Mac app never edits agent settings. For most changes it asks `kedvio manage plan` for a plan, shows it, and applies it by ID. Where there is no plan action, such as turning an MCP server on or off, it shows the ordinary command and runs it when you confirm. A plan expires after 15 minutes, and is refused if the files changed since. The [interface reference](docs/development/management-interface.md) has the contract; change it there and in the app together.
 
 ## Agent settings
 

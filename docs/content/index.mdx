@@ -1,113 +1,70 @@
 ---
 title: 'Kedvio'
 navTitle: 'Introduction'
-seoTitle: 'Control what coding agents read'
-description: 'Give Claude Code, Codex and OpenCode less to read, manage their tools, and see what was measured.'
+seoTitle: 'Give coding agents less to read'
+description: 'Coding agents read whole files to find one function. Kedvio gives them something shorter.'
 ---
 
 import Accordion from '@chitrank2050/monoline-docs/components/Accordion.astro'
-import CardGrid from '@chitrank2050/monoline-docs/components/CardGrid.astro'
-import LinkCard from '@chitrank2050/monoline-docs/components/LinkCard.astro'
-import Step from '@chitrank2050/monoline-docs/components/Step.astro'
-import Steps from '@chitrank2050/monoline-docs/components/Steps.astro'
 
-Kedvio is a command-line tool for Macs with Apple Silicon. Use any part of it on its own.
+<div className="file-figure">
+  <svg viewBox="0 0 100 275" aria-hidden="true" focusable="false">
+    <path className="rest" d="M0 1h70M0 4h31M0 5.5h31M0 8.5h36M0 11.5h35M0 13h42M0 16h59M0 17.5h62M0 19h25M4 20.5h59M4 22h23M4 23.5h51M4 25h23M4 26.5h82M4 28h37M0 29.5h1M0 32.5h76M0 34h47M0 65.5h14M4 67h66M4 68.5h76M8 70h39M8 71.5h75M8 73h50M8 74.5h22M12 76h31M16 77.5h32M16 79h31M12 80.5h3M8 82h1M8 83.5h58M8 85h24M12 86.5h31M16 88h32M16 89.5h46M12 91h3M8 92.5h1M8 94h57M8 95.5h8M4 97h1M4 100h69M4 101.5h93M8 103h63M8 104.5h19M12 106h31M16 107.5h29M16 109h43M12 110.5h3M8 112h1M8 113.5h46M8 115h68M12 116.5h20M16 118h32M16 119.5h46M12 121h1M8 122.5h4M8 124h52M12 125.5h36M8 127h1M8 128.5h11M4 130h1M4 133h54M4 134.5h76M8 136h31M12 137.5h12M12 139h10M12 140.5h10M12 142h22M16 143.5h29M16 145h22M20 146.5h19M20 148h69M12 149.5h2M12 151h26M4 152.5h1M4 155.5h91M4 157h73M8 158.5h31M12 160h68M12 161.5h10M4 163h1M4 166h54M4 167.5h55M8 169h12M12 170.5h7M12 172h65M4 173.5h1M4 176.5h89M4 178h87M4 179.5h28M8 181h20M8 182.5h11M8 184h13M4 185.5h33M8 187h45M12 188.5h73M12 190h83M16 191.5h9M12 193h2M12 194.5h31M16 196h7M20 197.5h8M20 199h73M16 200.5h75M12 202h1M8 203.5h1M8 205h6M4 206.5h1M4 209.5h58M4 211h93M8 212.5h63M8 214h21M12 215.5h35M12 217h16M8 218.5h1M4 220h1M0 221.5h1M0 224.5h42M4 226h9M8 227.5h10M12 229h36M16 230.5h1M12 232h8M16 233.5h3M12 235h1M8 236.5h2M8 238h10M0 239.5h1M0 242.5h93M0 244h3M0 245.5h12M0 247h3M0 248.5h96M0 250h77M4 251.5h52M8 253h31M12 254.5h32M12 256h8M16 257.5h54M16 259h22M12 260.5h2M8 262h3M4 263.5h1M4 265h11M0 266.5h1M0 269.5h84M0 271h70M4 272.5h56M0 274h1" />
+    <path className="read" d="M0 35.5h20M4 37h27M4 38.5h24M4 40h33M4 41.5h17M4 43h28M4 44.5h20M4 46h91M4 47.5h21M4 49h38M4 50.5h25M4 52h59M4 53.5h24M4 55h45M4 56.5h44M4 58h61M4 59.5h26M4 61h47M0 62.5h1" />
+  </svg>
 
-<CardGrid>
-  <LinkCard
-    title="Read less code"
-    description="Outline a long file, map a repository, or pack chosen files into one document with a size limit."
-    href="/guides/symbol-outlines"
-  />
-  <LinkCard
-    title="Shorten command output"
-    description="Fold repeated lines before the agent sees them. The original is saved, and it's off until you enable it."
-    href="/guides/token-optimization"
-  />
-  <LinkCard
-    title="Manage tools"
-    description="Install RTK, Context7, Serena and three others, and choose which agents use them."
-    href="/addons/overview"
-  />
-  <LinkCard
-    title="Record sizes"
-    description="Count what passed through, on your Mac only. Nothing is recorded until you turn it on."
-    href="/guides/dashboard"
-  />
-</CardGrid>
+<div>
 
-## Get going
+This is `receipt.rs`, a 183-line file from Kedvio's own source. Say your agent needs to know what a `Receipt` holds. With an outline, it learns that the answer is on lines 24 to 42 and can read just those 19 lines. Without one, it may open the whole file.
 
-<Steps>
-  <Step>
-    **Install Kedvio**
-
-    One script puts the program in `~/.local/bin`. It doesn't touch your agents.
-
-  </Step>
-  <Step>
-    **Try it on your own files**
-
-    `kedvio outline` and `kedvio map` only read files and print a result.
-
-  </Step>
-  <Step>
-    **Connect your agents**
-
-    `kedvio setup` asks which tools and agents you want, and shows what it will download before it starts.
-
-  </Step>
-</Steps>
-
-The [quickstart](getting-started/quickstart.mdx) has the commands.
-
-## See what an agent gets
-
-This is a map of the two-file sample in Kedvio's repository. `main.py` imports `core.py`, so `core.py` ranks first:
-
-```text title="kedvio map docs/demo-workspace --max-tokens 300"
-Approximate module map: 2 shown, 0 omitted (2 total).
-"core.py" rank=0.649123
-  class Formatter
-"main.py" rank=0.350877
-  imports: ["core.py"]
+```sh
+kedvio outline src/state/receipt.rs --types-only
 ```
 
-## What each agent supports
+```text
+Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
 
-| Agent                                 | Shorter command output                          | Managed tools       |
-| :------------------------------------ | :---------------------------------------------- | :------------------ |
-| [Claude Code](clients/claude-code.md) | A hook rewrites Bash output after it runs       | All six             |
-| [OpenCode](clients/opencode.md)       | A plugin rewrites command output after it runs  | All except Ponytail |
-| [Codex](clients/codex.md)             | Instructions ask the agent to use shorter forms | All six             |
+  /// Configuration change kedvio applied to a single client.
+  L013-L020: pub struct ClientChange
+  /// Ledger entry recording one tool install and every config change it made.
+  L024-L042: pub struct Receipt
+```
 
-Editors such as VS Code and Cursor can use Kedvio's own read-only tools through [MCP](reference/mcp-clients.md).
+</div>
+</div>
 
-## FAQ
+Kedvio is a command-line tool for people who use Claude Code, Codex or OpenCode on a Mac with Apple Silicon. Outlines are one part of it. You can use any part without the others:
 
-<Accordion title="Is Kedvio a proxy?">
-  No. Your agent talks to its provider directly, and Kedvio never sees that traffic or needs your provider's API key. It
-  works with files and command output on your Mac instead. [How Kedvio runs](concepts/how-kedvio-runs.md) lists every
-  part and when it stops.
-</Accordion>
+- [Outline](guides/symbol-outlines.md) a file, [map](guides/module-maps.md) a repository, or [pack](guides/workspace-packing.md) a folder into one document that fits a size you set.
+- [Shorten command output](guides/token-optimization.md), so 40 identical lines arrive as one. The original is saved, and you or the agent can get it back. This works in Claude Code and OpenCode, but Codex doesn't allow it.
+- [Install and undo agent tools](addons/overview.md) such as RTK, Context7 and Serena.
+- [See the sizes](guides/dashboard.md) of what your agent was given, recorded on your Mac.
 
-<Accordion title="Does anything keep running in the background?">
-  Not from Kedvio itself. One optional third-party tool, [Codebase Memory](addons/codebase-memory.md), starts its own
-  background process, and setup says so before installing it.
-</Accordion>
+```sh
+curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | sh
+```
+
+Installing it doesn't change what your agents read. The [quickstart](getting-started/quickstart.mdx) takes you from here to the point where one does.
+
+## Do you need it?
+
+Agents already search and read parts of files without help, so in a small repository you may not notice a difference.
+
+| You use                        | What changes                                                                                               |
+| :----------------------------- | :--------------------------------------------------------------------------------------------------------- |
+| Nothing                        | The agent decides what to read. Fine for small repositories and short sessions                             |
+| [RTK](addons/rtk.md) by itself | Shorter output from commands it knows, such as `git status` and `cargo test`. It decides what to leave out |
+| Kedvio by itself               | Outlines, maps and packs. Repeated lines folded in the output of any Bash command, with the original kept  |
+| Both                           | RTK shortens the commands it knows, and Kedvio installs it, updates it and handles the rest                |
+
+If long test logs are your only problem, install RTK and stop there. Try Kedvio if your agent keeps opening large files, or if you want the same tools set up in more than one agent.
+
+## Common questions
 
 <Accordion title="Will it lower my bill?">
-  We can't promise that. Kedvio reports the sizes it saw, which is not the same as money saved. [What the numbers
-  mean](concepts/measurements.md) explains why.
+  Kedvio can't tell you. It measures what it shortened, but cached input is cheaper than new input, and replies cost more than either. To find out, [compare your provider's usage](concepts/measurements.md#why-less-output-isnt-the-same-as-a-lower-bill) on similar tasks.
 </Accordion>
 
-<Accordion title="Does it send anything about me?">
-  Kedvio has no telemetry. It uses the network to download tools and to check for releases when you ask. Tools you
-  install can have their own network use: Context7, for example, sends each lookup to its own service. See [Storage and
-  privacy](concepts/storage-and-privacy.md).
-</Accordion>
-
-<Accordion title="Can I undo it?">
-  Yes. `kedvio uninstall --dry-run` lists what would go, and `kedvio uninstall` removes the tools and their settings.
-  [Uninstall](troubleshooting.md#uninstall) covers the few files that stay.
+<Accordion title="Does it see my conversations or API keys?">
+  Kedvio isn't a proxy, so your agent talks to its provider directly. It works on files and command output. You can also let it read token counts from your saved transcripts, which is off to begin with. [Storage and privacy](concepts/storage-and-privacy.md) lists everything it keeps.
 </Accordion>

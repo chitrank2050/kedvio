@@ -10,7 +10,6 @@ slug: 'addons/ponytail'
 ## Install
 
 ```sh
-kedvio setup --tools ponytail --client claude --dry-run
 kedvio setup --tools ponytail --client claude
 ```
 

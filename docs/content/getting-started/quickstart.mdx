@@ -1,17 +1,15 @@
 ---
 title: 'Quickstart'
-seoTitle: 'Install Kedvio and try your first commands'
-description: 'Install the Kedvio CLI, read a repository with it, then connect tools to your coding agents.'
+seoTitle: 'Install Kedvio and connect your first agent'
+description: 'Install Kedvio, try it on a file you know, then let your agent use it.'
 slug: 'getting-started/quickstart'
 ---
 
 import Accordion from '@chitrank2050/monoline-docs/components/Accordion.astro'
-import CardGrid from '@chitrank2050/monoline-docs/components/CardGrid.astro'
-import LinkCard from '@chitrank2050/monoline-docs/components/LinkCard.astro'
 import Step from '@chitrank2050/monoline-docs/components/Step.astro'
 import Steps from '@chitrank2050/monoline-docs/components/Steps.astro'
 
-You need a Mac with Apple Silicon. Steps 1 and 2 change no agent settings, so you can stop there and still use Kedvio.
+You need a Mac with Apple Silicon and about five minutes. The first two steps don't touch your agents.
 
 <Steps>
   <Step>
@@ -22,99 +20,83 @@ You need a Mac with Apple Silicon. Steps 1 and 2 change no agent settings, so yo
     kedvio --version
     ```
 
-    The script finds the latest release, checks its SHA-256 checksum and installs `kedvio` to `~/.local/bin`. If that folder isn't on your `PATH`, the script prints the line to add. Add it and open a new terminal window.
+    The script downloads the latest release, checks its SHA-256 checksum and puts `kedvio` in `~/.local/bin`. If your shell can't find it afterwards, add the line the script printed and open a new terminal window.
 
   </Step>
   <Step>
-    **Try it on a repository**
+    **Outline a long file**
 
-    Use your own paths. The first two commands only print a result. The third writes `context.xml`:
+    Pick one from your own project, ideally a few hundred lines of Rust, TypeScript, JavaScript, Python or Swift:
 
     ```sh
-    kedvio outline src/main.rs
-    kedvio map . --max-tokens 500
-    kedvio pack src/api --max-tokens 12000 --output context.xml
+    kedvio outline path/to/a-long-file.ts
     ```
+
+    Then ask for a map of the repository you're in:
+
+    ```sh
+    kedvio map .
+    ```
+
+    If neither tells you anything useful about your own code, it probably won't help your agent either, and you can stop here.
 
   </Step>
   <Step>
-    **Connect your agents**
+    **Let your agent use them**
 
-    See what the recommended setup would do, then open the wizard:
-
-    ```sh
-    kedvio plan
-    kedvio setup
-    ```
-
-    Choose tools and agents with Space and continue with Enter. Nothing is ticked at the start, and Kedvio lists what it will download before asking you to confirm. Esc leaves without changing anything.
-
-  </Step>
-  <Step>
-    **Restart your agent and check**
-
-    Agents read their settings when they start.
+    From the root of a project, using `codex` or `opencode` instead of `claude` if you need to:
 
     ```sh
-    kedvio status
-    kedvio doctor
+    kedvio mcp connect --client claude --root "$PWD"
     ```
 
-    `status` lists each tool and the agents it's on in. `doctor` looks for problems and prints the command that fixes each one, or says that it needs a manual fix.
+    This gives the agent three read-only tools for that folder. For more than one project, name them all in one command (`--root ~/code/api --root ~/code/web`), because running `connect` again replaces the list.
+
+    Start a new session, approve the server if it asks, and try a prompt that needs one:
+
+    ```text
+    Use Kedvio to outline the longest source file here and tell me what it does.
+    ```
+
+    [Let your agent use it](using-with-your-agent.md) has a second way to do this, and how to tell that it's working.
 
   </Step>
 </Steps>
 
-## What the first commands do
+## Add other tools
 
-- [`outline`](../guides/symbol-outlines.md) lists what a file declares, with line numbers.
-- [`map`](../guides/module-maps.md) ranks source files by how many others import them.
-- [`pack`](../guides/workspace-packing.md) puts a folder into one document. If it doesn't fit the limit, it stops with an error and writes nothing. A whole repository rarely fits, so name a folder.
-
-## Use a preset
-
-| Preset        | What it sets up                                                                                                                                                  |
-| :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `recommended` | MarkItDown, Context7, Serena, RTK and Ponytail                                                                                                                   |
-| `full`        | Those five and Codebase Memory, which runs its own background process                                                                                            |
-| `focused`     | Installs everything but leaves Codebase Memory as the only active MCP server, turns on Codex guidance when Codex is included, and starts recording sizes locally |
+Kedvio can also install RTK, Context7, Serena and three others. The wizard asks which ones and for which agents, lists the downloads, and waits for a yes:
 
 ```sh
-kedvio plan --preset recommended --client codex
-kedvio setup --preset recommended --client codex
+kedvio setup
 ```
 
-Leave out `--client` to set up Claude Code, Codex and OpenCode together.
+Start with one. [Choose tools](../addons/overview.md) says who each is for, and who should skip it.
 
-## Run it from a script
-
-A script has to name what it wants and pass `--yes`. Preview with `--dry-run` first:
+## If something goes wrong
 
 ```sh
-kedvio setup --tools context7,rtk --client opencode --dry-run --json
-kedvio setup --tools context7,rtk --client opencode --yes --json
+kedvio doctor
 ```
 
-`--json` only changes the output format. It never counts as a yes.
+It lists each problem with a command that fixes it, or says what to fix by hand. See also [Troubleshooting](../troubleshooting.md) and [how to uninstall](what-it-changes.md#uninstall).
 
-## FAQ
+## Installing it another way
 
-<Accordion title="The shell says command not found">
-  Add `~/.local/bin` to your `PATH`. [Troubleshooting](../troubleshooting.md#command-not-found) shows how.
+<Accordion title="A certain version, or another folder">
+  Set `KEDVIO_VERSION` to a release tag such as `v0.5.5`, or `KEDVIO_INSTALL_DIR` to a folder, on the `sh` side of the pipe:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/install.sh | KEDVIO_VERSION=v0.5.5 sh
+```
+
+There is no Homebrew package.
+
 </Accordion>
 
-<Accordion title="Do I need Python or Node?">
-  No. Kedvio downloads its own copies when a tool needs them, and leaves yours alone.
-</Accordion>
+<Accordion title="From source">
 
-<Accordion title="Can I choose the version or the folder?">
-  Yes. Set `KEDVIO_VERSION` to a release tag such as `v0.5.5`, or `KEDVIO_INSTALL_DIR` to another folder, before running
-  the script. There is no Homebrew package.
-</Accordion>
-
-<Accordion title="Can I build it from source?">
-
-You need Rust 1.89 or newer:
+With Rust 1.89 or newer:
 
 ```sh
 git clone https://github.com/chitrank2050/kedvio.git
@@ -124,15 +106,13 @@ cargo install --path . --locked
 
 </Accordion>
 
-## Next
+<Accordion title="Without questions, from a script">
 
-<CardGrid>
-  <LinkCard
-    title="Shorten command output"
-    description="Separate from setup, and off until you enable it."
-    href="/guides/token-optimization"
-  />
-  <LinkCard title="Record sizes" description="Turn on recording and open the dashboard." href="/guides/dashboard" />
-</CardGrid>
+Name the tools and add `--yes`. Run it with `--dry-run` first:
 
-Or read the page for your agent: [Claude Code](../clients/claude-code.md), [Codex](../clients/codex.md) or [OpenCode](../clients/opencode.md).
+```sh
+kedvio setup --tools context7,rtk --client opencode --dry-run --json
+kedvio setup --tools context7,rtk --client opencode --yes --json
+```
+
+</Accordion>

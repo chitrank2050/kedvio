@@ -5,40 +5,34 @@ description: 'What Kedvio adds to Claude Code, how to shorten Bash output, and h
 slug: 'clients/claude-code'
 ---
 
+Claude Code is the agent Kedvio can do most with. It can run other programs before and after a command, which it calls hooks, so RTK, MarkItDown and Kedvio's own shortening all work without Claude having to remember them.
+
 ```sh
 kedvio setup --client claude
 ```
 
-The wizard asks which tools you want and shows what it will install. Restart Claude Code when it's done.
+The wizard asks which tools you want. Restart Claude Code when it's done. To have Claude outline files and map the repository, see [Let your agent use it](../getting-started/using-with-your-agent.md).
 
 ## Files Kedvio changes
 
-| File                                   | What goes there                                                             |
-| :------------------------------------- | :-------------------------------------------------------------------------- |
-| `~/.claude.json`                       | MCP servers: Context7, Serena and Codebase Memory                           |
-| `~/.claude/settings.json`              | Hooks for RTK, MarkItDown, output optimization and recording                |
-| `~/.claude/CLAUDE.md`                  | Marked instruction blocks                                                   |
-| `~/.claude/skills/`                    | The Context7 skill                                                          |
-| `~/.zshenv`, `~/.zprofile`, `~/.zshrc` | A `PATH` block, if you install RTK or MarkItDown. Missing files are created |
+| File                                   | What goes there                                                                       |
+| :------------------------------------- | :------------------------------------------------------------------------------------ |
+| `~/.claude.json`                       | MCP servers: Context7, Serena, Codebase Memory, and `kedvio` if you ran `mcp connect` |
+| `~/.claude/settings.json`              | Hooks for RTK, MarkItDown, shortening and recording                                   |
+| `~/.claude/CLAUDE.md`                  | Short instructions for the tools you install, between Kedvio's start and end markers  |
+| `~/.claude/skills/`                    | The Context7 skill                                                                    |
+| `~/.zshenv`, `~/.zprofile`, `~/.zshrc` | A `PATH` block, if you install RTK or MarkItDown                                      |
 
-Your other settings and comments stay as they are. Ponytail is installed through Claude Code's own plugin system.
+Ponytail is installed through Claude Code's own plugin system.
 
 ## Shorten Bash output
-
-This is off until you enable it, whatever tools you installed:
 
 ```sh
 kedvio optimize enable --client claude
 kedvio optimize disable --client claude
 ```
 
-A hook then runs after each Bash command. It replaces repeated lines with a count and rewrites simple JSON tables in a shorter form. When it changes something, it saves the original and adds a note that tells Claude how to get it back:
-
-```text
-[Kedvio: Folded 142 lines (saved 18.0 KB). Retrieve full output with 'kedvio expand 7a9f1c2d' or inspect …]
-```
-
-The hook only sees Bash output, not file reads or MCP results. Saved originals can contain anything a command printed, including secrets. [Output optimization](../guides/token-optimization.md) explains what is changed and how long originals are kept.
+A hook then runs after each Bash command and folds repeated lines. It only sees Bash output, not file reads or MCP results. [Shorten command output](../guides/token-optimization.md) has a test you can run, and explains where the originals go.
 
 ## Record MCP calls
 

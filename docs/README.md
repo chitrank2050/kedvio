@@ -2,14 +2,14 @@
 
 [`content/`](content/) holds the user documentation. It is the only folder published on the docs site; everything else here is for people working on Kedvio.
 
-| Folder         | What's in it                                                                                 |
-| :------------- | :------------------------------------------------------------------------------------------- |
-| `content/`     | User documentation                                                                           |
-| `development/` | [Local builds](development/local-cargo.md) and [acceptance tests](development/acceptance.md) |
-| `release/`     | The [maintainer runbook](release/maintainer-runbook.md), live acceptance and release notes   |
-| `evaluations/` | Dated measurements. Each result applies only to the versions and inputs it names             |
-| `plans/`       | Past designs. [PLAN.md](../PLAN.md) is the only active one                                   |
-| `archive/`     | Finished plans                                                                               |
+| Folder         | What's in it                                                                                                                                                                                                                                                       |
+| :------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content/`     | User documentation                                                                                                                                                                                                                                                 |
+| `development/` | [Local builds](development/local-cargo.md), [acceptance tests](development/acceptance.md), and the full rules for the [MCP server](development/mcp-server.md), [transcripts](development/transcripts.md) and [JSON interface](development/management-interface.md) |
+| `release/`     | The [maintainer runbook](release/maintainer-runbook.md), live acceptance and release notes                                                                                                                                                                         |
+| `evaluations/` | Dated measurements. Each result applies only to the versions and inputs it names                                                                                                                                                                                   |
+| `plans/`       | Past designs. [PLAN.md](../PLAN.md) is the only active one                                                                                                                                                                                                         |
+| `archive/`     | Finished plans                                                                                                                                                                                                                                                     |
 
 ## Preview the site
 
@@ -48,3 +48,6 @@ Both builds ask search engines to stay away. To launch, set `site` to the final 
 - Keep colours and spacing in `assets/site.css`, which loads after the package's styles.
 - Add the page to `navigation` in `monoline-docs.yml`.
 - Check commands against `kedvio <command> --help`. Don't state a saving without saying what was measured.
+- Run the example and paste what it printed. Fence commands as `sh` and output as `text`; the site shows them differently.
+- Give a limit only if it changes what the reader does. Exact rules go in `development/`.
+- Say each warning once, on the page where it matters, and link to it from elsewhere.

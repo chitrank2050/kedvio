@@ -5,7 +5,7 @@ description: 'What Kedvio keeps in its own folder, and how to move it.'
 slug: 'reference/directory-structure'
 ---
 
-Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDVIO_ROOT` to the full path of another folder to use that instead. Optional features create their files only when used.
+Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDVIO_ROOT` to the full path of another folder to use that instead. You'll only see the files for features you've used.
 
 ```text
 ~/Library/Application Support/Kedvio/
@@ -21,7 +21,7 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 │   └── markitdown/       # MarkItDown and its Python environment
 │
 ├── receipts/            # What Kedvio installed and wrote to agent settings, and copies of those settings from before
-│   └── <tool>-<version>.json  # Version punctuation is normalized, e.g. ponytail-1_0_0.json
+│   └── <tool>-<version>.json  # For example ponytail-1_0_0.json
 │
 ├── management/          # Changes made through the Mac app
 │   ├── backups/          # Copies of files from before a change, also from `optimize`; can contain keys
@@ -33,7 +33,7 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 ├── bin/                 # A copy of `kedvio`, if the Mac app installed one here
 ├── staging/             # Downloads being checked and installed
 ├── cache/               # Converted documents and Codebase Memory indexes
-├── artifacts/           # Original outputs saved by the optimizer; can contain anything a command printed
+├── artifacts/           # Original outputs saved when output is shortened; can contain anything a command printed
 ├── logs/                # Logs
 │
 ├── lock                 # Stops two commands changing things at once
@@ -47,7 +47,7 @@ Kedvio keeps everything it stores in one folder, readable only by you. Set `KEDV
 ├── credentials/         # Your Context7 API key, if you added one
 ├── artifacts.limits.json # Your limits for saved outputs, when changed
 ├── artifacts.pruned     # Time of the last automatic clean-up
-└── optimizer.enabled    # Present while output optimization is on
+└── optimizer.enabled    # Present while `kedvio optimize` is on
 ```
 
 The cache doesn't expire by itself. Agent settings and plugins stay in each agent's own folders; the [agent pages](../clients/claude-code.md) list them.
