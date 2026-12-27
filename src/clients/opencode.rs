@@ -604,26 +604,22 @@ impl ClientAdapter for OpenCodeAdapter {
     }
 
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
-        let live = self.read_mcp_entry(server_id)?;
         if server_id == "context7" {
             super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
-        let receipt = self.load_receipt(server_id);
-        match (live, receipt) {
-            (Some(live_entry), Some(receipt_entry)) => {
-                if live_entry == receipt_entry {
-                    self.do_remove(server_id)?;
-                    self.delete_receipt(server_id);
-                } else {
-                    tracing::info!("{server_id}: entry was user-modified, leaving it");
-                }
-            }
-            (Some(_), None) => {
-                tracing::info!("{server_id}: not installed by kedvio, leaving it");
-            }
-            (None, _) => {}
+        if super::entry_is_ours(&self.receipt_path(server_id), || {
+            self.read_mcp_entry(server_id)
+        })? {
+            self.do_remove(server_id)?;
+            self.delete_receipt(server_id);
+        } else {
+            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
         }
         Ok(())
+    }
+
+    fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {
+        Some(self.receipt_path(server_id)).filter(|path| path.exists())
     }
 
     /// OpenCode keeps a switched-off server in its own config as `enabled: false`.
@@ -667,9 +663,20 @@ impl ClientAdapter for OpenCodeAdapter {
 
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError> {
         let plugin_file = self.plugin_path(&addon.id);
-        match std::fs::remove_file(&plugin_file) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
+        let recorded = std::fs::read(self.plugin_receipt_path(&addon.id))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<PluginAddon>(&bytes).ok())
+            .and_then(|written| written.plugin_ref);
+        let ours = recorded
+            .as_deref()
+            .or(addon.plugin_ref.as_deref())
+            .unwrap_or(OPENCODE_OPTIMIZER_PLUGIN_JS);
+        match std::fs::read(&plugin_file) {
+            // An edited plugin belongs to the user.
+            Ok(source) if source != ours.as_bytes() => return Ok(()),
+            Ok(_) => std::fs::remove_file(&plugin_file)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
         self.delete_plugin_receipt(&addon.id);
         Ok(())

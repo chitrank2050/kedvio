@@ -1357,3 +1357,64 @@ fn a_receipt_naming_another_version_is_not_used() {
         kedvio::commands::rollback::installed_receipt(&clients.paths, "rtk", "1.4.0").is_none()
     );
 }
+
+/// RTK installed in Claude Code by an older Kedvio, and the settings file holding its hook.
+fn claude_with_old_rtk(clients: &Clients) -> (ClaudeCodeAdapter, std::path::PathBuf) {
+    let claude = ClaudeCodeAdapter::new(clients.home.clone(), clients.paths.receipts.clone());
+    clients
+        .old()
+        .install_from_archive(&clients.archive, &[&claude])
+        .unwrap();
+    (claude, clients.home.join(".claude/settings.json"))
+}
+
+#[test]
+fn an_update_does_not_bring_back_a_hook_the_user_deleted() {
+    use kedvio::clients::HookState;
+    use kedvio::integrations::SwitchedOff;
+    let clients = Clients::new();
+    let (claude, settings) = claude_with_old_rtk(&clients);
+    let update = || {
+        clients
+            .pinned()
+            .with_switched_off(SwitchedOff::Keep)
+            .install_from_archive(&clients.archive, &[&claude])
+            .unwrap()
+    };
+
+    update();
+    assert!(
+        fs::read_to_string(&settings)
+            .unwrap()
+            .contains("rtk-bash-filter.sh")
+    );
+
+    fs::write(&settings, "{}").unwrap();
+    let receipt = update();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), "{}");
+    // Still recorded, so doctor reports it and repair can restore it.
+    assert!(receipt.clients.contains_key("claude"));
+    let hook = clients.pinned().hook_spec();
+    assert_eq!(claude.hook_state(&hook).unwrap(), HookState::Missing);
+
+    // Choosing the tool in setup does restore it.
+    clients
+        .pinned()
+        .install_from_archive(&clients.archive, &[&claude])
+        .unwrap();
+    assert_eq!(claude.hook_state(&hook).unwrap(), HookState::Registered);
+}
+
+#[test]
+fn uninstall_keeps_files_while_the_hook_cannot_be_removed() {
+    let clients = Clients::new();
+    let (claude, settings) = claude_with_old_rtk(&clients);
+    let installed = fs::read_to_string(&settings).unwrap();
+    fs::write(&settings, "{ broken").unwrap();
+    assert!(clients.pinned().uninstall(&[&claude]).is_err());
+    assert!(clients.pinned().hook_script_path().exists());
+
+    fs::write(&settings, installed).unwrap();
+    clients.pinned().uninstall(&[&claude]).unwrap();
+    assert!(!fs::read_to_string(&settings).unwrap().contains("rtk-bash"));
+}

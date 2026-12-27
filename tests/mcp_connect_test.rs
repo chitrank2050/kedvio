@@ -319,3 +319,47 @@ fn devin_setup_does_not_migrate_or_share_legacy_windsurf_authority() {
     );
     assert_eq!(std::fs::read_to_string(&legacy).unwrap(), original);
 }
+
+#[test]
+fn uninstall_disconnects_owned_entries_and_names_changed_ones() {
+    let temp = tempfile::tempdir().unwrap();
+    let (home, state) = (temp.path().join("home"), temp.path().join("state"));
+    let root = temp.path().join("project");
+    std::fs::create_dir_all(&root).unwrap();
+    for client in ["cursor", "windsurf", "claude"] {
+        let args = ["mcp", "connect", "--client", client, "--root"];
+        let result = run(
+            &home,
+            &state,
+            &[&args[..], &[root.to_str().unwrap()]].concat(),
+        );
+        assert!(result.status.success(), "{result:?}");
+    }
+    let cursor = home.join(".cursor/mcp.json");
+    let windsurf = home.join(".codeium/windsurf/mcp_config.json");
+    let changed = std::fs::read_to_string(&windsurf)
+        .unwrap()
+        .replace("--mcp", "--mcp-changed");
+    std::fs::write(&windsurf, &changed).unwrap();
+    let connected = std::fs::read_to_string(&cursor).unwrap();
+
+    // A file Kedvio can't read stops the clean-up, and the record needed to retry stays.
+    std::fs::write(&cursor, "{ broken").unwrap();
+    let result = run(&home, &state, &["uninstall", "--yes"]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("cursor"));
+    assert!(state.join("receipts/cursor_editor_kedvio.json").exists());
+    let text = String::from_utf8_lossy(&result.stdout);
+    assert!(text.contains("Windsurf"), "{text}");
+    assert!(text.contains(windsurf.to_str().unwrap()), "{text}");
+    assert!(!text.contains("Cursor"), "{text}");
+    std::fs::write(&cursor, connected).unwrap();
+
+    let result = run(&home, &state, &["uninstall", "--yes"]);
+    assert!(result.status.success(), "{result:?}");
+    assert!(!std::fs::read_to_string(&cursor).unwrap().contains("serve"));
+    let claude = std::fs::read_to_string(home.join(".claude.json")).unwrap();
+    assert!(!claude.contains("serve"), "{claude}");
+    assert_eq!(std::fs::read_to_string(&windsurf).unwrap(), changed);
+    assert!(!state.exists());
+}

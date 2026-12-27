@@ -126,36 +126,42 @@ pub fn read_all_managed_instructions(content: &str) -> Option<String> {
     Some(tidy(&bodies.join("\n\n")))
 }
 
-/// Strips every managed instruction block from the content, returning clean user instructions.
+/// Strips every managed instruction block and the newlines added with it. All other bytes stay.
 pub fn strip_managed_block(content: &str) -> String {
-    let Some(blocks) = find_managed_blocks(content) else {
-        return content.to_string();
-    };
-    if blocks.is_empty() {
-        return content.to_string();
-    }
-    let mut result = String::new();
-    let mut cursor = 0;
-    for block in &blocks {
-        join_tidily(&mut result, &content[cursor..block.start]);
-        cursor = block.end;
-    }
-    join_tidily(&mut result, &content[cursor..]);
-    if !result.is_empty() {
-        result.push('\n');
+    let mut result = content.to_string();
+    for block in find_managed_blocks(content).iter().flatten().rev() {
+        result = cut(&result, block.start, block.end);
     }
     result
 }
 
-fn join_tidily(result: &mut String, piece: &str) {
-    let piece = piece.trim_start_matches(['\n', '\r']).trim_end();
-    if piece.trim().is_empty() {
-        return;
+/// Adds `block` at the end of `content`, as [`cut`] expects it.
+pub(crate) fn append(content: &str, block: &str) -> String {
+    let separator = if content.is_empty() { "" } else { "\n" };
+    format!("{content}{separator}{block}\n")
+}
+
+/// Removes the block at `start..end` with the newlines Kedvio added around it: one on each side
+/// at the end of the file, or two after it when text follows.
+pub(crate) fn cut(content: &str, start: usize, end: usize) -> String {
+    let (mut before, mut after) = (&content[..start], &content[end..]);
+    let newline = |text: &str| {
+        ["\r\n", "\n"]
+            .into_iter()
+            .find(|newline| text.starts_with(newline))
+            .map_or(0, str::len)
+    };
+    after = &after[newline(after)..];
+    if after.is_empty() {
+        before = before.strip_suffix('\n').unwrap_or(before);
+        // An editor may have changed the line endings of the whole file.
+        if content[end..].starts_with('\r') {
+            before = before.strip_suffix('\r').unwrap_or(before);
+        }
+    } else {
+        after = &after[newline(after)..];
     }
-    if !result.is_empty() {
-        result.push_str("\n\n");
-    }
-    result.push_str(piece);
+    format!("{before}{after}")
 }
 
 /// Inserts or replaces a managed instruction block with canonical prompt-cache-aligned ordering.
@@ -164,71 +170,32 @@ fn join_tidily(result: &mut String, piece: &str) {
 /// exact prefix byte alignment. If no managed block exists, it is placed deterministically:
 /// - After a top-level `# Title` heading and introductory preamble (if present).
 /// - At the top of the file otherwise.
+///
+/// Every byte outside the block stays, so [`strip_managed_block`] restores the file exactly.
 pub fn insert_or_update_managed_instructions(existing_content: &str, body: &str) -> String {
     let clean_body = body.trim();
     let managed_block = format!("{MANAGED_BEGIN}\n{clean_body}\n{MANAGED_END}");
 
-    // 1. If an existing managed block is present, update in-place
-    if let Some((start, end, _)) = find_managed_block(existing_content) {
-        let before = content_prefix_with_clean_spacing(&existing_content[..start]);
-        let after =
-            content_suffix_with_clean_spacing(&strip_managed_block(&existing_content[end..]));
-
-        let mut result =
-            String::with_capacity(before.len() + managed_block.len() + after.len() + 4);
-        if !before.is_empty() {
-            result.push_str(&before);
-            result.push_str("\n\n");
+    // 1. If an existing managed block is present, update in-place and drop any others
+    let blocks = find_managed_blocks(existing_content).unwrap_or_default();
+    if let Some((first, others)) = blocks.split_first() {
+        let mut result = existing_content.to_string();
+        for block in others.iter().rev() {
+            result = cut(&result, block.start, block.end);
         }
-        result.push_str(&managed_block);
-        if !after.is_empty() {
-            result.push_str("\n\n");
-            result.push_str(&after);
-        }
-        result.push('\n');
+        result.replace_range(first.start..first.end, &managed_block);
         return result;
     }
 
-    // 2. No managed block exists yet; determine canonical insertion point
-    let trimmed = existing_content.trim();
-    if trimmed.is_empty() {
-        return format!("{managed_block}\n");
+    // 2. No managed block exists yet: place it after the heading, or at the top for maximum
+    // prefix cache stability
+    let position = find_canonical_header_insertion_point(existing_content).unwrap_or(0);
+    let (before, after) = existing_content.split_at(position);
+    if after.is_empty() {
+        append(before, &managed_block)
+    } else {
+        format!("{before}{managed_block}\n\n{after}")
     }
-
-    // Check if there is an H1 heading at or near the start
-    if let Some(pos) = find_canonical_header_insertion_point(existing_content) {
-        let before = existing_content[..pos].trim_end();
-        let after = existing_content[pos..].trim_start();
-
-        let mut result = String::with_capacity(existing_content.len() + managed_block.len() + 8);
-        result.push_str(before);
-        result.push_str("\n\n");
-        result.push_str(&managed_block);
-        if !after.is_empty() {
-            result.push_str("\n\n");
-            result.push_str(after);
-        }
-        if !result.ends_with('\n') {
-            result.push('\n');
-        }
-        return result;
-    }
-
-    // Fallback: place managed block at the top for maximum prefix cache stability
-    let mut result = String::with_capacity(managed_block.len() + trimmed.len() + 4);
-    result.push_str(&managed_block);
-    result.push_str("\n\n");
-    result.push_str(trimmed);
-    result.push('\n');
-    result
-}
-
-fn content_prefix_with_clean_spacing(text: &str) -> String {
-    text.trim_end().to_string()
-}
-
-fn content_suffix_with_clean_spacing(text: &str) -> String {
-    text.trim_start().trim_end().to_string()
 }
 
 /// Identifies the insertion point immediately following an initial `# Title` section.
@@ -236,30 +203,17 @@ fn find_canonical_header_insertion_point(content: &str) -> Option<usize> {
     let mut seen_h1 = false;
     let mut byte_offset = 0;
 
-    for line in content.lines() {
+    for line in content.split_inclusive('\n') {
         let trimmed = line.trim();
-        if trimmed.starts_with("# ") && !seen_h1 {
-            seen_h1 = true;
-            byte_offset += line.len() + 1;
-            continue;
+        // The next heading (## or #) ends the section
+        if seen_h1 && trimmed.starts_with('#') {
+            return Some(byte_offset);
         }
-
-        if seen_h1 {
-            // If we hit the next heading (## or #), stop before it
-            if trimmed.starts_with('#') {
-                return Some(byte_offset.min(content.len()));
-            }
-            byte_offset += line.len() + 1;
-        } else {
-            byte_offset += line.len() + 1;
-        }
+        seen_h1 |= trimmed.starts_with("# ");
+        byte_offset += line.len();
     }
 
-    if seen_h1 {
-        Some(byte_offset.min(content.len()))
-    } else {
-        None
-    }
+    seen_h1.then_some(byte_offset)
 }
 
 /// Reads a tool's named section, accepting an unchanged legacy body when supplied.
@@ -415,6 +369,10 @@ pub(super) fn edit_tool_file(
     expected: &str,
     remove: bool,
 ) -> Result<(), crate::core::error::KedvioError> {
+    let backup = path.with_extension("md.kedvio-backup");
+    let resolved = super::context7_guidance::resolved(path);
+    // Adding guidance through a link stays refused; removing it edits the linked file.
+    let path = if remove { &resolved } else { path };
     let previous = super::context7_guidance::read(path)?;
     let existing = previous.as_deref().unwrap_or_default();
     let blocks = find_managed_blocks(existing).ok_or_else(|| {
@@ -441,12 +399,7 @@ pub(super) fn edit_tool_file(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    super::context7_guidance::write_verified(
-        path,
-        &content,
-        previous.as_deref(),
-        &path.with_extension("md.kedvio-backup"),
-    )
+    super::context7_guidance::write_verified(path, &content, previous.as_deref(), &backup)
 }
 
 #[cfg(test)]
@@ -464,7 +417,7 @@ mod tests {
     fn test_strip_managed_block() {
         let content = "# Header\n\n<!-- BEGIN KEDVIO MANAGED -->\nRule 1\n<!-- END KEDVIO MANAGED -->\n\n## Next\nContent";
         let stripped = strip_managed_block(content);
-        assert_eq!(stripped, "# Header\n\n## Next\nContent\n");
+        assert_eq!(stripped, "# Header\n\n## Next\nContent");
     }
 
     #[test]
@@ -473,7 +426,7 @@ mod tests {
         let updated = insert_or_update_managed_instructions(original, "New rules");
         assert_eq!(
             updated,
-            "# Title\n\nIntro.\n\n<!-- BEGIN KEDVIO MANAGED -->\nNew rules\n<!-- END KEDVIO MANAGED -->\n\n## Section 2\nDetails.\n"
+            "# Title\n\nIntro.\n\n<!-- BEGIN KEDVIO MANAGED -->\nNew rules\n<!-- END KEDVIO MANAGED -->\n\n## Section 2\nDetails."
         );
     }
 
@@ -481,7 +434,7 @@ mod tests {
     fn test_canonical_placement_after_header() {
         let original = "# Title\n\nIntro text.\n\n## Section 1\nDetails.";
         let updated = insert_or_update_managed_instructions(original, "Managed rules");
-        let expected = "# Title\n\nIntro text.\n\n<!-- BEGIN KEDVIO MANAGED -->\nManaged rules\n<!-- END KEDVIO MANAGED -->\n\n## Section 1\nDetails.\n";
+        let expected = "# Title\n\nIntro text.\n\n<!-- BEGIN KEDVIO MANAGED -->\nManaged rules\n<!-- END KEDVIO MANAGED -->\n\n## Section 1\nDetails.";
         assert_eq!(updated, expected);
     }
 
@@ -492,5 +445,30 @@ mod tests {
             updated,
             "<!-- BEGIN KEDVIO MANAGED -->\nManaged rules\n<!-- END KEDVIO MANAGED -->\n"
         );
+    }
+
+    #[test]
+    fn removing_a_block_restores_the_exact_file() {
+        for original in [
+            "",
+            "\n",
+            "text",
+            "text\n",
+            "text\n\n\n",
+            "text\r\n",
+            "\n\n  indented\n",
+            "# Title",
+            "# Title\n",
+            "# Title\n## Next",
+            "# Title\n\n\n\nIntro.\n\n\n  ## Next\n    code\n\n",
+            "# Title\r\n\r\nIntro.\r\n\r\n\r\n  ## Next\r\n    code",
+        ] {
+            let once = insert_or_update_managed_instructions(original, "Rules");
+            let twice = insert_or_update_managed_instructions(&once, "Other rules");
+            assert_eq!(strip_managed_block(&once), original);
+            assert_eq!(strip_managed_block(&twice), original);
+            assert!(once.contains("\n<!-- BEGIN") || once.starts_with("<!-- BEGIN"));
+            assert!(once.contains("MANAGED -->\n"), "{once:?}");
+        }
     }
 }

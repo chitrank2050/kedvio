@@ -160,6 +160,7 @@ pub(super) fn recipe(
             detail: format!("{} {}", entry.install_strategy, entry.version),
             estimated_size: None,
         }],
+        hook_steps: vec![],
     })
 }
 

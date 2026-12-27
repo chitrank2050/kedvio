@@ -102,11 +102,12 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
     }
     println!();
 
-    // Advisories say something was not confirmed; they are not faults and have no repair.
+    // Advisories say something was not confirmed, or was changed by the user; they are not
+    // faults and have no repair.
     let (advisories, issues): (Vec<_>, Vec<_>) = report
         .issues
         .iter()
-        .partition(|issue| issue.kind == DriftKind::Unverified);
+        .partition(|issue| matches!(issue.kind, DriftKind::Unverified | DriftKind::UserModified));
     let title = |id: &str| match id {
         "artifacts" => "Saved outputs".to_string(),
         "metrics" => "History".to_string(),
@@ -129,13 +130,6 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
     } else {
         for issue in issues {
             match issue.kind {
-                DriftKind::UserModified => {
-                    println!(
-                        "  ℹ {}: {}. You changed this, so Kedvio leaves it alone.",
-                        title(&issue.tool_id),
-                        issue.description.trim_end_matches('.')
-                    );
-                }
                 DriftKind::Healthy => {}
                 _ => {
                     let marker = if issue.repairable { "!" } else { "✗" };
@@ -163,7 +157,15 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
         println!();
         println!("Advisories:");
         for issue in advisories {
-            println!("  ℹ {}: {}", title(&issue.tool_id), issue.description);
+            let text = &issue.description;
+            let text = match issue.kind {
+                DriftKind::UserModified => format!(
+                    "{}. You changed this, so Kedvio leaves it alone.",
+                    text.trim_end_matches('.')
+                ),
+                _ => text.clone(),
+            };
+            println!("  ℹ {}: {text}", title(&issue.tool_id));
         }
     }
 

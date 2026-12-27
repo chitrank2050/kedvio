@@ -1,7 +1,7 @@
 //! Scoped optimizer operations shared by CLI and native management.
 
 use super::models::ConfigurationStatus;
-use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
+use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookState, OpenCodeAdapter};
 use crate::commands::optimize::{opencode_optimizer_plugin_addon_for, optimizer_hook_spec_for};
 use crate::core::{error::KedvioError, paths::KedvioPaths};
 #[cfg(not(unix))]
@@ -100,8 +100,12 @@ pub(super) fn disable_locked(
         .iter()
         .find(|item| item.client == client)
         .ok_or_else(|| KedvioError::Other("unsupported optimizer client".into()))?;
+    // Something the user already deleted only leaves a record to clear.
+    let gone = item.status == ConfigurationStatus::Drifted && already_gone(paths, home, client)?;
     match item.status {
-        ConfigurationStatus::Unavailable | ConfigurationStatus::Drifted if !item.reconfigurable => {
+        ConfigurationStatus::Unavailable | ConfigurationStatus::Drifted
+            if !item.reconfigurable && !gone =>
+        {
             return Err(KedvioError::Other(
                 "configuration differs or is unavailable; inspect before removing it".into(),
             ));
@@ -158,6 +162,21 @@ pub(super) fn disable_locked(
         }
     }
     Ok(())
+}
+
+/// Whether the client holds nothing of the optimizer although Kedvio recorded adding it.
+fn already_gone(paths: &KedvioPaths, home: &Path, client: &str) -> Result<bool, KedvioError> {
+    Ok(match client {
+        "claude" => {
+            ClaudeCodeAdapter::new(home.to_path_buf(), paths.receipts.clone())
+                .hook_state(&optimizer_hook_spec_for(paths)?)?
+                == HookState::Missing
+        }
+        "opencode" => !OpenCodeAdapter::new(home.to_path_buf(), paths.receipts.clone())
+            .plugin_path("kedvio-output-optimizer")
+            .exists(),
+        _ => false,
+    })
 }
 
 fn backup(paths: &KedvioPaths, home: &Path, client: &str) -> Result<(), KedvioError> {

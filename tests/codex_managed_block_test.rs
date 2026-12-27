@@ -266,11 +266,12 @@ fn optimize_disable_for_every_agent_accepts_linked_files_and_a_missing_plugin() 
     assert_eq!(fs::read_to_string(&linked).unwrap(), "# My rules\n");
     assert_eq!(fs::read_dir(&harness.paths.receipts).unwrap().count(), 0);
 
-    // Guidance behind the link can't be edited safely, so it is reported.
+    // Guidance behind the link is removed from the linked file, and the link stays.
     fs::write(&linked, NESTED).unwrap();
     let output = disable_all(&harness);
-    assert!(!output.status.success(), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("Codex"));
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(fs::read_to_string(&linked).unwrap(), user_content());
+    assert!(harness.agents().is_symlink());
 }
 
 #[test]

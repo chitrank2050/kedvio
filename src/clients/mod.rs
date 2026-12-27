@@ -18,6 +18,7 @@ pub use detection::detect_all_clients;
 pub use opencode::OpenCodeAdapter;
 pub use shell::ShellManager;
 
+pub use crate::config::hooks::HookState;
 use crate::core::error::KedvioError;
 
 /// Normalizes a client identifier string for consistent comparison.
@@ -178,6 +179,27 @@ pub enum PluginState {
     Missing,
 }
 
+/// Whether the client's entry is exactly the one in Kedvio's `receipt`. Without a receipt the
+/// client's configuration is not read, so a broken file with nothing of Kedvio's stops nothing.
+fn entry_is_ours(
+    receipt: &std::path::Path,
+    live: impl FnOnce() -> Result<Option<crate::catalog::schema::McpEntry>, KedvioError>,
+) -> Result<bool, KedvioError> {
+    if !receipt.try_exists()? {
+        return Ok(false);
+    }
+    let Some(live) = live()? else {
+        return Ok(false);
+    };
+    let recorded = serde_json::from_slice(&std::fs::read(receipt)?).map_err(|_| {
+        KedvioError::Other(format!(
+            "{} is damaged. Remove the MCP server it was for and run this again",
+            receipt.display()
+        ))
+    })?;
+    Ok(live == recorded)
+}
+
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
 pub trait ClientAdapter {
     /// Reads whether the client itself still has a plugin installed and switched on.
@@ -237,6 +259,11 @@ pub trait ClientAdapter {
     /// Remove an MCP entry for the given server ID.
     fn remove_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError>;
 
+    /// Kedvio's record of adding this MCP entry, if there is one.
+    fn mcp_record(&self, _server_id: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// Disables a managed MCP entry, retaining explicit user intent where supported.
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
         self.remove_mcp_entry(server_id)
@@ -274,7 +301,7 @@ pub trait ClientAdapter {
     /// Install a plugin (native CLI or marketplace).
     fn install_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
 
-    /// Remove a previously installed plugin.
+    /// Remove a previously installed plugin. A plugin file the user edited is left in place.
     fn remove_plugin(&self, addon: &PluginAddon) -> Result<(), KedvioError>;
 
     /// Remove a native plugin through an explicitly selected command with bounded cancellation.
@@ -295,6 +322,11 @@ pub trait ClientAdapter {
 
     /// Remove a previously installed hook.
     fn remove_hook(&self, hook: &HookSpec) -> Result<(), KedvioError>;
+
+    /// Compare a hook in the client's settings with what Kedvio recorded writing there.
+    fn hook_state(&self, _hook: &HookSpec) -> Result<HookState, KedvioError> {
+        Ok(HookState::NotInstalled)
+    }
 
     /// Write a fenced managed block into the client's instructions file.
     fn write_managed_instructions(&self, body: &str) -> Result<(), KedvioError>;

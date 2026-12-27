@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter};
@@ -286,36 +286,11 @@ impl Context7Integration {
     ///
     /// Returns [`KedvioError`] if client configuration removal fails.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let recorded_receipt =
-            Receipt::load(&self.paths.receipts, CONTEXT7_TOOL_ID, &self.version).ok();
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                let should_remove =
-                    match (&recorded_receipt, adapter.read_mcp_entry(CONTEXT7_TOOL_ID)?) {
-                        (Some(receipt), Some(current_entry)) => {
-                            if let Some(recorded_change) = receipt.clients.get(adapter.id()) {
-                                let current_value = serde_json::to_value(&current_entry)
-                                    .map_err(|e| KedvioError::Other(e.to_string()))?;
-                                current_value == recorded_change.entry_content
-                            } else {
-                                true
-                            }
-                        }
-                        _ => true,
-                    };
-
-                if should_remove {
-                    info!(client = adapter.id(), "Removing Context7 MCP entry");
-                    adapter.remove_mcp_entry(CONTEXT7_TOOL_ID)?;
-                } else {
-                    warn!(
-                        client = adapter.id(),
-                        "Preserving Context7 MCP entry because it was customized by the user"
-                    );
-                }
-            }
-        }
+        super::remove_all(
+            adapters
+                .iter()
+                .map(|adapter| super::remove_mcp(*adapter, CONTEXT7_TOOL_ID, &self.paths.receipts)),
+        )?;
 
         // Remove symlink and version directory
         let symlink = self.current_symlink();

@@ -132,8 +132,8 @@ pub fn read_json(path: &Path) -> Result<Option<(serde_json::Value, usize)>, Kedv
     let text = std::str::from_utf8(&bytes).map_err(|_| KedvioError::NonUtf8 {
         path: path.to_path_buf(),
     })?;
-    let value =
-        serde_json::from_str(text).map_err(|e| KedvioError::InvalidConfig(e.to_string()))?;
+    let value = serde_json::from_str(text)
+        .map_err(|e| KedvioError::InvalidConfig(format!("{}: {e}", path.display())))?;
     Ok(Some((value, detect_indent(text))))
 }
 

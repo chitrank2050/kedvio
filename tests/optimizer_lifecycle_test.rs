@@ -255,7 +255,7 @@ fn test_lifecycle_customized_hook_preserves_user_edits_and_retains_receipt() {
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
     settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-        serde_json::json!("user-customized-command --flag");
+        serde_json::json!("nice kedvio optimize-hook --flag");
     fs::write(
         harness.settings_path(),
         serde_json::to_string(&settings).expect("serialize"),
@@ -300,7 +300,7 @@ fn test_lifecycle_customized_hook_preserves_user_edits_and_retains_receipt() {
             .expect("parse settings");
     assert_eq!(
         settings_after["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
-        "user-customized-command --flag"
+        "nice kedvio optimize-hook --flag"
     );
 }
 
@@ -380,7 +380,7 @@ fn test_uninstall_clean_removes_hook_and_receipt() {
 }
 
 #[test]
-fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
+fn test_uninstall_customized_preserves_user_edits_and_finishes() {
     let harness = TestHarness::new();
 
     // 1. Enable optimizer
@@ -392,7 +392,7 @@ fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
     settings["hooks"]["PostToolUse"][0]["hooks"][0]["command"] =
-        serde_json::json!("user-custom-hook-cmd");
+        serde_json::json!("nice kedvio optimize-hook");
     fs::write(
         harness.settings_path(),
         serde_json::to_string(&settings).expect("serialize"),
@@ -402,20 +402,16 @@ fn test_uninstall_customized_preserves_user_edits_and_retains_receipt() {
     // 3. Run uninstall
     let adapters: Vec<&dyn ClientAdapter> = vec![&harness.adapter];
     let result = kedvio::commands::optimize::uninstall(&harness.paths, &adapters);
-    assert!(
-        result.is_err(),
-        "uninstall with customized hook must report incomplete cleanup"
-    );
+    assert!(result.is_ok(), "an edited hook is kept, not a failure");
 
-    // Marker is cleared, but receipt and user edit are retained
+    // Marker is cleared and the user edit is retained
     assert!(!harness.paths.optimizer_enabled.exists());
-    assert!(harness.optimizer_receipt().is_file());
     let settings_after: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(harness.settings_path()).expect("read settings"))
             .expect("parse settings");
     assert_eq!(
         settings_after["hooks"]["PostToolUse"][0]["hooks"][0]["command"],
-        "user-custom-hook-cmd"
+        "nice kedvio optimize-hook"
     );
 }
 
@@ -682,4 +678,239 @@ fn repair_leaves_an_opencode_plugin_that_changed_since_the_plan() {
             .is_ok_and(|text| text == "// an older version\n")
     });
     assert!(kept, "the replaced plugin is backed up");
+}
+
+/// Replaces the hooks in settings with one the user wrote, on the event Kedvio's hook used.
+fn leave_only_a_user_hook(harness: &TestHarness) -> String {
+    let settings = r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"my-own-hook"}]}]}}"#;
+    fs::write(harness.settings_path(), settings).unwrap();
+    settings.into()
+}
+
+#[test]
+fn a_removed_hook_is_put_back_beside_the_users_own() {
+    use kedvio::clients::shell::ShellManager;
+    use kedvio::health::{doctor::diagnose, repair};
+    let harness = TestHarness::new();
+    let (paths, adapter) = (&harness.paths, &harness.adapter);
+    kedvio::commands::optimize::enable_with(paths, adapter, &harness.hook_spec).unwrap();
+    leave_only_a_user_hook(&harness);
+
+    let adapters: Vec<&dyn ClientAdapter> = vec![adapter];
+    let shell = ShellManager::with_targets(vec![]);
+    let planned = repair::plan_repairs(&diagnose(paths, &adapters, &shell).unwrap());
+    let planned = repair::scope_repairs(planned, Some("optimizer"));
+    assert_eq!(planned.len(), 1);
+    let fixed = repair::apply_repairs(paths, &planned, &adapters, &shell).unwrap();
+
+    let settings = fs::read_to_string(harness.settings_path()).unwrap();
+    assert!(settings.contains("optimize-hook"), "{settings}");
+    assert!(settings.contains("my-own-hook"), "{settings}");
+    assert_eq!(fixed, 1);
+    let after = diagnose(paths, &adapters, &shell).unwrap();
+    assert!(
+        after
+            .issues
+            .iter()
+            .all(|issue| issue.tool_id != "optimizer")
+    );
+}
+
+#[test]
+fn repair_does_not_count_a_hook_the_user_edited() {
+    use kedvio::clients::shell::ShellManager;
+    use kedvio::health::repair::{RepairAction, apply_repairs};
+    let harness = TestHarness::new();
+    let (paths, adapter) = (&harness.paths, &harness.adapter);
+    kedvio::commands::optimize::enable_with(paths, adapter, &harness.hook_spec).unwrap();
+    let edited = fs::read_to_string(harness.settings_path())
+        .unwrap()
+        .replace("\"Bash\"", "\"Bash|Task\"");
+    fs::write(harness.settings_path(), &edited).unwrap();
+
+    // The edit happened after the repair was planned.
+    let action = RepairAction {
+        tool_id: "optimizer".into(),
+        component: "claude_hook".into(),
+        description: String::new(),
+    };
+    let shell = ShellManager::with_targets(vec![]);
+    let fixed = apply_repairs(paths, &[action], &[adapter], &shell).unwrap();
+
+    assert_eq!(fixed, 0);
+    assert_eq!(fs::read_to_string(harness.settings_path()).unwrap(), edited);
+}
+
+#[test]
+fn uninstall_finishes_when_the_hook_is_already_gone() {
+    let harness = TestHarness::new();
+    kedvio::commands::optimize::enable_with(&harness.paths, &harness.adapter, &harness.hook_spec)
+        .unwrap();
+    let settings = leave_only_a_user_hook(&harness);
+
+    kedvio::commands::optimize::uninstall(&harness.paths, &[&harness.adapter]).unwrap();
+
+    assert!(!harness.optimizer_receipt().exists());
+    assert_eq!(
+        fs::read_to_string(harness.settings_path()).unwrap(),
+        settings
+    );
+}
+
+#[test]
+fn a_users_own_hook_with_the_same_time_limit_is_not_ours() {
+    use kedvio::clients::HookState;
+    let harness = TestHarness::new();
+    harness.adapter.install_hook(&harness.hook_spec).unwrap();
+    let own = r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine","timeout":2}]}]}}"#;
+    fs::write(harness.settings_path(), own).unwrap();
+    assert_eq!(
+        harness.adapter.hook_state(&harness.hook_spec).unwrap(),
+        HookState::Missing
+    );
+}
+
+/// What `optimize enable` writes for each client, and one edit a user could make to it.
+const WRITTEN: [(&str, &str, &str, &str); 3] = [
+    (
+        "claude",
+        ".claude/settings.json",
+        "env KEDVIO_ROOT",
+        "nice env KEDVIO_ROOT",
+    ),
+    (
+        "opencode",
+        ".config/opencode/plugins/kedvio-output-optimizer.js",
+        "function optimizeOutput",
+        "// mine\nfunction optimizeOutput",
+    ),
+    ("codex", ".codex/AGENTS.md", "150 lines", "300 lines"),
+];
+
+/// Runs the built program in a throwaway home with no client programs on `PATH`.
+fn kedvio_in(home: &std::path::Path, args: &[&str]) -> (bool, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(args)
+        .env("HOME", home)
+        .env("KEDVIO_ROOT", home.join("state"))
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let text = [output.stdout, output.stderr].concat();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&text).into(),
+    )
+}
+
+fn optimizer_issues(home: &std::path::Path) -> Vec<(String, bool)> {
+    let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .args(["doctor", "--json"])
+        .env("HOME", home)
+        .env("KEDVIO_ROOT", home.join("state"))
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    report["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|issue| issue["tool_id"] == "optimizer")
+        .map(|issue| {
+            (
+                issue["kind"].as_str().unwrap().to_string(),
+                issue["repairable"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn doctor_mentions_edited_optimizer_content_as_advice() {
+    for (client, file, from, to) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        assert_eq!(optimizer_issues(home.path()), [], "{client}");
+        let path = home.path().join(file);
+        let edited = fs::read_to_string(&path).unwrap().replace(from, to);
+        fs::write(&path, &edited).unwrap();
+
+        let advice = [("UserModified".to_string(), false)];
+        assert_eq!(optimizer_issues(home.path()), advice, "{client}");
+        let (_, text) = kedvio_in(home.path(), &["doctor"]);
+        let (issues, advisories) = text.split_once("Advisories:").expect(&text);
+        assert!(advisories.contains("You changed this"), "{text}");
+        assert!(!issues.contains("You changed this"), "{text}");
+        // Turning the optimizer off keeps the edit, and doctor still doesn't call it a fault.
+        let (off, text) = kedvio_in(home.path(), &["optimize", "disable"]);
+        assert!(!off, "{client}: {text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited, "{client}");
+        assert_eq!(optimizer_issues(home.path()), advice, "{client}");
+    }
+}
+
+#[test]
+fn uninstall_keeps_and_names_edited_optimizer_content() {
+    for (client, file, from, to) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        let path = home.path().join(file);
+        let edited = fs::read_to_string(&path).unwrap().replace(from, to);
+        fs::write(&path, &edited).unwrap();
+
+        let (finished, text) = kedvio_in(home.path(), &["uninstall", "--yes"]);
+
+        assert!(finished, "{client}: {text}");
+        assert!(text.contains("kept"), "{client}: {text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited, "{client}");
+        assert!(!home.path().join("state").exists(), "{client}");
+    }
+}
+
+#[test]
+fn uninstall_keeps_codex_guidance_with_a_missing_end_marker() {
+    let home = TempDir::new().unwrap();
+    assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", "codex"]).0);
+    let path = home.path().join(".codex/AGENTS.md");
+    let whole = fs::read_to_string(&path).unwrap();
+    for marker in [
+        "<!-- END KEDVIO TOOL optimizer -->",
+        "<!-- END KEDVIO MANAGED -->",
+    ] {
+        let edited = whole.replace(marker, "");
+        fs::write(&path, &edited).unwrap();
+        let (finished, text) = kedvio_in(home.path(), &["uninstall", "--yes"]);
+        assert!(finished && text.contains("kept"), "{text}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    }
+}
+
+#[test]
+fn disabling_an_optimizer_that_is_already_gone_succeeds() {
+    for (client, file, _, _) in WRITTEN {
+        let home = TempDir::new().unwrap();
+        assert!(kedvio_in(home.path(), &["optimize", "enable", "--client", client]).0);
+        let path = home.path().join(file);
+        let own = (client == "claude").then_some(
+            r#"{"hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]}}"#,
+        );
+        match own {
+            Some(own) => fs::write(&path, own).unwrap(),
+            None => fs::remove_file(&path).unwrap(),
+        }
+
+        let (off, text) = kedvio_in(home.path(), &["optimize", "disable", "--client", client]);
+
+        assert!(off, "{client}: {text}");
+        let state = home.path().join("state");
+        assert!(!state.join("optimizer.enabled").exists(), "{client}");
+        assert_eq!(optimizer_issues(home.path()), [], "{client}");
+        if let Some(own) = own {
+            assert_eq!(fs::read_to_string(&path).unwrap(), own);
+        }
+        // It can be turned on again without a repair.
+        let (on, text) = kedvio_in(home.path(), &["optimize", "enable", "--client", client]);
+        assert!(on, "{client}: {text}");
+    }
 }

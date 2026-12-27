@@ -69,7 +69,10 @@ fn atomic_write_before_rename(
         if let Some(permissions) = permissions {
             file.set_permissions(permissions)?;
         }
-        file.sync_all()?;
+        // Only a debug build can skip this, for tests that write thousands of files.
+        if !cfg!(debug_assertions) || std::env::var_os("KEDVIO_TEST_SKIP_SYNC").is_none() {
+            file.sync_all()?;
+        }
         drop(file);
         before_rename();
         std::fs::rename(&temporary, &destination)

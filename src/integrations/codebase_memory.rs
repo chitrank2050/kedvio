@@ -364,27 +364,9 @@ impl CodebaseMemoryIntegration {
     ///
     /// Returns [`KedvioError`] if client config updates or directory deletions fail.
     pub fn uninstall(&self, adapters: &[&dyn ClientAdapter]) -> Result<(), KedvioError> {
-        let receipt =
-            match Receipt::load(&self.paths.receipts, CODEBASE_MEMORY_TOOL_ID, &self.version) {
-                Ok(receipt) => Some(receipt),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-                Err(error) => return Err(error.into()),
-            };
-
-        for adapter in adapters {
-            if adapter.capabilities().contains(&Capability::Mcp) {
-                if let Some(r) = &receipt {
-                    if let Some(change) = r.clients.get(adapter.id()) {
-                        if change.entry_type == "mcp" {
-                            info!(client = adapter.id(), "Removing Codebase Memory MCP entry");
-                            adapter.remove_mcp_entry(CODEBASE_MEMORY_TOOL_ID)?;
-                        }
-                        continue;
-                    }
-                }
-                adapter.remove_mcp_entry(CODEBASE_MEMORY_TOOL_ID)?;
-            }
-        }
+        super::remove_all(adapters.iter().map(|adapter| {
+            super::remove_mcp(*adapter, CODEBASE_MEMORY_TOOL_ID, &self.paths.receipts)
+        }))?;
 
         // Remove version directory
         let version_dir = self.version_dir();

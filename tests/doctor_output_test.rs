@@ -87,3 +87,42 @@ fn transcript_format_changes_are_advisories_and_new_versions_alone_are_not() {
     let stdout = String::from_utf8_lossy(&kedvio(&["doctor"]).stdout).into_owned();
     assert!(!stdout.contains("ℹ Transcripts"), "{stdout}");
 }
+
+/// Repair can't bring back a tool's files, so it must not offer to: `kedvio update` does.
+#[test]
+fn a_lost_version_folder_points_to_update_and_repair_does_not_offer_it() {
+    let temp = TempDir::new().unwrap();
+    let root = temp.path().join("kedvio");
+    kedvio::state::receipt::Receipt {
+        schema_version: 1,
+        tool: "context7".into(),
+        version: "0.0.1".into(),
+        checksum: "sha256:0".into(),
+        installed_at: "2026-01-01T00:00:00Z".into(),
+        paths: Vec::new(),
+        clients: std::collections::BTreeMap::new(),
+        extra: std::collections::BTreeMap::new(),
+    }
+    .save(&root.join("receipts"))
+    .unwrap();
+    // The record is found through the folder that `current` names.
+    let tool = root.join("tools/context7");
+    fs::create_dir_all(&tool).unwrap();
+    std::os::unix::fs::symlink(tool.join("versions/0.0.1"), tool.join("current")).unwrap();
+    let kedvio = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .args(args)
+            .env("HOME", temp.path().join("home"))
+            .env("KEDVIO_ROOT", &root)
+            .env("PATH", temp.path())
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+
+    let doctor = kedvio(&["doctor"]);
+    assert!(doctor.contains("version directory missing"), "{doctor}");
+    assert!(doctor.contains("kedvio update context7"), "{doctor}");
+    let repair = kedvio(&["repair", "--tool", "context7", "--dry-run"]);
+    assert!(!repair.contains("Planned Repairs"), "{repair}");
+}
