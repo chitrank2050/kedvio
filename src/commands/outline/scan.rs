@@ -35,6 +35,8 @@ enum Context {
 pub(super) struct Scanner {
     dialect: Dialect,
     stack: Vec<Context>,
+    /// A slash on this line looked like a regular expression but had no end, so none is sought again.
+    regex_unclosed: bool,
 }
 
 impl Scanner {
@@ -42,6 +44,7 @@ impl Scanner {
         Self {
             dialect,
             stack: Vec::new(),
+            regex_unclosed: false,
         }
     }
 
@@ -50,6 +53,7 @@ impl Scanner {
         let chars: Vec<(usize, char)> = line.char_indices().collect();
         let at = |i: usize| chars.get(i).map(|&(_, c)| c);
         let mut found = Vec::new();
+        self.regex_unclosed = false;
         let mut i = 0;
         while i < chars.len() {
             let (offset, c) = chars[i];
@@ -113,7 +117,10 @@ impl Scanner {
                 }
                 code => {
                     // Code: either the file's top level or the inside of an interpolation.
-                    if c == '/' && at(i + 1) == Some('/') {
+                    // The `//` of `http://…` in JSX text is not a comment.
+                    let is_address =
+                        self.dialect == Dialect::Script && i > 0 && at(i - 1) == Some(':');
+                    if c == '/' && at(i + 1) == Some('/') && !is_address {
                         break;
                     }
                     if c == '/' && at(i + 1) == Some('*') {
@@ -154,6 +161,11 @@ impl Scanner {
             }
         }
         found
+    }
+
+    /// Whether the last line ended inside a string, an interpolation or a comment.
+    pub(super) fn in_literal(&self) -> bool {
+        !self.stack.is_empty()
     }
 
     fn set_depth(&mut self, depth: usize) {
@@ -207,7 +219,16 @@ impl Scanner {
                 Some(hashes + if triple { 3 } else { 1 })
             }
             Dialect::Script => {
-                if matches!(c, '"' | '\'' | '`') {
+                if c == '/' {
+                    if self.regex_unclosed || !starts_regex(chars, i) {
+                        return None;
+                    }
+                    let length = regex_length(chars, i);
+                    self.regex_unclosed = length.is_none();
+                    return length;
+                }
+                // An apostrophe inside a word is JSX text, not a string.
+                if matches!(c, '"' | '`') || (c == '\'' && !follows_word) {
                     self.push_text(c, false, 0, false);
                     return Some(1);
                 }
@@ -224,6 +245,46 @@ impl Scanner {
             raw,
         });
     }
+}
+
+/// Whether the slash at `i` can start a regular expression, rather than be a division.
+fn starts_regex(chars: &[(usize, char)], i: usize) -> bool {
+    // `/>` closes a JSX tag.
+    if chars.get(i + 1).is_some_and(|&(_, c)| c == '>') {
+        return false;
+    }
+    let Some(last) = chars[..i].iter().rposition(|(_, c)| !c.is_whitespace()) else {
+        return true;
+    };
+    let ends_with = |text: &str| {
+        let mut before = chars[..=last].iter().rev().map(|&(_, c)| c);
+        text.chars().rev().all(|c| before.next() == Some(c))
+    };
+    match chars[last].1 {
+        '(' | ',' | '=' | ':' | '[' | '&' | '|' | '?' | '{' | ';' => true,
+        // `!/a/.test(b)`, but not TypeScript's `price! / 100`.
+        '!' => !chars[..last]
+            .last()
+            .is_some_and(|&(_, c)| c.is_alphanumeric() || matches!(c, '_' | '$' | ')' | ']')),
+        _ => ends_with("=>") || ends_with("return"),
+    }
+}
+
+/// Length of the regular expression starting at `i`, if it ends on this line.
+fn regex_length(chars: &[(usize, char)], i: usize) -> Option<usize> {
+    let mut in_class = false;
+    let mut k = i + 1;
+    while let Some(&(_, c)) = chars.get(k) {
+        match c {
+            '\\' => k += 1,
+            '[' => in_class = true,
+            ']' => in_class = false,
+            '/' if !in_class => return Some(k + 1 - i),
+            _ => {}
+        }
+        k += 1;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -271,6 +332,18 @@ mod tests {
             ],
         );
         assert_eq!(found, vec!['{', '}']);
+    }
+
+    #[test]
+    fn script_regular_expressions_are_not_divisions() {
+        let found = braces(
+            Dialect::Script,
+            &[
+                r#"const f = (s) => { return !/[{'"/]/.test(s) && a! / 2 + b / 2; }"#,
+                "<p>Don't {name}</p>",
+            ],
+        );
+        assert_eq!(found, vec!['{', '}', '{', '}']);
     }
 
     #[test]
