@@ -206,14 +206,10 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
         }
 
         // Check for symbol starters
-        let is_pub = line.starts_with("pub ");
-        let stripped = if is_pub {
-            line.trim_start_matches("pub ").trim_start()
-        } else {
-            line
-        };
+        let (visibility, item) = split_rust_visibility(line);
+        let stripped = item.strip_prefix("unsafe ").unwrap_or(item);
 
-        let kind = if stripped.starts_with("fn ") || stripped.starts_with("async fn ") {
+        let kind = if is_rust_function(item) {
             Some(SymbolKind::Function)
         } else if stripped.starts_with("struct ") {
             Some(SymbolKind::Type)
@@ -229,7 +225,7 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
             Some(SymbolKind::Module)
         } else if stripped.starts_with("const ") || stripped.starts_with("static ") {
             Some(SymbolKind::Constant)
-        } else if line.starts_with("use ") || line.starts_with("pub use ") {
+        } else if stripped.starts_with("use ") {
             Some(SymbolKind::Import)
         } else {
             None
@@ -237,16 +233,17 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, body, signature) = collect_symbol_span(&lines, i, Dialect::Rust);
+            let (end_line, body, mut signature) = collect_symbol_span(&lines, i, Dialect::Rust);
+            if kind == SymbolKind::Import {
+                // The braces of a `use` hold the imported names, not a body.
+                let parts: Vec<&str> = lines[i..end_line].iter().map(|l| l.trim()).collect();
+                signature = join_signature(&parts);
+            }
             symbols.push(SymbolItem {
                 start_line,
                 end_line,
                 kind,
-                visibility: if is_pub {
-                    Some("pub".to_string())
-                } else {
-                    None
-                },
+                visibility: visibility.map(str::to_string),
                 signature,
                 doc: pending_doc.take(),
             });
@@ -263,6 +260,28 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
     }
 
     symbols
+}
+
+/// Splits `pub`, `pub(crate)` or another restricted visibility from the item after it.
+fn split_rust_visibility(line: &str) -> (Option<&str>, &str) {
+    let Some(rest) = line.strip_prefix("pub") else {
+        return (None, line);
+    };
+    let end = if rest.starts_with('(') {
+        rest.find(')').map(|close| "pub".len() + close + 1)
+    } else {
+        rest.starts_with(' ').then_some("pub".len())
+    };
+    end.map_or((None, line), |end| {
+        (Some(&line[..end]), line[end..].trim_start())
+    })
+}
+
+/// Whether an item is a function, whatever qualifiers come before `fn`.
+fn is_rust_function(item: &str) -> bool {
+    item.split_whitespace().find(|word| {
+        !matches!(*word, "const" | "async" | "unsafe" | "extern") && !word.starts_with('"')
+    }) == Some("fn")
 }
 
 /// Collects a declaration's end line, the line its body opens on, and its signature.
@@ -758,6 +777,90 @@ pub fn second() {}
             .map(|s| (s.start_line, s.end_line))
             .collect();
         assert_eq!(spans, vec![(1, 3), (5, 5)]);
+    }
+
+    #[test]
+    fn rust_outline_keeps_every_visibility_and_qualifier() {
+        let code = r#"use std::path::{Path, PathBuf};
+pub(crate) use crate::core::Error;
+
+pub(crate) struct Store {}
+
+impl Store {
+    /// Finds every entry.
+    pub(crate) fn all(&self) -> usize {
+        0
+    }
+
+    pub(in crate::state) fn forget(
+        &self,
+        name: &str,
+    ) -> bool {
+        name.is_empty()
+    }
+
+    pub const fn empty() -> Self {
+        Self {}
+    }
+}
+
+pub(super) const LIMIT: usize = 3;
+unsafe fn raw() {}
+pub unsafe extern "C" fn exported() {}
+unsafe impl Send for Store {}
+fn public_looking() {}
+"#;
+        let symbols = extract_outline("src/store.rs", code).symbols;
+        let found: Vec<_> = symbols
+            .iter()
+            .map(|s| (s.kind, s.visibility.as_deref(), s.signature.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (SymbolKind::Import, None, "use std::path::{Path, PathBuf};"),
+                (
+                    SymbolKind::Import,
+                    Some("pub(crate)"),
+                    "pub(crate) use crate::core::Error;"
+                ),
+                (
+                    SymbolKind::Type,
+                    Some("pub(crate)"),
+                    "pub(crate) struct Store"
+                ),
+                (SymbolKind::Impl, None, "impl Store"),
+                (
+                    SymbolKind::Function,
+                    Some("pub(crate)"),
+                    "pub(crate) fn all(&self) -> usize"
+                ),
+                (
+                    SymbolKind::Function,
+                    Some("pub(in crate::state)"),
+                    "pub(in crate::state) fn forget( &self, name: &str, ) -> bool"
+                ),
+                (
+                    SymbolKind::Function,
+                    Some("pub"),
+                    "pub const fn empty() -> Self"
+                ),
+                (
+                    SymbolKind::Constant,
+                    Some("pub(super)"),
+                    "pub(super) const LIMIT: usize = 3;"
+                ),
+                (SymbolKind::Function, None, "unsafe fn raw()"),
+                (
+                    SymbolKind::Function,
+                    Some("pub"),
+                    "pub unsafe extern \"C\" fn exported()"
+                ),
+                (SymbolKind::Impl, None, "unsafe impl Send for Store"),
+                (SymbolKind::Function, None, "fn public_looking()"),
+            ]
+        );
+        assert_eq!(symbols[4].doc.as_deref(), Some("Finds every entry."));
     }
 
     #[test]
