@@ -612,7 +612,7 @@ fn file_count_depth_and_encoded_outline_limits_fail_explicitly() {
                 }
             }
             _ => {
-                std::fs::write(root.join("big.py"), "def f(): pass\n".repeat(18000)).unwrap();
+                std::fs::write(root.join("big.py"), "def f():0\n".repeat(27000)).unwrap();
             }
         }
         let mut server = Session::start(&root, &state, &[]);

@@ -339,3 +339,350 @@ fn outline_refuses_oversized_and_special_files() {
     std::os::unix::fs::symlink(&source, &link).unwrap();
     run(&paths, &link, false, false).unwrap();
 }
+
+/// Every symbol as `start-end signature`.
+fn listed(file: &str, code: &str) -> Vec<String> {
+    extract_outline(file, code)
+        .symbols
+        .iter()
+        .map(|s| format!("{}-{} {}", s.start_line, s.end_line, s.signature))
+        .collect()
+}
+
+#[test]
+fn python_outline_enters_classes_but_not_functions() {
+    let code = r#"from typing import (
+    List,
+)
+
+class Store(Base):
+    """Keeps things.
+
+from here on, the text is not indented.
+class NotAClass:
+    """
+    size: int = 0
+
+    @property
+    def name(self) -> str:
+        def inner():
+            pass
+        return "x"
+
+    async def fetch(
+        self,
+        key: str = "a:b",  # why (
+    ) -> dict[str, int]:
+        return {
+    "low": 1,
+        }
+
+    class Meta:
+        def deep(self): return 1
+
+# a comment at the margin
+def last(): pass
+if True:
+    def guarded(x=lambda: 1):
+        pass
+"#;
+    assert_eq!(
+        listed("a.py", code),
+        [
+            "1-3 from typing import ( List, )",
+            "5-28 class Store(Base)",
+            "14-17 def name(self) -> str",
+            "19-25 async def fetch( self, key: str = \"a:b\", ) -> dict[str, int]",
+            "27-28 class Meta",
+            "28-28 def deep(self)",
+            "31-31 def last()",
+            "33-34 def guarded(x=lambda: 1)",
+        ]
+    );
+}
+
+#[test]
+fn script_outline_lists_class_members_that_are_functions() {
+    let code = r#"@Component({
+  selector: 'app',
+})
+export abstract class Store<T extends { id: string }> extends Base<T> {
+  static #count = 0;
+  private items: Map<string, T> = new Map();
+  options = {
+    get(key: string) { return key; },
+  };
+
+  constructor(private readonly api: Api) {
+    super();
+  }
+
+  /**
+   * Finds one item.
+   * @param id its id
+   *   continued
+   */
+  @memo() public async find(
+    id: string,
+  ): Promise<T | undefined> {
+    if (id) {
+      return this.items.get(id);
+    }
+  }
+
+  get size(): number { return 0; }
+  get(id: string): { value: T } {
+    return { value: this.items.get(id)! };
+  }
+  *walk() {}
+  [Symbol.iterator]() {}
+  static { Store.#count = 1; }
+  #hidden() {}
+  protected abstract save(item: T): void;
+  onClick = (event: Event) => {
+    this.save(event);
+  };
+}
+
+function after() {}
+"#;
+    assert_eq!(
+        listed("a.ts", code),
+        [
+            "4-40 export abstract class Store<T extends { id: string }> extends Base<T>",
+            "11-13 constructor(private readonly api: Api)",
+            "20-26 @memo() public async find( id: string, ): Promise<T | undefined>",
+            "28-28 get size(): number",
+            "29-31 get(id: string): { value: T }",
+            "32-32 *walk()",
+            "33-33 [Symbol.iterator]()",
+            "35-35 #hidden()",
+            "36-36 protected abstract save(item: T): void;",
+            "37-39 onClick = (event: Event) =>",
+            "42-42 function after()",
+        ]
+    );
+    let outline = extract_outline("a.ts", code);
+    assert_eq!(outline.symbols[2].doc.as_deref(), Some("Finds one item."));
+    assert_eq!(outline.symbols[2].visibility.as_deref(), Some("public"));
+}
+
+#[test]
+fn script_outline_lists_functions_held_in_constants() {
+    let code = r#"const helper = (x: number) => {
+  return x;
+};
+const load = async (
+  id: string,
+): Promise<void> => {
+  await get(id);
+};
+const Button = memo((props) => {
+  return <p>Don't {props.a}</p>;
+});
+const total = (1 + 2) * 3;
+const ids = items.map((i) => i.id);
+export const LIMITS = {
+  a: 1,
+};
+export const double = (x) => x * 2;
+let old = function () {};
+export default async () => {};
+export const pattern = /[{'"]/;
+function last() {}
+"#;
+    assert_eq!(
+        listed("a.tsx", code),
+        [
+            "1-3 const helper = (x: number) =>",
+            "4-8 const load = async ( id: string, ): Promise<void> =>",
+            "9-11 const Button = memo((props) => {",
+            "14-16 export const LIMITS = {",
+            "17-17 export const double = (x) => x * 2;",
+            "18-18 let old = function ()",
+            "19-19 export default async () =>",
+            "20-20 export const pattern = /[{'\"]/;",
+            "21-21 function last()",
+        ]
+    );
+}
+
+/// Without semicolons, a declaration used to run on into the next one and hide it.
+#[test]
+fn script_outline_does_not_need_semicolons() {
+    let code = r#"import React from 'react'
+import { a, b } from './x'
+export type Id = string
+export type Kind =
+  | 'a'
+  | 'b'
+export const LIMIT = 5
+const text = `{
+const fake = () => {
+`
+export class Box {
+  value = 1
+  open(): void {}
+  close(): void {}
+}
+export function f(a: string): void
+export function f(a: unknown) {}
+const pick = (x) => x
+  // the usual case
+  ? names.some((n) => /a\/(b|c)\//u.test(n))
+  : false
+interface Last<
+  /** what it holds */
+  T = {},
+> {
+  a: T
+}
+"#;
+    assert_eq!(
+        listed("a.ts", code),
+        [
+            "1-1 import React from 'react'",
+            "2-2 import { a, b } from './x'",
+            "3-3 export type Id = string",
+            "4-6 export type Kind = | 'a' | 'b'",
+            "7-7 export const LIMIT = 5",
+            "11-15 export class Box",
+            "13-13 open(): void",
+            "14-14 close(): void",
+            "16-16 export function f(a: string): void",
+            "17-17 export function f(a: unknown)",
+            "18-21 const pick = (x) =>",
+            "22-27 interface Last< /** what it holds */ T = {}, >",
+        ]
+    );
+}
+
+#[test]
+fn rust_outline_lists_the_methods_of_a_trait() {
+    let code = "pub trait Load {\n    fn load(&self) -> u8;\n    fn name(&self) -> u8 {\n        1\n    }\n}\n";
+    assert_eq!(
+        listed("a.rs", code),
+        [
+            "1-6 pub trait Load",
+            "2-2 fn load(&self) -> u8;",
+            "3-5 fn name(&self) -> u8",
+        ]
+    );
+}
+
+/// Words such as `enum` are also ordinary keys, and must not hide the function after them.
+#[test]
+fn script_outline_ignores_keywords_used_as_names() {
+    let code = r#"const schema = new Schema({
+  role: { type: String,
+    enum: ['a', 'b'],
+    class: 'x',
+  },
+})
+function find(id) {
+  return 1
+}
+app.use(
+  function (err) { next(err) }
+)
+const IDS = items.map((i) => i.id)
+const Total = add(1, (x) => x)
+const { a = () => {}, b } = require('x')
+const typeDefs = gql`
+type User {
+`
+export const Foo = { a: () => 1 };
+export default function () {}
+class $Store {}
+"#;
+    assert_eq!(
+        listed("a.js", code),
+        [
+            "7-9 function find(id)",
+            "19-19 export const Foo = { a: () => 1 };",
+            "20-20 export default function ()",
+            "21-21 class $Store",
+        ]
+    );
+}
+
+#[test]
+fn script_outline_reads_past_comments_and_split_types() {
+    let code = r#"/* istanbul ignore next */ function top() {}
+export class A {
+  /** Starts it. */ boot(x: string) {
+    if (x) {
+      go(x);
+    }
+  }
+  /** Sets it. */
+  @Input() // note
+  set v(x) {}
+}
+export function f(
+  a: string,
+): Promise<
+  { a: string } | undefined
+> {
+  return a;
+}
+const P = () => { return <a>http://x.com</a>; }
+export function g(): readonly { a: string }[] {
+  return [];
+}
+"#;
+    assert_eq!(
+        listed("a.tsx", code),
+        [
+            "1-1 function top()",
+            "2-11 export class A",
+            "3-7 boot(x: string)",
+            "10-10 set v(x)",
+            "12-18 export function f( a: string, ): Promise< { a: string } | undefined >",
+            "19-19 const P = () =>",
+            "20-22 export function g(): readonly { a: string }[]",
+        ]
+    );
+    let outline = extract_outline("a.tsx", code);
+    assert_eq!(outline.symbols[2].doc.as_deref(), Some("Starts it."));
+    assert_eq!(outline.symbols[3].doc.as_deref(), Some("Sets it."));
+}
+
+/// A generated data file on one line must not be copied into its own outline.
+#[test]
+fn script_outline_cuts_a_long_value_short() {
+    let code = format!("export const data = [{}];\n", "\"é\",".repeat(10_000));
+    let outline = extract_outline("a.ts", &code);
+    assert_eq!(outline.symbols.len(), 1);
+    assert!(outline.symbols[0].signature.chars().count() <= 201);
+}
+
+/// Unclosed source must cost time in proportion to its size, not its square.
+#[test]
+fn unfinished_source_stays_small() {
+    for (file, line) in [
+        ("a.py", "class A(\n"),
+        ("a.py", "class A:\n"),
+        ("a.ts", "class A {\n"),
+        ("a.ts", "const a = (\n"),
+        ("a.ts", "@a(\n"),
+        ("a.ts", "class A { b(\n"),
+        ("a.ts", "=/[a "),
+        ("a.ts", "a/b;"),
+        ("a.ts", "/**/ "),
+        ("a.rs", "trait A {\n"),
+        ("a.rs", "impl A {\n"),
+    ] {
+        let source = format!("const f = () => {{\n{}", line.repeat(20_000));
+        let source = if file == "a.ts" {
+            source
+        } else {
+            line.repeat(20_000)
+        };
+        let started = std::time::Instant::now();
+        let outline = extract_outline(file, &source);
+        let size: usize = outline.symbols.iter().map(|s| s.signature.len()).sum();
+        assert!(size <= source.len(), "{line:?}: {size} bytes");
+        assert!(started.elapsed().as_secs() < 5, "{line:?} was slow");
+    }
+}

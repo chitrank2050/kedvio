@@ -15,7 +15,9 @@ use serde::{Deserialize, Serialize};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 
+mod python;
 mod scan;
+mod script;
 mod swift;
 
 use scan::{Dialect, Scanner};
@@ -156,8 +158,8 @@ pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
 
     let symbols = match language {
         SourceLanguage::Rust => extract_rust_outline(content),
-        SourceLanguage::TypeScript | SourceLanguage::JavaScript => extract_ts_js_outline(content),
-        SourceLanguage::Python => extract_python_outline(content),
+        SourceLanguage::TypeScript | SourceLanguage::JavaScript => script::extract(content),
+        SourceLanguage::Python => python::extract(content),
         SourceLanguage::Swift => swift::extract(content),
         SourceLanguage::Generic => extract_generic_outline(content),
     };
@@ -175,6 +177,7 @@ pub fn extract_outline(file_path: &str, content: &str) -> OutlineResult {
 fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
     let mut symbols = Vec::new();
     let lines: Vec<&str> = content.lines().collect();
+    let mut entered_end = 0; // last line of the `impl` or trait around line `i`
     let mut i = 0;
     let mut pending_doc: Option<String> = None;
 
@@ -206,14 +209,10 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
         }
 
         // Check for symbol starters
-        let is_pub = line.starts_with("pub ");
-        let stripped = if is_pub {
-            line.trim_start_matches("pub ").trim_start()
-        } else {
-            line
-        };
+        let (visibility, item) = split_rust_visibility(line);
+        let stripped = item.strip_prefix("unsafe ").unwrap_or(item);
 
-        let kind = if stripped.starts_with("fn ") || stripped.starts_with("async fn ") {
+        let kind = if is_rust_function(item) {
             Some(SymbolKind::Function)
         } else if stripped.starts_with("struct ") {
             Some(SymbolKind::Type)
@@ -229,7 +228,7 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
             Some(SymbolKind::Module)
         } else if stripped.starts_with("const ") || stripped.starts_with("static ") {
             Some(SymbolKind::Constant)
-        } else if line.starts_with("use ") || line.starts_with("pub use ") {
+        } else if stripped.starts_with("use ") {
             Some(SymbolKind::Import)
         } else {
             None
@@ -237,22 +236,28 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
 
         if let Some(kind) = kind {
             let start_line = i + 1;
-            let (end_line, body, signature) = collect_symbol_span(&lines, i, Dialect::Rust);
+            let (end_line, body, mut signature) = collect_symbol_span(&lines, i);
+            if kind == SymbolKind::Import {
+                // The braces of a `use` hold the imported names, not a body.
+                let parts: Vec<&str> = lines[i..end_line].iter().map(|l| l.trim()).collect();
+                signature = join_signature(&parts);
+            }
             symbols.push(SymbolItem {
                 start_line,
                 end_line,
                 kind,
-                visibility: if is_pub {
-                    Some("pub".to_string())
-                } else {
-                    None
-                },
+                visibility: visibility.map(str::to_string),
                 signature,
                 doc: pending_doc.take(),
             });
-            // An `impl` is searched for its items, from the line after its opening brace.
+            // An `impl` or trait is searched for its items, from the line after its opening brace.
             i = match body {
-                Some(body) if kind == SymbolKind::Impl => body,
+                Some(body)
+                    if i >= entered_end && matches!(kind, SymbolKind::Impl | SymbolKind::Trait) =>
+                {
+                    entered_end = end_line;
+                    body
+                }
                 _ => end_line,
             };
             continue;
@@ -265,17 +270,35 @@ fn extract_rust_outline(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
+/// Splits `pub`, `pub(crate)` or another restricted visibility from the item after it.
+fn split_rust_visibility(line: &str) -> (Option<&str>, &str) {
+    let Some(rest) = line.strip_prefix("pub") else {
+        return (None, line);
+    };
+    let end = if rest.starts_with('(') {
+        rest.find(')').map(|close| "pub".len() + close + 1)
+    } else {
+        rest.starts_with(' ').then_some("pub".len())
+    };
+    end.map_or((None, line), |end| {
+        (Some(&line[..end]), line[end..].trim_start())
+    })
+}
+
+/// Whether an item is a function, whatever qualifiers come before `fn`.
+fn is_rust_function(item: &str) -> bool {
+    item.split_whitespace().find(|word| {
+        !matches!(*word, "const" | "async" | "unsafe" | "extern") && !word.starts_with('"')
+    }) == Some("fn")
+}
+
 /// Collects a declaration's end line, the line its body opens on, and its signature.
 ///
 /// The signature runs to the body's opening brace, or to a terminating `;` for a declaration
 /// without a body. Brackets, strings, character literals and comments are tracked by the
 /// [`Scanner`], so a brace inside a literal or comment does not end the span.
-fn collect_symbol_span(
-    lines: &[&str],
-    start_idx: usize,
-    dialect: Dialect,
-) -> (usize, Option<usize>, String) {
-    let mut scanner = Scanner::new(dialect);
+fn collect_symbol_span(lines: &[&str], start_idx: usize) -> (usize, Option<usize>, String) {
+    let mut scanner = Scanner::new(Dialect::Rust);
     let mut sig_parts: Vec<&str> = Vec::new();
     let mut nesting = 0usize;
     let mut body: Option<usize> = None;
@@ -321,175 +344,6 @@ fn join_signature(parts: &[&str]) -> String {
         .copied()
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// Extracts outline from TypeScript and JavaScript source code.
-fn extract_ts_js_outline(content: &str) -> Vec<SymbolItem> {
-    let mut symbols = Vec::new();
-    let lines: Vec<&str> = content.lines().collect();
-    let mut i = 0;
-    let mut pending_doc: Option<String> = None;
-
-    while i < lines.len() {
-        let line = lines[i].trim();
-
-        // Capture JSDoc comments
-        if line.starts_with("/**") || line.starts_with("*") {
-            let doc_text = line
-                .trim_end_matches("*/")
-                .trim_start_matches("/**")
-                .trim_start_matches('*')
-                .trim();
-            if !doc_text.is_empty() && !doc_text.starts_with('@') {
-                if let Some(ref mut existing) = pending_doc {
-                    existing.push(' ');
-                    existing.push_str(doc_text);
-                } else {
-                    pending_doc = Some(doc_text.to_string());
-                }
-            }
-            i += 1;
-            continue;
-        }
-
-        if line.starts_with("//") || line.is_empty() {
-            i += 1;
-            continue;
-        }
-
-        let is_export = line.starts_with("export ");
-        let stripped = if is_export {
-            line.trim_start_matches("export ")
-                .trim_start_matches("default ")
-                .trim_start()
-        } else {
-            line
-        };
-
-        let kind = if stripped.starts_with("function ") || stripped.starts_with("async function ") {
-            Some(SymbolKind::Function)
-        } else if stripped.starts_with("class ") {
-            Some(SymbolKind::Type)
-        } else if stripped.starts_with("interface ") {
-            Some(SymbolKind::Interface)
-        } else if stripped.starts_with("type ") {
-            Some(SymbolKind::Type)
-        } else if stripped.starts_with("enum ") {
-            Some(SymbolKind::Enum)
-        } else if line.starts_with("import ") {
-            Some(SymbolKind::Import)
-        } else if is_export
-            && (stripped.starts_with("const ")
-                || stripped.starts_with("let ")
-                || stripped.starts_with("var "))
-        {
-            if stripped.contains("=>") {
-                Some(SymbolKind::Function)
-            } else {
-                Some(SymbolKind::Constant)
-            }
-        } else {
-            None
-        };
-
-        if let Some(kind) = kind {
-            let start_line = i + 1;
-            let (end_line, _, signature) = collect_symbol_span(&lines, i, Dialect::Script);
-            symbols.push(SymbolItem {
-                start_line,
-                end_line,
-                kind,
-                visibility: if is_export {
-                    Some("export".to_string())
-                } else {
-                    None
-                },
-                signature,
-                doc: pending_doc.take(),
-            });
-            i = end_line;
-            continue;
-        }
-
-        pending_doc = None;
-        i += 1;
-    }
-
-    symbols
-}
-
-/// Extracts outline from Python source code.
-fn extract_python_outline(content: &str) -> Vec<SymbolItem> {
-    let mut symbols = Vec::new();
-    let lines: Vec<&str> = content.lines().collect();
-    let mut i = 0;
-
-    while i < lines.len() {
-        let raw_line = lines[i];
-        let trimmed = raw_line.trim();
-
-        if trimmed.starts_with('#') || trimmed.is_empty() {
-            i += 1;
-            continue;
-        }
-
-        let is_def = trimmed.starts_with("def ") || trimmed.starts_with("async def ");
-        let is_class = trimmed.starts_with("class ");
-        let is_import = trimmed.starts_with("import ") || trimmed.starts_with("from ");
-
-        let kind = if is_def {
-            Some(SymbolKind::Function)
-        } else if is_class {
-            Some(SymbolKind::Type)
-        } else if is_import {
-            Some(SymbolKind::Import)
-        } else {
-            None
-        };
-
-        if let Some(kind) = kind {
-            let start_line = i + 1;
-            let indent = raw_line.len() - raw_line.trim_start().len();
-            let signature = trimmed.trim_end_matches(':').trim().to_string();
-
-            // Find end line by checking subsequent line indentations
-            let mut end_line = start_line;
-            let mut j = i + 1;
-            while j < lines.len() {
-                let next_raw = lines[j];
-                let next_trim = next_raw.trim();
-                if next_trim.is_empty() || next_trim.starts_with('#') {
-                    j += 1;
-                    continue;
-                }
-                let next_indent = next_raw.len() - next_raw.trim_start().len();
-                if next_indent <= indent {
-                    break;
-                }
-                end_line = j + 1;
-                j += 1;
-            }
-
-            symbols.push(SymbolItem {
-                start_line,
-                end_line,
-                kind,
-                visibility: None,
-                signature,
-                doc: None,
-            });
-            i = if end_line > start_line {
-                end_line
-            } else {
-                i + 1
-            };
-            continue;
-        }
-
-        i += 1;
-    }
-
-    symbols
 }
 
 /// Generic outline for unrecognized file types: Markdown-style headings and `==` markers.
@@ -758,6 +612,90 @@ pub fn second() {}
             .map(|s| (s.start_line, s.end_line))
             .collect();
         assert_eq!(spans, vec![(1, 3), (5, 5)]);
+    }
+
+    #[test]
+    fn rust_outline_keeps_every_visibility_and_qualifier() {
+        let code = r#"use std::path::{Path, PathBuf};
+pub(crate) use crate::core::Error;
+
+pub(crate) struct Store {}
+
+impl Store {
+    /// Finds every entry.
+    pub(crate) fn all(&self) -> usize {
+        0
+    }
+
+    pub(in crate::state) fn forget(
+        &self,
+        name: &str,
+    ) -> bool {
+        name.is_empty()
+    }
+
+    pub const fn empty() -> Self {
+        Self {}
+    }
+}
+
+pub(super) const LIMIT: usize = 3;
+unsafe fn raw() {}
+pub unsafe extern "C" fn exported() {}
+unsafe impl Send for Store {}
+fn public_looking() {}
+"#;
+        let symbols = extract_outline("src/store.rs", code).symbols;
+        let found: Vec<_> = symbols
+            .iter()
+            .map(|s| (s.kind, s.visibility.as_deref(), s.signature.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (SymbolKind::Import, None, "use std::path::{Path, PathBuf};"),
+                (
+                    SymbolKind::Import,
+                    Some("pub(crate)"),
+                    "pub(crate) use crate::core::Error;"
+                ),
+                (
+                    SymbolKind::Type,
+                    Some("pub(crate)"),
+                    "pub(crate) struct Store"
+                ),
+                (SymbolKind::Impl, None, "impl Store"),
+                (
+                    SymbolKind::Function,
+                    Some("pub(crate)"),
+                    "pub(crate) fn all(&self) -> usize"
+                ),
+                (
+                    SymbolKind::Function,
+                    Some("pub(in crate::state)"),
+                    "pub(in crate::state) fn forget( &self, name: &str, ) -> bool"
+                ),
+                (
+                    SymbolKind::Function,
+                    Some("pub"),
+                    "pub const fn empty() -> Self"
+                ),
+                (
+                    SymbolKind::Constant,
+                    Some("pub(super)"),
+                    "pub(super) const LIMIT: usize = 3;"
+                ),
+                (SymbolKind::Function, None, "unsafe fn raw()"),
+                (
+                    SymbolKind::Function,
+                    Some("pub"),
+                    "pub unsafe extern \"C\" fn exported()"
+                ),
+                (SymbolKind::Impl, None, "unsafe impl Send for Store"),
+                (SymbolKind::Function, None, "fn public_looking()"),
+            ]
+        );
+        assert_eq!(symbols[4].doc.as_deref(), Some("Finds every entry."));
     }
 
     #[test]

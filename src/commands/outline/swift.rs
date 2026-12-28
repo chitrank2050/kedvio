@@ -133,7 +133,7 @@ pub(super) fn extract(content: &str) -> Vec<SymbolItem> {
     symbols
 }
 
-fn append_doc(pending: &mut Option<String>, text: &str) {
+pub(super) fn append_doc(pending: &mut Option<String>, text: &str) {
     if text.is_empty() {
         return;
     }
@@ -185,7 +185,7 @@ fn strip_prefixes(line: &str) -> (&str, Option<String>) {
     (rest.trim_start(), visibility)
 }
 
-fn first_word(text: &str) -> &str {
+pub(super) fn first_word(text: &str) -> &str {
     let end = text
         .find(|c: char| !(c.is_alphanumeric() || c == '_'))
         .unwrap_or(text.len());
@@ -193,7 +193,7 @@ fn first_word(text: &str) -> &str {
 }
 
 /// Byte length of a leading parenthesised group, or of the whole text when it is unbalanced.
-fn balanced_end(text: &str) -> usize {
+pub(super) fn balanced_end(text: &str) -> usize {
     let mut depth = 0usize;
     for (offset, c) in text.char_indices() {
         match c {
