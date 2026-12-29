@@ -1,7 +1,7 @@
 # Pipeline-owned output and byte-sensitive fixture/template content.
-CHANGELOG.md
 tests/fixtures/**
 assets/context7-skill.md
 **/target/**
-node_modules/**
+**/node_modules/**
+docs/dist/**
 .superpowers/**

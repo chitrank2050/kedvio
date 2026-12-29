@@ -1,0 +1,129 @@
+/* Kedvio's colours and fonts. Light and dark follow the reader's setting or the
+   theme button. */
+:root {
+  --background: light-dark(#fafafa, #0b0b0c);
+  --surface: light-dark(#ffffff, #161618);
+  --foreground: light-dark(#17171a, #f2f2f3);
+  --muted-foreground: light-dark(#5a5a63, #b3b3ba);
+  --font-body: ui-sans-serif, system-ui, sans-serif;
+  --font-code: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* Everything below stands in for monoline-docs 0.4.1. Delete it when the package
+   does this itself. */
+
+/* The title link is wider than its text. */
+.site-header .brand {
+  flex: 0 1 auto;
+}
+/* Macs show "Ctrl K", and Kedvio only runs on Macs. */
+.search-trigger kbd {
+  font-size: 0;
+}
+.search-trigger kbd::after {
+  content: '⌘K';
+  font-size: 0.75rem;
+}
+/* Links in a named group start where every other link does, and "On this page"
+   sits level with the other columns. */
+.nav-group-label {
+  padding-inline: 0.65rem;
+}
+.nav-group-plain > ul {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.toc {
+  padding-top: calc(var(--sidebar-padding) + 1.0625rem);
+}
+/* One word is often left alone on the last line. */
+article :is(p, li) {
+  text-wrap: pretty;
+}
+/* The first paragraph in a tab keeps its top margin. */
+.docs-tabs [data-tab-panel] > div > :first-child,
+.docs-tabs [data-tab-panel] > :is(div, p + div) {
+  margin-top: 0;
+}
+/* Tables scroll sideways on phones. */
+@media (max-width: 48rem) {
+  article :is(th, td),
+  article td:last-child {
+    min-width: 0;
+    padding: 0.625rem 0.375rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  article :is(th, td) code {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  article td:last-child:not(:first-child) code {
+    overflow-wrap: anywhere;
+  }
+}
+/* Tables stop at the width of their text, and wrap between words when space is short. */
+article :is(th, td),
+article td:last-child {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+@media (min-width: 48.01rem) {
+  article table {
+    display: table;
+  }
+}
+@media (min-width: 48.01rem) and (max-width: 64rem) {
+  article th {
+    white-space: normal;
+  }
+  article td:not(:first-child) code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+/* The package's background for code in a sentence hardly shows. */
+article :not(pre) > code {
+  background: light-dark(#ededf0, #232327);
+}
+/* There are no API pages to filter by. */
+.search-scopes {
+  display: none;
+}
+
+/* App pictures. Both themes are in the page and one shows. */
+.shot {
+  margin-block: 1.5rem;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1.5rem 3.5rem -1.5rem rgb(0 0 0 / 0.35);
+}
+.shot-small img {
+  max-width: 34rem;
+}
+.shot p {
+  margin-top: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.shot img.when-dark,
+:root[data-theme='dark'] .shot img.when-light {
+  display: none;
+}
+:root[data-theme='dark'] .shot img.when-dark {
+  display: block;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .shot img.when-light {
+    display: none;
+  }
+  :root:not([data-theme='light']) .shot img.when-dark {
+    display: block;
+  }
+}

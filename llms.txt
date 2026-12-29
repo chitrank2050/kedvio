@@ -1,6 +1,6 @@
 # Kedvio
 
-> Local context tools and opt-in coding-agent integrations for macOS Apple Silicon.
+> Outlines, maps and packs code for coding agents, installs their tools and records output sizes. macOS on Apple Silicon.
 
 ## Core commands
 
@@ -21,13 +21,15 @@
 - `kedvio metrics`, `kedvio savings`, and `kedvio dashboard` control or report local measurement. Transcript accounting requires separate consent.
 - `kedvio mcp` manages client integrations; `kedvio serve --mcp --root <dir>` starts the session-scoped stdio server.
 
-Ordinary Kedvio commands exit after use. Codebase Memory is separately selected and starts its own local daemon.
+Ordinary Kedvio commands exit after use. Codebase Memory is the exception: it starts its own background process, and is installed only if you pick it or use the `full` or `focused` preset.
 
 ## Documentation
 
-- [Quickstart](docs/content/getting-started/quickstart.md)
+- [Quickstart](README.md#quickstart)
 - [CLI reference](docs/content/reference/cli.md)
-- [Managed integrations](docs/content/addons/overview.md)
-- [Reviewed management commands](docs/content/reference/management.md)
+- [Managed integrations](docs/content/tools/overview.mdx)
+- [Let your agent use it](docs/content/getting-started/using-with-your-agent.md)
+- [JSON interface for programs](docs/development/management-interface.md)
 - [Storage and privacy](docs/content/concepts/storage-and-privacy.md)
+- [What the numbers mean](docs/content/concepts/measurements.md)
 - [Troubleshooting](docs/content/troubleshooting.md)

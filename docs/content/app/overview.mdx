@@ -1,0 +1,51 @@
+---
+title: 'Find your way around'
+seoTitle: 'Find your way around Kedvio for macOS'
+description: 'What each page is for, the shortcuts, and how to update or remove it.'
+slug: 'app/overview'
+---
+
+The app does its work through the `kedvio` command. Most pages show the command they ran at the bottom, under **Same in Terminal**, so you can copy it into a script.
+
+If you don't have it yet, see [Install](../getting-started/install.mdx).
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/window-dark.webp" width="1920" height="1546" alt="The top of the app's window: the pages in a sidebar on the left, and the Overview page with a week of savings." />
+  <img className="when-light" src="/assets/app/window-light.webp" width="1920" height="1546" alt="The top of the app's window: the pages in a sidebar on the left, and the Overview page with a week of savings." />
+  <p>The Overview page, with sample data.</p>
+</div>
+
+| Group        | Pages                                                                   | What they're for                                             |
+| :----------- | :---------------------------------------------------------------------- | :----------------------------------------------------------- |
+| Insights     | [Activity](activity.mdx), including [Context window](context-window.md) | What was saved, by which tool, in which agent                |
+| Integrations | [Tools, MCP servers, Optimizer](agent-setup.md)                         | What is set up in each agent                                 |
+| Context      | Map, Pack, Outline, Learn, Artifacts                                    | Reading code yourself, and the originals of shortened output |
+| System       | Diagnostics                                                             | What's wrong, and how to repair it                           |
+
+[Settings](settings.mdx) is at the bottom of the sidebar.
+
+## Shortcuts
+
+| Keys         | Action                                          |
+| :----------- | :---------------------------------------------- |
+| `⌘K`         | Search pages, settings, tools and events        |
+| `⌘1` to `⌘9` | Open one of the first nine pages in the sidebar |
+| `⌘0`         | Open Diagnostics                                |
+| `⌘R`         | Refresh the page                                |
+| `⌘↩`         | Run Map, Pack, Outline or Learn                 |
+| `⌘,`         | Settings                                        |
+
+## In the menu bar
+
+Click the Kedvio icon for the last seven days and the state of each agent. To hide it, turn off **Show in the menu bar** in Settings.
+
+## Update
+
+The app and the `kedvio` command are updated separately. [Install](../getting-started/install.mdx#update) shows both. **Settings › Updates** tells you when there's a newer command.
+
+## Remove
+
+1. Run `kedvio uninstall` in the terminal. It takes Kedvio out of your agents, deletes its history, and asks whether to delete the command too. [Undo and uninstall](../getting-started/undo.md#remove-everything) lists what stays behind.
+2. Quit the app and move `~/Applications/Kedvio.app` to the Trash.
+
+To take Kedvio out of some agents and keep the rest, use **Settings › Uninstall** instead. If one of them has Ponytail, remove that first in **Tools**.

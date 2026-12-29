@@ -1,0 +1,41 @@
+---
+title: 'Sizes and tokens'
+seoTitle: 'Kedvio commands: sizes and tokens'
+description: 'Record sizes, read them, and watch them live.'
+slug: 'reference/cli/sizes'
+---
+
+## metrics
+
+`kedvio metrics` turns recording on and off, and deletes records.
+
+- `enable`, `disable`, `status`: Turn the recording of sizes on or off, or check it.
+- `prune --before <TIME> [--yes]`: Delete records from before a time such as `2026-12-01T00:00:00Z`.
+- `reset [--yes] [--all]`: Delete all records. `--all` also clears RTK's totals.
+- `tool-calls enable --client <claude|codex>`: Record the server, tool, size and failures of MCP calls. Needs `metrics enable`. Codex also asks you to [approve the hook](../../agents/codex.md#record-mcp-calls).
+- `tool-calls disable [--client <claude|codex>]`, `tool-calls status [--json]`: Stop recording MCP calls, or see whether it's on.
+- `transcripts`: Read token counts from transcripts. See [Transcript counts](../../agents/transcripts.md).
+
+## savings
+
+`kedvio savings` reports the recorded sizes. See [Savings in the terminal](../../guides/terminal-savings.md).
+
+```text
+kedvio savings --client claude --since 2026-12-01T00:00:00Z
+```
+
+- `--client`, `--source`, `--tool`, `--category`: Count only matching records. A category is a kind of command, such as `cargo` or `git`.
+- `--since <TIME>`, `--until <TIME>`: Limit the period.
+- `--include-rtk`: Add RTK's own totals.
+- `--include-rtk-commands`: List the commands RTK handled, by name only. Those it leaves out of its totals because they were very large are marked.
+- `--cost-per-million <USD>`: Price per million input tokens. Default 3.
+- `--cache`: Show prompt-cache use from [transcripts](../../agents/transcripts.md#see-the-results) instead. `--cache-root` refreshes the counts first, and `--cache-pricing` uses your own prices.
+- `--watch`, `-w`: Open the dashboard.
+- `--json`: Print JSON. `ledger_skipped_lines` appears if damaged records were left out.
+
+## dashboard
+
+`kedvio dashboard` shows the recorded sizes in a live view. See [its keys](../../guides/terminal-savings.md#watch-it-live).
+
+- `--interval-ms <MS>`: How often it refreshes. Default 1000.
+- `--cost-per-million <USD>`: Default 3.

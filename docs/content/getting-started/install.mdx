@@ -1,0 +1,98 @@
+---
+title: 'Install'
+seoTitle: 'Install or update Kedvio on a Mac'
+description: 'Install the kedvio command and the Mac app, and keep them updated.'
+slug: 'getting-started/install'
+---
+
+import Accordion from '@chitrank2050/monoline-docs/components/Accordion.astro'
+
+Kedvio runs on Macs with Apple Silicon. Installing it doesn't change your agents' settings.
+
+## The command
+
+```sh
+curl -fsSL \
+https://github.com/chitrank2050/kedvio/raw/main/scripts/install.sh \
+  | sh
+```
+
+The script downloads the latest release, checks it against its published checksum, and puts `kedvio` in `~/.local/bin`. Then check that your shell finds it:
+
+```text
+kedvio --version
+```
+
+If it says `command not found`, `~/.local/bin` isn't on your `PATH`. Add this line to `~/.zshrc` and open a new terminal window:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+[Get started](quickstart.mdx) is next.
+
+## The Mac app
+
+The app is optional. It runs the command for you, so install that first.
+
+There is no download yet, so you build the app yourself. You need macOS 14 or newer and Xcode's Command Line Tools:
+
+```sh
+git clone https://github.com/chitrank2050/kedvio-app.git
+cd kedvio-app
+sh scripts/install-local.sh
+```
+
+This puts Kedvio in the `Applications` folder of your home folder and opens it.
+
+## Update
+
+For the command, run the install line again. `kedvio update --check` tells you when there is a newer version, and so does **Settings › Updates** in the app.
+
+Newer versions of [the tools](../tools/overview.mdx) come with a newer command. If you use any, run these afterwards:
+
+```text
+kedvio update
+kedvio doctor
+```
+
+The first updates every tool except Ponytail, which you have to name. The second tells you if anything needs a repair.
+
+For the app, run this in the `kedvio-app` folder:
+
+```sh
+git pull
+sh scripts/install-local.sh
+```
+
+Your settings and history stay.
+
+## Other ways
+
+<Accordion title="Install a certain version, or in another folder">
+
+Set `KEDVIO_VERSION` to a release tag, or `KEDVIO_INSTALL_DIR` to a folder, on the `sh` side of the pipe:
+
+```sh
+curl -fsSL \
+https://github.com/chitrank2050/kedvio/raw/main/scripts/install.sh \
+  | KEDVIO_VERSION=v0.5.5 sh
+```
+
+</Accordion>
+
+<Accordion title="Build the command from source">
+
+With Rust 1.89 or newer:
+
+```sh
+git clone https://github.com/chitrank2050/kedvio.git
+cd kedvio
+cargo install --path . --locked
+```
+
+There is no Homebrew package.
+
+</Accordion>
+
+To remove Kedvio, see [Undo and uninstall](undo.md).

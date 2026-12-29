@@ -1,0 +1,170 @@
+# yaml-language-server: $schema=./node_modules/@chitrank2050/monoline-docs/schema.json
+# monoline-docs.config.mjs adds what only the published site gets: search indexing and visitor counts.
+title: Kedvio
+description: Give coding agents less to read. Outlines, maps, packs and shorter command output for Claude Code, Codex and OpenCode.
+site: https://docs.kedvio.chitrankagnihotri.com
+base: /
+cleanUrls: true
+contentDirectory: ./content
+assetsDirectory: ./assets
+outDirectory: ./dist
+seo:
+  titleTemplate: '%s | Kedvio'
+  socialImage: /assets/social.png
+  socialImageAlt: 'A source file folded into its outline, beside the words: Give your agent the short version.'
+  author: &owner
+    type: Person
+    name: Chitrank Agnihotri
+    url: https://chitrankagnihotri.com
+    sameAs:
+      - https://github.com/chitrank2050
+      - https://www.linkedin.com/in/chitrank-agnihotri/
+  publisher: *owner
+stylesheet: /assets/site.css
+appearance:
+  defaultMode: system
+  radius: 0.45
+  accent:
+    light: '#17171a'
+    dark: '#f2f2f3'
+branding:
+  favicon: /assets/favicon.png
+  logo:
+    src: /assets/favicon.png
+    alt: Kedvio icon
+    width: 24
+    height: 24
+header:
+  primaryAction:
+    label: Get started
+    href: /getting-started/quickstart
+  links:
+    - label: Home
+      href: https://kedvio.chitrankagnihotri.com
+    - label: GitHub
+      href: https://github.com/chitrank2050/kedvio
+content:
+  copyPageLink: false
+footer:
+  text: Released under the MIT and Apache 2.0 licenses.
+  links:
+    - label: Created by Chitrank Agnihotri
+      href: https://chitrankagnihotri.com
+navigation:
+  sections:
+    - label: Docs
+      href: /
+      items:
+        - label: Introduction
+          href: /
+        - label: Install
+          href: /getting-started/install
+        - label: Get started
+          href: /getting-started/quickstart
+        - label: A worked example
+          href: /getting-started/example
+        - label: Let your agent use it
+          href: /getting-started/using-with-your-agent
+        - label: Features
+          style: plain
+          items:
+            - label: Outlines
+              href: /guides/outlines
+            - label: Maps
+              href: /guides/maps
+            - label: Packs
+              href: /guides/packs
+            - label: Shorter output
+              href: /guides/shorter-output
+            - label: Suggested rules
+              href: /guides/suggested-rules
+        - label: Good to know
+          style: plain
+          items:
+            - label: What it changes
+              href: /getting-started/what-it-changes
+            - label: Storage and privacy
+              href: /concepts/storage-and-privacy
+            - label: Undo and uninstall
+              href: /getting-started/undo
+            - label: Savings in the terminal
+              href: /guides/terminal-savings
+            - label: What the numbers mean
+              href: /concepts/measurements
+            - label: Common questions
+              href: /questions
+            - label: Troubleshooting
+              href: /troubleshooting
+    - label: Mac app
+      href: /app/overview
+      items:
+        - label: Find your way around
+          href: /app/overview
+        - label: Activity
+          href: /app/activity
+        - label: Context window
+          href: /app/context-window
+        - label: Agent setup
+          href: /app/agent-setup
+        - label: Settings
+          href: /app/settings
+    - label: Agents
+      href: /agents/claude-code
+      items:
+        - label: Claude Code
+          href: /agents/claude-code
+        - label: Codex
+          href: /agents/codex
+        - label: OpenCode
+          href: /agents/opencode
+        - label: Editors
+          href: /agents/editors
+        - label: MCP server
+          href: /agents/mcp-server
+        - label: Transcript counts
+          href: /agents/transcripts
+    - label: Tools
+      href: /tools/overview
+      items:
+        - label: Choose tools
+          href: /tools/overview
+        - label: RTK
+          href: /tools/rtk
+        - label: Context7
+          href: /tools/context7
+        - label: Serena
+          href: /tools/serena
+        - label: MarkItDown
+          href: /tools/markitdown
+        - label: Ponytail
+          href: /tools/ponytail
+        - label: Codebase Memory
+          href: /tools/codebase-memory
+    - label: CLI
+      href: /reference/cli
+      items:
+        - label: Commands
+          href: /reference/cli
+        - label: Read code
+          href: /reference/cli/read-code
+        - label: Set up
+          href: /reference/cli/set-up
+        - label: Check and repair
+          href: /reference/cli/check-and-repair
+        - label: MCP commands
+          href: /reference/cli/mcp
+        - label: Command output
+          href: /reference/cli/output
+        - label: Sizes and tokens
+          href: /reference/cli/sizes
+        - label: Rules and scripts
+          href: /reference/cli/rules-and-scripts
+        - label: Details
+          style: plain
+          items:
+            - label: Files and folders
+              href: /reference/files-and-folders
+            - label: How maps rank files
+              href: /reference/map-rules
+            - label: Pack rules
+              href: /reference/pack-rules

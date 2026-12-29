@@ -1,0 +1,57 @@
+---
+title: 'Suggested rules'
+seoTitle: 'Suggest agent guidelines from Git history'
+description: 'Turn fixes in your Git history into short rules for your agent.'
+slug: 'guides/suggested-rules'
+---
+
+import Tabs from '@chitrank2050/monoline-docs/components/Tabs.astro'
+
+Kedvio can look through your recent commit messages for fixes and reverts, and suggest a rule for each kind it finds. One matching commit is enough. After a revert, for example, it suggests:
+
+> **Incremental Progress**: Make surgical, incremental modifications and verify each step before advancing to avoid rollbacks.
+
+You choose what goes into your `AGENTS.md` or `CLAUDE.md`.
+
+<Tabs id="learn" sync="package-manager" labels={['Terminal', 'App']} label="Suggest rules">
+<div slot="terminal">
+
+This only prints the suggestions:
+
+```text
+kedvio learn --dry-run
+```
+
+To choose from them and add them, leave out `--dry-run`. Kedvio asks before writing:
+
+```text
+kedvio learn
+```
+
+</div>
+<div slot="app">
+
+Open **Learn**, choose the repository and press **Analyze**. Untick the rules that don't fit, then press **Add**. You see the exact change before it's written.
+
+</div>
+</Tabs>
+
+## Where they come from
+
+Kedvio reads the subjects of your last 20 commits, or as many as you give with `--commits`. The app starts with 50. Fixes for lint, tests or builds, and reverts, each lead to one rule. If [shortening](shorter-output.mdx) has saved any originals, it also looks there for a few common errors, such as a missing Python or Node module.
+
+It matches keywords and picks from ready-made sentences, so expect some that don't fit. No model is involved, and it doesn't read your code.
+
+Where a rule names a command, Kedvio takes it from the nearest `Cargo.toml`, `Package.swift`, `package.json`, `pyproject.toml` or `go.mod`. If there isn't one, the rule names no command.
+
+## Choose the file
+
+Kedvio uses `AGENTS.md` if it exists, then `CLAUDE.md`, and otherwise creates `AGENTS.md`. If your agent reads only `CLAUDE.md`, add `--target CLAUDE.md`, or type it in the app's **Target** field. Any other file works too:
+
+```text
+kedvio learn --target docs/agents.md --dry-run
+```
+
+The file can be at most 1 MiB.
+
+Rules go inside a block marked as Kedvio's. The rest of the file isn't changed.

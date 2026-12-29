@@ -45,7 +45,7 @@ For changed runtime behavior, use a fresh installation prefix and state and test
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
 - **V2 metrics**: Savings reporting is opt-in, local, aggregate-only, versioned, and fail-open. Never store prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
-- **Releases**: GitHub Releases are the delivery channel. Release notes are generated from commits; do not edit CHANGELOG.md by hand. Keep `public_distribution` in `.release-policy.toml` false until a maintainer turns on Homebrew or crates.io.
+- **Releases**: GitHub Releases are the delivery channel. Release notes are generated from commits; CHANGELOG.md only links to them. Keep `public_distribution` in `.release-policy.toml` false until a maintainer turns on Homebrew or crates.io.
 - **Claims**: State measurements only with their workload and method. Do not claim a general percentage saved, lower bills, guaranteed cache hits or detection of every secret.
 
 ## 4. Local Model & Token Efficiency Guidelines

@@ -1,243 +1,135 @@
 ---
-title: "Troubleshooting Guide"
-description: "Troubleshooting Guide usage, behavior and limits for the Kedvio CLI."
-slug: "troubleshooting"
+title: 'Troubleshooting'
+seoTitle: 'Fix common Kedvio problems'
+description: 'Find out what is wrong with a Kedvio setup and fix it.'
+slug: 'troubleshooting'
 ---
 
-This guide covers common issues, diagnostic procedures, and self-healing tools in Kedvio.
+In the app, open **Diagnostics**. It checks your agents and tools without changing anything, and shows what a repair would change before you run it.
 
----
+In the terminal, start with `doctor`. It only looks, too. For each problem it finds, it gives the command that fixes it or says that it needs a manual fix:
 
-## 1. Quick Diagnostics: `doctor` and `repair`
-
-Kedvio includes a built-in doctor command to inspect your environment, verify managed runtimes, check symlink integrity, and detect configuration drift across all supported clients.
-
-### Run Health Diagnosis
-
-```bash
+```text
 kedvio doctor
 ```
 
-For programmatic or CI inspection, pass `--json`:
-
-```bash
-kedvio doctor --json
-```
-
-### Automatic Repair
-
-If `kedvio doctor` flags repairable issues (such as broken symlinks, drifted prompt cache order, or missing configuration blocks), run:
-
-```bash
-# Preview actions without making changes
-kedvio repair --dry-run
-
-# Apply recommended repairs with confirmation
-kedvio repair
-
-# Apply all repairs without prompting
-kedvio repair -y
-```
-
-> [!NOTE]
-> `kedvio repair` will never overwrite modifications you manually made to your client configuration files. User-modified entries are preserved.
-
----
-
-## 2. Terminal Dashboard Issues (`kedvio dashboard`)
-
-### Terminal Window Too Small
-
-The interactive dashboard requires a minimum terminal geometry of **80 columns by 20 rows** to render stat cards, tables, and gauges cleanly.
-
-- If your terminal is too small, resize the window or zoom out (`Cmd -`).
-- Check that your terminal emulator supports truecolor RGB (standard in iTerm2, Ghostty, Alacritty, Kitty, and Apple Terminal).
-
-### Restoring Shell After Unexpected Disconnect
-
-The dashboard uses an RAII cleanup guard that disables raw mode and leaves the alternate screen on exit (`q` or `Esc`). If your SSH session or terminal emulator crashes forcefully while running the dashboard:
-
-```bash
-reset
-```
-
----
-
-## 3. Tool Output Artifacts & Breadcrumb Recovery
-
-### "Artifact not found" when running `kedvio expand <id>`
-
-When tool output is folded or compacted into TOON format, Kedvio saves the raw output in `~/.local/state/kedvio/artifacts/<sha256>.log`.
-
-If `kedvio expand <id>` reports that the artifact does not exist:
-
-1. Verify the artifact ID from the breadcrumb string.
-2. Check whether the artifact is still present; explicit pruning or deletion may have removed it:
-
-   ```bash
-   kedvio artifacts list
-   ```
-
-3. Run `kedvio artifacts prune --days <N> --max-mb <MB>` for a one-time cleanup by age and active-store size. Kedvio already deletes originals older than 7 days, and the oldest ones past 50 MB, when it saves a new one, checking at most once an hour. This command does not change those limits; `kedvio artifacts limits` does.
-
----
-
-## 4. MCP Schema Compacting & Recovery
-
-### Restoring Original Uncompacted Schemas
-
-If an agent or custom MCP client fails to parse minified schemas, or requires the full descriptive docstrings:
-
-```bash
-# Revert minified schemas to original uncompacted backups
-kedvio mcp uncompact --client claude
-```
-
----
-
-## 5. Client Detection & Configuration Drift
-
-### Client Not Detected
-
-If `kedvio doctor` reports a client as `(not detected)`:
-
-1. Verify that the client binary is installed and executable in your `PATH`:
-
-   ```bash
-   which claude     # Claude Code CLI
-   which opencode   # OpenCode CLI
-   which codex      # OpenAI Codex CLI
-   ```
-
-2. Verify that the client's home configuration directory exists:
-   - Claude Code: `~/.claude.json` and `~/.claude/`
-   - OpenCode: `~/.config/opencode/`
-   - Codex: `~/.codex/config.toml`
-3. If installed in a custom directory, verify that your shell environment exports the binary path to `$PATH` before running `kedvio setup`.
-
-### Configuration Drift & Restoring Backups
-
-Before modifying any client configuration file, Kedvio writes a timestamped backup to:
+If it suggests a repair, look at what would change first:
 
 ```text
-~/.local/state/kedvio/backups/
+kedvio repair --dry-run
 ```
 
-If a client configuration becomes malformed or you wish to revert to a prior state:
+Then run it:
 
-1. List available backups:
-
-   ```bash
-   ls -la ~/.local/state/kedvio/backups/
-   ```
-
-2. Copy the desired backup over your active client configuration (e.g. `cp ~/.local/state/kedvio/backups/claude.json.<timestamp> ~/.claude.json`).
-3. Run `kedvio doctor` to verify system health.
-
----
-
-## 6. Shell PATH and Command Availability
-
-### `kedvio` or managed tools (`rtk`) not found
-
-Kedvio places managed symlinks and binaries in `~/.local/bin`. If your terminal cannot find `kedvio` or `rtk`:
-
-1. Check that `~/.local/bin` is in your `PATH`:
-
-   ```bash
-   echo $PATH | grep -q "$HOME/.local/bin" && echo "OK" || echo "Missing"
-   ```
-
-2. If missing, add it to your shell profile:
-   - **Zsh (`~/.zshrc`)**:
-
-     ```bash
-     export PATH="$HOME/.local/bin:$PATH"
-     ```
-
-   - **Bash (`~/.bashrc` or `~/.bash_profile`)**:
-
-     ```bash
-     export PATH="$HOME/.local/bin:$PATH"
-     ```
-
-   - **Fish (`~/.config/fish/config.fish`)**:
-
-     ```fish
-     fish_add_path ~/.local/bin
-     ```
-
-3. Reload your shell: `exec $SHELL -l`.
-
----
-
-## 7. State Locks & Stale Processes
-
-### "Acquiring state lock failed" or concurrent run errors
-
-Kedvio acquires an exclusive advisory file lock (`~/.local/state/kedvio/lock`) to prevent concurrent executions from corrupting configs or install states.
-
-If a previous process was terminated forcefully (e.g. `kill -9` or a power loss) and leaves a lock held:
-
-1. Verify no other `kedvio` process is running:
-
-   ```bash
-   ps aux | grep kedvio
-   ```
-
-2. Once confirmed that no active processes exist, remove the stale lock file:
-
-   ```bash
-   rm -f ~/.local/state/kedvio/lock
-   ```
-
-3. Re-run your command.
-
----
-
-## 8. Metrics & Savings Ledger
-
-### Repairing or Resetting the Metrics Ledger
-
-Kedvio stores offline metrics in an append-only ledger (`~/.local/state/kedvio/metrics.jsonl`).
-
-- A damaged line costs only itself. Reports read every other event and say how many lines they skipped, and recording continues unless the last line is unfinished. `kedvio doctor` reports the damage. To rewrite the ledger with every readable event:
-
-  ```bash
-  kedvio repair --tool metrics
-  ```
-
-  The original is first copied to `metrics.corrupt.<time>` in the same folder; if that fails, nothing changes. The same copy is made whenever Kedvio has to rewrite a damaged ledger. `metrics reset` doesn't delete these copies; remove them yourself once you no longer need them. A ledger written by a newer Kedvio version isn't repaired; update Kedvio instead.
-
-- To prune or clear stored events:
-
-  ```bash
-  # Prune events older than a specific date
-  kedvio metrics prune --before 2026-01-01T00:00:00Z --yes
-
-  # Reset and clear all stored metrics events
-  kedvio metrics reset --yes
-  ```
-
-- If you wish to disable metric collection entirely:
-
-  ```bash
-  kedvio metrics disable
-  ```
-
----
-
-## 9. Clean Uninstall
-
-If you wish to remove Kedvio and all of its managed runtimes, receipts, and configurations:
-
-```bash
-# Remove managed tools, hooks, and clean client configurations
-kedvio uninstall --purge
+```text
+kedvio repair
 ```
 
-Alternatively, use the standalone uninstaller script if the `kedvio` binary was already removed:
+`repair` leaves entries you changed yourself alone. **Issues** in the report need a fix. **Advisories** (`ℹ`) are things Kedvio couldn't confirm or that you changed, and don't need a repair.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/chitrank2050/kedvio/main/scripts/uninstall.sh | bash -s -- --purge
+## Command not found
+
+Kedvio installs into `~/.local/bin`. If your terminal can't find `kedvio`, add that folder to your `PATH`. In `~/.zshrc` or `~/.bash_profile`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
+
+In fish, run `fish_add_path ~/.local/bin`. Then open a new terminal window.
+
+The app also looks in `~/.cargo/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. If it can't find the command, it opens setup, where **Continue** installs the copy that came with the app. If setup says the command isn't in this build, run the [install line](getting-started/install.mdx#the-command) and press **Check again**.
+
+## Agent never uses it
+
+Installing Kedvio doesn't tell your agent about it. [Let your agent use it](getting-started/using-with-your-agent.md) does. If you've done that:
+
+1. Start a new session, and approve the server if the agent asks.
+2. Run `kedvio mcp check kedvio --client claude`, with your agent's name. If it fails, connect again.
+3. Check that you're in the folder you connected. The tools can't read any other.
+4. Ask for it by name: "Use Kedvio to outline the longest source file here."
+
+If that works but the agent doesn't do it by itself, add [the short instruction](getting-started/using-with-your-agent.md#or-add-instructions) as well.
+
+## New tool is missing
+
+1. Quit the agent completely and open it again. Agents read their settings when they start.
+2. Run `kedvio status`. It shows whether each server is on, off or missing for each agent.
+3. If a server is off, turn it on with `kedvio mcp enable <tool> --client <agent>`.
+4. Run `kedvio doctor` for anything listed as missing.
+
+For Ponytail, check the agent's own plugin list too.
+
+Kedvio writes to `~/.claude` and `~/.codex`, even if `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder. Only Ponytail follows those, because the agent installs it.
+
+## Agent isn't detected
+
+`kedvio clients` lists all three agents. `version unknown` means Kedvio couldn't run that agent's command. Check that the command, `claude`, `codex` or `opencode`, runs in the same terminal.
+
+## Overview is empty
+
+Check these in order:
+
+1. **Record savings** is on in **Settings › Measurement**.
+2. At least one agent is on in **Optimizer**, or has RTK in **Tools**.
+3. You started a new session in the agent after turning it on.
+4. The agent ran a command with repeated output, or one that RTK shortens.
+
+Outlines count only when you or the agent run `kedvio outline`. Outlines through the MCP tools aren't recorded yet.
+
+Many commands have nothing to remove. In **Events**, turn off **Hide zero savings** to see whether yours was recorded at all.
+
+## Nothing is recorded
+
+- `kedvio metrics status` shows whether recording is on. It's off until you enable it.
+- For MCP calls, `kedvio metrics tool-calls status` also shows whether Codex is waiting for you to approve the hook. To approve it, run `/hooks` in Codex, or choose **Review hooks** in the message box of the Codex app.
+- For RTK and MarkItDown in Claude Code, check [their hooks](#hook-is-missing).
+
+## Hook is missing
+
+`kedvio doctor` lists an RTK, MarkItDown or output hook that is gone from Claude Code's settings. To put it back:
+
+```text
+kedvio repair
+```
+
+`kedvio setup` also puts back the RTK and MarkItDown hooks when you choose those tools. Neither command changes a hook you edited.
+
+If you deleted the RTK or MarkItDown hook on purpose, `kedvio update` leaves it out. `doctor` still lists it, and `repair` or `setup` would add it again. To stop shortening output, use `kedvio optimize disable --client claude`. It also works if the hook is already gone.
+
+If you edited the output hook, OpenCode plugin or Codex instructions, `doctor` lists it under Advisories and leaves it alone, and `optimize disable` stops with an error. Delete the edited part yourself, then run `disable` again.
+
+The RTK and MarkItDown hooks need `jq`, and do nothing without it. `doctor` tells you when it can't find `jq`. Claude Code may look in different folders than your terminal, so this is an advisory. Check with `command -v jq`.
+
+## Already running
+
+`kedvio is already running` means that another Kedvio command is changing something. Let it finish, then try again. macOS releases the lock when that process ends, even if it crashed, so there is no lock file to delete.
+
+## Saved output is gone
+
+`kedvio artifacts list` shows the originals that are still there. Older ones have been cleaned up. [Shorter output](guides/shorter-output.mdx#get-the-original-back) shows how to keep them longer.
+
+## Damaged records
+
+A damaged line loses only that one record. Reports skip it and say so. To rewrite the file without it:
+
+```text
+kedvio repair --tool metrics
+```
+
+The original is kept beside it as `metrics.corrupt.<time>`. Delete that copy yourself when you no longer need it.
+
+## Settings went wrong
+
+Kedvio copies a settings file before adding or removing its entries. [Get old settings back](getting-started/undo.md#get-old-settings-back) shows where the copies are and how to use them.
+
+## Versions don't match
+
+If the app says **Update Kedvio or the CLI**, the app and the command don't understand each other's data. Run the [install line](getting-started/install.mdx#the-command) again to get the latest command. If that doesn't help, [update the app](getting-started/install.mdx#update).
+
+## Terminal looks broken
+
+If the dashboard was killed instead of closed with `q`, run `reset`.
+
+## Report a problem
+
+[Open an issue](https://github.com/chitrank2050/kedvio/issues) with the output of `kedvio --version` and `kedvio doctor`. For the app, use [its own issues page](https://github.com/chitrank2050/kedvio-app/issues) and the versions from **Settings › About**. Remove anything private first, from screenshots too. Report security problems [privately](https://github.com/chitrank2050/kedvio/security/advisories/new).
