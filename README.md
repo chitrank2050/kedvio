@@ -3,7 +3,7 @@
   <h1>Kedvio</h1>
   <p>Give your coding agents less to read.</p>
 
-[Quickstart](#quickstart) · [Guides](#what-else-it-does) · [Commands](docs/content/reference/cli.md) · [Troubleshooting](docs/content/troubleshooting.md)
+[Quickstart](#quickstart) · [Agents](#what-works-in-each-agent) · [Mac app](#the-mac-app) · [Commands](#commands) · [Troubleshooting](docs/content/troubleshooting.md)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) ![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-black) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
@@ -52,18 +52,49 @@ Running it again in another project replaces this folder. To use both, repeat `-
 
 [Let your agent use it](docs/content/getting-started/using-with-your-agent.md) explains this, and another way that needs only a short instruction in `CLAUDE.md`.
 
-## What else it does
+## What works in each agent
 
-| I want to                               | Start with                                                          |
-| :-------------------------------------- | :------------------------------------------------------------------ |
-| Give an agent several files at once     | [`kedvio pack`](docs/content/guides/packs.mdx)                      |
-| Fold repeated output (not in Codex)     | [`kedvio optimize`](docs/content/guides/shorter-output.mdx)         |
-| Install RTK, Context7, Serena or others | [`kedvio setup`](docs/content/tools/overview.mdx)                   |
-| Turn an MCP server off for one agent    | [`kedvio mcp`](docs/content/tools/overview.mdx#switch-a-server-off) |
-| See recorded sizes and prompt-cache use | [`kedvio dashboard`](docs/content/guides/terminal-savings.md)       |
-| Fix a broken setup                      | [`kedvio doctor`](docs/content/troubleshooting.md)                  |
+|                                      | Claude Code                                | Codex                                | OpenCode                                |
+| :----------------------------------- | :----------------------------------------- | :----------------------------------- | :-------------------------------------- |
+| Outlines, maps and packs             | Yes                                        | Yes                                  | Yes                                     |
+| Fold repeated output                 | Bash commands                              | No, Codex can't do this              | Commands and tools                      |
+| [RTK](docs/content/tools/rtk.md)     | Automatic                                  | Through instructions                 | Through a plugin and instructions       |
+| Context7, Serena and Codebase Memory | Yes                                        | Yes                                  | Yes                                     |
+| Turn an MCP server off               | Yes                                        | Yes                                  | Yes                                     |
+| Record the size of MCP calls         | Yes                                        | Yes, after you approve               | No                                      |
+| Files Kedvio changes                 | [List](docs/content/agents/claude-code.md) | [List](docs/content/agents/codex.md) | [List](docs/content/agents/opencode.md) |
 
-The [command reference](docs/content/reference/cli.md) has the rest.
+VS Code, Cursor and [other editors](docs/content/agents/editors.md) can use the outlines, maps and packs too.
+
+## Commands
+
+| I want to                                | Use                                                                               |
+| :--------------------------------------- | :-------------------------------------------------------------------------------- |
+| List what is in a long file              | [`kedvio outline`](docs/content/guides/outlines.mdx)                              |
+| See which files matter most              | [`kedvio map`](docs/content/guides/maps.mdx)                                      |
+| Give an agent several files at once      | [`kedvio pack`](docs/content/guides/packs.mdx)                                    |
+| Fold repeated output                     | [`kedvio optimize`](docs/content/guides/shorter-output.mdx)                       |
+| Read the full output again               | [`kedvio expand`](docs/content/guides/shorter-output.mdx#get-the-original-back)   |
+| Install RTK, Context7, Serena or others  | [`kedvio setup`](docs/content/tools/overview.mdx)                                 |
+| Turn an MCP server off for one agent     | [`kedvio mcp`](docs/content/tools/overview.mdx#switch-a-server-off)               |
+| See recorded sizes and prompt-cache use  | [`kedvio dashboard`](docs/content/guides/terminal-savings.md)                     |
+| Get rule suggestions from recent commits | [`kedvio learn`](docs/content/guides/suggested-rules.mdx)                         |
+| Find and fix a broken setup              | [`kedvio doctor`, `kedvio repair`](docs/content/troubleshooting.md)               |
+| Update the tools, or go back a version   | [`kedvio update`, `kedvio rollback`](docs/content/reference/cli/set-up.md#update) |
+| Remove the tools and settings it added   | [`kedvio uninstall`](docs/content/getting-started/undo.md)                        |
+
+The [command reference](docs/content/reference/cli.md) has the rest, with every option.
+
+## The Mac app
+
+[Kedvio for Mac](https://github.com/chitrank2050/kedvio-app) is optional. It runs the same command for you, and shows what was saved, by which tool and in which agent.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/window-dark.webp">
+  <img src="docs/assets/app/window-light.webp" alt="The Kedvio app, with a week of sample savings on its Overview page">
+</picture>
+
+The picture shows sample data. [Install](docs/content/getting-started/install.mdx#the-mac-app) explains how to install the app.
 
 ## Will it save you money?
 
@@ -75,9 +106,41 @@ If long test logs are your only problem, [RTK](https://github.com/rtk-ai/rtk) al
 
 Kedvio edits an agent's settings only when you run a command that does so, and copies the old file before adding or removing its entries. Its own files are in `~/Library/Application Support/Kedvio`. [What it changes](docs/content/getting-started/what-it-changes.md) shows which command changes what, and [Undo and uninstall](docs/content/getting-started/undo.md) how to take it back.
 
-Kedvio doesn't sit between your agent and its provider. A proxy could shorten more, but it would see your whole conversation and your provider login. There's no telemetry and no background service. One optional tool, [Codebase Memory](docs/content/tools/codebase-memory.md), does keep its own process running.
+### What is off until you turn it on
+
+| Feature                        | Turn it on with                     | What it keeps                         |
+| :----------------------------- | :---------------------------------- | :------------------------------------ |
+| Agents using Kedvio's outlines | `kedvio mcp connect`                | A copy of the old settings            |
+| Other tools                    | `kedvio setup`                      | The tools, and copies of settings     |
+| Folding repeated output        | `kedvio optimize enable`            | Full originals, up to 7 days or 50 MB |
+| Recording sizes                | `kedvio metrics enable`             | Sizes and names, no content           |
+| Reading token counts from logs | `kedvio metrics transcripts enable` | Counts and times, no content          |
+
+One setup choice turns on more than tools: `kedvio setup --preset focused` also starts recording sizes.
 
 [Storage and privacy](docs/content/concepts/storage-and-privacy.md) says exactly what is kept. To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Compared with a proxy
+
+Some tools shorten what an agent sends by sitting between it and the provider. Kedvio doesn't.
+
+|                           | Kedvio                                   | A proxy                          | Doing it by hand       |
+| :------------------------ | :--------------------------------------- | :------------------------------- | :--------------------- |
+| Requests to your provider | Go straight there                        | Pass through the proxy           | Go straight there      |
+| Your provider login       | Never passes through Kedvio              | Usually passes through the proxy | Stays with your agent  |
+| What it can shorten       | Command output, and files outlined first | Anything in the request          | Whatever you leave out |
+| What stays running        | Nothing of its own                       | The proxy                        | Nothing                |
+
+A proxy can shorten more. The price is that your whole conversation goes through it. One optional tool that Kedvio installs, [Codebase Memory](docs/content/tools/codebase-memory.md), does keep its own process running. Kedvio has no telemetry.
+
+## Documentation
+
+- [Get started](docs/content/getting-started/quickstart.mdx) and a [worked example](docs/content/getting-started/example.md)
+- [Let your agent use it](docs/content/getting-started/using-with-your-agent.md)
+- [The tools it installs](docs/content/tools/overview.mdx)
+- [Command reference](docs/content/reference/cli.md)
+- [Common questions](docs/content/questions.md) and [troubleshooting](docs/content/troubleshooting.md)
+- [What changed in each version](https://github.com/chitrank2050/kedvio/releases)
 
 ## Contributing
 
