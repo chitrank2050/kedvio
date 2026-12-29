@@ -1,6 +1,6 @@
 # Security
 
-Kedvio installs third-party tooling and edits client configuration on the user's machine. This document defines the security model and how to report vulnerabilities.
+Kedvio installs tools made by others and edits your agents' settings. This page explains how it does that safely and how to report a problem. To report one, go to [Vulnerability reporting](#vulnerability-reporting); please don't open a public issue.
 
 ## Threat model
 
@@ -10,12 +10,12 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 | Archive traversal (`../` in archive)                         | Staged extraction, reject paths that escape the staging root                                                                                              |
 | Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                  |
 | Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                              |
-| Concurrent Kedvio runs corrupting state                      | File lock (`state/lock`) acquired for all mutating operations                                                                                             |
+| Concurrent Kedvio runs corrupting state                      | File lock (`lock`) acquired for all mutating operations                                                                                                   |
 | Unbounded download                                           | Size limits and timeouts on everything `kedvio` downloads                                                                                                 |
 | Remote code execution via installer                          | `kedvio` never runs remote installation scripts. The install line in the README does run one; read it first if you prefer                                 |
 | Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                             |
 | Drift detection reading user data                            | Doctor reads only Kedvio-owned entries and client config metadata, not document contents                                                                  |
-| Savings ledger retaining user content                        | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                 |
+| Savings ledger retaining user content                        | Metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                    |
 | Metrics failure blocking agent work                          | Ledger writes are best effort and fail open; dashboard/reporting is offline and on demand                                                                 |
 | Experimental output optimizer changing client-visible output | Disabled by default; bounded client-specific transformations retain local originals for recovery; storage failure leaves original client output unchanged |
 
@@ -31,8 +31,8 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 ## Filesystem safety
 
-- Writes to client configs are idempotent, preserve unrelated user entries, and are backed up to `state/backups/` before mutation.
-- Installs stage into `state/staging/` and move into place atomically; `tools/<tool>/current` is a symlink swapped atomically.
+- Writes to client configs are idempotent, preserve unrelated user entries, and are copied before mutation, to `receipts/`, `management/backups/` or a `.kedvio-backup` file beside the original.
+- Installs stage into `staging/` and move into place atomically; `tools/<tool>/current` is a symlink swapped atomically.
 - Archive extraction rejects paths outside the staging root and symlinks that escape it.
 - Download size and time limits are enforced.
 - The file lock prevents two Kedvio processes from mutating state concurrently.
@@ -40,17 +40,17 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 ## Secrets
 
 - Ordinary setup does not collect prompts or tool output. Installation state, ownership receipts and configuration backups support management and recovery; backups can contain credentials already present in a user configuration.
-- Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts, and stops their automatic deletion; prune them explicitly then. While it is on, saving an original deletes those past the limits in `kedvio artifacts limits` (7 days and 50 MB unless changed).
+- Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts, and stops their automatic deletion; delete them explicitly then with `kedvio artifacts prune --days 0`. While it is on, saving an original deletes those past the limits in `kedvio artifacts limits` (7 days and 50 MB unless changed).
 - Context7 authentication reads a key from a hidden prompt or standard input, and can store the validated credential locally in `credentials/context7.env` (private directory and file). Other managed tools and clients have their own credential mechanisms and privacy boundaries.
 - Log output must never contain secrets; treat any log line containing a credential as a bug.
 
-## V2 metrics privacy
+## Metrics privacy
 
 Savings metrics are off until the user runs `kedvio metrics enable`, or sets up
 with `--preset focused`, which turns them on. When enabled, Kedvio stores a `schema_version: 2` metrics envelope with aggregate
 counts and metadata under its existing state directory. Byte counts describe
-processing volume. Token and dollar figures in reports are estimates worked out
-from those counts, not measured savings on a bill. Raw prompts, documents, MCP payloads, command arguments, API
+processing volume. Reports turn them into token estimates at four bytes per token,
+labelled as estimates. Raw prompts, documents, MCP payloads, command arguments, API
 keys, and transcripts are not stored. MCP tool-call recording is a second opt-in per client
 (`kedvio metrics tool-calls enable --client claude|codex`). It adds a `PostToolUse`
 hook for `mcp__*` tools that stores the server and tool names, the response's
@@ -94,7 +94,7 @@ Disable the optimizer with `kedvio optimize disable`; this retains existing
 artifacts. Metrics and per-client transcript-ingestion consent are separate
 preferences. Transcript ingestion reads approved local logs and stores bounded
 aggregate/checkpoint metadata, not raw transcripts. See [storage and privacy](docs/content/concepts/storage-and-privacy.md)
-and [transcript consent](docs/content/reference/transcripts.md).
+and [transcript consent](docs/content/agents/transcripts.md).
 
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as
@@ -118,7 +118,7 @@ leave the local Kedvio report available.
 
 ## Runtime posture
 
-- Ordinary core commands exit after completion. Kedvio core installs no detached daemon or HTTP/socket listener. Codebase Memory 0.10.8 is the one third-party exception: it starts its own detached local daemon. It is installed only if you select it, or choose the `full` or `focused` preset, and is not in the recommended bundle. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
+- Ordinary core commands exit after completion. Kedvio core installs no detached daemon or HTTP/socket listener. Codebase Memory is a third-party exception. It starts its own background process, is left out of the recommended preset, and is only installed when you choose it or the `full` or `focused` preset. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
 - No proxy or gateway in the runtime path; tools run directly under the client.
 - Managed directories and language environments isolate installations, not operating-system permissions. Third-party tools run with the permissions of their launching client/process.
 - Setup and updates can download tools. Managed tools and coding clients retain their own network behavior; Kedvio does not upload local metrics as product analytics.
@@ -134,7 +134,7 @@ Report privately via GitHub Security Advisories:
 
 We aim to acknowledge reports within 48 hours and coordinate fixes privately before publishing a security advisory and patched release.
 
-## Security requirements checklist (V1)
+## Security requirements
 
 - [x] HTTPS-only external downloads; loopback-only HTTP is reserved for local fixtures
 - [x] SHA-256 verification of every downloaded release artifact and prebuilt binary
@@ -157,5 +157,5 @@ its lock file, and pip with `--require-hashes`. A pip constraint or a private pa
 that rules out one of these versions makes the install fail. A tool version without a bundled list falls back
 to its declared ranges, so a new release of a dependency could arrive with that install.
 npm runs without install scripts, and pip takes built packages only, except `proxy_tools`,
-which Serena needs and which is published as source. Release readiness must therefore keep the
-package-manager and prebuilt-binary integrity policies distinct.
+which Serena needs and which is published as source. The two kinds of check are therefore
+described separately.

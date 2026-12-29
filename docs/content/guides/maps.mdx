@@ -1,0 +1,65 @@
+---
+title: 'Maps'
+seoTitle: 'Find the important files in a repository'
+description: 'List the files the rest of a repository depends on most.'
+slug: 'guides/maps'
+---
+
+import Tabs from '@chitrank2050/monoline-docs/components/Tabs.astro'
+
+A map is for the moment when you, or your agent, open a repository and don't know where to start. It works out which files import which, and lists the ones everything else depends on.
+
+<Tabs id="map" sync="package-manager" labels={['Terminal', 'App']} label="Map a folder">
+<div slot="terminal">
+
+```text
+kedvio map .
+```
+
+These are the first lines for Kedvio 0.5.5's own source:
+
+```text
+Approximate module map: 12 shown, 329 omitted (341 total).
+"src/core/error.rs" rank=0.084596
+  pub enum KedvioError
+"src/core/paths.rs" rank=0.053921
+  pub struct KedvioPaths
+```
+
+</div>
+<div slot="app">
+
+Open **Map**, choose a folder and press **⌘↩**. The longer a file's bar, the more the rest of the code depends on it.
+
+Below the list is the digest, the text an agent would read. **Copy digest** puts it on the clipboard.
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/map-dark.webp" width="1464" height="822" loading="lazy" alt="The Map page for Kedvio's source, with error.rs and paths.rs at the top of the list." />
+  <img className="when-light" src="/assets/app/map-light.webp" width="1464" height="822" loading="lazy" alt="The Map page for Kedvio's source, with error.rs and paths.rs at the top of the list." />
+  <p>Kedvio's own source, mapped in the app.</p>
+</div>
+
+</div>
+</Tabs>
+
+The error type and the folder layout come out on top because so many files import them. `rank` is only useful for comparing files in the same map.
+
+Files that don't fit the size you set are counted but not listed. The command starts at an estimated 500 tokens and the app at 4,000. Raise it with `--max-tokens` or in **Max tokens**.
+
+## Start from a file
+
+Usually you already know one file that matters. Put it first with `--focus`, or in the app's **Focus** field, and Kedvio lists it, then the files it imports and the files that import it:
+
+```text
+kedvio map . --focus src/state/receipt.rs --max-tokens 1000
+```
+
+Repeat `--focus` for more files; the app takes one. Give paths relative to the folder you're mapping.
+
+To map only part of a repository, name the folder: `kedvio map src`.
+
+## What it misses
+
+Kedvio follows only the imports it can match to exactly one file. Path aliases from `tsconfig.json`, dynamic imports and generated code are left out, so a file with a low rank can still be important.
+
+[How maps rank files](../reference/map-rules.md) lists what is followed in each language, which files are read, and the JSON format.

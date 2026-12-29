@@ -1,0 +1,79 @@
+---
+title: 'Packs'
+seoTitle: 'Pack a folder into one document'
+description: 'Put several files into one document that fits a size you set.'
+slug: 'guides/packs'
+---
+
+import Tabs from '@chitrank2050/monoline-docs/components/Tabs.astro'
+
+A pack is a folder in one document. Use it when an agent, or a chat window, needs several whole files at once.
+
+<Tabs id="pack" sync="package-manager" labels={['Terminal', 'App']} label="Pack a folder">
+<div slot="terminal">
+
+```text
+kedvio pack src/state --max-tokens 12000 \
+  --output context.xml
+```
+
+Attach `context.xml` to a chat, or tell your agent to read it. An agent [connected to Kedvio](../getting-started/using-with-your-agent.md) can make a pack itself.
+
+</div>
+<div slot="app">
+
+Open **Pack**, choose a folder and press **⌘↩**. You see each file and its size first, and then **Copy** the pack or **Save pack** as a file. Until you do, nothing is written.
+
+</div>
+</Tabs>
+
+Name a folder, because a whole repository rarely fits. If the result is bigger than your limit, Kedvio replaces source files with their [outlines](outlines.mdx) until it fits. When even that isn't enough, it stops and writes nothing:
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/pack-dark.webp" width="1464" height="910" loading="lazy" alt="The Pack page saying the selection is over budget, at least 88K of 40K tokens." />
+  <img className="when-light" src="/assets/app/pack-light.webp" width="1464" height="910" loading="lazy" alt="The Pack page saying the selection is over budget, at least 88K of 40K tokens." />
+  <p>A whole repository, over the limit. The app offers a larger limit, or only the source folder.</p>
+</div>
+
+In the terminal, the same thing is an error:
+
+> Token budget exceeded: estimated 30644 tokens exceeds maximum limit of 12000
+
+Pick a smaller folder, choose files as shown below, or raise the limit.
+
+## Check before sharing
+
+Kedvio masks the keys and passwords it recognises. **It can miss one**, and it doesn't look for personal data such as names or addresses.
+
+The app lists the files before you copy or save. In the terminal, `--explain` does the same:
+
+```text
+kedvio pack src/state --max-tokens 12000 --explain
+```
+
+This prints JSON with each file, its size and its `mode`: `full`, `outline` or `skipped`. Check the mode when a file matters to you, because an outline has no function bodies.
+
+## Choose files
+
+By pattern, written as in `.gitignore`. In the app, these are the **Include** and **Exclude** fields, with commas between patterns. If a file matches both, it's left out:
+
+```sh
+kedvio pack . --include 'src/**/*.rs' --exclude '*test*' \
+  --max-tokens 32000
+```
+
+Or only what you've changed since a commit or branch, which is handy for a review. The app calls this **Changed since**:
+
+```text
+kedvio pack . --changed-since HEAD --max-tokens 32000
+```
+
+This includes staged changes, but not new files that Git doesn't track yet. Run it from the root of the repository.
+
+Kedvio decides what to outline by size, not by what your task needs. If one file has to be complete, include only that file and its neighbours.
+
+## Leave files out for good
+
+Kedvio follows `.gitignore`, and skips `node_modules`, `target`, `dist`, `build` and `.venv`. For anything else you never want in a pack or a map, add a `.kedvioignore` with the same syntax.
+
+[Pack rules](../reference/pack-rules.md) has the formats, the order in which files are outlined, and exactly what is masked.

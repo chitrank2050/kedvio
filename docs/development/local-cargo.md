@@ -1,4 +1,4 @@
-# Local Cargo Workflow
+# Local development
 
 This guide is for development from a Git checkout. It separates running the
 checkout, installing that build as a local command, and installing a published
@@ -25,8 +25,8 @@ cargo run -- doctor
 cargo run -- status
 ```
 
-Use `--client` to target one supported client (`claude`, `claude-desktop`,
-`codex`, or `opencode`). Omit it to plan or set up all supported CLI
+Use `--client` to target one supported client (`claude`, `codex`, or
+`opencode`). Omit it to plan or set up all supported CLI
 clients. Interactive setup asks you to select tools and clients, initially
 unchecked. For unattended setup, select exact tools or the named recommended
 bundle and confirm explicitly, for example:
@@ -58,64 +58,13 @@ command to use the new build.
 
 ## Optional features
 
-Each feature is independent. Metrics recording and the optimizer are off by
-default; enabling one does not enable the other.
+Recording and output optimization are off by default and independent of each other.
+The [recording](../content/guides/terminal-savings.md) and [optimization](../content/guides/shorter-output.mdx)
+guides cover both. They use the same Kedvio folder as an installed copy; set `KEDVIO_ROOT`
+to a full path to keep a test separate. Agent settings are still the real ones.
 
-### Local metrics and savings report
-
-Enable aggregate-only local recording when you want future producers to write
-events. Existing events remain after disabling recording:
-
-```bash
-kedvio metrics status
-kedvio metrics enable
-kedvio savings
-kedvio metrics disable
-```
-
-Delete the stored events with `kedvio metrics reset` (interactive confirmation)
-or `kedvio metrics reset --yes`. Remove older events with
-`kedvio metrics prune --before 2026-09-01T00:00:00Z`; add `--yes` to skip its
-confirmation. Neither command enables recording. Metrics are local and aggregate
-only; byte counts do not claim token or billing savings.
-
-### RTK aggregate estimate
-
-This is a one-command, explicit request to read the managed RTK binary's global
-summary. RTK must be installed; otherwise the report says the summary is
-unavailable. This does not enable Kedvio metrics or import RTK command history:
-
-```bash
-kedvio savings --include-rtk
-```
-
-RTK token values are estimates. Omit the flag for the normal Kedvio report.
-
-### Experimental output optimizer
-
-This opt-in changes tool output by folding repeated lines. It is lossy and
-currently supports Claude Code (native Bash hook) and OpenCode (native output plugin).
-Enable and disable it separately from metrics:
-
-```bash
-kedvio optimize status
-kedvio optimize enable --client claude
-kedvio optimize enable --client opencode
-kedvio optimize disable
-```
-
-The transformation works even when metrics recording is off. If metrics are
-separately enabled, aggregate byte-reduction events may be recorded. Use
-`kedvio optimize disable` to stop changing output; `kedvio metrics disable` only
-stops recording. See [README: experimental output optimization](../../README.md#opt-in-vs-automatic-safeguards)
-for limits and behavior.
-
-### Manual benchmark
-
-Run `kedvio benchmark` when you explicitly want local command, hook, ledger, and
-synthetic optimizer measurements. It does not install tools or edit client
-configuration. Synthetic measurements are not token-savings claims or real-client
-acceptance results.
+`kedvio benchmark` times commands, hooks and the ledger with synthetic input. It
+changes no settings and says nothing about token savings.
 
 ## Remove local development state
 
@@ -130,7 +79,8 @@ kedvio uninstall --dry-run
 Kedvio-managed components and application-support state while preserving
 unrelated client configuration.
 
-For a complete end-user removal including the executable binary, run:
+To remove the executable as well, first run `kedvio mcp disconnect --client <client>` for
+each agent or editor you connected with `kedvio mcp connect`, then:
 
 ```bash
 kedvio uninstall --purge
@@ -164,9 +114,9 @@ Run the repository checks before committing:
 
 ```bash
 cargo fmt --check
-rtk cargo clippy --all-targets
-rtk cargo test
-rtk cargo doc --no-deps
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo doc --no-deps
 ```
 
 ## Check CLI source-package contents

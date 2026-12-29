@@ -1,0 +1,40 @@
+---
+title: 'Activity'
+seoTitle: 'See what Kedvio saved, by day, tool and agent'
+description: 'See what was shortened, when, by which tool and in which agent.'
+slug: 'app/activity'
+---
+
+Activity fills in once **Record savings** is on in **Settings › Measurement** and an agent has run a command. Choose 7 or 30 days at the top of the page.
+
+| Page                                | What it answers                            |
+| :---------------------------------- | :----------------------------------------- |
+| Overview                            | How much was saved, when, and by what      |
+| Events                              | What happened, one record at a time        |
+| Clients                             | How your agents compare                    |
+| Compression                         | How much shorter each tool made its output |
+| [Context window](context-window.md) | How full your sessions got                 |
+
+The figures come from two places: Kedvio's own records, and RTK's history if you use RTK. Both are estimates, and neither knows your bill. [What the numbers mean](../concepts/measurements.md) explains how far to trust them.
+
+## Events
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/events-dark.webp" width="1496" height="1030" loading="lazy" alt="The Events page listing outlines and shortened Bash output, with the tokens each one saved." />
+  <img className="when-light" src="/assets/app/events-light.webp" width="1496" height="1030" loading="lazy" alt="The Events page listing outlines and shortened Bash output, with the tokens each one saved." />
+  <p>A week of events, with sample data.</p>
+</div>
+
+Open a row to see its sizes and where the record came from.
+
+**Folds and commands** holds everything that can save tokens. **Rewrites** are commands that were handed to RTK, and **Tool calls** are calls to MCP servers. Those two never save anything themselves, so they're kept apart.
+
+**Hide zero savings** is why a command you just ran may be missing. Turn it off to see commands that had nothing to remove.
+
+**Client unknown** means RTK didn't note which app ran the command. That's normal when you run `rtk` yourself.
+
+## Missing figures
+
+If Kedvio can't read something, you see a gap or a message, never a zero. If a refresh fails, the last report stays, with its time.
+
+The same totals are in the terminal, with `kedvio savings` and `kedvio dashboard`. See [Savings in the terminal](../guides/terminal-savings.md).

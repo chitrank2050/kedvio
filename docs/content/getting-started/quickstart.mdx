@@ -1,0 +1,152 @@
+---
+title: 'Get started'
+seoTitle: 'Set up Kedvio for your first agent'
+description: 'Try Kedvio on a file, connect one agent, and check that it is used.'
+slug: 'getting-started/quickstart'
+---
+
+import Tabs from '@chitrank2050/monoline-docs/components/Tabs.astro'
+
+You need a Mac with Apple Silicon, and Claude Code, Codex or OpenCode. The commands below use Claude Code. For the others, replace `claude` with `codex` or `opencode`.
+
+## 1. Install the command
+
+```sh
+curl -fsSL \
+https://github.com/chitrank2050/kedvio/raw/main/scripts/install.sh \
+  | sh
+```
+
+If your shell can't find `kedvio` afterwards, or you want the Mac app too, see [Install](install.mdx).
+
+## 2. Try it on a file
+
+Pick a file of a few hundred lines in Rust, TypeScript, JavaScript, Python or Swift.
+
+<Tabs id="try" sync="package-manager" labels={['Terminal', 'App']} label="Try an outline">
+<div slot="terminal">
+
+```text
+kedvio outline path/to/a-long-file.ts
+```
+
+This changes nothing for your agents. It prints the file's types and functions with their line numbers:
+
+```text
+Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
+  …
+  /// Whether this receipt records a change to `client`.
+  L112-L116: pub(crate) fn has_client(&self, client: &str) -> bool
+```
+
+</div>
+<div slot="app">
+
+The first time, the app opens on **Turn Kedvio on**. Choose your agents and press **Continue**. Kedvio shows the files it will change, one step at a time, and writes nothing until you press **Turn on**. This covers steps 4 and 5 as well.
+
+<div className="shot shot-small">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/review-dark.webp" width="1480" height="620" loading="lazy" alt="Review changes for Codex, listing the two files that will change." />
+  <img className="when-light" src="/assets/app/review-light.webp" width="1480" height="620" loading="lazy" alt="Review changes for Codex, listing the two files that will change." />
+  <p>What the app shows before it turns Kedvio on for Codex.</p>
+</div>
+
+Then press **Open Kedvio**, open **Outline**, choose the file, and press **Outline**. The top of the page compares the outline with the whole file.
+
+</div>
+</Tabs>
+
+If the outline tells you nothing useful, it probably won't help your agent either, and you can stop here.
+
+## 3. Connect an agent
+
+This gives the agent three read-only tools, for the folder you choose and nothing outside it.
+
+<Tabs id="connect" sync="package-manager" labels={['Terminal', 'App']} label="Connect an agent">
+<div slot="terminal">
+
+From the root of a project:
+
+```sh
+kedvio mcp connect --client claude --root "$PWD"
+```
+
+It answers:
+
+```text
+Claude Code: scoped Kedvio server configured …
+```
+
+</div>
+<div slot="app">
+
+Open **MCP servers**. Under **Kedvio server**, press **Connect** beside the agent and choose your project's folder.
+
+</div>
+</Tabs>
+
+Start a **new** session, because agents read their settings when they start. Approve the server if it asks, then try:
+
+```text
+Use Kedvio to outline the longest source file here.
+```
+
+You should see a `kedvio_outline` call. If you don't, run `kedvio doctor`, or see [Agent never uses it](../troubleshooting.md#agent-never-uses-it).
+
+Connecting again replaces the folder. For two or three projects, name them all in one command: `--root ~/code/api --root ~/code/web`. The app connects only one folder. If you work in many projects, [a short instruction for the agent](using-with-your-agent.md#or-add-instructions) may suit you better.
+
+## 4. Shorten output
+
+This is optional in the terminal. The app does it during setup. In Claude Code and OpenCode, Kedvio folds lines that repeat in command output. Codex doesn't allow that, so it gets advice on reading long files instead.
+
+<Tabs id="enable" sync="package-manager" labels={['Terminal', 'App']} label="Shorten output">
+<div slot="terminal">
+
+```text
+kedvio optimize enable --client claude
+```
+
+</div>
+<div slot="app">
+
+You did this in step 2. To change it later, open **Optimizer** and press **Turn on** or **Turn off** beside the agent.
+
+</div>
+</Tabs>
+
+[Shorter output](../guides/shorter-output.mdx#check-that-it-works) has a test you can run, and shows how to get the original back.
+
+## 5. See what it saved
+
+In the terminal, recording is off until you turn it on. The app offers it during setup.
+
+<Tabs id="record" sync="package-manager" labels={['Terminal', 'App']} label="Record what was saved">
+<div slot="terminal">
+
+```text
+kedvio metrics enable
+```
+
+After a few days of work, `kedvio savings` shows the total.
+
+</div>
+<div slot="app">
+
+If you skipped **Record savings** during setup, turn it on in **Settings › Measurement**. After a few days of work, **Overview** looks like this:
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/overview-dark.webp" width="1536" height="986" loading="lazy" alt="The Overview page after a week, with tokens saved by outlines and shorter Bash output." />
+  <img className="when-light" src="/assets/app/overview-light.webp" width="1496" height="976" loading="lazy" alt="The Overview page after a week, with tokens saved by outlines and shorter Bash output." />
+  <p>Overview after a week, with sample data.</p>
+</div>
+
+</div>
+</Tabs>
+
+It counts shortened output and outlines made with the `kedvio outline` command. Outlines the agent gets through the tools from step 3 aren't counted yet.
+
+## Where next
+
+- [A worked example](example.md) follows one question from start to finish.
+- [Let your agent use it](using-with-your-agent.md) helps if the agent forgets about Kedvio.
+- [Choose tools](../tools/overview.mdx) says who RTK, Context7 and the others are for.
+- [Undo and uninstall](undo.md) takes any of this back.

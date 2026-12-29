@@ -1,0 +1,63 @@
+---
+title: 'Introduction'
+seoTitle: 'Kedvio documentation'
+description: 'Kedvio gives Claude Code, Codex and OpenCode less to read on your Mac.'
+---
+
+import CardGrid from '@chitrank2050/monoline-docs/components/CardGrid.astro'
+import LinkCard from '@chitrank2050/monoline-docs/components/LinkCard.astro'
+
+To find one function, an agent may read the whole file. With Kedvio it can ask for an outline first:
+
+```text
+kedvio outline src/state/receipt.rs
+```
+
+```text
+Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
+  …
+  L112-L116: pub(crate) fn has_client(&self, client: &str) -> bool
+  L120-L138: pub(crate) fn forget_client( …
+```
+
+Now it can open lines 120 to 138 and leave the other 164. [A worked example](getting-started/example.md) follows this from the question to the answer, with the size of each step.
+
+## Start here
+
+<CardGrid columns={2}>
+  <LinkCard
+    title="Get started"
+    description="Set it up for one agent, and check that the agent uses it."
+    href="/getting-started/quickstart"
+  />
+  <LinkCard
+    title="A worked example"
+    description="One real question, and what the agent reads each way."
+    href="/getting-started/example"
+  />
+  <LinkCard
+    title="Mac app"
+    description="What each page is for, and the shortcuts worth knowing."
+    href="/app/overview"
+  />
+  <LinkCard
+    title="Commands"
+    description="Every command, by what you want to do, with its options."
+    href="/reference/cli"
+  />
+</CardGrid>
+
+## What it does
+
+- [Outlines](guides/outlines.mdx) list a file's types and functions with their line numbers.
+- [Maps](guides/maps.mdx) list the files that the rest of a repository depends on most.
+- [Packs](guides/packs.mdx) put a folder in one document that fits a size you set.
+- [Shorter output](guides/shorter-output.mdx) folds repeated lines and saves the original. Codex doesn't allow this one.
+
+You use these through a command, `kedvio`, or a Mac app that runs it for you. Your agent can use them too. Kedvio also installs and updates [six other tools](tools/overview.mdx), such as RTK and Context7.
+
+## You may not need it
+
+Agents already search, and read parts of files, by themselves. In a small repository you may not notice a difference. If long test logs are your only problem, [RTK](tools/rtk.md) alone is enough.
+
+Try Kedvio if your agent keeps opening large files, or if you want the same tools set up in more than one agent.

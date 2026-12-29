@@ -1,0 +1,63 @@
+---
+title: 'Outlines'
+seoTitle: 'List what a source file declares'
+description: 'See what is in a file, with line numbers, and read only what you need.'
+slug: 'guides/outlines'
+---
+
+import Tabs from '@chitrank2050/monoline-docs/components/Tabs.astro'
+
+An outline lists what a file declares, with line numbers, so an agent can open only the part it needs.
+
+<Tabs id="outline" sync="package-manager" labels={['Terminal', 'App']} label="Outline a file">
+<div slot="terminal">
+
+```text
+kedvio outline src/state/receipt.rs
+```
+
+These are some of the lines it prints for a file in Kedvio 0.5.5:
+
+```text
+Outline for src/state/receipt.rs (183 lines, 6.7 KB, Rust):
+
+  /// Ledger entry recording one tool install and every config …
+  L024-L042: pub struct Receipt
+  L044-L148: impl Receipt
+  /// Serializes the receipt to a path under the receipts …
+  L046-L065: pub fn save(&self, receipts_dir: &Path) -> …
+```
+
+`--types-only` leaves out imports, constants and functions. `--json` prints the list for a script, with start and end lines.
+
+</div>
+<div slot="app">
+
+Open **Outline**, choose a file and press **⌘↩**. The top of the page compares the outline with the whole file, in tokens.
+
+**Types only** leaves out imports, constants and functions. **Copy** takes the list with its line numbers, ready to paste into a chat.
+
+<div className="shot">
+  <img className="when-dark" data-docs-search="exclude" src="/assets/app/outline-close-dark.webp" width="1496" height="1052" loading="lazy" alt="The Outline page, comparing the size of receipt.rs with the size of its outline." />
+  <img className="when-light" src="/assets/app/outline-close-light.webp" width="1496" height="1052" loading="lazy" alt="The Outline page, comparing the size of receipt.rs with the size of its outline." />
+  <p>The same file in the app.</p>
+</div>
+
+</div>
+</Tabs>
+
+## What it lists
+
+It works on Rust (`.rs`), TypeScript and JavaScript (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`), Python (`.py`) and Swift (`.swift`).
+
+Classes, traits and `impl` blocks are followed by their methods. In TypeScript and JavaScript, a function held in a constant or a class field counts as a function. Functions defined inside other functions aren't listed, and neither are plain fields, except in Swift.
+
+For Markdown, you get the headings. For other languages, the outline is empty or not useful.
+
+## When it's wrong
+
+Kedvio scans the text and doesn't run a compiler, which is why it's instant and needs no setup. The price is that a brace in an odd place, or unusual syntax, can throw a line range off. If a range looks wrong, open the file.
+
+For questions an outline can't answer, such as "who calls this function?", use [Serena](../tools/serena.md).
+
+To have your agent ask for outlines by itself, see [Let your agent use it](../getting-started/using-with-your-agent.md).
