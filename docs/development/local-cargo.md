@@ -12,12 +12,6 @@ tests from the repository root and stops on failure. Installed/native-client
 qualification and artifact publication remain the release procedure's separate
 steps; this command does not install tools or inspect normal client profiles.
 
-Closed research crates are preserved in Git at `6e165d0:tools/pack-evaluation`,
-`6e165d0:tools/mcp-evaluation` and `6e165d0:tools/transcript-evaluation`. Recover
-the tooling from that revision and use each receipt's recorded source/toolchain
-for historical reproduction. The fixture corpus and dated results remain available; the current product/release pipeline does not depend on the
-research crates or their lockfiles.
-
 ## Run the checkout without installing it
 
 From the repository root, `cargo run -- ...` builds and runs this checkout. It

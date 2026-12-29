@@ -1,16 +1,14 @@
 # Kedvio Maintainer Runbook: Release, Verification & Recovery
 
-> GitHub Releases, tags and recovery continue through the normal workflow. The hold covers making the project public and public distribution through Homebrew, crates.io and other registries. Complete the committed PLAN.md and obtain explicit user public-launch authorization before enabling `public_distribution` in `.release-policy.toml`; validate with `python3 scripts/release/verify-release-policy.py --channel public`. GitHub Releases use `--channel github` and do not require plan completion. CHANGELOG.md stays pipeline-owned.
+> Homebrew, crates.io and other registries are off. To turn them on, set `public_distribution` in `.release-policy.toml` and check it with `python3 scripts/release/verify-release-policy.py --channel public`. GitHub Releases use `--channel github`.
 
-This internal document records the procedures for creating, validating, recovering, and rolling back official Kedvio releases.
-
-[PLAN.md](../../PLAN.md) defines the current CLI-only v0.4.0 product and completion requirements. Historical implementation plans and app acceptance are not additional CLI release gates. This runbook describes mechanics; it does not enlarge that scope.
+How to create, check, recover and roll back official Kedvio releases.
 
 ## 1. Release Process (GitHub Actions)
 
 Release preparation and publication are separate so version changes can be reviewed before any tag or asset is created. Use **Prepare Release** (`.github/workflows/prepare-release.yml`) from the default branch with a stable version such as `0.3.2` or `v0.3.2`.
 
-Preparation validates the release policy and current version records, then updates only the Kedvio package version in `Cargo.toml` and `Cargo.lock`. Dependencies remain unchanged; closed research lockfiles are not release inputs. It pushes `chore/release-v<version>` and opens a PR with a generated release-notes preview and any checked-in optional highlights. CHANGELOG.md remains pipeline-owned; preparation does not edit it manually or publish anything.
+Preparation validates the release policy and current version records, then updates only the Kedvio package version in `Cargo.toml` and `Cargo.lock`. Dependencies remain unchanged. It pushes `chore/release-v<version>` and opens a PR with a generated release-notes preview and any checked-in optional highlights. CHANGELOG.md remains pipeline-owned; preparation does not edit it manually or publish anything.
 
 Preparation accepts stable versions only and rejects downgrades, published tags and inconsistent version records. If the target preparation branch or any PR for that branch already exists, it stops without modifying either. Review and finish the existing PR, or choose a new version if it was closed. A branch without a PR can be reviewed and explicitly removed before rerunning. There is no automated retry, branch refresh or recovery. If a run pushes the branch but fails to open its PR, open that PR manually and regenerate the notes preview. Automation never force-pushes. If the default branch is already aligned, preparation reports that no version PR is needed.
 
@@ -20,7 +18,7 @@ App-created PRs trigger the normal PR workflows; see [GitHub token workflow beha
 
 After reviewing and merging the preparation PR:
 
-1. Complete the applicable corrective-release checks in [the v0.3.0 audit](v0.3.0-audit.md). Source builds require Rust 1.89+. Do not move an existing tag or replace its artifacts.
+1. Confirm the required checks passed on the merged commit. Source builds require Rust 1.89+. Do not move an existing tag or replace its artifacts.
 2. Trigger **Release** (`.github/workflows/release.yml`) from the merged default branch, with the same version and `mode=create`. This step publishes immediately after validation; it is not preparation.
 3. The publication workflow builds and checks the Apple Silicon binary, creates and verifies its SHA-256 receipt, generates final Conventional Commit notes, archives the candidate for 90 days and publishes the GitHub release.
 

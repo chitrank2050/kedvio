@@ -5,5 +5,3 @@ assets/context7-skill.md
 **/target/**
 node_modules/**
 .superpowers/**
-# Preserve completed-plan snapshots as historical documents.
-docs/archive/**

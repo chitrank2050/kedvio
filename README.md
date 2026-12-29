@@ -90,7 +90,7 @@ Running agentic coding tools (like Claude Code, Codex, or OpenCode with local mo
 1. **Tool Context:** Advertised MCP tools can consume context. Disabling unused servers changes tool availability; editing registration-file whitespace does not establish a reduction in advertised schemas.
 2. **Noisy Tool Outputs:** Build logs, test runs, and raw JSON arrays flood the context window, causing early auto-compaction and high API bills.
 
-Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session. See the [CLI release contract](PLAN.md) for product boundaries, qualification and release requirements. Earlier competitive reports retain their original dated scope.
+Kedvio keeps ordinary commands transient and provider connections direct. Its optional MCP process is launched and owned by the client session.
 
 ---
 
@@ -121,7 +121,7 @@ Kedvio keeps ordinary commands transient and provider connections direct. Its op
 
 ## Measurement evidence
 
-The [CLI acceptance ledger](docs/evaluations/cli-gap-closure/acceptance.md) records installed recovery, client mechanisms, public-source comparisons and the approved warm Mac latency scope. The earlier [six-file synthetic packing comparison](docs/evaluations/context-comparison/verdict.md) records pinned versions, complete tokenizer counts, process timings, memory and preservation controls. It does not establish representative repository performance or downstream answer quality. Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements; none establishes invoice savings caused by Kedvio.
+Output-byte estimates, provider-reported cache counts and optional price estimates are distinct measurements. None of them shows that Kedvio lowered a bill, and a smaller output does not by itself show that an answer is as good. Run `kedvio benchmark` to measure the commands on your own Mac.
 
 ---
 

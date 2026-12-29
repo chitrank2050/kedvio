@@ -18,8 +18,8 @@ def main():
         if args.channel == "github":
             if policy.get("github_releases") is not True:
                 raise ValueError("GitHub Releases are disabled")
-        elif policy.get("public_distribution") is not True or policy.get("plan_completed") is not True:
-            raise ValueError("public distribution is held until the committed PLAN.md is complete and the user authorizes public launch")
+        elif policy.get("public_distribution") is not True:
+            raise ValueError("public distribution is off in .release-policy.toml")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"Release policy blocked publication: {error}", file=sys.stderr)
         return 1

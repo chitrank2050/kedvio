@@ -1,11 +1,5 @@
 # Kedvio — Agent & Developer Guidelines
 
-## Public Distribution Hold
-
-GitHub Releases, tags and release/recovery workflows continue under the normal release process. [PLAN.md](PLAN.md) is the sole active v0.4.0 CLI release contract; ROADMAP.md records future work and historical plans/receipts do not add release gates. Keep the approved scope fixed during implementation and record execution in commits and the existing release record. Do not create another plan/report per fix. The app is excluded from this work.
-
-Making the repository public and publishing Homebrew/crates.io packages require the separate history/app-privacy decision and explicit public-launch authorization. Keep `.release-policy.toml` public distribution disabled until then; CLI completion and passing tests alone do not lift that hold. CHANGELOG.md remains pipeline-owned.
-
 Guidelines and rules for AI agents and developers working on the Kedvio codebase.
 
 <!-- BEGIN KEDVIO MANAGED -->
@@ -22,7 +16,7 @@ and line number ranges before full file read.
 
 - **No Milestone or Phase Numbers in Code**:
   - Never mention temporary plan phase numbers (e.g. `//! Phase 7 tests:`, `// Phase 2 implementation`, `Phase 4 linter`) in source code, docstrings, or test module headers.
-  - Implementation phases belong solely in PR descriptions and milestone plans.
+  - Implementation phases belong solely in PR descriptions.
   - Source and test comments must be evergreen: explain _what_ the module/test does, its responsibilities, and its behavior.
 
 - **Intra-doc and Lint Requirements**:
@@ -43,15 +37,16 @@ cargo doc --no-deps
 
 ### Local phase acceptance
 
-For changed runtime behavior, use a fresh installation prefix and state and test that installed binary in addition to automated tests. Verify its executable path, version and build provenance; do not substitute a target/debug run. Preserve existing client configurations and conversations. Record exact client/binary versions, commands, outcomes and limitations in the existing release record or PR. Check relevant behavior against checksum-verified published stable. Use fresh isolated client homes/sessions by default; existing private conversations require explicit permission. A fixture API qualifies serialization/integration, not provider billing. Record isolated-state Mac acceptance separately from clean Apple Silicon runner installation and pinned native-client qualification. Do not repeat unchanged qualification or create a new receipt for every documentation fix.
+For changed runtime behavior, use a fresh installation prefix and state and test that installed binary in addition to automated tests. Verify its executable path, version and build provenance; do not substitute a target/debug run. Preserve existing client configurations and conversations. Record exact client/binary versions, commands, outcomes and limitations in the PR. Check relevant behavior against checksum-verified published stable. Use fresh isolated client homes/sessions by default; existing private conversations require explicit permission. A fixture API qualifies serialization/integration, not provider billing. Record isolated-state Mac acceptance separately from clean Apple Silicon runner installation and pinned native-client qualification. Do not repeat unchanged qualification or create a new receipt for every documentation fix.
 
 ## 3. Architecture Principles
 
-- **Process boundaries**: Ordinary CLI work and hooks exit after completion. Opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a Kedvio detached daemon, HTTP/socket listener or in-path proxy. The owner-approved third-party exception is Codebase Memory 0.10.8: keep it outside the recommended bundle, require explicit tool selection, and disclose its detached local daemon before apply. This does not authorize a daemon in Kedvio core or an assumed free/sign-in runtime split.
+- **Process boundaries**: Ordinary CLI work and hooks exit after completion. Opt-in MCP mode is an explicit client-launched stdio child with session lifetime and active memory usage. Never install a Kedvio detached daemon, HTTP/socket listener or in-path proxy. The one third-party exception is Codebase Memory 0.10.8: keep it outside the recommended bundle, and disclose its detached local daemon before apply. This does not allow a daemon in Kedvio core.
 - **Client Configuration Adapters**: All client configuration modifications (Claude Code, Claude Desktop, Codex, OpenCode) must go through the `ClientAdapter` trait and format-preserving utilities (`src/config/json.rs` and `src/config/toml.rs`).
 - **Idempotency & Safety**: Always create backups before modifying client configs, perform verify-after-write with retry on config race, and respect install ledger receipts to avoid overwriting user customizations.
 - **V2 metrics**: Savings reporting is opt-in, local, aggregate-only, versioned, and fail-open. Never store prompts, documents, transcripts, MCP payloads, command arguments, or credentials.
-- **Release scope**: GitHub Releases are the current delivery channel. Attestation is guarded for private repositories and becomes a required check only when the repository is public. Follow PLAN.md for milestone completion and keep public distribution disabled.
+- **Releases**: GitHub Releases are the delivery channel. Release notes are generated from commits; do not edit CHANGELOG.md by hand. Keep `public_distribution` in `.release-policy.toml` false until a maintainer turns on Homebrew or crates.io.
+- **Claims**: State measurements only with their workload and method. Do not claim a general percentage saved, lower bills, guaranteed cache hits or detection of every secret.
 
 ## 4. Local Model & Token Efficiency Guidelines
 

@@ -1,7 +1,6 @@
 name: Live Acceptance
 
-# Manual-only for this private repository: scheduled macOS runs consume the
-# account's included Actions minutes and can incur charges beyond that quota.
+# Run by hand before a release; it is too slow to run on every change.
 on:
   workflow_dispatch:
 

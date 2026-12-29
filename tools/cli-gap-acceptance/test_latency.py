@@ -1,4 +1,4 @@
-"""Guard the approved p95 boundaries and fixed sample count."""
+"""Guard the p95 limits and fixed sample count."""
 import unittest
 
 from latency import summarize
