@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the user-approved warm Mac core-hook latency contract in disposable state."""
+"""Check the warm Mac core-hook latency limits in disposable state."""
 import argparse
 import hashlib
 import json

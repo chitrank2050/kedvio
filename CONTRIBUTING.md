@@ -1,6 +1,6 @@
 # Contributing to Kedvio
 
-Thanks for contributing to Kedvio! Kedvio is a zero-runtime-overhead control plane for AI coding agent tooling (Claude Code, OpenCode CLI, and OpenAI Codex CLI) on macOS Apple Silicon.
+Thanks for contributing to Kedvio! Kedvio is a control plane for AI coding agent tooling (Claude Code, OpenCode CLI, and OpenAI Codex CLI) on macOS Apple Silicon.
 
 Please read this guide and [ARCHITECTURE.md](ARCHITECTURE.md) before submitting code changes.
 
@@ -44,13 +44,13 @@ When running verbose CLI commands, you can optionally prefix them with `rtk` if 
 
 Run `sh scripts/format/content.sh --write` to fix Markdown layout and compact JSONL records, then `sh scripts/format/content.sh --check` to check Markdown formatting/lint and JSONL formatting. Lefthook checks staged Markdown/JSONL without rewriting files; the dedicated `Content Formatting` workflow runs on PRs and main pushes, including documentation-only changes.
 
-Markdown uses `npx --yes prettier@latest` and `npx --yes markdownlint-cli@latest`. These intentionally follow the publishers' latest stable tags rather than pinned versions; upstream releases may change formatting or lint results. Packages are cached by npm, not installed as project dependencies. Prose wrapping is preserved and embedded code formatting is disabled. `CHANGELOG.md` remains pipeline-owned; completed plan archives, byte-sensitive test fixtures and the installed skill template are excluded explicitly in the ignore files.
+Markdown uses `npx --yes prettier@latest` and `npx --yes markdownlint-cli@latest`. These intentionally follow the publishers' latest stable tags rather than pinned versions; upstream releases may change formatting or lint results. Packages are cached by npm, not installed as project dependencies. Prose wrapping is preserved and embedded code formatting is disabled. `CHANGELOG.md` remains pipeline-owned; byte-sensitive test fixtures and the installed skill template are excluded explicitly in the ignore files.
 
 The JSONL formatter changes only insignificant whitespace and line endings. It preserves numeric spelling, duplicate keys, escapes and record order; it does not parse-and-reserialize values. Default discovery checks Git-tracked `.jsonl`/`.ndjson` files. For an individual file, run `python3 scripts/format/jsonl.py --check -- path/to/file.jsonl` (or `--write`). Invalid UTF-8, BOMs, blank records and malformed JSON reject without replacing that file. Intentionally malformed/byte-sensitive fixtures require an exact repository-relative entry and explanation in `.jsonlformatignore`; ordinary valid fixtures stay checked.
 
 ## Quality Gates Checklist
 
-Every pull request must pass the following checks in CI with zero errors and zero warnings:
+Run these before opening a pull request, with zero errors and zero warnings. CI runs most of them again when the files they cover change:
 
 - [ ] `python3 -m unittest discover -s scripts/format -p 'test_*.py'` and `sh scripts/format/content.sh --check`
 - [ ] `cargo fmt --check`
@@ -66,7 +66,7 @@ Every pull request must pass the following checks in CI with zero errors and zer
 
 ## Architectural Principles
 
-1. **Zero Runtime Overhead**: Kedvio is a CLI tool manager. It installs tools, configures clients, and exits immediately. It never runs background daemons, servers, or resident memory proxies.
+1. **Nothing stays running**: Commands do their work and exit. Never add a background daemon, proxy or network listener. `kedvio serve` runs only while the client that started it is open.
 2. **Format-Preserving Client Adapters**: Client configuration edits must preserve comments, formatting, and unrelated user fields using `src/config/json.rs` and `src/config/toml.rs`.
 3. **Idempotency & Safety**: Always write timestamped backups to `state/backups/` before modifying client configuration files. Operations must be safe to re-run and verifiable via `kedvio doctor`.
 4. **Fail-Open Hooks**: Any hook or wrapper (e.g. MarkItDown converter, Claude Code Bash output folding) must fail open under timeouts or unexpected input to avoid blocking the agent's work.

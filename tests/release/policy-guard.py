@@ -22,12 +22,10 @@ class ReleasePolicyTests(unittest.TestCase):
                     policy.write_text(contents)
                 for channel in ["github", "public"]:
                     self.assertNotEqual(check(channel).returncode, 0)
-            policy.write_text("[release]\ngithub_releases=true\npublic_distribution=false\nplan_completed=false\n")
+            policy.write_text("[release]\ngithub_releases=true\npublic_distribution=false\n")
             self.assertEqual(check("github").returncode, 0)
             self.assertNotEqual(check("public").returncode, 0)
-            policy.write_text("[release]\ngithub_releases=true\npublic_distribution=true\nplan_completed=false\n")
-            self.assertNotEqual(check("public").returncode, 0)
-            policy.write_text("[release]\ngithub_releases=true\npublic_distribution=true\nplan_completed=true\n")
+            policy.write_text("[release]\ngithub_releases=true\npublic_distribution=true\n")
             self.assertEqual(check("public").returncode, 0)
 
 

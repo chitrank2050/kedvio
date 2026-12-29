@@ -7,7 +7,3 @@ All IDs, timestamps, counters and content in this directory are invented. No pri
 - `codex-cumulative-candidate.jsonl`: invented event envelope with pinned total counters, for comparison only. Missing cache-write fields stay unknown despite upstream serde defaults. `info:null` represents no usage update; reasoning is part of output, not added again.
 
 Native persisted-wire representability is supported by the source; actual writer emission, completeness and installed-client compatibility remain unverified. The cumulative baseline in tests is explicitly hypothetical, never inferred from arbitrary first observations. Source discovery, persistent identity handling and production ingestion require separate evidence.
-
-For historical reproduction, check out Git revision `6e165d0` and run the isolated probe tests with `cargo test --manifest-path tools/transcript-evaluation/Cargo.toml --locked`. Product Cargo files and dependencies are unchanged.
-
-See the [qualification decision](../../../docs/evaluations/transcript-ingestion/qualification.md) for measured outcomes and the remaining adoption gates.

@@ -4,11 +4,11 @@ description: "Explicit installation, detached daemon behavior and limits of Code
 slug: "addons/codebase-memory"
 ---
 
-Codebase Memory (`codebase-memory-mcp`) provides indexed symbol and relationship queries. Kedvio pins version 0.10.8. It is a separately selected integration, not part of Kedvio core or the recommended bundle.
+Codebase Memory (`codebase-memory-mcp`) provides indexed symbol and relationship queries. Kedvio pins version 0.10.8. It is not part of Kedvio core or the recommended bundle. The `full` and `focused` presets include it.
 
 ## Runtime boundary
 
-This version starts its own detached local daemon. Kedvio discloses that behavior before applying setup. The integration is an owner-approved exception to Kedvio's zero-daemon core; it does not turn Kedvio itself into a service or proxy. No free/sign-in runtime split is assumed.
+This version starts its own detached local daemon. Kedvio discloses that behavior before applying setup. It is the one exception to Kedvio's rule that nothing keeps running; it does not turn Kedvio itself into a service or proxy.
 
 The upstream tool owns its indexes, session coordination, daemon resources and state. These are separate from Kedvio's opt-in aggregate metrics. Registration and successful startup do not establish answer quality, prompt-token reductions or provider savings.
 

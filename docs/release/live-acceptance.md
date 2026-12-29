@@ -1,7 +1,6 @@
 # Kedvio live acceptance
 
-Follow the supported scope in [PLAN.md](../../PLAN.md). Qualify CLI installation
-on a clean macOS Apple Silicon runner with no existing Kedvio state. Record exact
+Test the CLI installation on a clean macOS Apple Silicon runner with no existing Kedvio state. Record exact
 OS, tool and client versions. Pinned native-client execution remains a separate
 qualification; an isolated home on a populated Mac is not a clean-machine run.
 

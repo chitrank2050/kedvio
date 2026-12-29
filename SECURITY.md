@@ -11,8 +11,8 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 | Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                  |
 | Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                              |
 | Concurrent Kedvio runs corrupting state                      | File lock (`state/lock`) acquired for all mutating operations                                                                                             |
-| Unbounded download                                           | Size limits and timeouts on all downloads                                                                                                                 |
-| Remote code execution via installer                          | Kedvio never executes remote installation scripts                                                                                                         |
+| Unbounded download                                           | Size limits and timeouts on everything `kedvio` downloads                                                                                                 |
+| Remote code execution via installer                          | `kedvio` never runs remote installation scripts. The install line in the README does run one; read it first if you prefer                                 |
 | Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                             |
 | Drift detection reading user data                            | Doctor reads only Kedvio-owned entries and client config metadata, not document contents                                                                  |
 | Savings ledger retaining user content                        | V2 metrics store aggregate counts and metadata only; prompts, documents, command arguments, and MCP payloads are excluded                                 |
@@ -41,16 +41,16 @@ Kedvio installs third-party tooling and edits client configuration on the user's
 
 - Ordinary setup does not collect prompts or tool output. Installation state, ownership receipts and configuration backups support management and recovery; backups can contain credentials already present in a user configuration.
 - Output retention belongs to the separately enabled optimizer, not aggregate metrics. Originals can contain sensitive output. New optimizer artifacts omit tool-command metadata; older artifacts may retain it. Omitting metadata does not redact command text printed in stdout. Disabling the optimizer stops future processing without deleting existing artifacts, and stops their automatic deletion; prune them explicitly then. While it is on, saving an original deletes those past the limits in `kedvio artifacts limits` (7 days and 50 MB unless changed).
-- Context7 authentication can read an explicitly provided key file and store the validated credential locally in `credentials/context7.env` (private directory and file). Other managed tools and clients have their own credential mechanisms and privacy boundaries.
+- Context7 authentication reads a key from a hidden prompt or standard input, and can store the validated credential locally in `credentials/context7.env` (private directory and file). Other managed tools and clients have their own credential mechanisms and privacy boundaries.
 - Log output must never contain secrets; treat any log line containing a credential as a bug.
 
 ## V2 metrics privacy
 
-Savings metrics are disabled until the user runs `kedvio metrics enable`. When
-enabled, Kedvio stores a `schema_version: 2` metrics envelope with aggregate
+Savings metrics are off until the user runs `kedvio metrics enable`, or sets up
+with `--preset focused`, which turns them on. When enabled, Kedvio stores a `schema_version: 2` metrics envelope with aggregate
 counts and metadata under its existing state directory. Byte counts describe
-processing volume; Kedvio does not currently derive token estimates or claim
-token savings. Raw prompts, documents, MCP payloads, command arguments, API
+processing volume. Token and dollar figures in reports are estimates worked out
+from those counts, not measured savings on a bill. Raw prompts, documents, MCP payloads, command arguments, API
 keys, and transcripts are not stored. MCP tool-call recording is a second opt-in per client
 (`kedvio metrics tool-calls enable --client claude|codex`). It adds a `PostToolUse`
 hook for `mcp__*` tools that stores the server and tool names, the response's
@@ -118,7 +118,7 @@ leave the local Kedvio report available.
 
 ## Runtime posture
 
-- Ordinary core commands exit after completion. Kedvio core installs no detached daemon or HTTP/socket listener. Codebase Memory 0.10.8 is the owner-approved third-party exception: it requires explicit tool selection, stays outside the recommended bundle and starts its own detached local daemon; disclose this before apply. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
+- Ordinary core commands exit after completion. Kedvio core installs no detached daemon or HTTP/socket listener. Codebase Memory 0.10.8 is the one third-party exception: it starts its own detached local daemon. It is installed only if you select it, or choose the `full` or `focused` preset, and is not in the recommended bundle. Optional local metric recorders are short-lived; an explicitly client-launched stdio MCP child stays active for its session and consumes memory until shutdown.
 - No proxy or gateway in the runtime path; tools run directly under the client.
 - Managed directories and language environments isolate installations, not operating-system permissions. Third-party tools run with the permissions of their launching client/process.
 - Setup and updates can download tools. Managed tools and coding clients retain their own network behavior; Kedvio does not upload local metrics as product analytics.
@@ -144,7 +144,7 @@ We aim to acknowledge reports within 48 hours and coordinate fixes privately bef
 - [x] Symlink validation in extraction
 - [x] Download size limits and timeouts
 - [x] No secrets in logs
-- [x] No remote installation script execution
+- [x] No remote installation scripts run by `kedvio`
 - [x] File lock for all mutating operations
 
 Package-manager installs are resolved by exact package version and performed with
