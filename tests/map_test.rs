@@ -518,3 +518,60 @@ fn the_note_on_large_files_never_breaks_a_small_budget() {
     // Room for the count, not for the long names.
     assert!(map("500").contains("Left out 3 source files too large to read\n"));
 }
+
+#[test]
+fn signatures_keep_the_spacing_of_the_source() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "lib.rs",
+        "pub(crate) fn load<'a, T: Into<String>>(path: &'a Path) -> Result<Vec<T>, Error> {}\npub fn wide(\n    first: u8,\n    second: &[u8],\n) -> bool {}\n",
+    );
+    write(
+        root.path(),
+        "app.ts",
+        "export async function get(id: string, all: boolean): Promise<User[]> {}\n",
+    );
+    let g = graph(&root);
+    let mut found: Vec<&str> = g
+        .modules
+        .iter()
+        .flat_map(|module| module.symbols.iter().map(|s| s.signature.as_str()))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(
+        found,
+        [
+            "export async function get(id: string, all: boolean): Promise<User[]>",
+            "pub fn wide(first: u8, second: &[u8]) -> bool",
+            "pub(crate) fn load<'a, T: Into<String>>(path: &'a Path) -> Result<Vec<T>, Error>",
+        ]
+    );
+}
+
+#[test]
+fn joined_signatures_hide_credentials_and_keep_tuples() {
+    let root = TempDir::new().unwrap();
+    let secret = format!("ghp_{}", "A".repeat(36));
+    write(
+        root.path(),
+        "page.tsx",
+        &format!("export class Page extends view(<p>-{secret}</p>) {{}}\n"),
+    );
+    write(root.path(), "lib.rs", "pub struct Wrapper(pub (u8,\n));\n");
+    let g = graph(&root);
+    let found: Vec<&str> = g
+        .modules
+        .iter()
+        .flat_map(|module| module.symbols.iter().map(|s| s.signature.as_str()))
+        .collect();
+    assert!(
+        found.contains(&"pub struct Wrapper(pub (u8,))"),
+        "{found:?}"
+    );
+    assert!(found.iter().any(|text| text.contains("class Page")));
+    assert!(
+        !found.iter().any(|text| text.contains(&secret)),
+        "{found:?}"
+    );
+}

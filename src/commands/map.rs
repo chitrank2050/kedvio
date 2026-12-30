@@ -338,13 +338,54 @@ fn declarations(
             }
             end += 1;
         }
-        let header: String = tokens[start..end]
+        // A credential can hide from the filter behind the character before it, so tokens are
+        // screened apart from each other first.
+        let apart = tokens[start..end]
             .iter()
             .map(|t| t.text.as_str())
             .collect::<Vec<_>>()
             .join(" ");
-        let signature = pack::redact_source_credentials(&header)?;
+        let screened = pack::redact_source_credentials(&apart)?;
+        let signature = if screened == apart {
+            pack::redact_source_credentials(&join_header(&tokens[start..end]))?
+        } else {
+            screened
+        };
         symbols.push(Declaration { signature });
     }
     Ok((names, symbols))
+}
+
+/// Joins a declaration's tokens on one line, with spaces only where the source has them.
+fn join_header(tokens: &[Token]) -> String {
+    let mut header = String::new();
+    let mut previous: Option<&Token> = None;
+    for token in tokens {
+        let closes = matches!(token.text.as_str(), ")" | "]" | ">");
+        let spaced = previous.is_some_and(|before| {
+            if before.line != token.line {
+                // A list spread over lines reads as if it were written on one.
+                // Without another item, the comma makes a Rust tuple, as in `(u8,)`.
+                let list = header
+                    .rfind(['(', '[', '<'])
+                    .map_or("", |open| &header[open..]);
+                if closes && list.trim_end_matches(',').contains([',', ':']) && list.ends_with(',')
+                {
+                    header.pop();
+                }
+                !closes && !matches!(before.text.as_str(), "(" | "[" | "<")
+            } else if before.kind == Kind::String {
+                // The quotes are gone, so the end of the string is unknown.
+                !closes && token.text != ","
+            } else {
+                before.column + before.text.len() != token.column
+            }
+        });
+        if spaced {
+            header.push(' ');
+        }
+        header.push_str(&token.text);
+        previous = Some(token);
+    }
+    header
 }
