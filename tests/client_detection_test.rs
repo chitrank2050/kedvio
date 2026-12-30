@@ -115,7 +115,8 @@ fn a_client_that_leaves_a_program_running_still_shows_its_version() {
         .env("PATH", temp.path())
         .output()
         .unwrap();
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // Well under the 60 seconds that program runs; macOS checks new programs on their first start.
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(stdout.matches("2.1.267").count(), 3, "{stdout}");
 }
