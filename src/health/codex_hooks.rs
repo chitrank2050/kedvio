@@ -57,7 +57,7 @@ impl Approval {
 
 /// An advisory when Kedvio's Codex tool-call hook is installed but Codex won't run it.
 pub fn check(adapters: &[&dyn ClientAdapter]) -> Option<DriftIssue> {
-    if !codex_reads(&codex_home(adapters)?) {
+    if !crate::clients::reads_folder("CODEX_HOME", &codex_home(adapters)?) {
         return None;
     }
     check_with(adapters, &CODEX.map(OsStr::new))
@@ -66,7 +66,7 @@ pub fn check(adapters: &[&dyn ClientAdapter]) -> Option<DriftIssue> {
 /// How Codex treats Kedvio's tool-call hook in `codex_home` (Codex's folder, `~/.codex`).
 /// `None` when the hook isn't in Codex's hooks file or Codex can't be asked.
 pub fn hook_approval(codex_home: &Path) -> Option<Approval> {
-    if !codex_reads(codex_home) {
+    if !crate::clients::reads_folder("CODEX_HOME", codex_home) {
         return None;
     }
     ask(codex_home, &CODEX.map(OsStr::new))
@@ -98,21 +98,6 @@ pub(crate) fn check_with(adapters: &[&dyn ClientAdapter], codex: &[&OsStr]) -> O
         description,
         false,
     ))
-}
-
-/// Whether Codex uses `codex_home`. It reads hooks from `CODEX_HOME` when that is set, while
-/// Kedvio writes them to `~/.codex`; asking about a folder Codex doesn't use would give a
-/// wrong answer either way.
-fn codex_reads(codex_home: &Path) -> bool {
-    let Some(elsewhere) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) else {
-        return true;
-    };
-    let elsewhere = Path::new(&elsewhere);
-    elsewhere == codex_home
-        || matches!(
-            (elsewhere.canonicalize(), codex_home.canonicalize()),
-            (Ok(a), Ok(b)) if a == b
-        )
 }
 
 /// Asks Codex about Kedvio's hook in `codex_home`, unless the hook isn't there.

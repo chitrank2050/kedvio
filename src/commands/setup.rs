@@ -328,6 +328,15 @@ async fn run_with_adapters_selected(
             .collect(),
         (None, None) => adapters.to_vec(),
     };
+    // The agents install Ponytail themselves, in whichever folder they read.
+    let only_ponytail = !tools.is_empty() && tools.iter().all(|tool| tool == "ponytail");
+    for message in target_adapters
+        .iter()
+        .filter(|_| !only_ponytail)
+        .filter_map(|adapter| crate::clients::unread_folder(*adapter))
+    {
+        eprintln!("Warning: {message}.");
+    }
 
     plan.hook_steps = missing_hooks(paths, &target_adapters, tools)?
         .into_iter()

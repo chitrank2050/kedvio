@@ -601,6 +601,9 @@ command = "a"
     )
     .unwrap();
 
+    let originals =
+        [&claude_cfg, &opencode_cfg, &codex_cfg].map(|path| fs::read_to_string(path).unwrap());
+
     // Diagnose should flag cache alignment issues on all 3 clients
     let report = diagnose(&paths, &adapters, &shell).unwrap();
     let cache_issues: Vec<_> = report
@@ -618,6 +621,15 @@ command = "a"
     let planned = plan_repairs(&report);
     let count = apply_repairs(&paths, &planned, &adapters, &shell).unwrap();
     assert_eq!(count, 3, "All 3 cache alignment issues should be repaired");
+
+    let mut saved: Vec<String> = fs::read_dir(&paths.backups)
+        .unwrap()
+        .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect();
+    saved.sort();
+    let mut before = originals.to_vec();
+    before.sort();
+    assert_eq!(saved, before, "every file is backed up as it was");
 
     // Subsequent diagnosis should have zero cache alignment issues
     let clean_report = diagnose(&paths, &adapters, &shell).unwrap();
@@ -1342,4 +1354,46 @@ fn json_setup_lists_the_hooks_it_restores() {
         assert_eq!(steps[0]["name"], "rtk hook");
     }
     assert!(setup("--dry-run").get("hook_steps").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn doctor_and_setup_say_when_an_agent_reads_another_settings_folder() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("home");
+    fs::create_dir_all(home.join(".claude")).unwrap();
+    let run = |args: &[&str], claude: &std::path::Path| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("KEDVIO_ROOT", temp.path().join("state"))
+            .env("CLAUDE_CONFIG_DIR", claude)
+            .env_remove("CODEX_HOME")
+            .args(args)
+            .output()
+            .unwrap();
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    };
+    let elsewhere = temp.path().join("work-claude");
+    let setup = ["setup", "--tools", "rtk", "--client", "claude", "--dry-run"];
+    for args in [&["doctor"][..], &setup] {
+        let text = run(args, &elsewhere);
+        assert!(text.contains("CLAUDE_CONFIG_DIR"), "{args:?}: {text}");
+        let text = run(args, &home.join(".claude"));
+        assert!(!text.contains("CLAUDE_CONFIG_DIR"), "{args:?}: {text}");
+    }
+    let ponytail = [
+        "setup",
+        "--tools",
+        "ponytail",
+        "--client",
+        "claude",
+        "--dry-run",
+    ];
+    let text = run(&ponytail, &elsewhere);
+    assert!(!text.contains("CLAUDE_CONFIG_DIR"), "{text}");
 }
