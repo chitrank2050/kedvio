@@ -356,6 +356,24 @@ fn declarations(
     Ok((names, symbols))
 }
 
+/// Whether the open list at the end of `header` holds one unnamed item, as in `(u8,`. The comma
+/// makes that a Rust tuple; after any other list it means nothing.
+fn is_one_tuple(header: &str) -> bool {
+    let mut depth = 0_usize;
+    for (index, ch) in header.char_indices().rev().skip(1) {
+        match ch {
+            // `->` and `=>` close nothing.
+            '>' if header[..index].ends_with(['-', '=']) => {}
+            ')' | ']' | '>' => depth += 1,
+            '(' | '[' | '<' if depth == 0 => return ch == '(',
+            '(' | '[' | '<' => depth -= 1,
+            ',' | ':' if depth == 0 => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Joins a declaration's tokens on one line, with spaces only where the source has them.
 fn join_header(tokens: &[Token]) -> String {
     let mut header = String::new();
@@ -365,12 +383,7 @@ fn join_header(tokens: &[Token]) -> String {
         let spaced = previous.is_some_and(|before| {
             if before.line != token.line {
                 // A list spread over lines reads as if it were written on one.
-                // Without another item, the comma makes a Rust tuple, as in `(u8,)`.
-                let list = header
-                    .rfind(['(', '[', '<'])
-                    .map_or("", |open| &header[open..]);
-                if closes && list.trim_end_matches(',').contains([',', ':']) && list.ends_with(',')
-                {
+                if closes && header.ends_with(',') && !is_one_tuple(&header) {
                     header.pop();
                 }
                 !closes && !matches!(before.text.as_str(), "(" | "[" | "<")

@@ -558,7 +558,11 @@ fn joined_signatures_hide_credentials_and_keep_tuples() {
         "page.tsx",
         &format!("export class Page extends view(<p>-{secret}</p>) {{}}\n"),
     );
-    write(root.path(), "lib.rs", "pub struct Wrapper(pub (u8,\n));\n");
+    write(
+        root.path(),
+        "lib.rs",
+        "pub struct Wrapper(pub (u8,\n));\npub struct Nested(pub ((u8, u8),\n));\npub fn run(\n    f: fn(u8) -> [u8; 2],\n    g: fn(u8) -> u8,\n) {}\npub fn each(\n    f: fn(u8) -> u8,\n) {}\n",
+    );
     let g = graph(&root);
     let found: Vec<&str> = g
         .modules
@@ -569,6 +573,11 @@ fn joined_signatures_hide_credentials_and_keep_tuples() {
         found.contains(&"pub struct Wrapper(pub (u8,))"),
         "{found:?}"
     );
+    assert!(
+        found.contains(&"pub struct Nested(pub ((u8, u8),))"),
+        "{found:?}"
+    );
+    assert!(found.contains(&"pub fn each(f: fn(u8) -> u8)"), "{found:?}");
     assert!(found.iter().any(|text| text.contains("class Page")));
     assert!(
         !found.iter().any(|text| text.contains(&secret)),
