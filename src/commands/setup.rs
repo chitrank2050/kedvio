@@ -4,7 +4,6 @@
 mod guided;
 
 use std::io::{self, IsTerminal, Read};
-use std::path::PathBuf;
 use std::time::Instant;
 
 use indicatif::{ProgressBar, ProgressStyle};
@@ -193,9 +192,7 @@ pub async fn run(
         resolve_tools(tools, preset, client)?
     };
 
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::core::paths::home()?;
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());

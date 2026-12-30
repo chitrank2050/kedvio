@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION};
+use std::path::PathBuf;
 use std::{collections::BTreeMap, fs};
 
 fn receipt(client: &str, command: &str) -> Receipt {

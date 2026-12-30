@@ -143,3 +143,22 @@ fn yaml_sequence_blocks_and_toml_closing_quote_runs() {
         assert_eq!(parsed["ok"].as_bool(), Some(true));
     }
 }
+
+#[test]
+fn common_service_keys_are_hidden() {
+    let tail = "a1B2".repeat(12);
+    for start in [
+        "gho_", "ghu_", "ghs_", "ghr_", "xoxb-", "xoxp-", "glpat-", "sk_live_", "rk_live_",
+    ] {
+        let key = format!("{start}{tail}");
+        let out = redact_credentials(&format!("send({key})\n")).unwrap();
+        assert!(!out.contains(&tail), "{start} stays visible");
+    }
+    for (start, length) in [("AIza", 35), ("npm_", 36)] {
+        let key = format!("{start}{}", &tail[..length]);
+        let out = redact_credentials(&format!("send({key})\n")).unwrap();
+        assert!(!out.contains(&key), "{start} stays visible");
+    }
+    let code = "npm_config_registry sk_live_mode xoxo-hugs AIzawl\n";
+    assert_eq!(redact_credentials(code).unwrap(), code);
+}

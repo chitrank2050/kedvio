@@ -2,7 +2,7 @@
 use crate::core::error::KedvioError;
 use jsonc_parser::{
     ParseOptions,
-    cst::{CstInputValue, CstNode, CstRootNode},
+    cst::{CstInputValue, CstNode, CstObject, CstRootNode},
 };
 use serde_json::Value;
 use std::{collections::HashSet, io::Read, path::Path};
@@ -56,7 +56,9 @@ impl Document {
                 if bytes.len() > 1024 * 1024 {
                     return Err(invalid());
                 }
-                String::from_utf8(bytes).map_err(|_| invalid())?
+                String::from_utf8(bytes).map_err(|_| KedvioError::NonUtf8 {
+                    path: path.to_path_buf(),
+                })?
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}\n".into(),
             Err(e) => return Err(e.into()),
@@ -103,6 +105,32 @@ impl Document {
             .and_then(|p| p.value())
             .and_then(|v| v.to_serde_value()))
     }
+    /// The whole document as a value, without its comments.
+    pub fn value(&self) -> Result<Value, KedvioError> {
+        self.0
+            .value()
+            .and_then(|root| root.to_serde_value())
+            .ok_or_else(invalid)
+    }
+    /// Removes `section` when it holds nothing, and returns the text.
+    pub fn without_empty(&self, section: &str) -> Result<String, KedvioError> {
+        let root = self.0.object_value().ok_or_else(invalid)?;
+        let empty = root
+            .object_value(section)
+            .is_some_and(|servers| servers.properties().is_empty());
+        if let Some(property) = root.get(section).filter(|_| empty) {
+            property.remove();
+        }
+        self.text()
+    }
+    /// The text to save. One too large to read back is refused before it is written.
+    fn text(&self) -> Result<String, KedvioError> {
+        let text = self.0.to_string();
+        if text.len() > 1024 * 1024 {
+            return Err(invalid());
+        }
+        Ok(text)
+    }
     /// Updates or removes exactly one server property, preserving other syntax.
     pub fn edit(
         &self,
@@ -117,15 +145,42 @@ impl Document {
         }
         let servers = root.object_value_or_create(section).ok_or_else(invalid)?;
         match (servers.get(name), value) {
-            (Some(prop), Some(value)) => prop.set_value(input(value)),
+            (Some(prop), Some(value)) => {
+                match (prop.value().and_then(|old| old.as_object()), value) {
+                    (Some(old), Value::Object(new)) => update(&old, new)?,
+                    _ => prop.set_value(input(value)),
+                }
+            }
             (None, Some(value)) => {
                 servers.append(name, input(value));
             }
             (Some(prop), None) => prop.remove(),
             (None, None) => (),
         }
-        Ok(self.0.to_string())
+        self.text()
     }
+}
+/// Changes only the properties that differ, so comments beside the others stay.
+fn update(old: &CstObject, new: &serde_json::Map<String, Value>) -> Result<(), KedvioError> {
+    for property in old.properties() {
+        if !new.contains_key(&property.decoded_name().ok_or_else(invalid)?) {
+            property.remove();
+        }
+    }
+    for (name, value) in new {
+        match old.get(name) {
+            Some(property) => {
+                let current = property.value().and_then(|value| value.to_serde_value());
+                if current.as_ref() != Some(value) {
+                    property.set_value(input(value));
+                }
+            }
+            None => {
+                old.append(name, input(value));
+            }
+        }
+    }
+    Ok(())
 }
 fn remove_omitted(node: &CstNode, desired: &Value) -> Result<(), KedvioError> {
     if let (Some(object), Some(values)) = (node.as_object(), desired.as_object()) {

@@ -107,6 +107,16 @@ impl CodexAdapter {
             return Ok(());
         }
 
+        // Switching a server off removes it; the copy made then has what the user had added.
+        if live.is_none() && self.is_mcp_disabled(server_id)? {
+            let before =
+                toml::read_toml(&super::mcp_disabled::before(&self.backup_path(server_id)))
+                    .ok()
+                    .flatten();
+            if let Some(before) = before {
+                toml::copy_server(&before, &mut doc, server_id);
+            }
+        }
         toml::set_mcp_entry(&mut doc, server_id, entry);
 
         toml::write_toml(
@@ -261,15 +271,28 @@ impl ClientAdapter for CodexAdapter {
     }
 
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        let present = self.read_mcp_entry(server_id)?.is_some();
         self.remove_mcp_entry(server_id)?;
         if self.read_mcp_entry(server_id)?.is_none() {
-            super::mcp_disabled::record(&self.receipts_dir, self.id(), server_id)?;
+            let backup = self.backup_path(server_id);
+            super::mcp_disabled::record(
+                &self.receipts_dir,
+                self.id(),
+                server_id,
+                &backup,
+                present,
+            )?;
         }
         Ok(())
     }
 
     fn clear_mcp_disablement(&self, server_id: &str) -> Result<(), KedvioError> {
-        super::mcp_disabled::clear(&self.receipts_dir, self.id(), server_id)
+        super::mcp_disabled::clear(
+            &self.receipts_dir,
+            self.id(),
+            server_id,
+            &self.backup_path(server_id),
+        )
     }
 
     fn is_mcp_disabled(&self, server_id: &str) -> Result<bool, KedvioError> {

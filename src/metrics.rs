@@ -319,7 +319,8 @@ impl MetricsLedger {
 
     fn merge_events(&mut self, events: Vec<MetricEvent>) {
         self.events.extend(events);
-        self.events.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+        self.events
+            .sort_by(|a, b| instant(&a.timestamp).cmp(instant(&b.timestamp)));
         trim_events(&mut self.events);
     }
 
@@ -496,7 +497,11 @@ impl MetricsLedger {
             return Ok(());
         }
         // An empty file holds nothing to protect, so it starts over like a missing one.
-        let new = !path.exists() || std::fs::metadata(path)?.len() == 0;
+        // One in the older format holds the history so far, which loading moves over.
+        let new = match std::fs::metadata(path) {
+            Ok(meta) => meta.len() == 0,
+            Err(_) => !path.with_extension("json").is_file(),
+        };
         let mut current = if new {
             Self {
                 extra: extra.clone(),
@@ -617,15 +622,16 @@ impl MetricsLedger {
         let cutoff = normalize_timestamp(cutoff)?;
         Self::snapshot_locked(path, true)?;
         let staged_removed = edit_pending(path, Some(&cutoff))?;
+        // Loading first moves a ledger in the older format over.
+        let mut current = Self::load(path)?;
         if !path.exists() {
             return Ok(staged_removed);
         }
-        let mut current = Self::load(path)?;
         validate_append_boundary(path)?;
         let before = current.events.len();
         current
             .events
-            .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
+            .retain(|event| instant(&event.timestamp) >= instant(&cutoff));
         current.rewrite(path, path)?;
         *self = current;
         Ok(staged_removed + before - self.events.len())
@@ -646,7 +652,7 @@ impl MetricsLedger {
             let cutoff = normalize_timestamp(cutoff)?;
             current
                 .events
-                .retain(|event| event.timestamp.as_str() >= cutoff.as_str());
+                .retain(|event| instant(&event.timestamp) >= instant(&cutoff));
         } else {
             // A reset deletes everything on purpose, damaged lines included.
             current.events.clear();
@@ -654,25 +660,46 @@ impl MetricsLedger {
         }
         // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
         current.rewrite(path, path)?;
+        if cutoff.is_none() {
+            Self::remove_copies(path)?;
+        }
         Ok(before - current.events.len() + edit_pending(path, cutoff)?)
     }
 
     /// Deletes the ledger if present.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
-        if let Some(pending) = pending_path(path, false)? {
-            for file in [pending.with_extension("batch"), pending] {
-                if file.exists() {
-                    std::fs::remove_file(file)?;
-                }
+        Self::remove_staged(path)?;
+        Self::remove_copies(path)?;
+        remove_if_present(path)
+    }
+
+    /// Deletes the older format and the copies `back_up` made, which hold the same events.
+    fn remove_copies(path: &Path) -> Result<(), io::Error> {
+        let folder = path.parent().unwrap_or(Path::new("."));
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let ours = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("metrics.corrupt."))
+                .is_some_and(|rest| {
+                    rest.split('.')
+                        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                });
+            if ours {
+                remove_if_present(&entry.path())?;
             }
         }
-        let _ = std::fs::remove_file(path.with_extension("json"));
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error),
+        remove_if_present(&path.with_extension("json"))
+    }
+
+    /// Deletes events a sandboxed command left in temporary storage for this ledger.
+    pub(crate) fn remove_staged(path: &Path) -> Result<(), io::Error> {
+        if let Some(pending) = pending_path(path, false)? {
+            remove_if_present(&pending.with_extension("batch"))?;
+            remove_if_present(&pending)?;
         }
+        Ok(())
     }
 
     /// Serializes and atomically replaces the ledger at `path`.
@@ -694,6 +721,13 @@ impl MetricsLedger {
             return Err(invalid_data("metrics ledger exceeds size limit"));
         }
         crate::config::atomic_write(path, &rendered)
+    }
+}
+
+fn remove_if_present(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -721,6 +755,12 @@ pub fn normalize_timestamp(timestamp: &str) -> Result<String, io::Error> {
         .to_offset(UtcOffset::UTC)
         .format(&Rfc3339)
         .map_err(invalid_data)
+}
+
+/// The part of a normalized timestamp that sorts by time. With the `Z`, a time with a fraction
+/// would sort before the same second without one.
+pub(crate) fn instant(timestamp: &str) -> &str {
+    timestamp.trim_end_matches('Z')
 }
 
 fn invalid_data(error: impl std::fmt::Display) -> io::Error {
@@ -870,7 +910,9 @@ fn edit_pending(path: &Path, cutoff: Option<&str>) -> io::Result<usize> {
     let before = ledger.events.len();
     if let Some(cutoff) = cutoff {
         let cutoff = normalize_timestamp(cutoff)?;
-        ledger.events.retain(|e| e.timestamp >= cutoff);
+        ledger
+            .events
+            .retain(|e| instant(&e.timestamp) >= instant(&cutoff));
         ledger.rewrite(&staged, path)?;
     } else {
         std::fs::remove_file(staged)?;
@@ -1018,6 +1060,23 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reviewed_reset_deletes_every_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("metrics.jsonl");
+        let copies = ["metrics.json", "metrics.corrupt.12", "metrics.corrupt.12.1"];
+        MetricsLedger::default().save(&path).unwrap();
+        for name in copies {
+            std::fs::write(temp.path().join(name), "x").unwrap();
+        }
+        // Pruning by date keeps them.
+        MetricsLedger::edit_reviewed(&path, Some("0"), || Ok(())).unwrap();
+        assert!(copies.iter().all(|name| temp.path().join(name).exists()));
+        MetricsLedger::edit_reviewed(&path, None, || Ok(())).unwrap();
+        assert!(!copies.iter().any(|name| temp.path().join(name).exists()));
+        assert!(path.exists());
+    }
 
     #[test]
     fn only_our_own_unfinished_line_is_taken_back() {

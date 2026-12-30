@@ -38,6 +38,22 @@ pub struct KedvioPaths {
     pub artifacts: PathBuf,
 }
 
+/// The user's home folder, where the agents keep their settings.
+///
+/// # Errors
+///
+/// Fails when `HOME` is unset or isn't a full path, which would mean the current folder.
+pub fn home() -> Result<PathBuf, crate::core::error::KedvioError> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+        .ok_or_else(|| {
+            crate::core::error::KedvioError::Other(
+                "HOME must be set to the full path of your home folder".into(),
+            )
+        })
+}
+
 impl KedvioPaths {
     /// Resolves the platform-specific kedvio root and derives all subpaths.
     ///

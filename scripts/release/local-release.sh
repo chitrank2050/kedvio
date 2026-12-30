@@ -20,6 +20,11 @@ fail() {
   exit 1
 }
 
+# A tag left from an earlier try must not reach GitHub, where it would start a release.
+points_here() {
+  [ "$(git rev-parse "$tag^{commit}")" = "$commit" ] || fail "$tag points to another commit"
+}
+
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 python="${PYTHON:-python3}"
 out="$PWD/dist/local"
@@ -73,9 +78,10 @@ fi
 if ! gh release view "$tag" >/dev/null 2>&1; then
   if [ -z "$(git ls-remote origin "refs/tags/$tag")" ]; then
     git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git tag -a "$tag" "$commit" -m "Release $tag"
+    points_here
     git push origin "refs/tags/$tag"
   fi
-  [ "$(git rev-parse "$tag^{commit}")" = "$commit" ] || fail "$tag points to another commit"
+  points_here
   gh release create "$tag" "$out/$name" "$out/$name.sha256" --verify-tag --title "$tag" --notes-file "$out/notes.md"
 fi
 check="$(mktemp -d)"

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::bounded_output::output_within;
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::metrics::{MetricEvent, MetricsLedger};
+use crate::metrics::{MetricEvent, MetricsLedger, instant};
 use time::{OffsetDateTime, UtcOffset, format_description::well_known::Rfc3339};
 
 /// Default estimated cost in USD per million tokens ($3.00 for Claude Sonnet input).
@@ -32,7 +32,7 @@ pub fn run(
 ) -> Result<(), KedvioError> {
     let since = normalize_filter_timestamp(since, "--since")?;
     let until = normalize_filter_timestamp(until, "--until")?;
-    if matches!((&since, &until), (Some(start), Some(end)) if start > end) {
+    if matches!((&since, &until), (Some(start), Some(end)) if instant(start) > instant(end)) {
         return Err(KedvioError::Other(
             "--since must be earlier than or equal to --until".into(),
         ));
@@ -743,8 +743,8 @@ pub fn matches_filters(
         && client.is_none_or(|value| event.client == value)
         && tool.is_none_or(|value| event.tool.as_deref() == Some(value))
         && category.is_none_or(|value| event.command_category.as_deref() == Some(value))
-        && since.is_none_or(|value| event.timestamp.as_str() >= value)
-        && until.is_none_or(|value| event.timestamp.as_str() <= value)
+        && since.is_none_or(|value| instant(&event.timestamp) >= instant(value))
+        && until.is_none_or(|value| instant(&event.timestamp) <= instant(value))
 }
 
 /// Aggregate values displayed by the savings report.

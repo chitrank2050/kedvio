@@ -466,6 +466,34 @@ fn test_uninstall_purge_removes_executable() {
     assert!(!fake_bin.exists(), "purge must remove target binary");
 }
 
+#[cfg(unix)]
+#[test]
+fn uninstall_fails_when_the_program_cannot_be_deleted() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let folder = temp.path().join("locked");
+    let program = folder.join("kedvio");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(&program, b"program").unwrap();
+    let mode = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o500);
+    let result = uninstall::run_with_adapters_and_target(
+        &paths,
+        &[],
+        &shell,
+        false,
+        false,
+        true,
+        true,
+        Some(&program),
+    );
+    mode(0o700);
+    let error = result.unwrap_err().to_string();
+    assert!(error.contains(program.to_str().unwrap()), "{error}");
+    assert!(program.exists());
+}
+
 /// Runs `kedvio uninstall` with stand-in clients and returns the plugin commands they received.
 #[cfg(unix)]
 fn plugin_commands_during_uninstall(recorded: &[&str]) -> Vec<String> {
@@ -616,7 +644,6 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         format!("transcripts-claude/snapshot-{id}.tmp"),
         "credentials/context7.env".into(),
         "credentials/.tmpa1B2c3".into(),
-        "bin/kedvio".into(),
         format!("bin/engine-{id}"),
         format!("bin/release-engine-{id}"),
         "metrics.jsonl".into(),
@@ -654,6 +681,8 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         "artifacts/vase.log",
         "credentials/other",
         "bin/script",
+        // Only `--purge` removes the program itself.
+        "bin/kedvio",
     ];
     for file in own.iter().map(String::as_str).chain(mine) {
         let path = root.join(file);
@@ -780,11 +809,7 @@ fn uninstall_reports_tool_hooks_it_could_not_remove_and_can_retry() {
 
         fs::write(&settings, installed).unwrap();
         uninstall().unwrap();
-        let left = fs::read_to_string(&settings).unwrap();
-        assert!(
-            !left.contains("rtk") && !left.contains("markitdown"),
-            "{left}"
-        );
+        assert!(!settings.exists(), "it held only Kedvio's hooks");
         assert!(!paths.root.exists());
     }
 }

@@ -156,13 +156,10 @@ impl ShellManager {
 
     fn ensure_in_profile(&self, target: &Path, export_line: &str) -> Result<(), KedvioError> {
         for _ in 0..2 {
-            if target
-                .symlink_metadata()
-                .is_ok_and(|meta| meta.file_type().is_symlink())
-            {
-                return Err(KedvioError::ConfigRace {
-                    client: "shell".into(),
-                });
+            // Dotfile managers link profiles; the linked file is the one to edit.
+            if target.is_symlink() && !target.exists() {
+                warn!(path = %target.display(), "Skipping shell profile: broken link");
+                return Ok(());
             }
             let before = match fs::read(target) {
                 Ok(bytes) => Some(bytes),
@@ -213,6 +210,7 @@ impl ShellManager {
         let new_content = remove_from_block(content, path_substr);
         if new_content != content {
             crate::config::atomic_write(target, new_content.as_bytes())?;
+            super::context7_guidance::remove_if_empty(target);
         }
 
         Ok(())
@@ -290,7 +288,7 @@ fn remove_from_block(content: &str, path_substr: &str) -> String {
 }
 
 fn is_permission_denied(err: &KedvioError) -> bool {
-    matches!(err, KedvioError::Io(e) if e.kind() == ErrorKind::PermissionDenied)
+    matches!(err, KedvioError::Io(e) if matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem))
 }
 
 #[cfg(test)]

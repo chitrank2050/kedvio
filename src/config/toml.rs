@@ -41,12 +41,7 @@ pub fn write_toml(
     backup_path: Option<&Path>,
 ) -> Result<(), KedvioError> {
     if let Some(backup) = backup_path {
-        if path.exists() {
-            if let Some(parent) = backup.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(path, backup)?;
-        }
+        super::back_up(path, backup)?;
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -240,7 +235,16 @@ fn parse_env_from_item(item: Option<&Item>) -> BTreeMap<String, String> {
 
 /// Insert or update an MCP entry under `[mcp_servers.<server_id>]` in a TOML document.
 pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
-    let mut server_table = Table::new();
+    // Settings the user added, such as a timeout, stay.
+    let mut server_table = doc
+        .get("mcp_servers")
+        .and_then(|servers| servers.get(server_id))
+        .and_then(Item::as_table)
+        .cloned()
+        .unwrap_or_default();
+    for key in ["base_args", "env", "env_var"] {
+        server_table.remove(key);
+    }
     server_table.insert("command", toml_edit::value(&entry.command));
 
     let mut args_arr = Array::new();
@@ -308,66 +312,27 @@ pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
         }
         servers.insert(server_id, Value::InlineTable(it));
     }
-    canonicalize_toml_mcp_servers(doc);
 }
 
-/// Canonicalizes the ordering of MCP tool registrations in a TOML document.
-pub fn canonicalize_toml_mcp_servers(doc: &mut DocumentMut) {
-    if let Some(servers) = doc.get("mcp_servers").and_then(|i| i.as_table()) {
-        let mut keys: Vec<String> = servers.iter().map(|(k, _)| k.to_string()).collect();
-        keys.sort();
-        let mut new_table = toml_edit::Table::new();
-        new_table.set_implicit(servers.is_implicit());
-        let min_pos = servers
-            .iter()
-            .filter_map(|(_, item)| item.as_table().and_then(|t| t.position()))
-            .min()
-            .unwrap_or(0);
-        for (i, key) in keys.into_iter().enumerate() {
-            if let Some(item) = servers.get(&key) {
-                let mut cloned = item.clone();
-                if let Some(t) = cloned.as_table_mut() {
-                    t.set_position(Some(min_pos + i as isize));
-                    if i > 0 {
-                        t.decor_mut().set_prefix("\n");
-                    }
-                }
-                new_table.insert(&key, cloned);
-            }
-        }
-        new_table.sort_values();
-        doc.insert("mcp_servers", toml_edit::Item::Table(new_table));
-    } else if let Some(servers) = doc
-        .get_mut("mcp_servers")
-        .and_then(|i| i.as_value_mut())
-        .and_then(|v| v.as_inline_table_mut())
-    {
-        servers.sort_values();
-    }
-}
-
-/// Checks if the mcp_servers table keys in a TOML document are sorted alphabetically.
-pub fn is_toml_mcp_servers_cache_aligned(doc: &DocumentMut) -> bool {
-    if let Some(servers) = doc.get("mcp_servers").and_then(|i| i.as_table()) {
-        let keys: Vec<&str> = servers.iter().map(|(k, _)| k).collect();
-        for window in keys.windows(2) {
-            if window[0] > window[1] {
-                return false;
-            }
-        }
-    } else if let Some(servers) = doc
+/// Copies the table of `server_id` from one document to another.
+pub fn copy_server(from: &DocumentMut, to: &mut DocumentMut, server_id: &str) {
+    let Some(server) = from
         .get("mcp_servers")
-        .and_then(|i| i.as_value())
-        .and_then(|v| v.as_inline_table())
-    {
-        let keys: Vec<&str> = servers.iter().map(|(k, _)| k).collect();
-        for window in keys.windows(2) {
-            if window[0] > window[1] {
-                return false;
-            }
-        }
+        .and_then(|servers| servers.get(server_id))
+        .and_then(Item::as_table)
+    else {
+        return;
+    };
+    let mut server = server.clone();
+    server.set_position(None);
+    let servers = to.entry("mcp_servers").or_insert_with(|| {
+        let mut table = Table::new();
+        table.set_implicit(true);
+        Item::Table(table)
+    });
+    if let Some(servers) = servers.as_table_mut() {
+        servers.insert(server_id, Item::Table(server));
     }
-    true
 }
 
 /// Remove an MCP entry for `server_id` from the `mcp_servers` section of a TOML document.
@@ -393,91 +358,5 @@ pub fn remove_mcp_entry(doc: &mut DocumentMut, server_id: &str) {
 
     if remove_parent {
         doc.remove("mcp_servers");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::expect_used, clippy::unwrap_used)]
-    use super::*;
-
-    #[test]
-    fn test_set_mcp_entry_canonical_sorting() {
-        let mut doc = DocumentMut::new();
-
-        let zebra_entry = McpEntry {
-            command: "zebra-cmd".into(),
-            args: vec![],
-            base_args: vec![],
-            env: BTreeMap::new(),
-            env_var: None,
-        };
-        let alpha_entry = McpEntry {
-            command: "alpha-cmd".into(),
-            args: vec![],
-            base_args: vec![],
-            env: BTreeMap::new(),
-            env_var: None,
-        };
-
-        // Insert zebra first, then alpha
-        set_mcp_entry(&mut doc, "zebra", &zebra_entry);
-        set_mcp_entry(&mut doc, "alpha", &alpha_entry);
-
-        let toml_str = doc.to_string();
-        let alpha_pos = toml_str.find("alpha").expect("alpha found");
-        let zebra_pos = toml_str.find("zebra").expect("zebra found");
-
-        assert!(
-            alpha_pos < zebra_pos,
-            "mcp_servers keys must be canonically sorted alphabetically"
-        );
-    }
-
-    #[test]
-    fn test_is_toml_mcp_servers_cache_aligned() {
-        let sorted: DocumentMut = r#"
-[mcp_servers.alpha]
-command = "alpha"
-args = []
-
-[mcp_servers.zebra]
-command = "zebra"
-args = []
-"#
-        .parse()
-        .expect("parse sorted");
-        assert!(is_toml_mcp_servers_cache_aligned(&sorted));
-
-        let unsorted: DocumentMut = r#"
-[mcp_servers.zebra]
-command = "zebra"
-args = []
-
-[mcp_servers.alpha]
-command = "alpha"
-args = []
-"#
-        .parse()
-        .expect("parse unsorted");
-        assert!(!is_toml_mcp_servers_cache_aligned(&unsorted));
-    }
-
-    #[test]
-    fn test_canonicalize_toml_mcp_servers_subtables() {
-        let mut unsorted: DocumentMut = r#"
-[mcp_servers.zebra]
-command = "zebra"
-args = []
-
-[mcp_servers.alpha]
-command = "alpha"
-args = []
-"#
-        .parse()
-        .expect("parse unsorted");
-        canonicalize_toml_mcp_servers(&mut unsorted);
-        let re_parsed: DocumentMut = unsorted.to_string().parse().expect("re-parse");
-        assert!(is_toml_mcp_servers_cache_aligned(&re_parsed));
     }
 }

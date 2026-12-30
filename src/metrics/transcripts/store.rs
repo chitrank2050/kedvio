@@ -205,7 +205,7 @@ impl Store {
         if bytes.len() > MAX_STATE {
             return Err(Error::Capacity);
         }
-        self.remove_abandoned();
+        self.remove_abandoned(false);
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|_| Error::State)?;
         let name = format!("snapshot-{}.tmp", hex::encode(random));
@@ -234,7 +234,7 @@ impl Store {
     /// Removes day-old temporary snapshots that a killed refresh left behind. This store holds the
     /// writer lock, so whatever wrote them is gone. Failures are ignored: the files only take up
     /// room.
-    fn remove_abandoned(&self) {
+    fn remove_abandoned(&self, any_age: bool) {
         const DAY: u64 = 24 * 60 * 60;
         let Ok(entries) = fs::Dir::read_from(&self.dir) else {
             return;
@@ -260,12 +260,15 @@ impl Store {
                     .elapsed()
                     .is_ok_and(|age| age.as_secs() > DAY)
             });
-            if old && fs::FileType::from_raw_mode(stat.st_mode) == fs::FileType::RegularFile {
+            if (old || any_age)
+                && fs::FileType::from_raw_mode(stat.st_mode) == fs::FileType::RegularFile
+            {
                 let _ = fs::unlinkat(&self.dir, name, AtFlags::empty());
             }
         }
     }
     pub(super) fn reset(&self) -> Result<(), Error> {
+        self.remove_abandoned(true);
         // Unlink only the directory entry; never follow even a corrupt/symlink snapshot.
         match fs::unlinkat(&self.dir, "snapshot.json", AtFlags::empty()) {
             Ok(()) => self.dir.sync_all().map_err(|_| Error::Durability),

@@ -288,10 +288,10 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
         + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
     let in_tokens = state
         .report
-        .rtk_summary
-        .estimated_input_tokens
-        .or(state.report.measured_input_tokens)
-        .unwrap_or(tokens_saved.saturating_mul(2));
+        .measured_input_tokens
+        .or(Some(state.report.input_bytes / 4))
+        .unwrap_or(0)
+        + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0);
     let token_ratio = if in_tokens > 0 {
         ((tokens_saved as f64 * 100.0) / in_tokens as f64).clamp(0.0, 100.0)
     } else {
@@ -690,14 +690,14 @@ fn render_reset_modal(frame: &mut Frame, area: Rect) {
         Line::from(""),
         Line::from(vec![
             Span::styled(
-                "  [y / Enter] ",
+                "  [y] ",
                 Style::default()
                     .fg(Color::Rgb(34, 197, 94))
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled("Yes, reset to zero", Style::default().fg(COLOR_TEXT)),
             Span::styled(
-                "       [n / Esc] ",
+                "       [n / Enter] ",
                 Style::default()
                     .fg(Color::Rgb(239, 68, 68))
                     .add_modifier(Modifier::BOLD),
@@ -723,13 +723,13 @@ fn render_footer(frame: &mut Frame, area: Rect, state: &DashboardState) {
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                " [y / Enter] Confirm  ",
+                " [y] Confirm  ",
                 Style::default()
                     .fg(Color::Rgb(34, 197, 94))
                     .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                " [n / Esc] Cancel ",
+                " [n / Enter] Cancel ",
                 Style::default()
                     .fg(COLOR_MUTED)
                     .add_modifier(Modifier::BOLD),

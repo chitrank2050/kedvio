@@ -113,6 +113,13 @@ pub(crate) fn write_verified(
         return Ok(());
     }
     if let Some(old) = previous.as_deref() {
+        // Writing follows links, so a linked backup would replace the file it points to.
+        if backup.is_symlink() {
+            return Err(KedvioError::Other(format!(
+                "{} is a link, so a copy of your file can't be saved there. Move it and run this again",
+                backup.display()
+            )));
+        }
         crate::config::atomic_write(backup, old.as_bytes())?;
     }
     crate::config::atomic_write(path, value.as_bytes())?;
@@ -270,6 +277,7 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
             Some(&text),
             &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
         )?;
+        remove_if_empty(&instructions);
         owned.rule_hash = None;
     } else if text.contains(BEGIN) || text.contains(END) {
         left = true;
@@ -278,7 +286,11 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
     if let Some(text) = skill_text {
         let unchanged = owned.skill_hash.as_deref() == Some(digest(&text).as_str());
         if unchanged && !skill.is_symlink() {
-            std::fs::remove_file(skill)?;
+            std::fs::remove_file(&skill)?;
+            // `skills/context7-mcp`, `skills`, and the client's folder. Only empty ones go.
+            for folder in skill.ancestors().skip(1).take(3) {
+                let _ = std::fs::remove_dir(folder);
+            }
             owned.skill_hash = None;
         } else if owned.skill_hash.is_some() {
             left = true;
@@ -294,6 +306,13 @@ pub(super) fn remove(home: &Path, receipts: &Path, client: &str) -> Result<(), K
         std::fs::remove_file(receipt)?;
     }
     Ok(())
+}
+
+/// Removes a file that holds nothing once Kedvio's text is out of it. A link stays.
+pub(crate) fn remove_if_empty(path: &Path) {
+    if !path.is_symlink() && std::fs::metadata(path).is_ok_and(|meta| meta.len() == 0) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// Tells the user about something of Kedvio's that a removal left because they changed it.

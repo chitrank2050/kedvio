@@ -251,8 +251,7 @@ fn rtk_uninstall_cleans_up_all_artifacts() {
 
     // Verify hook removal from Claude Code
     let claude_settings = temp.path().join("claude_home/.claude/settings.json");
-    let claude_content = fs::read_to_string(&claude_settings).unwrap();
-    assert!(!claude_content.contains(RTK_TOOL_ID));
+    assert!(!claude_settings.exists(), "it held only the RTK hook");
 
     // Verify instructions removal from Codex AGENTS.md
     let codex_agents = temp.path().join("codex_home/.codex/AGENTS.md");
@@ -1416,5 +1415,5 @@ fn uninstall_keeps_files_while_the_hook_cannot_be_removed() {
 
     fs::write(&settings, installed).unwrap();
     clients.pinned().uninstall(&[&claude]).unwrap();
-    assert!(!fs::read_to_string(&settings).unwrap().contains("rtk-bash"));
+    assert!(!settings.exists(), "it held only the RTK hook");
 }

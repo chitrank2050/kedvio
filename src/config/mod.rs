@@ -20,6 +20,19 @@ pub fn atomic_write(path: &std::path::Path, content: &[u8]) -> std::io::Result<(
     atomic_write_before_rename(path, content, || {})
 }
 
+/// Copies the user's file at `path` to Kedvio's `backup` before a change. An old backup goes first,
+/// so one that is a link is replaced, never followed.
+pub(crate) fn back_up(path: &std::path::Path, backup: &std::path::Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let content = std::fs::read(path)?;
+    match std::fs::remove_file(backup) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => atomic_write(backup, &content),
+    }
+}
+
 fn atomic_write_before_rename(
     path: &std::path::Path,
     content: &[u8],
@@ -41,6 +54,13 @@ fn atomic_write_before_rename(
         .unwrap_or_else(|| std::path::Path::new("."));
     std::fs::create_dir_all(parent)?;
     let permissions = match std::fs::metadata(&destination) {
+        // Replacing the file would get around the protection.
+        Ok(metadata) if metadata.permissions().readonly() => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is read-only", destination.display()),
+            ));
+        }
         Ok(metadata) => Some(metadata.permissions()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),

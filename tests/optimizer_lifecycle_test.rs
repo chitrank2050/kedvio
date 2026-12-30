@@ -238,8 +238,7 @@ fn test_lifecycle_enable_disable_clean() {
 
     assert!(!harness.paths.optimizer_enabled.exists());
     assert!(!harness.optimizer_receipt().exists());
-    let settings_text = fs::read_to_string(harness.settings_path()).expect("read settings");
-    assert!(!settings_text.contains("kedvio optimize-hook"));
+    assert!(!harness.settings_path().exists(), "it held only the hook");
 }
 
 #[test]
@@ -375,8 +374,7 @@ fn test_uninstall_clean_removes_hook_and_receipt() {
 
     assert!(!harness.paths.optimizer_enabled.exists());
     assert!(!harness.optimizer_receipt().exists());
-    let settings_text = fs::read_to_string(harness.settings_path()).expect("read settings");
-    assert!(!settings_text.contains("kedvio optimize-hook"));
+    assert!(!harness.settings_path().exists(), "it held only the hook");
 }
 
 #[test]

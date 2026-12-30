@@ -44,7 +44,7 @@ The same files and options always give the same pack. The output file is replace
 
 These are masked in any file:
 
-- keys of a realistic length that start with `sk-`, `ghp_`, `github_pat_`, `AKIA` or `ASIA`
+- keys of a realistic length from OpenAI and Anthropic (`sk-`), GitHub (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`), AWS (`AKIA`, `ASIA`), Google (`AIza`), GitLab (`glpat-`), npm (`npm_`), Slack (`xoxb-` and similar) and Stripe (`sk_live_`, `rk_live_`)
 - `Bearer` tokens
 - private keys in PEM format
 - the password in an address such as `postgres://app:password@host/db`

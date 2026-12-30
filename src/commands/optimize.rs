@@ -527,10 +527,7 @@ mod tests {
 
         disable_with(&paths, &adapter, &hook).expect("disable");
         assert!(!paths.optimizer_enabled.exists());
-        let settings: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(settings_path).expect("settings after disable"))
-                .expect("settings JSON");
-        assert!(settings["hooks"].get("PostToolUse").is_none());
+        assert!(!settings_path.exists(), "it held only Kedvio's hook");
     }
 
     #[test]

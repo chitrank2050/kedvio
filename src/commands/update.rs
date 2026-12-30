@@ -1,6 +1,5 @@
 //! Update command: updates tools to catalog pinned versions or checks for Kedvio CLI releases.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -238,9 +237,7 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
         return Ok(());
     }
 
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::core::paths::home()?;
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());

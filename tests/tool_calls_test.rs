@@ -299,11 +299,7 @@ fn uninstall_removes_every_tool_call_hook() {
     for client in ["claude", "codex"] {
         assert!(!registered(&paths, &home, client));
     }
-    assert!(
-        read(&home.join(".claude/settings.json"))
-            .get("hooks")
-            .is_none_or(|h| h.as_object().unwrap().is_empty())
-    );
+    assert!(!home.join(".claude/settings.json").exists());
 }
 
 fn mcp_event(timestamp: &str) -> kedvio::metrics::MetricEvent {

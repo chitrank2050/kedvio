@@ -1,7 +1,7 @@
 //! Uninstall command: cleanly and idempotently removes all Kedvio-managed components.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use tracing::info;
 
@@ -29,9 +29,7 @@ pub fn run(
     yes: bool,
     purge: bool,
 ) -> Result<(), KedvioError> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::core::paths::home()?;
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
@@ -236,6 +234,7 @@ pub fn run_with_adapters_and_target(
         clear(&paths.logs, &|_| false);
         let _ = fs::remove_file(&paths.state);
         if !keep_cache {
+            let _ = crate::metrics::MetricsLedger::remove_staged(&paths.metrics);
             clear(&paths.artifacts, &is_artifact);
             for folder in ["transcripts", "transcripts-claude"] {
                 clear(&paths.root.join(folder), &|name| {
@@ -247,7 +246,7 @@ pub fn run_with_adapters_and_target(
                 name == "context7.env" || name.strip_prefix(".tmp").is_some_and(is_temporary_suffix)
             });
             clear(&paths.root.join("bin"), &|name| {
-                name == "kedvio" || is_record(name)
+                (name == "kedvio" && remove_binary) || is_record(name)
             });
             let management = paths.root.join("management");
             for bucket in crate::management::BUCKETS {
@@ -269,11 +268,17 @@ pub fn run_with_adapters_and_target(
     }
     if clean && !keep_cache && stuck.is_empty() {
         remove_owned(&paths.root, &|_| false);
-        let kept = paths
-            .root
-            .read_dir()
-            .is_ok_and(|mut left| left.next().is_some());
-        if kept {
+        let program = paths.root.join("bin/kedvio");
+        let holds_other = |folder: &Path, ours: &Path| {
+            folder
+                .read_dir()
+                .is_ok_and(|left| left.flatten().any(|entry| entry.path() != ours))
+        };
+        let bin = paths.root.join("bin");
+        if program.exists() {
+            println!("The kedvio command was kept: {}", program.display());
+        }
+        if holds_other(&paths.root, &bin) || holds_other(&bin, &program) {
             println!(
                 "Files that Kedvio didn't create were kept in {}",
                 paths.root.display()
@@ -311,15 +316,13 @@ pub fn run_with_adapters_and_target(
 
         if let Some(exe) = target_path {
             if exe.exists() {
-                if let Err(e) = fs::remove_file(&exe) {
-                    tracing::warn!(
-                        path = %exe.display(),
-                        error = %e,
-                        "Failed to remove kedvio executable binary"
-                    );
-                } else {
-                    println!("✓ Removed executable binary: {}", exe.display());
-                }
+                fs::remove_file(&exe).map_err(|error| {
+                    KedvioError::Other(format!(
+                        "Kedvio cleaned up, but its program couldn't be deleted: {error}. Remove it yourself: {}",
+                        exe.display()
+                    ))
+                })?;
+                println!("✓ Removed executable binary: {}", exe.display());
             }
         }
     }
@@ -469,6 +472,7 @@ fn is_receipt(name: &str) -> bool {
 }
 
 fn is_client_backup(name: &str) -> bool {
+    let name = name.strip_prefix("before-off-").unwrap_or(name);
     matches!(name, "context7_agents.md.bak" | "context7_skill.md.bak")
         || [".json.bak", ".toml.bak"]
             .iter()
