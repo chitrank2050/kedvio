@@ -18,6 +18,10 @@ slug: 'reference/cli/rules-and-scripts'
 
 `kedvio manage` is a versioned JSON interface for programs, used by the Mac app. A program makes a plan, shows it to you, and applies it by its ID. The [maintainer notes](https://github.com/chitrank2050/kedvio/blob/main/docs/development/management-interface.md) describe it.
 
+## licenses
+
+`kedvio licenses` prints Kedvio's license and those of the libraries built into it. It is long, so `kedvio licenses | less` helps.
+
 ## benchmark
 
 `kedvio benchmark` measures how fast Kedvio's own hooks and commands run on your Mac. It works offline with made-up data.

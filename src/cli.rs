@@ -361,6 +361,8 @@ pub enum Command {
     },
     /// List detected AI coding clients.
     Clients,
+    /// Print Kedvio's license and those of the libraries built into it.
+    Licenses,
     /// List available tools in the catalog.
     Tools {
         /// Emit machine-readable catalogue inventory.
@@ -1056,6 +1058,13 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         Command::Benchmark => {
             if let Err(error) = crate::commands::benchmark::run() {
                 eprintln!("Error running benchmarks: {error}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Licenses => {
+            if let Err(e) = crate::commands::licenses::run() {
+                eprintln!("Error printing licenses: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

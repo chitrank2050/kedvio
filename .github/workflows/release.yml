@@ -194,6 +194,7 @@ jobs:
       - name: Validate release
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
         run: |
+          python3 scripts/release/licenses.py --check
           cargo fmt --all -- --check
           cargo clippy --all-targets -- -D warnings
           cargo test --all-features
