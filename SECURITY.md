@@ -10,7 +10,7 @@ Kedvio installs tools made by others and edits your agents' settings. This page 
 | Archive traversal (`../` in archive)                         | Staged extraction, reject paths that escape the staging root                                                                                              |
 | Malicious symlinks in archives                               | Symlinks validated; links pointing outside the staging root are rejected                                                                                  |
 | Partial/corrupt install left behind                          | Transactional install with rollback; staging cleaned on exit                                                                                              |
-| Concurrent Kedvio runs corrupting state                      | File lock (`lock`) acquired for all mutating operations                                                                                                   |
+| Concurrent Kedvio runs corrupting state                      | File lock (`lock`) for installs and agent settings, a separate one for recorded sizes, and atomic writes                                                  |
 | Unbounded download                                           | Size limits and timeouts on everything `kedvio` downloads                                                                                                 |
 | Remote code execution via installer                          | `kedvio` never runs remote installation scripts. The install line in the README does run one; read it first if you prefer                                 |
 | Secrets leaking into logs                                    | Logs contain no tokens, API keys, or environment contents; paths are logged, contents are not                                                             |
@@ -31,8 +31,8 @@ Kedvio installs tools made by others and edits your agents' settings. This page 
 
 ## Filesystem safety
 
-- Writes to client configs are idempotent, preserve unrelated user entries, and are copied before mutation, to `receipts/`, `management/backups/` or a `.kedvio-backup` file beside the original.
-- Installs stage into `staging/` and move into place atomically; `tools/<tool>/current` is a symlink swapped atomically.
+- Writes to client configs are idempotent, preserve unrelated user entries, and are copied before mutation, to `receipts/`, `management/backups/` or a `.kedvio-backup` file beside the original. The exception is `kedvio repair`, which can sort MCP servers by name without a copy.
+- Downloaded archives are unpacked in `staging/` and moved into place atomically. Python tools are installed straight into their own version folder; `tools/<tool>/current` is a symlink swapped atomically.
 - Archive extraction rejects paths outside the staging root and symlinks that escape it.
 - Download size and time limits are enforced.
 - The file lock prevents two Kedvio processes from mutating state concurrently.
@@ -145,7 +145,7 @@ We aim to acknowledge reports within 48 hours and coordinate fixes privately bef
 - [x] Download size limits and timeouts
 - [x] No secrets in logs
 - [x] No remote installation scripts run by `kedvio`
-- [x] File lock for all mutating operations
+- [x] File locks for installs, agent settings and recorded sizes
 
 Package-manager installs are resolved by exact package version and performed with
 the package manager's own registry integrity checks. They are not represented as

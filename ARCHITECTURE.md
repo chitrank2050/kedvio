@@ -37,7 +37,7 @@ Kedvio is one crate and one binary.
 | `src/management/`   | `inspect` and the plan, review and apply interface the Mac app uses             |
 | `src/catalog/`      | Reads `assets/catalog.toml`, which is built into the binary                     |
 | `src/integrations/` | How each tool is installed and connected                                        |
-| `src/clients/`      | Adapters: the only code that writes to an agent's files                         |
+| `src/clients/`      | Adapters that read and write each agent's files                                 |
 | `src/config/`       | JSON and TOML edits that keep comments and layout, and atomic writes            |
 | `src/runtime/`      | Kedvio's own Python and Node                                                    |
 | `src/download/`     | Downloads, checksums and archive extraction                                     |
@@ -55,7 +55,7 @@ Outlines and maps come from a line scanner, not a language parser. `map` ranks f
 Each version goes into `tools/<tool>/versions/<version>/`, and a `current` symlink points at the one in use. Agent settings always name `current`, so an update or rollback doesn't have to edit them.
 
 1. Download into a staging folder and check the SHA-256. Python and Node packages are installed from hashed lock files in `assets/locks` instead.
-2. Move it into its version folder and switch `current`.
+2. Move it into its version folder and switch `current`. Python tools are installed in that folder directly.
 3. Run a smoke test. Some have a 60-second limit, because macOS can take that long to scan a new program.
 4. Back up and edit the settings of the agents you chose, then read them back to check.
 5. Save a receipt with the exact content that was written.

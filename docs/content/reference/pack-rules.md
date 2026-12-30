@@ -44,7 +44,7 @@ The same files and options always give the same pack. The output file is replace
 
 These are masked in any file:
 
-- keys that start with `sk-`, `ghp_`, `github_pat_`, `AKIA` or `ASIA`
+- keys of a realistic length that start with `sk-`, `ghp_`, `github_pat_`, `AKIA` or `ASIA`
 - `Bearer` tokens
 - private keys in PEM format
 - the password in an address such as `postgres://app:password@host/db`
@@ -57,7 +57,7 @@ Kedvio also masks a value when its name says it's a secret:
 
 Words can be joined in any of the usual ways: `api_key`, `api-key`, `apiKey` or `API_KEY`.
 
-**Not masked, for example:** `APP_PASS`, `ACCESS_KEY`, `SESSION_KEY`, `STRIPE_KEY`, plurals such as `API_KEYS`, `credentials`, webhook addresses, and a password in an address if it contains an unescaped `/`. A value that starts with one of the prefixes above is still masked.
+**Not masked, for example:** `APP_PASS`, `ACCESS_KEY`, `SESSION_KEY`, `STRIPE_KEY`, plurals such as `API_KEYS`, `credentials`, webhook addresses, and a password in an address if it contains an unescaped `/`. A value that looks like one of the keys above is still masked.
 
 References stay visible because they only name a secret: `$DB_PASSWORD`, `${DB_PASSWORD}` or `${{ secrets.NPM_TOKEN }}`. With a default value, as in `${DB_PASSWORD:-value}`, the whole reference is masked.
 

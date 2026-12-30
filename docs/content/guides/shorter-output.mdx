@@ -57,7 +57,7 @@ Two things only:
 - **Identical lines in a row** become one line with a count. Lines that differ at all stay, and so do lines that repeat in turn, like A B A B.
 - **A JSON list of similar, simple records** becomes a header and rows, in a format called TOON. Anything nested or mixed stays as JSON, and so does a list that wouldn't get shorter.
 
-Line numbers in the shortened output no longer match the original. Output over 256 KB is passed on as it is.
+Line numbers in the shortened output no longer match the original. Output over about 256 KB is passed on as it is.
 
 This makes some outputs much smaller and most outputs no smaller at all. [Record the sizes](terminal-savings.md) for a week to see which kind you have. For shorter `git` and test output in general, look at [RTK](../tools/rtk.md).
 
@@ -91,7 +91,7 @@ Originals are deleted after 7 days, or oldest first once they pass 50 MB. Change
 </div>
 </Tabs>
 
-Kedvio cleans up when it saves a new original. While this feature is off, old ones stay until you run `kedvio artifacts prune` or `kedvio repair`.
+Kedvio cleans up when it saves a new original, at most once an hour, so it can go over the limits for a while. While this feature is off, old ones stay until you run `kedvio artifacts prune` or `kedvio repair`.
 
 > [!WARNING]
 > **Originals can contain secrets.** They are stored exactly as printed, readable only by your user account. If one holds a key, `kedvio artifacts prune --days 0` deletes all of them. You can't delete just one.

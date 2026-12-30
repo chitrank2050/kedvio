@@ -27,7 +27,7 @@ kedvio metrics transcripts --client claude refresh \
   --root ~/.claude/projects
 ```
 
-Each refresh reads at most four files, starting with those that have something new, so a long history takes many runs. The report shows a backlog. When that reaches 0, Kedvio has read everything that was there.
+Each refresh reads at most four files, starting with those that have something new, so a long history takes many runs. The report shows a backlog. When that reaches 0, Kedvio has read everything it can. Files that are too large or can't be read aren't in the backlog.
 
 All the commands on this page use Codex if you leave out `--client`.
 
@@ -39,7 +39,7 @@ How much of the input came from the prompt cache, for each agent:
 kedvio savings --cache
 ```
 
-The share is cached input divided by all input. It's what the agent wrote down, and it doesn't show that Kedvio caused it.
+The share is cached input divided by all input, for the replies where the agent reported both. It's what the agent wrote down, and it doesn't show that Kedvio caused it.
 
 The context size of every reply, and each time a conversation was compacted:
 

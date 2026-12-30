@@ -17,7 +17,7 @@ Each thing you turn on has a command that turns it off. You don't have to uninst
 | Recording MCP calls                     | `kedvio metrics tool-calls disable --client claude` |
 | One MCP server, such as Serena          | `kedvio mcp disable serena --client claude`         |
 
-Use `codex` or `opencode` for those agents, and start a new session afterwards. In the app, press **Turn off** or **Disconnect** where you turned it on.
+Use `codex` or `opencode` for those agents, and start a new session afterwards. MCP calls are only recorded in Claude Code and Codex. In the app, press **Turn off** or **Disconnect** where you turned it on.
 
 To remove one tool, such as RTK, see [Choose tools](../tools/overview.mdx#remove).
 
@@ -46,9 +46,9 @@ Some things stay:
 - RTK's own history in `~/Library/Application Support/rtk`, which includes the arguments of commands it ran.
 - Copies of your files ending in `.kedvio-backup`. Kedvio lists them at the end.
 - Files named `.kedvio-compact-recovery-*` next to your agent's settings, if you used `mcp compact`. They are full copies of your settings and can contain keys. Kedvio doesn't list them, so delete them yourself.
-- Files in Kedvio's folder that Kedvio didn't create.
+- Files next to Kedvio's own in its folder. Anything you put inside a tool's folder goes with the tool.
 
-`CLAUDE.md` and `AGENTS.md` lose only Kedvio's block. The rest stays byte for byte, and if the file is a link, the link stays too.
+`CLAUDE.md` and `AGENTS.md` lose only Kedvio's block. The rest stays byte for byte, and if the file is a link, the link stays too. In your shell files, the marked block goes completely, with any lines you added inside it.
 
 ## If uninstall fails
 

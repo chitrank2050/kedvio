@@ -17,7 +17,7 @@ Of the tools Kedvio can install, [Context7](tools/context7.md) sends its lookups
 
 ## Can it change code?
 
-No. Outlines, maps and packs only read your source. Kedvio edits your agents' settings when you turn something on, and [What it changes](getting-started/what-it-changes.md) lists each file.
+No. Outlines, maps and packs only read your source. A pack is written to the file you name, and replaces it if it exists. Kedvio edits your agents' settings when you turn something on, and [What it changes](getting-started/what-it-changes.md) lists each file.
 
 ## Can it hide an error?
 

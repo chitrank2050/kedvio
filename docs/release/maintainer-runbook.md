@@ -30,7 +30,7 @@ New checksum receipts use the archive basename, so `shasum -a 256 --check <archi
 
 There is no Homebrew formula in the repository until public distribution is authorized; the last one, for 0.3.1, is in the Git history. When adding one, take the URL and SHA-256 together from the exact published asset, audit it in a local tap and test installation. Do not put an unpublished URL or a locally built candidate's digest into it.
 
-To regenerate the README demo, install VHS and run `cargo build --release --locked`, followed by `PATH="$PWD/target/release:$PATH" vhs docs/demo.tape` from the repository root. The recording uses the committed sample workspace and changes no client settings.
+To regenerate the README demo, install VHS and run `cargo build --release --locked`, followed by `PATH="$PWD/target/release:$PATH" vhs docs/demo.tape` from the repository root. The recording only reads a source file in this repository and changes no settings. If `src/state/receipt.rs` changes, update the line numbers in `docs/demo.tape` first.
 
 ## 2. Release Recovery Workflow
 
