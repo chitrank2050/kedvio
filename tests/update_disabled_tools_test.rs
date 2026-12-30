@@ -668,3 +668,23 @@ fn updating_a_tool_that_was_never_installed_sets_nothing_up() {
         assert!(!env.paths.tools.join(tool).exists(), "{tool}");
     }
 }
+
+#[test]
+fn updating_everything_says_that_ponytail_was_left_out() {
+    let env = Env::new();
+    assert!(!env.run(&["update"]).contains("Ponytail"));
+    let receipt = serde_json::json!({
+        "schema_version": 1, "tool": "ponytail", "version": "1.0.0",
+        "checksum": "source-git:old", "installed_at": "2026-01-01T00:00:00Z", "paths": [],
+        "clients": {"codex": {
+            "entry_type": "plugin", "entry_name": "ponytail", "entry_content": {}
+        }}
+    });
+    fs::write(
+        env.paths.receipts.join("ponytail-1_0_0.json"),
+        receipt.to_string(),
+    )
+    .unwrap();
+    let text = env.run(&["update"]);
+    assert!(text.contains("kedvio update ponytail"), "{text}");
+}
