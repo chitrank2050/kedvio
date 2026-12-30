@@ -125,6 +125,9 @@ fn run_unix(
         return Ok(0);
     }
     let text = std::str::from_utf8(&current).map_err(|_| invalid())?;
+    if text.trim().is_empty() {
+        return Ok(0);
+    }
     let document = super::json::document::Document::parse(text)?;
     let updated = document.compact_embedded_tools(aggressive)?;
     if updated.as_bytes() == current {
@@ -246,6 +249,17 @@ mod tests {
             .collect();
         assert_eq!(retained.len(), 1);
         assert_eq!(fs::read(retained[0].path()).unwrap(), b"later client edit");
+    }
+
+    #[test]
+    fn blank_settings_have_nothing_to_compact() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("opencode.json");
+        fs::write(&path, b"\n").unwrap();
+        let receipts = directory.path().join("receipts");
+        assert_eq!(run(&path, &receipts, "opencode", Some(false)).unwrap(), 0);
+        assert_eq!(fs::read(&path).unwrap(), b"\n");
+        assert!(!receipts.exists());
     }
 
     #[test]

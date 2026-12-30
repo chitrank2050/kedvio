@@ -367,7 +367,7 @@ fn mcp_enabled(home: &Path, client: ManagedClient, tool: &str, recorded: bool) -
         return Some(true);
     }
     let bytes = super::read::bounded(home, Path::new(".config/opencode/opencode.json")).ok()??;
-    let config: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let config = client_json(client, &bytes).ok()?;
     Some(
         config
             .get("mcp")
@@ -376,6 +376,18 @@ fn mcp_enabled(home: &Path, client: ManagedClient, tool: &str, recorded: bool) -
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true),
     )
+}
+
+/// A client's JSON settings. OpenCode's may hold comments, trailing commas or nothing at all.
+pub(super) fn client_json(client: ManagedClient, bytes: &[u8]) -> Result<serde_json::Value, Error> {
+    if client != ManagedClient::Opencode {
+        return serde_json::from_slice(bytes).map_err(|_| Error::Storage);
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| Error::Storage)?;
+    let text = if text.trim().is_empty() { "{}" } else { text };
+    crate::config::json::document::Document::parse(text)
+        .and_then(|document| document.value())
+        .map_err(|_| Error::Storage)
 }
 
 /// Decode a bounded snapshot using the same normalizers as the client adapters.
@@ -402,7 +414,7 @@ pub(super) fn client_entry(
             .map_err(|_| Error::Storage)?;
         return crate::config::toml::get_mcp_entry(&doc, tool).map_err(|_| Error::Storage);
     }
-    let config: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| Error::Storage)?;
+    let config = client_json(client, &bytes)?;
     let section = if client == ManagedClient::Claude {
         "mcpServers"
     } else {
@@ -670,6 +682,30 @@ mod tests {
             mcp_enabled(home.path(), ManagedClient::Opencode, "context7", true),
             Some(true)
         );
+    }
+
+    #[test]
+    fn opencode_settings_may_hold_comments_or_nothing() {
+        let home = opencode_home("");
+        let file = home.path().join(".config/opencode/opencode.json");
+        std::fs::write(
+            &file,
+            "{\n  // mine\n  \"mcp\": {\"context7\": {\"type\": \"local\", \"command\": [\"node\"], \"enabled\": false,},},\n}\n",
+        )
+        .expect("config");
+        let entry = |tool| client_entry(home.path(), ManagedClient::Opencode, tool);
+        assert!(entry("context7").expect("readable").is_some());
+        assert!(entry("serena").expect("readable").is_none());
+        assert_eq!(
+            mcp_enabled(home.path(), ManagedClient::Opencode, "context7", true),
+            Some(false)
+        );
+        for empty in ["", "{}"] {
+            std::fs::write(&file, empty).expect("config");
+            assert!(entry("context7").expect("readable").is_none());
+        }
+        std::fs::write(&file, "{ broken").expect("config");
+        assert!(entry("context7").is_err());
     }
 
     #[test]
