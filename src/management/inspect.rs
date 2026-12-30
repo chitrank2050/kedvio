@@ -162,7 +162,8 @@ fn ordinary_consent(paths: &KedvioPaths) -> &'static str {
 }
 
 fn transcript_consent(paths: &KedvioPaths, relative: &str, client: &str) -> &'static str {
-    let bytes = match super::read::bounded(&paths.root, Path::new(relative)) {
+    let limit = crate::metrics::transcripts::MAX_STATE as u64;
+    let bytes = match super::read::bounded_with_limit(&paths.root, Path::new(relative), limit) {
         Ok(None) => return "not_enabled",
         Ok(Some(bytes)) => bytes,
         Err(_) => return "unavailable",
@@ -170,12 +171,14 @@ fn transcript_consent(paths: &KedvioPaths, relative: &str, client: &str) -> &'st
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
         return "unavailable";
     };
-    if value.get("schema").and_then(serde_json::Value::as_u64) != Some(1)
-        || value
-            .get("client")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or("codex")
-            != client
+    if !matches!(
+        value.get("schema").and_then(serde_json::Value::as_u64),
+        Some(1 | 2)
+    ) || value
+        .get("client")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("codex")
+        != client
     {
         return "unavailable";
     }
