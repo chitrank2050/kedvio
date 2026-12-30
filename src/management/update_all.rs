@@ -231,7 +231,7 @@ fn mcp_enabled(home: &Path, client: ManagedClient, id: &str) -> Result<bool, Err
             Some(value) => value.as_bool().ok_or(Error::Storage),
         };
     }
-    let doc: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| Error::Storage)?;
+    let doc = super::tools::client_json(client, &bytes)?;
     let section = if client == ManagedClient::Claude {
         "mcpServers"
     } else {
