@@ -387,3 +387,130 @@ fn a_hook_file_keeps_what_else_it_holds() {
         serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
     assert_eq!(left, serde_json::json!({"model": "opus"}));
 }
+
+/// `a` with Serena registered and an option of the user's added to it.
+fn with_timeout(temp: &TempDir, adapters: &McpClientAdapters) -> std::path::PathBuf {
+    adapters
+        .codex
+        .write_mcp_entry("serena", &entry("s"))
+        .unwrap();
+    let file = temp.path().join(".codex/config.toml");
+    let text = fs::read_to_string(&file).unwrap();
+    let head = "[mcp_servers.serena]\n";
+    fs::write(
+        &file,
+        text.replace(head, &format!("{head}startup_timeout_sec = 60\n")),
+    )
+    .unwrap();
+    file
+}
+
+#[test]
+fn a_failed_switch_on_keeps_what_the_user_added() {
+    let temp = TempDir::new().unwrap();
+    let (_, adapters) = adapters(&temp);
+    let file = with_timeout(&temp, &adapters);
+    adapters.codex.disable_mcp_entry("serena").unwrap();
+    // Switching off again must not lose it either.
+    adapters.codex.disable_mcp_entry("serena").unwrap();
+
+    let mode = |mode| fs::set_permissions(&file, fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o444);
+    assert!(
+        adapters
+            .codex
+            .write_mcp_entry("serena", &entry("s"))
+            .is_err()
+    );
+    mode(0o644);
+    adapters
+        .codex
+        .write_mcp_entry("serena", &entry("s"))
+        .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(text.contains("startup_timeout_sec = 60"), "{text}");
+}
+
+#[test]
+fn a_server_the_user_removed_does_not_bring_old_options_back() {
+    let temp = TempDir::new().unwrap();
+    let (_, adapters) = adapters(&temp);
+    let file = with_timeout(&temp, &adapters);
+    adapters
+        .codex
+        .write_mcp_entry("serena", &entry("s"))
+        .unwrap();
+    fs::write(&file, "").unwrap();
+    adapters.codex.disable_mcp_entry("serena").unwrap();
+    adapters
+        .codex
+        .write_mcp_entry("serena", &entry("s"))
+        .unwrap();
+    let text = fs::read_to_string(&file).unwrap();
+    assert!(!text.contains("startup_timeout_sec"), "{text}");
+}
+
+#[test]
+fn a_linked_settings_backup_is_replaced_not_followed() {
+    let temp = TempDir::new().unwrap();
+    let (paths, adapters) = adapters(&temp);
+    let precious = temp.path().join("precious.txt");
+    write(&precious, "precious");
+    let clients: [(&dyn ClientAdapter, &str); 3] = [
+        (&adapters.claude, "claude_code_backups/serena.json.bak"),
+        (&adapters.codex, "codex_backups/serena.toml.bak"),
+        (&adapters.opencode, "opencode_backups/serena.json.bak"),
+    ];
+    for (client, backup) in clients {
+        client.write_mcp_entry("serena", &entry("s")).unwrap();
+        let backup = paths.receipts.join(backup);
+        fs::create_dir_all(backup.parent().unwrap()).unwrap();
+        let _ = fs::remove_file(&backup);
+        symlink(&precious, &backup).unwrap();
+        client.remove_mcp_entry("serena").unwrap();
+        assert_eq!(fs::read_to_string(&precious).unwrap(), "precious");
+        assert!(!backup.is_symlink() && fs::read_to_string(&backup).unwrap().contains("serena"));
+    }
+}
+
+#[test]
+fn comments_inside_an_opencode_server_stay() {
+    let temp = TempDir::new().unwrap();
+    let (paths, adapters) = adapters(&temp);
+    adapters
+        .opencode
+        .write_mcp_entry("serena", &entry("s"))
+        .unwrap();
+    let file = temp.path().join(".config/opencode/opencode.json");
+    let text = fs::read_to_string(&file).unwrap();
+    fs::write(
+        &file,
+        text.replace("\"command\"", "// why\n      \"command\""),
+    )
+    .unwrap();
+    for on in [false, true] {
+        switch(&paths, &adapters, "opencode", on);
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("// why"), "{text}");
+        assert!(text.contains(&format!("\"enabled\": {on}")), "{text}");
+    }
+}
+
+#[test]
+fn opencode_settings_are_never_grown_past_what_kedvio_reads() {
+    let temp = TempDir::new().unwrap();
+    let (_, adapters) = adapters(&temp);
+    let file = temp.path().join(".config/opencode/opencode.json");
+    let text = format!(
+        "{{\n  // {}\n  \"theme\": \"dark\"\n}}\n",
+        "x".repeat(1024 * 1024 - 60)
+    );
+    write(&file, &text);
+    assert!(
+        adapters
+            .opencode
+            .write_mcp_entry("serena", &entry("s"))
+            .is_err()
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), text);
+}

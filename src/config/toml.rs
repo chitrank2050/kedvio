@@ -41,12 +41,7 @@ pub fn write_toml(
     backup_path: Option<&Path>,
 ) -> Result<(), KedvioError> {
     if let Some(backup) = backup_path {
-        if path.exists() {
-            if let Some(parent) = backup.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(path, backup)?;
-        }
+        super::back_up(path, backup)?;
     }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

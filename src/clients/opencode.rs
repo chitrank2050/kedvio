@@ -254,13 +254,7 @@ impl OpenCodeAdapter {
         if value.is_none() {
             text = document.without_empty("mcp")?;
         }
-        if path.exists() {
-            let backup = self.backup_path(server_id);
-            if let Some(parent) = backup.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(&path, backup)?;
-        }
+        crate::config::back_up(&path, &self.backup_path(server_id))?;
         Ok(crate::config::atomic_write(&path, text.as_bytes())?)
     }
 

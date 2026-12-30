@@ -8,8 +8,15 @@
 
 set -e
 
+# Runs only once the whole script has arrived: `curl | sh` could otherwise run half of it.
+main() {
+
 REPO="chitrank2050/kedvio"
 INSTALL_DIR="${KEDVIO_INSTALL_DIR:-$HOME/.local/bin}"
+case "$INSTALL_DIR" in
+    /*) ;;
+    *) INSTALL_DIR="$PWD/$INSTALL_DIR" ;;
+esac
 
 # 1. Verify platform
 OS="$(uname -s)"
@@ -60,19 +67,14 @@ curl -fsSL "$CHECKSUM_URL" -o "$TMP_DIR/$TARBALL_NAME.sha256"
 # 4. Verify SHA-256 checksum
 echo "Verifying SHA-256 checksum..."
 cd "$TMP_DIR"
-if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 -c "$TARBALL_NAME.sha256"
-elif command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -c "$TARBALL_NAME.sha256"
-else
-    EXPECTED_HASH=$(awk '{print $1}' "$TARBALL_NAME.sha256")
-    ACTUAL_HASH=$(openssl dgst -sha256 "$TARBALL_NAME" | awk '{print $NF}')
-    if [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
-        echo "Error: Checksum mismatch! Expected $EXPECTED_HASH, got $ACTUAL_HASH" >&2
-        exit 1
-    fi
-    echo "$TARBALL_NAME: OK"
+# Compares the hash itself, because some older checksum files name the archive by another path.
+EXPECTED_HASH=$(awk 'NR == 1 {print $1}' "$TARBALL_NAME.sha256")
+ACTUAL_HASH=$(shasum -a 256 "$TARBALL_NAME" | awk '{print $1}')
+if [ -z "$ACTUAL_HASH" ] || [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
+    echo "Error: Checksum mismatch! Expected $EXPECTED_HASH, got $ACTUAL_HASH" >&2
+    exit 1
 fi
+echo "$TARBALL_NAME: OK"
 
 # 5. Extract binary
 echo "Extracting binary..."
@@ -100,3 +102,7 @@ case ":$PATH:" in
 esac
 
 echo "Run 'kedvio --help' to get started, or 'kedvio plan' to inspect setup actions."
+
+}
+
+main

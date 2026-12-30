@@ -316,15 +316,13 @@ pub fn run_with_adapters_and_target(
 
         if let Some(exe) = target_path {
             if exe.exists() {
-                if let Err(e) = fs::remove_file(&exe) {
-                    tracing::warn!(
-                        path = %exe.display(),
-                        error = %e,
-                        "Failed to remove kedvio executable binary"
-                    );
-                } else {
-                    println!("✓ Removed executable binary: {}", exe.display());
-                }
+                fs::remove_file(&exe).map_err(|error| {
+                    KedvioError::Other(format!(
+                        "Kedvio cleaned up, but its program couldn't be deleted: {error}. Remove it yourself: {}",
+                        exe.display()
+                    ))
+                })?;
+                println!("✓ Removed executable binary: {}", exe.display());
             }
         }
     }
@@ -474,6 +472,7 @@ fn is_receipt(name: &str) -> bool {
 }
 
 fn is_client_backup(name: &str) -> bool {
+    let name = name.strip_prefix("before-off-").unwrap_or(name);
     matches!(name, "context7_agents.md.bak" | "context7_skill.md.bak")
         || [".json.bak", ".toml.bak"]
             .iter()

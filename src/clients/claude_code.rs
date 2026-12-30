@@ -237,15 +237,28 @@ impl ClientAdapter for ClaudeCodeAdapter {
     }
 
     fn disable_mcp_entry(&self, server_id: &str) -> Result<(), KedvioError> {
+        let present = self.read_mcp_entry(server_id)?.is_some();
         self.remove_mcp_entry(server_id)?;
         if self.read_mcp_entry(server_id)?.is_none() {
-            super::mcp_disabled::record(&self.receipts_dir, self.id(), server_id)?;
+            let backup = self.backup_path(server_id);
+            super::mcp_disabled::record(
+                &self.receipts_dir,
+                self.id(),
+                server_id,
+                &backup,
+                present,
+            )?;
         }
         Ok(())
     }
 
     fn clear_mcp_disablement(&self, server_id: &str) -> Result<(), KedvioError> {
-        super::mcp_disabled::clear(&self.receipts_dir, self.id(), server_id)
+        super::mcp_disabled::clear(
+            &self.receipts_dir,
+            self.id(),
+            server_id,
+            &self.backup_path(server_id),
+        )
     }
 
     fn is_mcp_disabled(&self, server_id: &str) -> Result<bool, KedvioError> {
@@ -378,7 +391,10 @@ impl ClaudeCodeAdapter {
         let mut entry_value = serde_json::to_value(entry)?;
         // Switching a server off removes it; the copy made then has what the user had added.
         if !live_exists && self.is_mcp_disabled(server_id)? {
-            let before = json::read_json(&self.backup_path(server_id)).ok().flatten();
+            let before =
+                json::read_json(&super::mcp_disabled::before(&self.backup_path(server_id)))
+                    .ok()
+                    .flatten();
             let before = before.map(|(config, _)| config["mcpServers"][server_id].clone());
             if let (Some(Value::Object(before)), Some(ours)) = (before, entry_value.as_object_mut())
             {

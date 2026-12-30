@@ -660,6 +660,9 @@ impl MetricsLedger {
         }
         // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
         current.rewrite(path, path)?;
+        if cutoff.is_none() {
+            Self::remove_copies(path)?;
+        }
         Ok(before - current.events.len() + edit_pending(path, cutoff)?)
     }
 
@@ -667,16 +670,27 @@ impl MetricsLedger {
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         Self::remove_staged(path)?;
-        // Copies of a damaged ledger hold the same events.
+        Self::remove_copies(path)?;
+        remove_if_present(path)
+    }
+
+    /// Deletes the older format and the copies `back_up` made, which hold the same events.
+    fn remove_copies(path: &Path) -> Result<(), io::Error> {
         let folder = path.parent().unwrap_or(Path::new("."));
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let name = entry.file_name();
-            if name.to_string_lossy().starts_with("metrics.corrupt.") {
+            let ours = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("metrics.corrupt."))
+                .is_some_and(|rest| {
+                    rest.split('.')
+                        .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+                });
+            if ours {
                 remove_if_present(&entry.path())?;
             }
         }
-        remove_if_present(&path.with_extension("json"))?;
-        remove_if_present(path)
+        remove_if_present(&path.with_extension("json"))
     }
 
     /// Deletes events a sandboxed command left in temporary storage for this ledger.
@@ -1046,6 +1060,23 @@ fn validate_metadata_label(name: &str, value: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reviewed_reset_deletes_every_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("metrics.jsonl");
+        let copies = ["metrics.json", "metrics.corrupt.12", "metrics.corrupt.12.1"];
+        MetricsLedger::default().save(&path).unwrap();
+        for name in copies {
+            std::fs::write(temp.path().join(name), "x").unwrap();
+        }
+        // Pruning by date keeps them.
+        MetricsLedger::edit_reviewed(&path, Some("0"), || Ok(())).unwrap();
+        assert!(copies.iter().all(|name| temp.path().join(name).exists()));
+        MetricsLedger::edit_reviewed(&path, None, || Ok(())).unwrap();
+        assert!(!copies.iter().any(|name| temp.path().join(name).exists()));
+        assert!(path.exists());
+    }
 
     #[test]
     fn only_our_own_unfinished_line_is_taken_back() {

@@ -17,7 +17,7 @@ Thanks for helping. Read [ARCHITECTURE.md](ARCHITECTURE.md) before you change co
 git clone https://github.com/chitrank2050/kedvio.git
 cd kedvio
 
-# Install git hooks (enforces linting, security scans, and commit format)
+# Install git hooks (linting and commit format; gitleaks and zizmor too, if you have them)
 lefthook install
 
 # Run the full quality verification suite

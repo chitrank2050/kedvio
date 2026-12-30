@@ -29,14 +29,38 @@ pub(super) fn recorded(receipts: &Path, client: &str, server: &str) -> Result<bo
     }
 }
 
-pub(super) fn record(receipts: &Path, client: &str, server: &str) -> Result<(), KedvioError> {
+/// The client's settings from just before `server` was switched off, which hold what the user had
+/// added to it. Other backups are replaced by every change, so they can't be relied on for this.
+pub(super) fn before(backup: &Path) -> PathBuf {
+    let mut name = std::ffi::OsString::from("before-off-");
+    name.push(backup.file_name().unwrap_or_default());
+    backup.with_file_name(name)
+}
+
+/// `removed` is the backup the removal made, if there was a server to remove.
+pub(super) fn record(
+    receipts: &Path,
+    client: &str,
+    server: &str,
+    backup: &Path,
+    removed: bool,
+) -> Result<(), KedvioError> {
+    if removed {
+        crate::config::back_up(backup, &before(backup))?;
+    }
     let path = path(receipts, client, server);
     std::fs::create_dir_all(receipts)?;
     crate::config::atomic_write(&path, b"disabled\n")?;
     Ok(())
 }
 
-pub(super) fn clear(receipts: &Path, client: &str, server: &str) -> Result<(), KedvioError> {
+pub(super) fn clear(
+    receipts: &Path,
+    client: &str,
+    server: &str,
+    backup: &Path,
+) -> Result<(), KedvioError> {
+    let _ = std::fs::remove_file(before(backup));
     match std::fs::remove_file(path(receipts, client, server)) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

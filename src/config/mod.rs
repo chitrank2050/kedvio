@@ -20,6 +20,19 @@ pub fn atomic_write(path: &std::path::Path, content: &[u8]) -> std::io::Result<(
     atomic_write_before_rename(path, content, || {})
 }
 
+/// Copies the user's file at `path` to Kedvio's `backup` before a change. An old backup goes first,
+/// so one that is a link is replaced, never followed.
+pub(crate) fn back_up(path: &std::path::Path, backup: &std::path::Path) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let content = std::fs::read(path)?;
+    match std::fs::remove_file(backup) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => atomic_write(backup, &content),
+    }
+}
+
 fn atomic_write_before_rename(
     path: &std::path::Path,
     content: &[u8],

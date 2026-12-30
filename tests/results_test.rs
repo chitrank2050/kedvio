@@ -81,16 +81,28 @@ fn recording_moves_an_older_ledger_over_and_reset_deletes_every_copy() {
     assert!(kedvio(home, &record).status.success());
     assert_eq!(events(home, &[]), 3);
 
-    fs::write(state.join("metrics.corrupt.12"), "x").unwrap();
+    for name in [
+        "metrics.corrupt.12",
+        "metrics.corrupt.12.1",
+        "metrics.corrupt.mine.json",
+    ] {
+        fs::write(state.join(name), "x").unwrap();
+    }
     assert!(
         kedvio(home, &["metrics", "reset", "--yes"])
             .status
             .success()
     );
     assert_eq!(events(home, &[]), 0);
-    for name in ["metrics.json", "metrics.jsonl", "metrics.corrupt.12"] {
+    for name in [
+        "metrics.json",
+        "metrics.jsonl",
+        "metrics.corrupt.12",
+        "metrics.corrupt.12.1",
+    ] {
         assert!(!state.join(name).exists(), "{name}");
     }
+    assert!(state.join("metrics.corrupt.mine.json").exists());
 }
 
 #[test]
@@ -107,7 +119,8 @@ fn a_reader_that_stops_early_is_no_crash() {
         .unwrap();
     drop(child.stdout.take());
     let output = child.wait_with_output().unwrap();
-    assert!(output.status.success(), "{output:?}");
+    // It stopped before the end, so it can't claim success.
+    assert!(!output.status.success());
     assert!(output.stderr.is_empty(), "{output:?}");
 }
 
@@ -125,7 +138,7 @@ fn a_pack_never_holds_its_own_output_under_another_spelling() {
     let temp = TempDir::new().unwrap();
     let home = temp.path();
     fs::write(home.join("a.rs"), "fn a() {}\n").unwrap();
-    for name in ["Bundle.xml", "bundle.xml"] {
+    for name in ["Résumé.xml", "résumé.xml"] {
         assert!(
             kedvio(home, &["pack", ".", "--output", name])
                 .status
@@ -139,8 +152,8 @@ fn a_pack_never_holds_its_own_output_under_another_spelling() {
         .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "xml"))
         .count()
         == 1;
-    let text = fs::read_to_string(home.join("bundle.xml")).unwrap();
-    assert_eq!(text.contains("Bundle.xml"), !one_file);
+    let text = fs::read_to_string(home.join("résumé.xml")).unwrap();
+    assert_eq!(text.contains("Résumé.xml"), !one_file);
 }
 
 #[test]

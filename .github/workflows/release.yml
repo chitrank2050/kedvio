@@ -218,8 +218,7 @@ jobs:
           COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$binary")" "$(basename "$binary")"
           (cd dist && shasum -a 256 "$(basename "$archive")") > "$archive.sha256"
 
-      # TODO(release): remove the visibility guard and make this required once
-      # the repository is public and GitHub attestations are available.
+      # GitHub offers attestations for public repositories only.
       - name: Attest release archive
         id: attest
         if: (github.event_name != 'workflow_dispatch' || inputs.mode != 'recover') && github.event.repository.visibility == 'public'

@@ -65,12 +65,14 @@ jobs:
             src:
               - 'src/**'
               - 'tests/**'
-              - 'tools/mcp-client-acceptance/**'
+              - 'tools/**'
               - 'assets/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'deny.toml'
               - '.release-policy.toml'
+              - 'scripts/install.sh'
+              - 'scripts/uninstall.sh'
               - 'scripts/release/**'
               - 'clippy.toml'
               - 'rust-toolchain.toml'
@@ -114,7 +116,9 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Validate IDE acceptance harness
-        run: python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
+        run: |
+          python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
+          python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
 
       - name: Run test suite
         run: cargo test --all-features

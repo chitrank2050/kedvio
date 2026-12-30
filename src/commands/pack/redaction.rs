@@ -425,7 +425,7 @@ impl Rules {
             )?,
             pem: Regex::new(r"-----BEGIN ([A-Z ]*PRIVATE KEY)-----")?,
             tokens: Regex::new(
-                r"(^|[^A-Za-z0-9_-])(?:sk-ant-[A-Za-z0-9_-]{32,}|sk-proj-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9_-]{36,}|github_pat_[A-Za-z0-9_-]{36,}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,}=*)",
+                r"(^|[^A-Za-z0-9_-])(?:sk-ant-[A-Za-z0-9_-]{32,}|sk-proj-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_-]{36,}|github_pat_[A-Za-z0-9_-]{36,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|[rs]k_live_[A-Za-z0-9]{16,}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,}=*)",
             )?,
             aws: Regex::new(r"(^|[^A-Za-z0-9_])(?:AKIA|ASIA)[A-Z0-9]{16}")?,
             // The user, then the password up to the last `@` before a path.

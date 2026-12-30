@@ -416,7 +416,7 @@ fn is_output(path: &Path, output: &Path) -> bool {
     if path == output {
         return true;
     }
-    let same_name = matches!((path.file_name(), output.file_name()), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
+    let same_name = matches!((path.file_name(), output.file_name()), (Some(a), Some(b)) if a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase());
     same_name
         && matches!(
             (fs::symlink_metadata(path), fs::symlink_metadata(output)),
