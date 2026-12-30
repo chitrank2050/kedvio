@@ -24,7 +24,7 @@ To set it up, use [`kedvio mcp connect`](../getting-started/using-with-your-agen
 
 ## What it can read
 
-Up to eight folders, and only those. The agent can't add one, and a path can't lead out of them. Symbolic links and files with more than one hard link are refused. Ignore files work as they do for [packs](../reference/pack-rules.md#included-files).
+Up to eight folders, and only those. The agent can't add one, and a path can't lead out of them. Symbolic links and files with more than one hard link are refused. Maps and packs leave out ignored files, [as they do in the terminal](../reference/pack-rules.md#included-files). An outline doesn't check: if the agent names an ignored file in the folder, it gets the outline.
 
 Keys and passwords that Kedvio recognises are masked, and the agent can't turn that off. It can miss one.
 

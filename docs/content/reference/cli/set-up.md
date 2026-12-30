@@ -16,7 +16,7 @@ kedvio setup --tools context7,rtk --client claude --dry-run
 
 - `--tools <ID,...>`: Tools to install, by the names in `kedvio tools --json`.
 - `--preset <NAME>`: A ready-made choice instead of `--tools`. See below.
-- `--client <CLIENT>`: Set up only this agent. Without it, Kedvio asks. With `--yes`, `--json` or `--dry-run` it doesn't ask, and covers every agent the tool supports.
+- `--client <CLIENT>`: Set up only this agent. Without it, Kedvio asks. With `--preset`, `--yes`, `--json` or `--dry-run` it doesn't ask, and covers every agent the tool supports.
 - `--dry-run`: Show what would happen.
 - `--yes`, `-y`: Don't ask. Needs `--tools` or `--preset`.
 - `--json`: Print one JSON document. It doesn't imply `--yes`. With `full` or `focused` it only works together with `--dry-run`.
@@ -56,7 +56,7 @@ It touches only the agents a tool is already set up for. A server you switched o
 
 ## rollback
 
-`kedvio rollback [TOOL]` goes back to a tool's older version. Always name the tool. Otherwise Kedvio picks one for you, and it may not be the one you just updated.
+`kedvio rollback [TOOL]` switches a tool to the newest other version Kedvio kept, which is normally the one before. Run it again and you're back where you started. Always name the tool. Otherwise Kedvio picks one for you, and it may not be the one you just updated.
 
 ## uninstall
 

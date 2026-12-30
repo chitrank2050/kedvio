@@ -36,7 +36,7 @@ kedvio savings --include-rtk-commands
 
 The first shows RTK's own totals. The second lists commands by name, such as `cargo test`, without their arguments. It marks commands that RTK leaves out of its totals because their output was very large. `kedvio dashboard` and the app's **Activity** pages show the totals too.
 
-To clear Kedvio's records and RTK's totals, use `kedvio metrics reset --all`. RTK's history also holds the arguments of your commands. To be sure those are gone, delete `~/Library/Application Support/rtk`. Uninstalling Kedvio doesn't.
+To clear Kedvio's records and RTK's totals, use `kedvio metrics reset --all`. RTK's history also holds the arguments of your commands. To be sure those are gone, delete `~/Library/Application Support/rtk`. If you record sizes and use Codex in a sandbox, also delete the `kedvio-rtk` folder in the one that `getconf DARWIN_USER_TEMP_DIR` prints. Uninstalling Kedvio deletes neither.
 
 ## Remove it
 

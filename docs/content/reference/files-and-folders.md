@@ -11,7 +11,7 @@ Kedvio keeps everything it stores in one folder, readable only by you:
 ~/Library/Application Support/Kedvio
 ```
 
-Set `KEDVIO_ROOT` to the full path of another folder to use that instead. You'll only see the files for features you've used.
+Set `KEDVIO_ROOT` to the full path of another folder to use that instead. A folder that already exists keeps its permissions. You'll only see the files for features you've used.
 
 ## Tools
 

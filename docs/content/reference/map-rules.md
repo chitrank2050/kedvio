@@ -67,6 +67,6 @@ Kedvio masks keys and passwords it recognises before scanning. A map contains no
 | `symbols`         | Its public declarations, three at most |
 | `omitted_symbols` | How many more there are                |
 
-`oversized_files` and `oversized_examples` appear when a file was too large to read.
+`oversized_files` and `oversized_examples` appear when a file was too large to read and the size you set leaves room for them.
 
 If the size you set is too small for even a single file, the command stops with an error and prints nothing.
