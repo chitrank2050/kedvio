@@ -6,7 +6,9 @@
 
 [Quickstart](#quickstart) · [Mac app](#the-mac-app) · [Agents](#what-works-in-each-agent) · [Commands](#commands) · [Docs](#documentation)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/chitrank2050/kedvio?label=release)](https://github.com/chitrank2050/kedvio/releases) ![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-black) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
+[![Get the Mac app](https://img.shields.io/badge/Mac_app-27272a?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/chitrank2050/kedvio-app) [![Support Kedvio on Ko-fi](https://img.shields.io/badge/Support-ff5e5b?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/D1D71U581P)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/chitrank2050/kedvio/ci.yml?branch=main&label=CI&style=flat-square&labelColor=27272a)](https://github.com/chitrank2050/kedvio/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/chitrank2050/kedvio?label=release&style=flat-square&labelColor=27272a&color=52525b)](https://github.com/chitrank2050/kedvio/releases) [![Platform: macOS on Apple Silicon](https://img.shields.io/badge/platform-macOS%20Apple%20Silicon-52525b?style=flat-square&labelColor=27272a)](#quickstart) [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-52525b?style=flat-square&labelColor=27272a)](#license)
 
 </div>
 
