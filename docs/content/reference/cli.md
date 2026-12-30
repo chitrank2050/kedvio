@@ -5,7 +5,7 @@ description: 'Every Kedvio command, by what you want to do.'
 slug: 'reference/cli'
 ---
 
-These pages cover Kedvio 0.5.5. For the version you have, run `kedvio <command> --help`.
+These pages cover Kedvio 0.5.6. For the version you have, run `kedvio <command> --help`.
 
 | To                                                          | Use                                                         |
 | :---------------------------------------------------------- | :---------------------------------------------------------- |
@@ -15,7 +15,7 @@ These pages cover Kedvio 0.5.5. For the version you have, run `kedvio <command> 
 | [Connect agents and MCP servers](cli/mcp.md)                | `mcp`, `serve`                                              |
 | [Shorten output and get it back](cli/output.md)             | `optimize`, `expand`, `artifacts`                           |
 | [See sizes and token counts](cli/sizes.md)                  | `metrics`, `savings`, `dashboard`                           |
-| [Suggest rules, or script Kedvio](cli/rules-and-scripts.md) | `learn`, `manage`, `benchmark`                              |
+| [Suggest rules, or script Kedvio](cli/rules-and-scripts.md) | `learn`, `manage`, `licenses`, `benchmark`                  |
 
 ## In every command
 

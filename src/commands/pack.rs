@@ -140,7 +140,9 @@ fn prepare_with_report(
     selection: &PackSelection,
     report: Option<&mut traversal::OmissionReport>,
 ) -> Result<(String, Vec<PackedFile>), KedvioError> {
-    let root = options.dir.canonicalize()?;
+    let root = options.dir.canonicalize().map_err(|error| {
+        KedvioError::Other(format!("Cannot open '{}': {error}", options.dir.display()))
+    })?;
     if !root.is_dir() {
         return Err(KedvioError::Other("Pack root must be a directory".into()));
     }

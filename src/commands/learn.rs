@@ -175,7 +175,7 @@ pub fn analyze_commit_messages(messages: &[&str], commands: &ProjectCommands) ->
         rules.push(LearnedRule {
             id: "incremental_changes".to_string(),
             reason: format!("Detected {revert_count} revert/rollback commit(s)."),
-            rule_text: "- **Incremental Progress**: Make surgical, incremental modifications and verify each step before advancing to avoid rollbacks."
+            rule_text: "- **Small Steps**: Make small, incremental changes and check each one before starting the next."
                 .to_string(),
         });
     }
@@ -238,7 +238,7 @@ pub fn analyze_log_content(content: &str, commands: &ProjectCommands) -> Vec<Lea
         rules.push(LearnedRule {
             id: "surgical_reads".to_string(),
             reason: "Detected oversized command or file outputs in recent logs.".to_string(),
-            rule_text: "- **Surgical File Reads**: Avoid reading whole files over 150 lines; specify offset and limit to conserve context tokens."
+            rule_text: "- **Large Files**: In files over 150 lines, read only the part you need, with an offset and a limit."
                 .to_string(),
         });
     }
@@ -484,7 +484,7 @@ pub fn run(
     yes: bool,
     dry_run: bool,
 ) -> Result<(), KedvioError> {
-    println!("Analyzing recent failure patterns...");
+    println!("Looking for repeated problems in recent commits and saved outputs...");
 
     // 1. Scan git history
     let commands = ProjectCommands::detect(Path::new("."));
@@ -507,19 +507,13 @@ pub fn run(
     let new_rules = filter_new_rules(candidate_rules, &existing_content, &commands);
 
     if new_rules.is_empty() {
-        println!("\nNo recurring failure patterns detected in recent activity.");
-        println!(
-            "Workspace instructions in '{}' are already aligned.",
-            target_path.display()
-        );
+        println!("\nNothing new to suggest.");
+        println!("'{}' was not changed.", target_path.display());
         return Ok(());
     }
 
     // 5. Display synthesized rules
-    println!(
-        "\nIdentified {} actionable guideline(s) from recent activity:\n",
-        new_rules.len()
-    );
+    println!("\nSuggested rules: {}\n", new_rules.len());
     for (idx, rule) in new_rules.iter().enumerate() {
         println!("  {}. [{}] {}", idx + 1, rule.id, rule.reason);
         println!("     {}", rule.rule_text);
@@ -528,7 +522,7 @@ pub fn run(
 
     if dry_run {
         println!(
-            "Dry run: would append {} rule(s) to '{}'. Disk untouched.",
+            "Dry run: would add {} rule(s) to '{}'. Nothing was written.",
             new_rules.len(),
             target_path.display()
         );

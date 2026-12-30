@@ -432,3 +432,59 @@ fn enabling_codex_optimization_does_not_claim_rtk() {
         "{text}"
     );
 }
+
+#[test]
+fn licenses_prints_kedvios_own_and_every_library() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("licenses")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    for expected in [
+        "Kedvio Contributors",
+        "Apache License",
+        "\nserde ",
+        "\nring ",
+        "The Rust standard library",
+    ] {
+        assert!(text.contains(expected), "{expected}");
+    }
+}
+
+#[test]
+fn pack_names_a_folder_that_does_not_exist() {
+    let temp = tempfile::tempdir().unwrap();
+    let missing = temp.path().join("no-such-folder");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .arg("pack")
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(error.contains("no-such-folder"), "{error}");
+}
+
+#[test]
+fn inspect_reads_consent_from_a_large_current_snapshot() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = temp.path().join("state");
+    let folder = state.join("transcripts-claude");
+    std::fs::create_dir_all(&folder).unwrap();
+    let padding = "x".repeat(6 * 1024 * 1024);
+    for (enabled, expected) in [(true, "enabled"), (false, "disabled")] {
+        let snapshot = serde_json::json!({
+            "schema": 2, "client": "claude", "enabled": enabled, "padding": padding
+        });
+        std::fs::write(folder.join("snapshot.json"), snapshot.to_string()).unwrap();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .env("HOME", temp.path())
+            .env("KEDVIO_ROOT", &state)
+            .args(["inspect", "--json"])
+            .output()
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["consent"]["claude"], expected);
+    }
+}

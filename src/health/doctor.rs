@@ -828,6 +828,18 @@ pub fn diagnose(
         }
     }
 
+    for adapter in adapters {
+        if let Some(message) = crate::clients::unread_folder(*adapter) {
+            issues.push(DriftIssue::new(
+                adapter.id(),
+                "settings_folder",
+                DriftKind::Unverified,
+                message,
+                false,
+            ));
+        }
+    }
+
     issues.extend(crate::health::recording::check(paths, adapters));
 
     Ok(DoctorReport {

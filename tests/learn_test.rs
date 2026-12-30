@@ -355,7 +355,7 @@ fn applied_rules_are_not_suggested_again() {
         learn(project.path(), &["--yes"]);
         let output = learn(project.path(), &["--dry-run"]);
         assert!(
-            output.contains("No recurring failure patterns"),
+            output.contains("Nothing new to suggest"),
             "{files:?}\n{output}"
         );
     }
@@ -460,7 +460,7 @@ fn applied_rules_are_recognised_with_windows_line_endings() {
     let content = fs::read_to_string(&path).unwrap().replace('\n', "\r\n");
     fs::write(&path, content).unwrap();
     let output = learn(project.path(), &["--dry-run"]);
-    assert!(output.contains("No recurring failure patterns"), "{output}");
+    assert!(output.contains("Nothing new to suggest"), "{output}");
 
     let commands = ProjectCommands::detect(project.path());
     let rules = analyze_log_content("error[E0308]: mismatched types", &commands);

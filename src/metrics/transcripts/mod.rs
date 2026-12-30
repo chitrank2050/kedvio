@@ -40,7 +40,7 @@ const MAX_SOURCES: usize = 2048;
 const MAX_FILE: usize = 16 * 1024 * 1024;
 /// Largest source offset a checkpoint may hold; refreshes read past it in bounded slices.
 const MAX_SOURCE: usize = 1 << 32;
-const MAX_STATE: usize = 16 * 1024 * 1024;
+pub(crate) const MAX_STATE: usize = 16 * 1024 * 1024;
 /// Most compactions kept; the oldest are dropped first.
 const MAX_COMPACTIONS: usize = 2_000;
 

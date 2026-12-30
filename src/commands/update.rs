@@ -296,6 +296,15 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
             if !updated_any {
                 println!("All installed tools are already up to date.");
             }
+            // The agents install Ponytail themselves, so updating it means installing it again.
+            if catalog.tools.get("ponytail").is_some_and(|entry| {
+                crate::commands::rollback::installed_receipt(paths, "ponytail", &entry.version)
+                    .is_some()
+            }) {
+                println!(
+                    "Ponytail isn't included. To install it again, run `kedvio update ponytail`."
+                );
+            }
         }
     }
 

@@ -37,6 +37,7 @@ if [ "$mode" = build ]; then
   "$python" scripts/release/verify-release-policy.py --channel github
   "$python" tests/release/version-guard.py
   "$python" scripts/release/verify-version.py "$tag"
+  "$python" scripts/release/licenses.py --check
   cargo fmt --all -- --check
   cargo clippy --all-targets --locked -- -D warnings
   cargo test --all-features --locked

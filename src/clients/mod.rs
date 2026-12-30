@@ -200,6 +200,39 @@ fn entry_is_ours(
     Ok(live == recorded)
 }
 
+/// Whether an agent uses `folder`: `variable` can point it to another one.
+pub(crate) fn reads_folder(variable: &str, folder: &std::path::Path) -> bool {
+    let Some(elsewhere) = std::env::var_os(variable).filter(|value| !value.is_empty()) else {
+        return true;
+    };
+    let elsewhere = std::path::Path::new(&elsewhere);
+    elsewhere == folder
+        || matches!(
+            (elsewhere.canonicalize(), folder.canonicalize()),
+            (Ok(a), Ok(b)) if a == b
+        )
+}
+
+/// Says that `adapter`'s agent reads another settings folder than the one Kedvio writes to.
+pub(crate) fn unread_folder(adapter: &dyn ClientAdapter) -> Option<String> {
+    let (variable, name) = match adapter.id() {
+        "claude" => ("CLAUDE_CONFIG_DIR", ".claude"),
+        "codex" => ("CODEX_HOME", ".codex"),
+        _ => return None,
+    };
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    let ours = adapter
+        .managed_files()
+        .iter()
+        .any(|file| file.starts_with(&home));
+    (ours && !reads_folder(variable, &home.join(name))).then(|| {
+        format!(
+            "{variable} points {} to another folder, but Kedvio writes to ~/{name}. What Kedvio sets up there has no effect while {variable} is set",
+            adapter.name()
+        )
+    })
+}
+
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
 pub trait ClientAdapter {
     /// Reads whether the client itself still has a plugin installed and switched on.

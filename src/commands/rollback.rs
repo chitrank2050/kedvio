@@ -217,6 +217,14 @@ pub fn run(paths: &KedvioPaths, tool: Option<&str>) -> Result<(), KedvioError> {
                 ));
             }
 
+            if candidates.len() > 1 {
+                candidates.sort();
+                return Err(KedvioError::Other(format!(
+                    "More than one tool can go back a version: {}. Nothing was changed; name one, as in `kedvio rollback {}`",
+                    candidates.join(", "),
+                    candidates[0]
+                )));
+            }
             candidates.remove(0)
         }
     };

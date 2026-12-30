@@ -427,17 +427,31 @@ pub fn run(
         bytes
     };
 
-    let input_bytes = content.len() as u64;
+    record(paths, None, content.len() as u64, output_bytes);
+    Ok(())
+}
+
+/// Records the sizes of one outline, if recording is on. Without `client`, the agent that
+/// started this process counts.
+pub(crate) fn record(
+    paths: &KedvioPaths,
+    client: Option<String>,
+    input_bytes: u64,
+    output_bytes: u64,
+) {
+    // The ledger creates its lock before it looks for consent; without consent nothing is written.
+    if !paths.metrics.with_extension("enabled").is_file() {
+        return;
+    }
     if let Ok(timestamp) =
         time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339)
     {
-        let client_name = detect_active_client();
         crate::metrics::MetricsLedger::record_best_effort_if_enabled(
             &paths.metrics,
             &paths.metrics_lock,
             crate::metrics::MetricEvent {
                 timestamp,
-                client: client_name,
+                client: client.unwrap_or_else(detect_active_client),
                 source: "outline".to_string(),
                 tool: Some("outline".to_string()),
                 command_category: Some("symbol_outline".to_string()),
@@ -451,8 +465,6 @@ pub fn run(
             },
         );
     }
-
-    Ok(())
 }
 
 fn detect_active_client() -> String {

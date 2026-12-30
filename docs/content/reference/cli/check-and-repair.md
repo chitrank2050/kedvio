@@ -21,7 +21,7 @@ If you switched off a Claude Code or Codex server with `kedvio mcp disable`, `do
 
 ## repair
 
-`kedvio repair` puts back missing hooks, hook scripts, agent settings and `PATH` entries. It leaves entries you edited alone. It can also sort an agent's MCP servers by name, without making a copy, and it deletes saved outputs past your limits. `--dry-run` shows this first. If a tool's own folder is gone, use `kedvio update <tool>`.
+`kedvio repair` puts back missing hooks, hook scripts, agent settings and `PATH` entries. It leaves entries you edited alone. It can also sort an agent's MCP servers by name, after copying the file to Kedvio's `backups` folder, and it deletes saved outputs past your limits. `--dry-run` shows this first. If a tool's own folder is gone, use `kedvio update <tool>`.
 
 - `--tool <ID>`: Repair only this tool. `metrics` repairs a damaged record of sizes.
 - `--dry-run`: Show what would be done.

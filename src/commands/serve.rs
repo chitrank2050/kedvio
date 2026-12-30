@@ -55,6 +55,7 @@ struct State {
     active: transport::Active,
     permit: Arc<Semaphore>,
     verbose: bool,
+    paths: KedvioPaths,
 }
 #[derive(Clone)]
 struct Handler(Arc<State>);
@@ -98,7 +99,25 @@ impl ServerHandler for Handler {
             .execute(operation, cancellation.unwrap_or(context.ct))
             .await;
         let result = match result {
-            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Ok((text, outlined_bytes)) => {
+                if let Some(input_bytes) = outlined_bytes {
+                    let name = context
+                        .peer
+                        .peer_info()
+                        .map(|info| info.client_info.name.to_lowercase())
+                        .unwrap_or_default();
+                    let client = ["claude", "codex", "opencode"]
+                        .into_iter()
+                        .find(|client| name.contains(client))
+                        .map(String::from);
+                    let (paths, output_bytes) = (self.0.paths.clone(), text.len() as u64);
+                    // The answer doesn't wait for the ledger's lock.
+                    tokio::task::spawn_blocking(move || {
+                        crate::commands::outline::record(&paths, client, input_bytes, output_bytes);
+                    });
+                }
+                CallToolResult::success(vec![ContentBlock::text(text)])
+            }
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
         };
         Ok(result.into())
@@ -155,7 +174,7 @@ impl Handler {
         &self,
         operation: worker::Operation,
         cancellation: CancellationToken,
-    ) -> Result<String, Error> {
+    ) -> Result<(String, Option<u64>), Error> {
         let _permit = self
             .0
             .permit
@@ -244,6 +263,7 @@ async fn run_inner(
         active: active.clone(),
         permit: Arc::new(Semaphore::new(1)),
         verbose,
+        paths: paths.clone(),
     });
     let transport = transport::Bounded::new(stop.clone(), active).map_err(|_| Error::Transport)?;
     let mut terminate = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())

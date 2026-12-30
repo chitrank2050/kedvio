@@ -9,6 +9,7 @@ pub mod doctor;
 pub mod expand;
 pub mod inspect;
 pub mod learn;
+pub mod licenses;
 #[cfg(unix)]
 pub mod manage;
 pub mod map;

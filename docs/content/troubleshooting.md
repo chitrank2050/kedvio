@@ -59,7 +59,7 @@ If that works but the agent doesn't do it by itself, add [the short instruction]
 
 For Ponytail, check the agent's own plugin list too.
 
-Kedvio writes to `~/.claude` and `~/.codex`, even if `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder. Only Ponytail follows those, because the agent installs it.
+Kedvio writes to `~/.claude` and `~/.codex`, even if `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder. `kedvio setup` and `kedvio doctor` warn you when that happens. Only Ponytail follows those, because the agent installs it.
 
 ## Agent isn't detected
 
@@ -74,7 +74,7 @@ Check these in order:
 3. You started a new session in the agent after turning it on.
 4. The agent ran a command with repeated output, or one that RTK shortens.
 
-Outlines count only when you or the agent run `kedvio outline`. Outlines through the MCP tools aren't recorded yet.
+Outlines count too, whether they come from `kedvio outline` or the agent's MCP tools. For the MCP tools, start a new session after turning on recording or updating Kedvio.
 
 Many commands have nothing to remove. In **Events**, turn off **Hide zero savings** to see whether yours was recorded at all.
 

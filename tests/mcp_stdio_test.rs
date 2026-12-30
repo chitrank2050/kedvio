@@ -831,3 +831,34 @@ fn prose_that_reads_like_an_assignment_does_not_fail_an_outline() {
     assert!(text(&response).contains("pub fn reset()"), "{response}");
     server.exit();
 }
+
+#[test]
+fn outlines_are_recorded_only_with_consent_and_name_the_client() {
+    let (_tmp, root, state) = fixture();
+    let source = format!("pub fn core() {{\n{}}}\n", "    work();\n".repeat(200));
+    std::fs::write(root.join("lib.rs"), &source).unwrap();
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join("metrics.enabled"), "enabled\n").unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.send(json!({"jsonrpc":"2.0","id":"init","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"codex-mcp-client","version":"1"}}}));
+    server.recv();
+    server.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+    let value = server.call("kedvio_outline", json!({"path":"lib.rs"}));
+    let shown = text(&value).len();
+    // Neither a refused path nor another tool counts as an outline.
+    server.call("kedvio_outline", json!({"path":"missing.rs"}));
+    server.call("kedvio_map", json!({}));
+    server.exit();
+    let ledger = std::fs::read_to_string(state.join("metrics.jsonl")).unwrap();
+    let events: Vec<Value> = ledger
+        .lines()
+        .skip(1)
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(events.len(), 1, "{ledger}");
+    assert_eq!(events[0]["client"], "codex");
+    assert_eq!(events[0]["source"], "outline");
+    assert_eq!(events[0]["input_bytes"], source.len());
+    assert_eq!(events[0]["output_bytes"], shown);
+    assert!(!ledger.contains("lib.rs"));
+}

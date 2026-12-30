@@ -338,13 +338,67 @@ fn declarations(
             }
             end += 1;
         }
-        let header: String = tokens[start..end]
+        // A credential can hide from the filter behind the character before it, so tokens are
+        // screened apart from each other first.
+        let apart = tokens[start..end]
             .iter()
             .map(|t| t.text.as_str())
             .collect::<Vec<_>>()
             .join(" ");
-        let signature = pack::redact_source_credentials(&header)?;
+        let screened = pack::redact_source_credentials(&apart)?;
+        let signature = if screened == apart {
+            pack::redact_source_credentials(&join_header(&tokens[start..end]))?
+        } else {
+            screened
+        };
         symbols.push(Declaration { signature });
     }
     Ok((names, symbols))
+}
+
+/// Whether the open list at the end of `header` holds one unnamed item, as in `(u8,`. The comma
+/// makes that a Rust tuple; after any other list it means nothing.
+fn is_one_tuple(header: &str) -> bool {
+    let mut depth = 0_usize;
+    for (index, ch) in header.char_indices().rev().skip(1) {
+        match ch {
+            // `->` and `=>` close nothing.
+            '>' if header[..index].ends_with(['-', '=']) => {}
+            ')' | ']' | '>' => depth += 1,
+            '(' | '[' | '<' if depth == 0 => return ch == '(',
+            '(' | '[' | '<' => depth -= 1,
+            ',' | ':' if depth == 0 => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Joins a declaration's tokens on one line, with spaces only where the source has them.
+fn join_header(tokens: &[Token]) -> String {
+    let mut header = String::new();
+    let mut previous: Option<&Token> = None;
+    for token in tokens {
+        let closes = matches!(token.text.as_str(), ")" | "]" | ">");
+        let spaced = previous.is_some_and(|before| {
+            if before.line != token.line {
+                // A list spread over lines reads as if it were written on one.
+                if closes && header.ends_with(',') && !is_one_tuple(&header) {
+                    header.pop();
+                }
+                !closes && !matches!(before.text.as_str(), "(" | "[" | "<")
+            } else if before.kind == Kind::String {
+                // The quotes are gone, so the end of the string is unknown.
+                !closes && token.text != ","
+            } else {
+                before.column + before.text.len() != token.column
+            }
+        });
+        if spaced {
+            header.push(' ');
+        }
+        header.push_str(&token.text);
+        previous = Some(token);
+    }
+    header
 }
