@@ -1,6 +1,6 @@
 [package]
 name = "kedvio"
-version = "0.5.6"
+version = "0.5.7"
 edition = "2024"
 rust-version = "1.89"
 description = "Context optimization control plane with a zero-daemon core for AI coding agents"

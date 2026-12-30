@@ -16,14 +16,15 @@ A map is for the moment when you, or your agent, open a repository and don't kno
 kedvio map .
 ```
 
-These are the first lines for Kedvio 0.5.6's own source:
+These are the first lines for Kedvio 0.5.7's own source:
 
 ```text
-Approximate module map: 12 shown, 332 omitted (344 total).
-"src/core/error.rs" rank=0.084646
+Approximate module map: 12 shown, 335 omitted (347 total).
+"src/core/error.rs" rank=0.084129
   pub enum KedvioError
-"src/core/paths.rs" rank=0.054349
+"src/core/paths.rs" rank=0.054017
   pub struct KedvioPaths
+  pub fn home() -> Result<PathBuf, crate::core::error::KedvioError>
   pub(crate) fn create_private_dir(dir: &Path) -> std::io::Result<()>
 ```
 
