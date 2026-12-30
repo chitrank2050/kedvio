@@ -56,7 +56,7 @@ It touches only the agents a tool is already set up for. A server you switched o
 
 ## rollback
 
-`kedvio rollback [TOOL]` switches a tool to the newest other version Kedvio kept, which is normally the one before. Run it again and you're back where you started. Always name the tool. Otherwise Kedvio picks one for you, and it may not be the one you just updated.
+`kedvio rollback [TOOL]` switches a tool to the newest other version Kedvio kept, which is normally the one before. Run it again and you're back where you started. If you leave out the name and more than one tool can go back, Kedvio lists them and changes nothing.
 
 ## uninstall
 

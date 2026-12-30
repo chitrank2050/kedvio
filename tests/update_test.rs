@@ -164,3 +164,27 @@ fn update_inventory_filter_skips_uninstalled_tools() {
         assert!(is_installed, "Installed tool must be detected as installed");
     }
 }
+
+#[test]
+#[cfg(unix)]
+fn rollback_without_a_name_never_guesses_between_tools() {
+    let temp = TempDir::new().unwrap();
+    let paths = paths(&temp);
+    install_version(&paths, "serena", "1.7.0", false);
+    install_version(&paths, "serena", "1.8.0", true);
+    let active = |tool: &str| {
+        let link = fs::read_link(paths.tools.join(tool).join("current")).unwrap();
+        link.file_name().unwrap().to_str().unwrap().to_string()
+    };
+
+    // One tool with another version can only mean that tool.
+    rollback::run(&paths, None).unwrap();
+    assert_eq!(active("serena"), "1.7.0");
+
+    install_version(&paths, "context7", "4.0.6", false);
+    install_version(&paths, "context7", "4.9.15", true);
+    let error = rollback::run(&paths, None).unwrap_err().to_string();
+    assert!(error.contains("context7, serena"), "{error}");
+    assert_eq!(active("serena"), "1.7.0");
+    assert_eq!(active("context7"), "4.9.15");
+}
