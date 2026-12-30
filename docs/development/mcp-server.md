@@ -27,7 +27,7 @@ Token budgets are estimates over serialized output, not tokenizer guarantees, an
 
 ## Privacy
 
-The server does not ingest transcripts, create metrics state, invoke a shell, fetch network content or modify client configuration. Optional verbose diagnostics contain worker PIDs only; SDK tracing is disabled to avoid logging request content.
+When recording is on (`kedvio metrics enable`), each outline adds its two sizes, a time and the client name to the existing ledger. The answer does not wait for that, and an answer the client never reads still counts. Without that consent the server creates no metrics state. It does not ingest transcripts, invoke a shell, fetch network content or modify client configuration. Optional verbose diagnostics contain worker PIDs only; SDK tracing is disabled to avoid logging request content.
 
 ## Preservation and recovery
 

@@ -13,7 +13,7 @@ kedvio metrics enable
 
 The app shows the same records in [Activity](../app/activity.mdx).
 
-Kedvio then notes how large each output was before and after it was shortened. It does the same for files you or your agent outline with `kedvio outline`, but not yet for outlines an agent gets through MCP. It records sizes and names on your Mac, never the content. [Storage and privacy](../concepts/storage-and-privacy.md#recording) lists the fields.
+Kedvio then notes how large each output was before and after it was shortened. It does the same for files you or your agent outline, with `kedvio outline` or through MCP. It records sizes and names on your Mac, never the content. [Storage and privacy](../concepts/storage-and-privacy.md#recording) lists the fields.
 
 ## Read the results
 

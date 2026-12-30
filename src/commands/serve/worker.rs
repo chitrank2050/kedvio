@@ -118,6 +118,9 @@ pub(super) struct Order {
 struct Reply {
     success: bool,
     text: String,
+    /// Size of the file an outline was made from.
+    #[serde(default)]
+    outlined_bytes: Option<u64>,
 }
 #[derive(Default)]
 pub(super) struct Pool {
@@ -137,7 +140,7 @@ impl Pool {
         cancellation: CancellationToken,
         stop: CancellationToken,
         verbose: bool,
-    ) -> Result<String, Error> {
+    ) -> Result<(String, Option<u64>), Error> {
         let bytes = serde_json::to_vec(&order).map_err(|_| Error::Invalid)?;
         if bytes.len() > INPUT_BYTES {
             return Err(Error::Limit);
@@ -183,7 +186,7 @@ impl Pool {
             }
             let reply: Reply = serde_json::from_slice(&bytes).map_err(|_| Error::Unavailable)?;
             if reply.success {
-                Ok(reply.text)
+                Ok((reply.text, reply.outlined_bytes))
             } else {
                 Err(match reply.text.as_str() {
                     "access" => Error::Access,
@@ -223,9 +226,10 @@ pub(super) fn entry() -> Result<(), Error> {
     let order: Order = serde_json::from_slice(&bytes).map_err(|_| Error::Invalid)?;
     let result = execute(order);
     let reply = match result {
-        Ok(text) => Reply {
+        Ok((text, outlined_bytes)) => Reply {
             success: true,
             text,
+            outlined_bytes,
         },
         Err(error) => Reply {
             success: false,
@@ -238,6 +242,7 @@ pub(super) fn entry() -> Result<(), Error> {
                 _ => "invalid",
             }
             .into(),
+            outlined_bytes: None,
         },
     };
     let mut bytes = serde_json::to_vec(&reply).map_err(|_| Error::Invalid)?;
@@ -245,6 +250,7 @@ pub(super) fn entry() -> Result<(), Error> {
         bytes = serde_json::to_vec(&Reply {
             success: false,
             text: "limit".into(),
+            outlined_bytes: None,
         })
         .map_err(|_| Error::Invalid)?;
     }
@@ -252,7 +258,8 @@ pub(super) fn entry() -> Result<(), Error> {
         .write_all(&bytes)
         .map_err(|_| Error::Unavailable)
 }
-fn execute(order: Order) -> Result<String, Error> {
+fn execute(order: Order) -> Result<(String, Option<u64>), Error> {
+    let mut outlined_bytes = None;
     let grant = order.root.as_ref().map(Grant::reopen).transpose()?;
     let source = || grant.as_ref().ok_or(Error::Access);
     // Pack verifies logical file values before serialization. Reinterpreting its
@@ -269,6 +276,7 @@ fn execute(order: Order) -> Result<String, Error> {
     let text = match order.operation {
         Operation::Outline { path, .. } => {
             let content = access::text(source()?, &path, &order.reserved)?;
+            outlined_bytes = Some(content.len() as u64);
             let path = pack::redact_credentials(&path).map_err(|_| Error::Invalid)?;
             outline::extract_outline(&path, &content).render_text()
         }
@@ -338,7 +346,7 @@ fn execute(order: Order) -> Result<String, Error> {
     if screened != text {
         return Err(Error::Redaction);
     }
-    Ok(text)
+    Ok((text, outlined_bytes))
 }
 fn builder_error(error: crate::core::error::KedvioError) -> Error {
     match error {
