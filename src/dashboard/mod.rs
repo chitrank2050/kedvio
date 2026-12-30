@@ -99,14 +99,17 @@ pub fn run_with_rtk(
                 if key.kind == KeyEventKind::Press {
                     if state.confirming_reset {
                         match key.code {
-                            KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                            KeyCode::Char('y') | KeyCode::Char('Y') => {
                                 if let Err(e) = state.reset_all() {
                                     state.set_flash(format!("[Reset error: {e}]"));
                                 }
                                 state.confirming_reset = false;
                                 last_refresh = Instant::now();
                             }
-                            KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
+                            KeyCode::Char('n')
+                            | KeyCode::Char('N')
+                            | KeyCode::Enter
+                            | KeyCode::Esc => {
                                 state.confirming_reset = false;
                                 state.set_flash("[Reset cancelled]");
                             }

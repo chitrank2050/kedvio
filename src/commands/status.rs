@@ -69,7 +69,7 @@ pub struct StatusReport {
 ///
 /// Returns [`KedvioError`] if catalog loading fails.
 pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
-    run_with_adapters(paths, json, &McpClientAdapters::new(paths))
+    run_with_adapters(paths, json, &McpClientAdapters::new(paths)?)
 }
 
 /// Executes `kedvio status` against the given client adapters.

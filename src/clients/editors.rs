@@ -191,6 +191,12 @@ impl EditorAdapter {
                 return Ok(());
             }
             let after = document.edit(self.section(), id, replacement.as_ref())?;
+            if after.len() > 1024 * 1024 {
+                return Err(KedvioError::Other(format!(
+                    "{} would grow past 1 MB, the most Kedvio can read back",
+                    self.path().display()
+                )));
+            }
             // Compare the original document before writing; verify again afterward.
             if self.read()?.0 != before {
                 continue;

@@ -41,6 +41,13 @@ fn atomic_write_before_rename(
         .unwrap_or_else(|| std::path::Path::new("."));
     std::fs::create_dir_all(parent)?;
     let permissions = match std::fs::metadata(&destination) {
+        // Replacing the file would get around the protection.
+        Ok(metadata) if metadata.permissions().readonly() => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is read-only", destination.display()),
+            ));
+        }
         Ok(metadata) => Some(metadata.permissions()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),

@@ -258,43 +258,6 @@ pub fn apply_repairs(
             continue;
         }
 
-        if action.component == "cache_alignment" {
-            let backups = crate::state::backup::BackupManager::new(paths.backups.clone());
-            match action.tool_id.as_str() {
-                "claude" | "claude_desktop" | "opencode" => {
-                    if let Some(adapter) = adapters.iter().find(|a| a.id() == action.tool_id) {
-                        let config_path = adapter.managed_files().into_iter().next();
-                        if let Some(path) = config_path {
-                            if let Ok(Some((val, indent))) = crate::config::json::read_json(&path) {
-                                backups.backup(&path)?;
-                                if crate::config::json::write_json(&path, &val, indent, None)
-                                    .is_ok()
-                                {
-                                    fixed_count += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-                "codex" => {
-                    if let Some(adapter) = adapters.iter().find(|a| a.id() == "codex") {
-                        let config_path = adapter.managed_files().into_iter().next();
-                        if let Some(path) = config_path {
-                            if let Ok(Some(mut doc)) = crate::config::toml::read_toml(&path) {
-                                backups.backup(&path)?;
-                                crate::config::toml::canonicalize_toml_mcp_servers(&mut doc);
-                                if crate::config::toml::write_toml(&path, &doc, None).is_ok() {
-                                    fixed_count += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-            continue;
-        }
-
         match action.component.as_str() {
             "current_symlink" => {
                 let tool_dir = paths.tools.join(&action.tool_id);

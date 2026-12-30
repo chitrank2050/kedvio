@@ -158,12 +158,18 @@ impl ArtifactStore {
         let log_path = self.log_path(&id);
         let meta_path = self.meta_path(&id);
 
-        write_atomic_private(&log_path, content_bytes)?;
-
         let meta_json = serde_json::to_vec_pretty(&meta).map_err(|e| {
             KedvioError::Other(format!("failed to serialize artifact metadata: {e}"))
         })?;
-        write_atomic_private(&meta_path, &meta_json)?;
+        let saved_before = log_path.exists();
+        write_atomic_private(&log_path, content_bytes)?;
+        if let Err(error) = write_atomic_private(&meta_path, &meta_json) {
+            // The list shows only outputs with metadata, so this one would be kept unseen.
+            if !saved_before {
+                let _ = fs::remove_file(&log_path);
+            }
+            return Err(error);
+        }
         let _ = self.prune_if_due();
 
         Ok(meta)
@@ -342,13 +348,15 @@ impl ArtifactStore {
 
         if let Some(max_age_dur) = max_age {
             entries_with_times.retain(|(id, modified, size)| {
-                if let Ok(age) = now.duration_since(*modified) {
-                    if age > max_age_dur {
-                        to_remove.push((id.clone(), *modified, *size));
-                        return false;
-                    }
+                // Zero means everything, whatever date a wrong clock gave it.
+                let old = max_age_dur.is_zero()
+                    || now
+                        .duration_since(*modified)
+                        .is_ok_and(|age| age > max_age_dur);
+                if old {
+                    to_remove.push((id.clone(), *modified, *size));
                 }
-                true
+                !old
             });
         }
 
@@ -371,6 +379,13 @@ impl ArtifactStore {
                 to_remove.push((id, modified, size));
             }
         }
+
+        // What a killed save left: `<id>.tmp.<process>` or `<id>.meta.tmp.<process>`.
+        crate::config::remove_abandoned(&self.dir, |name| {
+            let (id, rest) = name.split_once('.')?;
+            let writer = rest.strip_prefix("meta.").unwrap_or(rest);
+            is_id(id).then(|| writer.strip_prefix("tmp."))?
+        });
 
         let mut result = PruneResult::default();
         for (id, scanned, size) in to_remove.into_iter().take(most) {
@@ -579,17 +594,62 @@ fn write_atomic_private(path: &Path, content: &[u8]) -> Result<(), KedvioError> 
         options.mode(0o600);
     }
     let mut file = options.open(&tmp_path)?;
-    file.write_all(content)?;
-    file.sync_data()?;
-    drop(file);
-    fs::rename(&tmp_path, path)?;
-    Ok(())
+    let result = file
+        .write_all(content)
+        .and_then(|()| file.sync_data())
+        .and_then(|()| fs::rename(&tmp_path, path));
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    Ok(result?)
 }
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::expect_used)]
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn pruning_everything_takes_future_dates_and_abandoned_files() {
+        let temp = TempDir::new().expect("tempdir");
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        let id = store.store("output", None, None).expect("store").id;
+        let set = |path: &Path, at: SystemTime| {
+            let file = OpenOptions::new().write(true).open(path);
+            file.and_then(|file| file.set_modified(at)).expect("date");
+        };
+        let day = Duration::from_secs(24 * 60 * 60);
+        set(&store.log_path(&id), SystemTime::now() + day);
+
+        // No process has these ids: they are above the highest one macOS gives out.
+        let left = [format!("{id}.tmp.999999"), format!("{id}.meta.tmp.999999")];
+        let kept = ["notes.tmp.999999".to_string(), format!("{id}.tmp.mine")];
+        for name in left.iter().chain(&kept) {
+            let path = store.dir.join(name);
+            fs::write(&path, "x").expect("write");
+            set(&path, SystemTime::now() - 2 * day);
+        }
+
+        let removed = store.prune(Some(Duration::ZERO), None).expect("prune");
+        assert_eq!(removed.removed_count, 1);
+        for name in left {
+            assert!(!store.dir.join(&name).exists(), "{name}");
+        }
+        for name in kept {
+            assert!(store.dir.join(&name).exists(), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_original_without_its_details_is_not_kept() {
+        let temp = TempDir::new().expect("tempdir");
+        let store = ArtifactStore::new(temp.path().join("artifacts"));
+        let id = sha256_bytes(b"output");
+        fs::create_dir_all(store.meta_path(&id)).expect("a folder in the way");
+        assert!(store.store("output", None, None).is_err());
+        assert!(!store.log_path(&id).exists());
+    }
 
     #[test]
     fn test_store_and_load_by_full_id_and_prefix() -> Result<(), Box<dyn std::error::Error>> {

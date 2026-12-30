@@ -95,8 +95,13 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
                 entries.push(desired.clone());
             }
         }
+        if !install && settings["hooks"] == json!({}) {
+            settings.as_object_mut().map(|all| all.remove("hooks"));
+        }
         json::write_json(&file.path, &settings, indent, Some(&file.backup))?;
-        if json::read_json(&file.path)?.map(|(value, _)| value) != Some(settings) {
+        if !install && settings == json!({}) && !file.path.is_symlink() {
+            std::fs::remove_file(&file.path)?;
+        } else if json::read_json(&file.path)?.map(|(value, _)| value) != Some(settings) {
             continue;
         }
         if install {

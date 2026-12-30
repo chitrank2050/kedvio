@@ -131,11 +131,12 @@ pub struct McpClientAdapters {
 
 impl McpClientAdapters {
     /// Creates adapters from the default user home directory.
-    pub fn new(paths: &KedvioPaths) -> Self {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
-        Self::with_home(home, paths)
+    ///
+    /// # Errors
+    ///
+    /// Fails when the home directory is unknown.
+    pub fn new(paths: &KedvioPaths) -> Result<Self, KedvioError> {
+        Ok(Self::with_home(crate::core::paths::home()?, paths))
     }
 
     /// Creates adapters with an explicit home directory.
@@ -188,7 +189,7 @@ impl McpClientAdapters {
 ///
 /// Returns [`KedvioError`] if catalog loading or client configuration modifications fail.
 pub fn run(paths: &KedvioPaths, action: McpAction) -> Result<(), KedvioError> {
-    let adapters = McpClientAdapters::new(paths);
+    let adapters = McpClientAdapters::new(paths)?;
     run_with_adapters(paths, action, &adapters)
 }
 
@@ -399,6 +400,21 @@ pub fn mcp_state(
     }
 }
 
+/// Whether OpenCode has a server under this name that Kedvio didn't add, which only the user
+/// switches. Says so.
+fn left_to_user(
+    adapters: &McpClientAdapters,
+    tool_id: &str,
+    name: &str,
+) -> Result<bool, KedvioError> {
+    let theirs = adapters.opencode.load_receipt(tool_id).is_none()
+        && adapters.opencode.is_mcp_enabled(tool_id)?.is_some();
+    if theirs {
+        println!("  • Kedvio didn't add {name} to OpenCode, so it was left as it is");
+    }
+    Ok(theirs)
+}
+
 fn enable_mcp_server(
     paths: &KedvioPaths,
     adapters: &McpClientAdapters,
@@ -437,6 +453,7 @@ fn enable_mcp_server(
 
     for client_id in &clients_to_update {
         match client_id.as_str() {
+            "opencode" if left_to_user(adapters, tool_id, &tool_entry.name)? => {}
             "opencode" => {
                 if let Some(false) = adapters.opencode.is_mcp_enabled(tool_id)? {
                     adapters.opencode.sync_mcp_guidance(tool_id)?;
@@ -544,6 +561,7 @@ fn disable_mcp_server(
     let mut retained = Vec::new();
     for client_id in &clients_to_update {
         match client_id.as_str() {
+            "opencode" if left_to_user(adapters, tool_id, &tool_entry.name)? => {}
             "opencode" => {
                 if let Some(true) = adapters.opencode.is_mcp_enabled(tool_id)? {
                     adapters.opencode.set_mcp_enabled(tool_id, false)?;

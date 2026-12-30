@@ -175,6 +175,11 @@ fn parse(tokens: &[Token], mut prefix: Vec<String>, depth: usize) -> Option<Vec<
                 return None;
             }
             let inner = &tokens[i + 1..tokens.len() - 1];
+            // Every member copies the path so far.
+            let members = inner.iter().filter(|token| token.text == ",").count() + 1;
+            if members * prefix.iter().map(String::len).sum::<usize>() > 1024 * 1024 {
+                return None;
+            }
             let mut level: usize = 0;
             let mut start = 0;
             let mut bindings = Vec::new();

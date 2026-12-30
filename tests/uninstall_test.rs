@@ -616,7 +616,6 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         format!("transcripts-claude/snapshot-{id}.tmp"),
         "credentials/context7.env".into(),
         "credentials/.tmpa1B2c3".into(),
-        "bin/kedvio".into(),
         format!("bin/engine-{id}"),
         format!("bin/release-engine-{id}"),
         "metrics.jsonl".into(),
@@ -654,6 +653,8 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         "artifacts/vase.log",
         "credentials/other",
         "bin/script",
+        // Only `--purge` removes the program itself.
+        "bin/kedvio",
     ];
     for file in own.iter().map(String::as_str).chain(mine) {
         let path = root.join(file);
@@ -780,11 +781,7 @@ fn uninstall_reports_tool_hooks_it_could_not_remove_and_can_retry() {
 
         fs::write(&settings, installed).unwrap();
         uninstall().unwrap();
-        let left = fs::read_to_string(&settings).unwrap();
-        assert!(
-            !left.contains("rtk") && !left.contains("markitdown"),
-            "{left}"
-        );
+        assert!(!settings.exists(), "it held only Kedvio's hooks");
         assert!(!paths.root.exists());
     }
 }

@@ -3,17 +3,26 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::detection::detect_opencode;
 use super::{Capability, ClientAdapter, DetectedClient, HookSpec, PluginAddon};
 use crate::catalog::schema::McpEntry;
-use crate::config::json;
+use crate::config::json::document::Document;
 use crate::core::error::KedvioError;
 
 /// Default JavaScript source code for the OpenCode output optimizer plugin.
 pub const OPENCODE_OPTIMIZER_PLUGIN_JS: &str = r#"// Kedvio OpenCode Output Optimizer Plugin
 // Automatically compacts uniform JSON arrays into TOON tabular format and folds repeated lines.
+
+function bytes(text) {
+  return Buffer.byteLength(text, "utf8");
+}
+
+function isJson(text) {
+  if (!/^\s*[[{]/.test(text)) return false;
+  try { JSON.parse(text); return true; } catch (_) { return false; }
+}
 
 function tryToonEncode(text) {
   if (typeof text !== "string" || text.length < 30 || text.length > 256 * 1024) return null;
@@ -73,7 +82,7 @@ function foldRepeatedLines(text) {
 
 function optimizeOutput(text, toolName) {
   // About the Claude Code hook's limit: larger output is passed on, never copied to disk.
-  if (!text || typeof text !== "string" || text.length > 256 * 1024) return text;
+  if (!text || typeof text !== "string" || bytes(text) > 256 * 1024) return text;
   const toon = tryToonEncode(text);
   let candidate = null;
   let isToon = false;
@@ -84,7 +93,8 @@ function optimizeOutput(text, toolName) {
     candidate = toon.formatted;
     isToon = true;
     recordCount = toon.count;
-  } else {
+  } else if (!isJson(text)) {
+    // A note between its lines would make a JSON document unreadable.
     const folded = foldRepeatedLines(text);
     if (folded.text.length < text.length && folded.count > 0) {
       candidate = folded.text;
@@ -110,8 +120,8 @@ function optimizeOutput(text, toolName) {
     fs.writeFileSync(logPath, text, { mode: 0o600 });
     const meta = {
       id: id,
-      byte_count: text.length,
-      line_count: text.split("\n").length,
+      byte_count: bytes(text),
+      line_count: text.split("\n").length - (text.endsWith("\n") ? 1 : 0),
       created_at: new Date().toISOString(),
       client: "opencode",
       command: toolName || undefined
@@ -130,7 +140,7 @@ function optimizeOutput(text, toolName) {
       } catch (_) {}
     }
     const shortId = id.slice(0, 12);
-    const savedBytes = text.length - candidate.length;
+    const savedBytes = bytes(text) - bytes(candidate);
     const savedKb = (savedBytes / 1024).toFixed(1);
     const breadcrumb = isToon
       ? `\n\n[Kedvio: TOON-compacted ${recordCount} records (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}' or inspect ${logPath}]`
@@ -153,8 +163,8 @@ function optimizeOutput(text, toolName) {
             "--tool", toolName || "opencode",
             "--client", "opencode",
             "--category", category,
-            "--input-bytes", String(text.length),
-            "--output-bytes", String(candidate.length),
+            "--input-bytes", String(bytes(text)),
+            "--output-bytes", String(bytes(candidate)),
           ],
           {
             detached: true,
@@ -191,17 +201,6 @@ export const KedvioOutputOptimizer = async () => {
 export default KedvioOutputOptimizer;
 "#;
 
-/// Return a mutable reference to the object inside `value`, replacing it with an
-/// empty object if the current value is not an object.
-fn ensure_object(value: &mut Value) -> &mut Map<String, Value> {
-    if !value.is_object() {
-        *value = Value::Object(Map::new());
-    }
-    value
-        .as_object_mut()
-        .unwrap_or_else(|| unreachable!("just made it an object"))
-}
-
 /// Adapter for the OpenCode AI coding client.
 #[derive(Debug, Clone)]
 pub struct OpenCodeAdapter {
@@ -233,12 +232,36 @@ impl OpenCodeAdapter {
         self.receipts_dir.join(format!("opencode_{name}.json"))
     }
 
-    fn read_config(&self) -> Result<(Value, usize), KedvioError> {
+    /// OpenCode allows comments and trailing commas in its settings.
+    fn read_config(&self) -> Result<(Value, Document), KedvioError> {
         let path = self.config_path();
-        match json::read_json(&path)? {
-            Some((value, indent)) => Ok((value, indent)),
-            None => Ok((json!({}), 2)),
+        let document = Document::read(&path)
+            .map_err(|error| match error {
+                KedvioError::InvalidConfig(reason) => {
+                    KedvioError::InvalidConfig(format!("{}: {reason}", path.display()))
+                }
+                other => other,
+            })?
+            .1;
+        Ok((document.value()?, document))
+    }
+
+    /// Changes or removes one server. Everything else in the file stays as the user wrote it.
+    fn edit_server(&self, server_id: &str, value: Option<&Value>) -> Result<(), KedvioError> {
+        let path = self.config_path();
+        let (_, document) = self.read_config()?;
+        let mut text = document.edit("mcp", server_id, value)?;
+        if value.is_none() {
+            text = document.without_empty("mcp")?;
         }
+        if path.exists() {
+            let backup = self.backup_path(server_id);
+            if let Some(parent) = backup.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::copy(&path, backup)?;
+        }
+        Ok(crate::config::atomic_write(&path, text.as_bytes())?)
     }
 
     /// Loads the stored MCP receipt for a given server ID if present.
@@ -285,23 +308,13 @@ impl OpenCodeAdapter {
 
     /// Sets the `enabled` boolean on an existing MCP entry in `opencode.json`.
     pub fn set_mcp_enabled(&self, server_id: &str, enabled: bool) -> Result<bool, KedvioError> {
-        let (mut config, indent) = self.read_config()?;
-        let Some(obj) = config.as_object_mut() else {
+        let (config, _) = self.read_config()?;
+        let mut server = config["mcp"][server_id].clone();
+        let Some(settings) = server.as_object_mut() else {
             return Ok(false);
         };
-        let Some(servers) = obj.get_mut("mcp").and_then(|v| v.as_object_mut()) else {
-            return Ok(false);
-        };
-        let Some(entry_val) = servers.get_mut(server_id).and_then(|v| v.as_object_mut()) else {
-            return Ok(false);
-        };
-        entry_val.insert("enabled".into(), Value::Bool(enabled));
-        json::write_json(
-            &self.config_path(),
-            &config,
-            indent,
-            Some(&self.backup_path(server_id)),
-        )?;
+        settings.insert("enabled".into(), Value::Bool(enabled));
+        self.edit_server(server_id, Some(&server))?;
         Ok(true)
     }
 
@@ -424,17 +437,6 @@ impl OpenCodeAdapter {
     }
 
     fn write_once(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
-        let (mut config, indent) = self.read_config()?;
-
-        if !config.is_object() {
-            config = json!({});
-        }
-        let obj = ensure_object(&mut config);
-        let servers_map = obj
-            .entry("mcp")
-            .or_insert_with(|| Value::Object(Map::new()));
-        ensure_object(servers_map);
-
         let live = self.read_mcp_entry(server_id)?;
         let skip = match self.load_receipt(server_id) {
             Some(r) => live.is_some() && live.as_ref() != Some(&r),
@@ -445,24 +447,21 @@ impl OpenCodeAdapter {
             return Ok(());
         }
 
-        let mut entry_value = Self::serialize_opencode_entry(entry);
-        // Authentication and repair must not enable a user-disabled server.
-        if servers_map
-            .get(server_id)
-            .and_then(|v| v.get("enabled"))
-            .and_then(Value::as_bool)
-            == Some(false)
-        {
-            entry_value["enabled"] = Value::Bool(false);
+        // Settings the user added stay, and a server they switched off stays off.
+        let (config, _) = self.read_config()?;
+        let mut server = config["mcp"][server_id]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let enabled = server.get("enabled") != Some(&Value::Bool(false));
+        for key in ["args", "env", "environment"] {
+            server.remove(key);
         }
-        ensure_object(servers_map).insert(server_id.to_string(), entry_value);
-
-        json::write_json(
-            &self.config_path(),
-            &config,
-            indent,
-            Some(&self.backup_path(server_id)),
-        )?;
+        if let Value::Object(ours) = Self::serialize_opencode_entry(entry) {
+            server.extend(ours);
+        }
+        server.insert("enabled".into(), Value::Bool(enabled));
+        self.edit_server(server_id, Some(&Value::Object(server)))?;
 
         let verify = self.read_mcp_entry(server_id)?;
         if verify.as_ref() != Some(entry) {
@@ -476,23 +475,7 @@ impl OpenCodeAdapter {
     }
 
     fn do_remove(&self, server_id: &str) -> Result<(), KedvioError> {
-        let (mut config, indent) = self.read_config()?;
-        if !config.is_object() {
-            return Ok(());
-        }
-        let obj = ensure_object(&mut config);
-        if let Some(servers) = obj.get_mut("mcp").and_then(|v| v.as_object_mut()) {
-            servers.remove(server_id);
-            if servers.is_empty() {
-                obj.remove("mcp");
-            }
-        }
-        json::write_json(
-            &self.config_path(),
-            &config,
-            indent,
-            Some(&self.backup_path(server_id)),
-        )
+        self.edit_server(server_id, None)
     }
 }
 
@@ -674,7 +657,11 @@ impl ClientAdapter for OpenCodeAdapter {
         match std::fs::read(&plugin_file) {
             // An edited plugin belongs to the user.
             Ok(source) if source != ours.as_bytes() => return Ok(()),
-            Ok(_) => std::fs::remove_file(&plugin_file)?,
+            Ok(_) => {
+                std::fs::remove_file(&plugin_file)?;
+                // Only an empty folder goes.
+                let _ = std::fs::remove_dir(self.plugins_dir());
+            }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }

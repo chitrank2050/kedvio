@@ -56,7 +56,9 @@ impl Document {
                 if bytes.len() > 1024 * 1024 {
                     return Err(invalid());
                 }
-                String::from_utf8(bytes).map_err(|_| invalid())?
+                String::from_utf8(bytes).map_err(|_| KedvioError::NonUtf8 {
+                    path: path.to_path_buf(),
+                })?
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => "{}\n".into(),
             Err(e) => return Err(e.into()),
@@ -102,6 +104,24 @@ impl Document {
             .and_then(|o| o.get(name))
             .and_then(|p| p.value())
             .and_then(|v| v.to_serde_value()))
+    }
+    /// The whole document as a value, without its comments.
+    pub fn value(&self) -> Result<Value, KedvioError> {
+        self.0
+            .value()
+            .and_then(|root| root.to_serde_value())
+            .ok_or_else(invalid)
+    }
+    /// Removes `section` when it holds nothing, and returns the text.
+    pub fn without_empty(&self, section: &str) -> Result<String, KedvioError> {
+        let root = self.0.object_value().ok_or_else(invalid)?;
+        let empty = root
+            .object_value(section)
+            .is_some_and(|servers| servers.properties().is_empty());
+        if let Some(property) = root.get(section).filter(|_| empty) {
+            property.remove();
+        }
+        Ok(self.0.to_string())
     }
     /// Updates or removes exactly one server property, preserving other syntax.
     pub fn edit(

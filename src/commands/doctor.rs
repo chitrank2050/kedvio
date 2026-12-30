@@ -1,7 +1,5 @@
 //! Doctor command: diagnoses environment health, runtime availability, symlinks, and client drift.
 
-use std::path::PathBuf;
-
 use crate::clients::shell::ShellManager;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use crate::core::error::KedvioError;
@@ -16,9 +14,7 @@ use crate::health::drift::DriftKind;
 ///
 /// Returns [`KedvioError`] if client or catalog inspection fails.
 pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::core::paths::home()?;
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());
@@ -28,7 +24,7 @@ pub fn run(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
     let mut report = diagnose(paths, &adapters, &shell_manager)?;
     report.issues.extend(crate::commands::mcp::scoped::drift(
-        &crate::commands::mcp::McpClientAdapters::new(paths),
+        &crate::commands::mcp::McpClientAdapters::new(paths)?,
     ));
     print(&report, json)
 }

@@ -31,7 +31,7 @@ Set `KEDVIO_ROOT` to a full path to use another folder. A relative path is refus
 
 ## Recording
 
-For each event: the time, the agent, the tool or category, the size before and after, and whether it failed. For MCP calls, also the duration when the agent reports it. Kedvio keeps at most 3,000 MCP calls, and drops the oldest first.
+For each event: the time, the agent, the tool or category, the size before and after, and whether it failed. For MCP calls, also the duration when the agent reports it. Reports cover the last 3,000 MCP calls. The file can hold up to 1,000 more before Kedvio drops the oldest.
 
 It never keeps prompts, replies, source code, file paths, arguments, MCP responses or keys.
 

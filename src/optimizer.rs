@@ -101,6 +101,12 @@ pub fn run_claude_hook<R: Read, W: Write>(
         let count = toon.record_count;
         (toon.formatted, true, count)
     } else {
+        // A note between its lines would make a JSON document unreadable.
+        if stdout.trim_start().starts_with(['[', '{'])
+            && serde_json::from_str::<serde::de::IgnoredAny>(stdout).is_ok()
+        {
+            return;
+        }
         let folded = fold_repeated_lines(stdout);
         if folded.len() >= stdout.len() {
             return;

@@ -11,6 +11,18 @@ use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
+    // `kedvio … | head` closes the pipe early, which is no reason to crash.
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        let text = panic.payload().downcast_ref::<String>();
+        if text.is_some_and(|text| {
+            text.starts_with("failed printing to stdout") && text.contains("Broken pipe")
+        }) {
+            std::process::exit(0);
+        }
+        report(panic);
+    }));
+
     let cli = Cli::parse();
 
     #[cfg(unix)]

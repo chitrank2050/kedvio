@@ -375,7 +375,20 @@ impl ClaudeCodeAdapter {
             return Ok(());
         }
 
-        let entry_value = serde_json::to_value(entry)?;
+        let mut entry_value = serde_json::to_value(entry)?;
+        // Switching a server off removes it; the copy made then has what the user had added.
+        if !live_exists && self.is_mcp_disabled(server_id)? {
+            let before = json::read_json(&self.backup_path(server_id)).ok().flatten();
+            let before = before.map(|(config, _)| config["mcpServers"][server_id].clone());
+            if let (Some(Value::Object(before)), Some(ours)) = (before, entry_value.as_object_mut())
+            {
+                for (key, value) in before {
+                    if !["args", "base_args", "command", "env", "env_var"].contains(&key.as_str()) {
+                        ours.insert(key, value);
+                    }
+                }
+            }
+        }
         ensure_object(servers_map).insert(server_id.to_string(), entry_value);
 
         json::write_json(

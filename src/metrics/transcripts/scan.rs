@@ -347,8 +347,12 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
     // The day a version was last in use is the newest day its records were written, never past
     // today; a record without a time counts as written today.
     let today = time::OffsetDateTime::now_utc().date();
-    let written =
-        |at: Option<time::OffsetDateTime>| at.map_or(today, |t| t.date().min(today)).to_string();
+    let written = |at: Option<time::OffsetDateTime>| {
+        at.map_or(today, |t| {
+            t.to_offset(time::UtcOffset::UTC).date().min(today)
+        })
+        .to_string()
+    };
     for path in visit {
         let id = source_id(s, path)?;
         if s.sources.get(&id).is_some_and(|c| c.uncertain) {

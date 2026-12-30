@@ -165,59 +165,11 @@ pub fn write_json(
     Ok(())
 }
 
-/// Checks if the keys of a given JSON section in raw text are ordered alphabetically.
-pub fn is_json_section_cache_aligned(raw_text: &str, section_name: &str, keys: &[String]) -> bool {
-    if keys.len() <= 1 {
-        return true;
-    }
-    let Some(section_idx) = raw_text.find(&format!("\"{section_name}\"")) else {
-        return true;
-    };
-    let text_after_section = &raw_text[section_idx..];
-
-    let mut key_positions = Vec::new();
-    for key in keys {
-        let pattern = format!("\"{key}\"");
-        if let Some(pos) = text_after_section.find(&pattern) {
-            key_positions.push((key.as_str(), pos));
-        }
-    }
-
-    if key_positions.len() <= 1 {
-        return true;
-    }
-
-    key_positions.sort_by_key(|(_, pos)| *pos);
-    for window in key_positions.windows(2) {
-        if window[0].0 > window[1].0 {
-            return false;
-        }
-    }
-    true
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::expect_used, clippy::unwrap_used)]
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn test_is_json_section_cache_aligned() {
-        let sorted = r#"{"mcpServers": {"alpha": {}, "zebra": {}}}"#;
-        assert!(is_json_section_cache_aligned(
-            sorted,
-            "mcpServers",
-            &["alpha".into(), "zebra".into()]
-        ));
-
-        let unsorted = r#"{"mcpServers": {"zebra": {}, "alpha": {}}}"#;
-        assert!(!is_json_section_cache_aligned(
-            unsorted,
-            "mcpServers",
-            &["alpha".into(), "zebra".into()]
-        ));
-    }
 
     #[test]
     fn test_detect_indent() {

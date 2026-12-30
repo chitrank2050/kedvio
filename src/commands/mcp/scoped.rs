@@ -111,7 +111,10 @@ pub(super) fn disconnect(adapters: &McpClientAdapters, client: &str) -> Result<(
 /// Removes every scoped entry this Kedvio wrote, before its records are deleted. Entries the user
 /// changed stay and are named. Returns the clients that could not be cleaned, with the reason.
 pub(crate) fn disconnect_owned(paths: &KedvioPaths) -> Vec<(&'static str, KedvioError)> {
-    let adapters = McpClientAdapters::new(paths);
+    let adapters = match McpClientAdapters::new(paths) {
+        Ok(adapters) => adapters,
+        Err(error) => return vec![("Kedvio", error)],
+    };
     let mut errors = Vec::new();
     for client in CLIENTS {
         let Ok(adapter) = adapter(&adapters, client) else {

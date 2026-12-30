@@ -175,7 +175,7 @@ pub enum Command {
         #[arg(long, default_value = "3.0")]
         cost_per_million: f64,
         /// Continuously watch live savings in the interactive terminal dashboard.
-        #[arg(long, short)]
+        #[arg(long, short, conflicts_with_all = ["json", "source", "client", "tool", "category", "since", "until"])]
         watch: bool,
     },
     /// Manage opt-in local metrics recording and stored events.

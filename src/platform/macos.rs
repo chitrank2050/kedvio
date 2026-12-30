@@ -22,8 +22,9 @@ pub fn clear_quarantine(path: &Path) -> Result<(), crate::core::error::KedvioErr
         .status()
     {
         Ok(status) if status.success() => Ok(()),
+        // Files that never had the attribute fail too.
         Ok(_) => {
-            tracing::warn!("quarantine clear failed for {}", path.display());
+            tracing::debug!("quarantine clear failed for {}", path.display());
             Ok(())
         }
         Err(e) => {

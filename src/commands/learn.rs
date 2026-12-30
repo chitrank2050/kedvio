@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::clients::instructions::{
-    insert_or_update_managed_instructions, read_managed_instructions,
+    insert_or_update_managed_instructions, read_all_managed_instructions,
 };
 use crate::config::atomic_write;
 use crate::core::error::KedvioError;
@@ -543,7 +543,14 @@ pub fn run(
     }
 
     // 7. Update instructions file
-    let existing_managed = read_managed_instructions(&existing_content);
+    // The question can wait for hours, and the user may edit the file meanwhile.
+    if read_instructions(&target_path)? != existing_content {
+        return Err(KedvioError::Other(format!(
+            "'{}' changed while the question was open, so nothing was written. Run this again",
+            target_path.display()
+        )));
+    }
+    let existing_managed = read_all_managed_instructions(&existing_content);
     let updated_managed_body = format_rules_block(existing_managed.as_deref(), &new_rules);
     let final_content =
         insert_or_update_managed_instructions(&existing_content, &updated_managed_body);

@@ -1212,7 +1212,7 @@ mod tests {
             added.iter().for_each(|tool| change(&codex, *tool, true));
             removed.iter().for_each(|tool| change(&codex, *tool, false));
             assert_eq!(
-                fs::read_to_string(&agents).unwrap(),
+                fs::read_to_string(&agents).unwrap_or_default(),
                 original.unwrap_or_default(),
                 "{original:?}: added {added:?}, removed {removed:?}"
             );

@@ -227,7 +227,7 @@ fn collect_filtered(
                 Some("git_metadata")
             } else if kind.is_symlink() {
                 Some("symlink")
-            } else if Some(path.as_path()) == output {
+            } else if output.is_some_and(|output| is_output(&path, output)) {
                 Some("output_destination")
             } else if !kind.is_file() && !kind.is_dir() {
                 Some("unsupported_entry")
@@ -408,6 +408,20 @@ pub(crate) fn is_binary_extension(path: &Path) -> bool {
                     | "wav"
             )
         })
+}
+
+/// Whether `path` is the file being written. Most Macs treat `Bundle.xml` and `bundle.xml` as one.
+fn is_output(path: &Path, output: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if path == output {
+        return true;
+    }
+    let same_name = matches!((path.file_name(), output.file_name()), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
+    same_name
+        && matches!(
+            (fs::symlink_metadata(path), fs::symlink_metadata(output)),
+            (Ok(a), Ok(b)) if a.ino() == b.ino() && a.dev() == b.dev()
+        )
 }
 
 #[cfg(test)]

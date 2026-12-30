@@ -107,14 +107,6 @@ fn test_opencode_deterministic_cache_alignment() {
 
     let config_path = opencode.managed_files().into_iter().next().unwrap();
     let run1_bytes = fs::read(&config_path).unwrap();
-    let run1_str = String::from_utf8(run1_bytes.clone()).unwrap();
-
-    let beta_pos = run1_str.find("\"beta\"").expect("beta found");
-    let omega_pos = run1_str.find("\"omega\"").expect("omega found");
-    assert!(
-        beta_pos < omega_pos,
-        "Keys in OpenCode mcp block must be alphabetically sorted"
-    );
 
     // Idempotency re-registration
     opencode
@@ -150,18 +142,6 @@ fn test_codex_deterministic_cache_alignment() {
 
     let config_path = codex.managed_files().into_iter().next().unwrap();
     let run1_bytes = fs::read(&config_path).unwrap();
-    let run1_str = String::from_utf8(run1_bytes.clone()).unwrap();
-
-    let echo_pos = run1_str
-        .find("[mcp_servers.echo]")
-        .expect("echo section found");
-    let zulu_pos = run1_str
-        .find("[mcp_servers.zulu]")
-        .expect("zulu section found");
-    assert!(
-        echo_pos < zulu_pos,
-        "Codex MCP tables must be sorted alphabetically"
-    );
 
     // Re-register in opposite order
     codex

@@ -30,7 +30,7 @@ kedvio savings --client claude --since 2026-12-01T00:00:00Z
 - `--include-rtk-commands`: List the commands RTK handled, by name only. Those it leaves out of its totals because they were very large are marked.
 - `--cost-per-million <USD>`: Price per million input tokens. Default 3.
 - `--cache`: Show prompt-cache use from [transcripts](../../agents/transcripts.md#see-the-results) instead. `--cache-root` refreshes the counts first, and `--cache-pricing` uses your own prices.
-- `--watch`, `-w`: Open the dashboard.
+- `--watch`, `-w`: Open the dashboard. It can't be combined with `--json` or the filters.
 - `--json`: Print JSON. `ledger_skipped_lines` appears if damaged records were left out.
 
 ## dashboard

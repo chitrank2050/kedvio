@@ -107,6 +107,13 @@ impl CodexAdapter {
             return Ok(());
         }
 
+        // Switching a server off removes it; the copy made then has what the user had added.
+        if live.is_none() && self.is_mcp_disabled(server_id)? {
+            let before = toml::read_toml(&self.backup_path(server_id)).ok().flatten();
+            if let Some(before) = before {
+                toml::copy_server(&before, &mut doc, server_id);
+            }
+        }
         toml::set_mcp_entry(&mut doc, server_id, entry);
 
         toml::write_toml(

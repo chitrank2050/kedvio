@@ -1,7 +1,5 @@
 //! Repair command: automatically fixes drifted components, missing symlinks, and deleted configs.
 
-use std::path::PathBuf;
-
 use crate::clients::shell::ShellManager;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, OpenCodeAdapter};
 use crate::core::error::KedvioError;
@@ -22,9 +20,7 @@ pub fn run(
     dry_run: bool,
     tool: Option<&str>,
 ) -> Result<(), KedvioError> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
+    let home = crate::core::paths::home()?;
 
     let claude = ClaudeCodeAdapter::new(home.clone(), paths.receipts.clone());
     let codex = CodexAdapter::new(home.clone(), paths.receipts.clone());

@@ -214,10 +214,7 @@ fn legacy_hook_receipt_defaults_to_pretooluse() {
     };
 
     adapter.remove_hook(&hook).expect("remove legacy hook");
-    let settings: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(settings_path).expect("settings"))
-            .expect("settings JSON");
-    assert!(settings["hooks"].get("PreToolUse").is_none());
+    assert!(!settings_path.exists(), "it held only that hook");
 }
 
 /// A post-tool hook is registered in its own Claude lifecycle event and removed by receipt.
@@ -247,9 +244,7 @@ fn post_tool_hook_install_and_remove_are_scoped_to_event() {
     assert!(settings["hooks"].get("PreToolUse").is_none());
 
     adapter.remove_hook(&hook).expect("remove post tool hook");
-    let settings: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&path).expect("settings")).expect("json");
-    assert!(settings["hooks"].get("PostToolUse").is_none());
+    assert!(!path.exists(), "it held only that hook");
 }
 
 /// Hook removal strips the hook entry from settings.json.
