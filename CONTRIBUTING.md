@@ -30,11 +30,11 @@ python3 -m unittest discover -s scripts/format -p 'test_*.py'
 sh scripts/format/content.sh --check
 ```
 
-[Local development](docs/development/local-cargo.md) explains how to run or install a build from your checkout.
+[Local development](docs/development/local-cargo.md) explains how to run or install a build from your checkout. The [acceptance tests](docs/development/acceptance.md), the rules for the [MCP server](docs/development/mcp-server.md), [transcripts](docs/development/transcripts.md) and [JSON interface](docs/development/management-interface.md), and the [release steps](docs/release/maintainer-runbook.md) are in `docs/` too.
 
 ## Documentation
 
-User documentation lives in `docs/content`. [docs/README.md](docs/README.md) explains the layout, the writing rules and how to preview the site. If you change a command, change its page in the same pull request.
+User documentation lives in `docs/content`. [Working on the documentation](docs/development/writing-docs.md) has the writing rules and how to preview the site. If you change a command, change its page in the same pull request.
 
 ## Formatting
 
