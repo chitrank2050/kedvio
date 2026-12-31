@@ -20,18 +20,20 @@ fn digest(value: &str) -> String {
     hex::encode(Sha256::digest(value.as_bytes()))
 }
 fn skill_path(home: &Path, client: &str) -> PathBuf {
-    home.join(match client {
+    let relative = match client {
         "claude" => ".claude/skills/context7-mcp/SKILL.md",
         "opencode" => ".config/opencode/skills/context7-mcp/SKILL.md",
         _ => ".agents/skills/context7-mcp/SKILL.md",
-    })
+    };
+    super::folders::path(home, relative)
 }
 fn instructions_path(home: &Path, client: &str) -> PathBuf {
-    home.join(match client {
+    let relative = match client {
         "claude" => ".claude/CLAUDE.md",
         "opencode" => ".config/opencode/AGENTS.md",
         _ => ".codex/AGENTS.md",
-    })
+    };
+    super::folders::path(home, relative)
 }
 fn receipt_path(receipts: &Path, client: &str) -> PathBuf {
     receipts.join(format!("{client}_context7_guidance.json"))

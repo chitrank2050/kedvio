@@ -596,6 +596,7 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
     let time = "1790000000000000000";
     let own = [
         "tools/rtk/current".to_string(),
+        "tools/serena/versions/1.7.3/a".into(),
         "runtimes/node/bin".into(),
         "cache/markitdown/a.md".into(),
         "staging/download/x".into(),
@@ -659,6 +660,11 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         "artifacts/.gitkeep",
         "state.txt",
         "tools/hammer.txt",
+        "tools/rtk/my-notes/a.txt",
+        "metrics.corrupt.personal",
+        "artifacts.tmp.notes",
+        ".kedvio-write-notes",
+        "receipts/.kedvio-write-1-2/a.txt",
         "cache/mine",
         "staging/mine",
         "receipts/hotel.pdf",
@@ -692,8 +698,15 @@ fn uninstall_keeps_files_kedvio_did_not_create() {
         fs::write(path, content).unwrap();
     }
 
+    // A folder that leads to someone else's files.
+    let elsewhere = temp.path().join("elsewhere/hooks/mine.sh");
+    fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+    fs::write(&elsewhere, "x").unwrap();
+    std::os::unix::fs::symlink(temp.path().join("elsewhere"), root.join("tools/context7")).unwrap();
+
     let (success, text) = uninstall_with_root(&temp, temp.path(), root.to_str().unwrap());
 
+    assert!(elsewhere.exists(), "{text}");
     assert!(success, "{text}");
     assert!(text.contains("were kept in"), "{text}");
     let left: Vec<_> = own.iter().filter(|file| root.join(file).exists()).collect();
@@ -859,4 +872,21 @@ fn uninstall_names_edited_hooks_and_the_dry_run_is_honest_about_the_folder() {
     assert!(!text.contains("MarkItDown"), "{text}");
     let left = fs::read_to_string(&settings).unwrap();
     assert!(left.contains("rtk-bash-filter.sh") && !left.contains("markitdown"));
+}
+
+#[cfg(unix)]
+#[test]
+fn uninstall_keeps_what_a_linked_tools_folder_leads_to() {
+    let temp = TempDir::new().unwrap();
+    let paths = KedvioPaths::from_root(temp.path().join("state"));
+    paths.ensure_dirs().unwrap();
+    let theirs = temp.path().join("shared/rtk/versions/9.9.9/rtk");
+    fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+    fs::write(&theirs, "x").unwrap();
+    let finder = temp.path().join("shared/.DS_Store");
+    fs::write(&finder, "x").unwrap();
+    fs::remove_dir(&paths.tools).unwrap();
+    std::os::unix::fs::symlink(temp.path().join("shared"), &paths.tools).unwrap();
+    let (success, text) = uninstall_with_root(&temp, temp.path(), paths.root.to_str().unwrap());
+    assert!(success && theirs.exists() && finder.exists(), "{text}");
 }

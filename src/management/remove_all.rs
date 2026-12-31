@@ -116,7 +116,7 @@ pub(super) fn effects(
             }
             ManagementRequest::DisableOptimizer { client } => {
                 for (root, path) in super::plan::targets(*client) {
-                    effects.push(Effect { path: if root { paths.root.join(path) } else { home.join(path) }, change: "Remove only the selected receipt-verified optimizer mechanism; preserve independent collection choices and other clients".into(), network: false });
+                    effects.push(Effect { path: super::read::location(paths, home, root, &path), change: "Remove only the selected receipt-verified optimizer mechanism; preserve independent collection choices and other clients".into(), network: false });
                 }
             }
             _ => return Err(Error::InvalidPlan),

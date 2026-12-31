@@ -550,23 +550,40 @@ fn best_effort_record_preserves_state_when_primary_is_unwritable() {
 }
 
 #[test]
-fn recording_after_partial_jsonl_preserves_the_committed_file() {
+fn recording_after_a_damaged_end_keeps_the_history_and_a_copy() {
     let temp = TempDir::new().unwrap();
     let path = temp.path().join("metrics.jsonl");
     let lock = path.with_extension("lock");
     MetricsLedger::record(&path, &lock, event("2026-09-22T00:00:00Z")).unwrap();
     let committed = std::fs::read(&path).unwrap();
+    // Complete in every way but its time.
+    let bad_time = String::from_utf8(committed.clone()).unwrap();
+    let bad_time = bad_time
+        .lines()
+        .last()
+        .unwrap()
+        .replace("2026-09-22", "yesterday")
+        + "\n";
+    let bad_time = bad_time.into_bytes();
     for tail in [
         b"{\"timestamp\":".as_slice(),
         b"{}\n",
         b"{\"timestamp\":\"1\"}\n",
+        &bad_time,
     ] {
         let mut original = committed.clone();
         original.extend_from_slice(tail);
         std::fs::write(&path, &original).unwrap();
-        assert!(MetricsLedger::record(&path, &lock, event("2026-09-23T00:00:00Z")).is_err());
-        assert_eq!(std::fs::read(&path).unwrap(), original);
-        assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
+        MetricsLedger::record(&path, &lock, event("2026-09-23T00:00:00Z")).unwrap();
+        let ledger = MetricsLedger::load(&path).unwrap();
+        assert_eq!((ledger.events.len(), ledger.skipped_lines), (2, 0));
+        let copy = std::fs::read_dir(temp.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().contains(".corrupt."))
+            .unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), original);
+        std::fs::remove_file(copy).unwrap();
     }
 }
 

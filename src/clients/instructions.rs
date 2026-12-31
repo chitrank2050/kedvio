@@ -370,10 +370,9 @@ pub(super) fn edit_tool_file(
     remove: bool,
 ) -> Result<(), crate::core::error::KedvioError> {
     let backup = path.with_extension("md.kedvio-backup");
-    let resolved = super::context7_guidance::resolved(path);
     let named = path;
-    // Adding guidance through a link stays refused; removing it edits the linked file.
-    let path = if remove { &resolved } else { path };
+    // What a link leads to is edited, and the link stays.
+    let path = &super::context7_guidance::resolved(path);
     let previous = super::context7_guidance::read(path)?;
     let existing = previous.as_deref().unwrap_or_default();
     let blocks = find_managed_blocks(existing).ok_or_else(|| {

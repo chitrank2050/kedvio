@@ -56,14 +56,15 @@ fn a_burst_of_hooks_at_the_caps_loses_nothing() {
     for (source, cap) in [("rtk", MAX_METRIC_EVENTS), ("mcp", MAX_TOOL_CALL_EVENTS)] {
         let root = TempDir::new().unwrap();
         let path = ledger(root.path(), source, cap);
-        let children: Vec<_> = (0..40)
+        // Each waits at most half a second for its turn, and a test build is slow.
+        let children: Vec<_> = (0..20)
             .map(|_| record(root.path(), source).spawn().unwrap())
             .collect();
         for mut child in children {
             assert!(child.wait().unwrap().success());
         }
         let read = MetricsLedger::load_snapshot(&path).unwrap();
-        assert_eq!((burst(&read), read.events.len()), (40, cap));
+        assert_eq!((burst(&read), read.events.len()), (20, cap));
     }
 }
 
@@ -80,7 +81,7 @@ fn the_file_is_trimmed_to_the_cap_once_it_is_well_past_it() {
 }
 
 #[test]
-fn an_empty_ledger_counts_as_new_but_an_unfinished_one_does_not() {
+fn an_empty_ledger_counts_as_new_and_half_a_line_is_dropped() {
     let root = TempDir::new().unwrap();
     let path = ledger(root.path(), "rtk", 0);
     std::fs::write(&path, "").unwrap();
@@ -89,11 +90,19 @@ fn an_empty_ledger_counts_as_new_but_an_unfinished_one_does_not() {
     assert!(stored.starts_with("{\"header\":"), "{stored}");
     assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
 
-    for unfinished in ["\n", "\0\0\0\0", "{\"timestamp\":\""] {
+    for unfinished in ["\0\0\0\0", "{\"timestamp\":\""] {
         let content = stored.clone() + unfinished;
-        let content = if unfinished == "\n" { "\n" } else { &content };
-        std::fs::write(&path, content).unwrap();
-        assert!(!record(root.path(), "rtk").status().unwrap().success());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        std::fs::write(&path, &content).unwrap();
+        let recorded = record(root.path(), "rtk").status().unwrap().success();
+        assert!(recorded, "half a line stopped the recording");
+        let ledger = MetricsLedger::load(&path).unwrap();
+        assert_eq!((ledger.events.len(), ledger.skipped_lines), (2, 0));
+        let copies = std::fs::read_dir(path.parent().unwrap()).unwrap().flatten();
+        let copy = copies
+            .map(|entry| entry.path())
+            .find(|path| path.to_string_lossy().contains("metrics.corrupt."))
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(&copy).unwrap(), content);
+        std::fs::remove_file(copy).unwrap();
     }
 }

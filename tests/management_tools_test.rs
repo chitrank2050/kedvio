@@ -248,8 +248,8 @@ fn malformed_or_linked_configuration_is_unavailable_without_reading_it() {
     std::os::unix::fs::symlink(&secret, home.join(".claude.json")).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
         .env("HOME", &home)
-        .env("CODEX_HOME", home.join(".codex"))
-        .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+        .env_remove("CODEX_HOME")
+        .env_remove("CLAUDE_CONFIG_DIR")
         .env("KEDVIO_ROOT", temp.path().join("state"))
         .args(["manage", "query", "--kind", "tools", "--json"])
         .output()

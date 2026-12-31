@@ -8,6 +8,65 @@ pub(super) fn bounded(base: &Path, relative: &Path) -> io::Result<Option<Vec<u8>
     bounded_with_limit(base, relative, 2 * 1024 * 1024)
 }
 
+/// Reads a file under `home`, or where the agent's folder was moved. A link counts when it leads
+/// to a file in one of those folders, as in a dotfiles repository.
+pub(super) fn in_home(home: &Path, relative: &Path) -> io::Result<Option<Vec<u8>>> {
+    use crate::clients::folders;
+    if relative.is_absolute() {
+        return Err(io::Error::other("invalid relative inspection path"));
+    }
+    let path = folders::path(home, relative);
+    let target = match path.canonicalize() {
+        Ok(target) => target,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            // A missing file is fine, a link that leads nowhere isn't.
+            let linked = path
+                .ancestors()
+                .find(|part| part.symlink_metadata().is_ok())
+                .is_some_and(|part| part.metadata().is_err());
+            return if linked { Err(error) } else { Ok(None) };
+        }
+        Err(error) => return Err(error),
+    };
+    for root in folders::roots(home) {
+        let Ok(root) = root.canonicalize() else {
+            continue;
+        };
+        if let Ok(inside) = target.strip_prefix(&root) {
+            return bounded(&root, inside);
+        }
+    }
+    Err(io::Error::other("linked inspection path"))
+}
+
+/// Reads a file of Kedvio's own when `root` is set, and of the user's home otherwise.
+pub(super) fn either(
+    paths: &crate::core::paths::KedvioPaths,
+    home: &Path,
+    root: bool,
+    relative: &Path,
+) -> io::Result<Option<Vec<u8>>> {
+    if root {
+        bounded(&paths.root, relative)
+    } else {
+        in_home(home, relative)
+    }
+}
+
+/// The full path of what [`either`] reads.
+pub(super) fn location(
+    paths: &crate::core::paths::KedvioPaths,
+    home: &Path,
+    root: bool,
+    relative: &Path,
+) -> std::path::PathBuf {
+    if root {
+        paths.root.join(relative)
+    } else {
+        crate::clients::folders::path(home, relative)
+    }
+}
+
 pub(super) fn bounded_with_limit(
     base: &Path,
     relative: &Path,

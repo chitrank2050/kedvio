@@ -483,7 +483,7 @@ fi
         if !has_other_versions {
             let _ = fs::remove_file(self.current_symlink());
             let _ = fs::remove_dir_all(self.hooks_dir());
-            let _ = fs::remove_dir_all(self.tool_dir());
+            let _ = super::remove_tool_dir(&self.tool_dir());
         }
 
         info!(

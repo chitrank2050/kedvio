@@ -47,7 +47,7 @@ impl EditorAdapter {
         }
     }
     fn path(&self) -> PathBuf {
-        self.home.join(match self.kind {
+        let relative = match self.kind {
             EditorKind::ClaudeDesktop => {
                 "Library/Application Support/Claude/claude_desktop_config.json"
             }
@@ -62,7 +62,8 @@ impl EditorAdapter {
             EditorKind::VsCode => "Library/Application Support/Code/User/mcp.json",
             #[cfg(not(target_os = "macos"))]
             EditorKind::VsCode => ".config/Code/User/mcp.json",
-        })
+        };
+        super::folders::path(&self.home, relative)
     }
     fn section(&self) -> &str {
         match self.kind {
@@ -179,7 +180,11 @@ impl EditorAdapter {
     }
     fn change(&self, id: &str, replacement: Option<Value>) -> Result<(), KedvioError> {
         let receipt = self.receipt(id)?;
-        let _lock = StateLock::acquire(&self.receipts.join(format!("{}_editor.lock", self.id())))?;
+        let lock = self.receipts.join(format!("{}_editor.lock", self.id()));
+        if let Some(root) = self.receipts.parent() {
+            super::folders::remember(&crate::core::paths::KedvioPaths::from_root(root.into()))?;
+        }
+        let _lock = StateLock::acquire(&lock)?;
         for _ in 0..2 {
             let (before, mut document) = self.read()?;
             let live = document.get(self.section(), id)?;

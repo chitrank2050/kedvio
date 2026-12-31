@@ -108,6 +108,11 @@ impl Receipt {
             .collect()
     }
 
+    /// Removes every version's receipt of `tool`, readable or not.
+    pub(crate) fn remove_all(receipts_dir: &Path, tool: &str) -> std::io::Result<()> {
+        Self::files(receipts_dir, tool).try_for_each(std::fs::remove_file)
+    }
+
     /// Whether this receipt records a change to `client`.
     pub(crate) fn has_client(&self, client: &str) -> bool {
         self.clients

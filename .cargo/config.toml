@@ -1,6 +1,7 @@
 # Tests can start the real `claude` and `codex`. Point both at an empty folder, so a test can
-# never change a developer's own setup. Values already set in the environment win.
+# never change a developer's own setup. Values already set in the environment win. These two aren't
+# full paths, which Kedvio ignores: a test's own home decides where it writes.
 [env]
-CLAUDE_CONFIG_DIR = { value = "target/test-clients/claude", relative = true }
-CODEX_HOME = { value = "target/test-clients/codex", relative = true }
+CLAUDE_CONFIG_DIR = { value = "target/test-clients/claude", relative = false }
+CODEX_HOME = { value = "target/test-clients/codex", relative = false }
 CBM_RUNTIME_DIR = { value = "target/test-clients/codebase-memory", relative = true }

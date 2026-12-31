@@ -318,7 +318,7 @@ pub(super) fn effects(
         let adapter = super::setup::adapter(paths, home, *client)?;
         if intent.tool == "context7" && intent.action != Action::Rollback {
             if let Some(skill) = super::setup::context7_skill(*client) {
-                effects.push(Effect { path: home.join(skill), change: "Reconcile or remove only the receipt-owned Context7 skill; preserve custom guidance".into(), network: false });
+                effects.push(Effect { path: crate::clients::folders::path(home, skill), change: "Reconcile or remove only the receipt-owned Context7 skill; preserve custom guidance".into(), network: false });
             }
         }
 

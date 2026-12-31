@@ -388,9 +388,7 @@ impl CodebaseMemoryIntegration {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
             }
-            if self.tool_dir().exists() {
-                fs::remove_dir_all(self.tool_dir())?;
-            }
+            super::remove_tool_dir(&self.tool_dir())?;
         }
 
         // NOTE: The persistent cache at self.cache_dir() is explicitly preserved

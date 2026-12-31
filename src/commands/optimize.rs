@@ -166,7 +166,7 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                     crate::clients::display_names(&[crate::clients::normalize_client_id(&client)])
                 );
             } else {
-                let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+                let _lock = crate::clients::folders::lock(paths)?;
                 disable(paths)?;
                 println!("Output optimization is off for every agent.");
             }
@@ -242,11 +242,12 @@ fn disable(paths: &KedvioPaths) -> Result<(), KedvioError> {
     let home = base_dirs.home_dir();
     // An agent that holds nothing of ours counts as off, however its files are set up. These
     // reads follow symlinks, so guidance or a hook in a linked settings file is still found.
-    let holds = |path: &str, ours: &str| match std::fs::read(home.join(path)) {
-        Ok(text) => Ok(String::from_utf8_lossy(&text).contains(ours)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(KedvioError::Io(error)),
-    };
+    let holds =
+        |path: &str, ours: &str| match std::fs::read(crate::clients::folders::path(home, path)) {
+            Ok(text) => Ok(String::from_utf8_lossy(&text).contains(ours)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(KedvioError::Io(error)),
+        };
     let claude = || {
         if optimizer_receipt_path(paths).exists()
             || holds(".claude/settings.json", "optimize-hook")?

@@ -71,9 +71,9 @@ fn files(
         .managed_files()
         .into_iter()
         .map(|path| {
-            path.strip_prefix(home)
-                .map(|path| (false, path.into()))
-                .map_err(|_| Error::UnsafePath)
+            crate::clients::folders::relative(home, &path)
+                .map(|relative| (false, relative))
+                .ok_or(Error::UnsafePath)
         })
         .collect::<Result<Vec<_>, _>>()?;
     files.extend([".zshenv", ".zprofile", ".zshrc"].map(|path| (false, PathBuf::from(path))));
@@ -205,7 +205,8 @@ pub(super) fn preflight_plan(
                 }
             }
         } else {
-            let bytes = super::read::bounded(base, &path).map_err(|_| Error::UnsafePath)?;
+            let bytes =
+                super::read::either(paths, home, root, &path).map_err(|_| Error::UnsafePath)?;
             total += bytes.as_ref().map_or(0, Vec::len);
             if total > 4 * 1024 * 1024 {
                 return Err(Error::UnsafePath);
@@ -232,7 +233,7 @@ pub(super) fn effects(
         .any(|id| id == "codebase-memory");
     let network = !plan.runtime_steps.is_empty() || !plan.tool_steps.is_empty();
     let native_plugin = plan.tool_steps.iter().any(|step| step.name == "Ponytail");
-    let mut effects=files(paths,home,client)?.into_iter().map(|(root,path)|Effect{path:if root{paths.root.join(path)}else{home.join(path)},change:"Preserve user content while configuring the selected client's catalog integrations, owned receipts and fenced tool PATH entries".into(),network:false}).collect::<Vec<_>>();
+    let mut effects=files(paths,home,client)?.into_iter().map(|(root,path)|Effect{path:super::read::location(paths, home, root, &path),change:"Preserve user content while configuring the selected client's catalog integrations, owned receipts and fenced tool PATH entries".into(),network:false}).collect::<Vec<_>>();
     if codebase_memory {
         effects.push(Effect {
             path: paths.cache.join("codebase-memory"),
@@ -243,7 +244,7 @@ pub(super) fn effects(
     if native_plugin {
         let executable = client_executable.ok_or(Error::Prerequisite)?;
         effects.push(Effect { path: executable.into(), change: "Invoke this reviewed client CLI for native marketplace/plugin registration. Verify the approved v1.0.0 source commit before plugin installation; the client owns its plugin-store changes, which can partially complete.".into(), network: true });
-        effects.push(Effect { path: home.join(if client == ManagedClient::Claude { ".claude/plugins" } else { ".codex/plugins" }), change: "Delegate native plugin-store management to the selected client's plugin commands; unrelated plugins remain client-owned".into(), network: true });
+        effects.push(Effect { path: crate::clients::folders::path(home, if client == ManagedClient::Claude { ".claude/plugins" } else { ".codex/plugins" }), change: "Delegate native plugin-store management to the selected client's plugin commands; unrelated plugins remain client-owned".into(), network: true });
     }
     for directory in [
         &paths.runtimes,
@@ -315,21 +316,22 @@ pub(super) fn backup(
         {
             continue;
         }
-        let base = if entry.root { &paths.root } else { home };
-        if manifest.iter().any(|value| {
-            value.get("path").and_then(|path| path.as_str()) == base.join(&entry.path).to_str()
-        }) {
+        let source = super::read::location(paths, home, entry.root, &entry.path);
+        if manifest
+            .iter()
+            .any(|value| value.get("path").and_then(|path| path.as_str()) == source.to_str())
+        {
             continue;
         }
         if manifest.len() >= 1024 {
             return Err(Error::Storage);
         }
-        if let Some(bytes) =
-            super::read::bounded(base, &entry.path).map_err(|_| Error::UnsafePath)?
+        if let Some(bytes) = super::read::either(paths, home, entry.root, &entry.path)
+            .map_err(|_| Error::UnsafePath)?
         {
             let name = format!("{id}-{}.backup", manifest.len());
             store.bytes("backups", &name, &bytes)?;
-            manifest.push(serde_json::json!({"path":base.join(&entry.path),"backup":name}));
+            manifest.push(serde_json::json!({"path":source,"backup":name}));
         }
     }
     store.write("backups", id, &manifest)

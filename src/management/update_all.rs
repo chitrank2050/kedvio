@@ -216,7 +216,7 @@ fn mcp_enabled(home: &Path, client: ManagedClient, id: &str) -> Result<bool, Err
         ManagedClient::Opencode => ".config/opencode/opencode.json",
         _ => return Err(Error::Unsupported),
     };
-    let bytes = super::read::bounded(home, Path::new(path))
+    let bytes = super::read::in_home(home, Path::new(path))
         .map_err(|_| Error::UnsafePath)?
         .ok_or(Error::Storage)?;
     if client == ManagedClient::Codex {

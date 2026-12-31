@@ -116,7 +116,7 @@ pub fn inspect(paths: &KedvioPaths, home: &Path) -> Result<Inspection, KedvioErr
 
 fn guidance(home: &Path) -> (ConfigurationStatus, &'static str) {
     use ConfigurationStatus::*;
-    let bytes = match super::read::bounded(home, Path::new(".codex/AGENTS.md")) {
+    let bytes = match super::read::in_home(home, Path::new(".codex/AGENTS.md")) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return (NotConfigured, "No managed guidance found"),
         Err(_) => return (Unavailable, "Guidance could not be safely inspected"),

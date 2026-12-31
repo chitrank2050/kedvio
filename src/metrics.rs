@@ -531,9 +531,11 @@ impl MetricsLedger {
         } else {
             Self::load(path)?
         };
-        validate_append_boundary(path)?;
+        let damaged = !ends_cleanly(path)?;
         current.events.push(event.clone());
-        if trim_events(&mut current.events) {
+        // A power cut can leave half a line. Appending would hide it in the middle, so the file is
+        // written again without it, after a copy.
+        if trim_events(&mut current.events) || damaged {
             current.rewrite(path, path)
         } else if new || is_legacy_envelope(&std::fs::read(path)?) {
             current.save(path)
@@ -645,7 +647,6 @@ impl MetricsLedger {
         let staged_removed = edit_pending(path, Some(&cutoff))?;
         // Loading first moves a ledger in the older format over.
         let mut current = Self::load(path)?;
-        validate_append_boundary(path)?;
         let before = current.events.len();
         current
             .events
@@ -1010,34 +1011,25 @@ fn acquire_metrics_lock(path: &Path) -> io::Result<crate::state::lock::StateLock
     })
 }
 
-// Reads tolerate a final interrupted record for reporting; writes must not turn
-// that tail into interior corruption or silently discard it on replacement.
-fn validate_append_boundary(path: &Path) -> io::Result<()> {
+/// Whether another event can simply be added at the end of the ledger.
+fn ends_cleanly(path: &Path) -> io::Result<bool> {
     let content = match std::fs::read(path) {
         Ok(content) => content,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
         Err(error) => return Err(error),
     };
     if content.is_empty() {
-        return Ok(());
+        return Ok(true);
     }
     if is_legacy_envelope(&content) && serde_json::from_slice::<serde_json::Value>(&content).is_ok()
     {
-        return Ok(());
+        return Ok(true);
     }
     let last = content
         .split(|&byte| byte == b'\n')
         .rfind(|line| !line.trim_ascii().is_empty());
-    if !content.ends_with(b"\n")
-        || last.is_none_or(|line| {
-            !is_header(line) && serde_json::from_slice::<MetricEvent>(line).is_err()
-        })
-    {
-        return Err(invalid_data(
-            "metrics ledger has an unfinished trailing record; run `kedvio repair --tool metrics` before recording",
-        ));
-    }
-    Ok(())
+    Ok(content.ends_with(b"\n")
+        && last.is_some_and(|line| is_header(line) || parse_event(line).is_ok()))
 }
 
 fn validate_event(event: &MetricEvent) -> io::Result<()> {

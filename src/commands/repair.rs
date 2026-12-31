@@ -100,7 +100,7 @@ pub fn run_scoped(
         println!();
     }
 
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
 
     let fixed_count = apply_repairs(paths, &actions, adapters, shell_manager)?;
 

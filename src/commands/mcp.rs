@@ -215,7 +215,7 @@ pub fn run_with_adapters(
         );
     }
     let _lock = if mutates {
-        Some(crate::state::lock::StateLock::acquire(&paths.lock)?)
+        Some(crate::clients::folders::lock(paths)?)
     } else {
         None
     };
@@ -664,7 +664,7 @@ fn configuration_compaction(
     let clients = target
         .map(|c| vec![normalize_client_id(c)])
         .unwrap_or_else(|| vec!["claude".into(), "codex".into(), "opencode".into()]);
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
     for client in clients {
         let adapter: &dyn ClientAdapter = match client.as_str() {
             "claude" => &adapters.claude,

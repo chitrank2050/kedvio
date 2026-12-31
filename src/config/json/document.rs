@@ -160,6 +160,79 @@ impl Document {
         self.text()
     }
 }
+/// `text` changed to hold `value`, keeping its order and layout. `None` if that can't be done.
+pub(crate) fn rewritten(text: &str, value: &Value) -> Option<String> {
+    let root = CstRootNode::parse(text, &ParseOptions::default()).ok()?;
+    settle(&root.value()?, value);
+    let text = root.to_string();
+    (serde_json::from_str::<Value>(&text).ok()? == *value).then_some(text)
+}
+
+/// Brings `node` closer to `value`. The caller checks the result.
+fn settle(node: &CstNode, value: &Value) {
+    let differs = |node: &CstNode, value: &Value| node.to_serde_value().as_ref() != Some(value);
+    if let (Some(object), Value::Object(new)) = (node.as_object(), value) {
+        let mut seen = HashSet::new();
+        // Of a name used twice, programs read the last one, so the others are left as they are.
+        for property in object.properties().into_iter().rev() {
+            let Some(name) = property.decoded_name() else {
+                return;
+            };
+            if !seen.insert(name.clone()) && new.contains_key(&name) {
+                continue;
+            }
+            match (new.get(&name), property.value()) {
+                (None, _) => property.remove(),
+                (Some(value), Some(old)) if differs(&old, value) => {
+                    let nested = (old.as_object().is_some() && value.is_object())
+                        || (old.as_array().is_some() && value.is_array());
+                    if nested {
+                        settle(&old, value);
+                    } else {
+                        property.set_value(input(value));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for (name, value) in new {
+            if object.get(name).is_none() {
+                // A sorted object stays sorted, whichever server was added first: agents that
+                // cache their prompt need the same order every time.
+                let names: Vec<_> = object
+                    .properties()
+                    .iter()
+                    .filter_map(|property| property.decoded_name())
+                    .collect();
+                let place = if names.is_sorted() {
+                    names.partition_point(|other| other < name)
+                } else {
+                    names.len()
+                };
+                object.insert(place, name, input(value));
+            }
+        }
+    } else if let (Some(array), Value::Array(new)) = (node.as_array(), value) {
+        let mut wanted = new.iter().peekable();
+        let old = array.elements();
+        let same_length = old.len() == new.len();
+        for element in old {
+            match wanted.peek() {
+                Some(value) if !differs(&element, value) => {
+                    wanted.next();
+                }
+                Some(value) if same_length && value.is_object() => {
+                    settle(&element, value);
+                    wanted.next();
+                }
+                _ => element.remove(),
+            }
+        }
+        for value in wanted {
+            array.append(input(value));
+        }
+    }
+}
 /// Changes only the properties that differ, so comments beside the others stay.
 fn update(old: &CstObject, new: &serde_json::Map<String, Value>) -> Result<(), KedvioError> {
     for property in old.properties() {
@@ -226,6 +299,56 @@ fn input(value: &Value) -> CstInputValue {
         Value::Object(v) => {
             CstInputValue::Object(v.iter().map(|(k, v)| (k.clone(), input(v))).collect())
         }
+    }
+}
+
+#[cfg(test)]
+mod rewritten_tests {
+    use super::rewritten;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn only_what_changed_is_written_differently() {
+        let text = "{\n  \"z\": 1.10,\n  \"hooks\": {\n    \"Stop\": [\n      {\"b\": 1, \"a\": 2},\n      {\"mine\": true}\n    ]\n  },\n  \"a\": \"x\"\n}\n";
+        let change = |edit: &dyn Fn(&mut Value)| {
+            let mut value: Value = serde_json::from_str(text).unwrap_or_default();
+            edit(&mut value);
+            rewritten(text, &value).unwrap_or_default()
+        };
+        assert_eq!(change(&|_| {}), text);
+        assert_eq!(
+            change(&|value| value["a"] = json!("y")),
+            text.replace("\"x\"", "\"y\"")
+        );
+        let added = change(&|value| {
+            if let Some(stop) = value["hooks"]["Stop"].as_array_mut() {
+                stop.push(json!({"ours": 1}));
+            }
+        });
+        assert!(
+            added.contains("{\"b\": 1, \"a\": 2},\n      {\"mine\": true}"),
+            "{added}"
+        );
+        let removed: Value = serde_json::from_str(&added).unwrap_or_default();
+        assert_eq!(removed["hooks"]["Stop"][2], json!({"ours": 1}));
+        assert_eq!(
+            rewritten(&added, &serde_json::from_str(text).unwrap_or_default()).as_deref(),
+            Some(text)
+        );
+        let twice = "{\"x\": {\"a\": 1}, \"x\": {\"b\": 2}, \"y\": 1}";
+        let mut value: Value = serde_json::from_str(twice).unwrap_or_default();
+        value["y"] = json!(2);
+        assert_eq!(
+            rewritten(twice, &value),
+            Some(twice.replace("\"y\": 1", "\"y\": 2"))
+        );
+        // An entry in the middle goes without moving the others.
+        let gone = change(&|value| {
+            if let Some(stop) = value["hooks"]["Stop"].as_array_mut() {
+                stop.remove(0);
+            }
+        });
+        assert!(gone.contains("[\n      {\"mine\": true}\n    ]"), "{gone}");
     }
 }
 

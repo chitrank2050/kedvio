@@ -6,6 +6,7 @@ pub(crate) mod context7_guidance;
 pub mod detection;
 /// Scoped JSON editor MCP adapters.
 pub mod editors;
+pub(crate) mod folders;
 pub mod instructions;
 mod mcp_disabled;
 mod native_plugin;
@@ -215,22 +216,12 @@ pub(crate) fn reads_folder(variable: &str, folder: &std::path::Path) -> bool {
 
 /// Says that `adapter`'s agent reads another settings folder than the one Kedvio writes to.
 pub(crate) fn unread_folder(adapter: &dyn ClientAdapter) -> Option<String> {
-    let (variable, name) = match adapter.id() {
-        "claude" => ("CLAUDE_CONFIG_DIR", ".claude"),
-        "codex" => ("CODEX_HOME", ".codex"),
-        _ => return None,
-    };
     let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
     let ours = adapter
         .managed_files()
         .iter()
-        .any(|file| file.starts_with(&home));
-    (ours && !reads_folder(variable, &home.join(name))).then(|| {
-        format!(
-            "{variable} points {} to another folder, but Kedvio writes to ~/{name}. What Kedvio sets up there has no effect while {variable} is set",
-            adapter.name()
-        )
-    })
+        .any(|file| folders::roots(&home).any(|root| file.starts_with(root)));
+    ours.then(|| folders::unread(&home, adapter.id(), adapter.name()))?
 }
 
 /// Trait for client-specific behavior (config read/write, detection, capabilities).
