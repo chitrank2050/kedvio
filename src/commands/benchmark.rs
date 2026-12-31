@@ -619,6 +619,16 @@ fn benchmark_ledger() -> Result<(), KedvioError> {
     }
     Ok(())
 }
+fn seed_ledger(path: &Path, event_count: usize) -> Result<(), KedvioError> {
+    let ledger = MetricsLedger {
+        schema_version: METRICS_SCHEMA_VERSION,
+        events: (0..event_count).map(|_| benchmark_event()).collect(),
+        ..MetricsLedger::default()
+    };
+    ledger.save(path)?;
+    Ok(())
+}
+
 fn ledger_samples() -> Result<Vec<LedgerSample>, KedvioError> {
     let workspace = TemporaryWorkspace::create()?;
     let mut results = Vec::new();
@@ -631,19 +641,14 @@ fn ledger_samples() -> Result<Vec<LedgerSample>, KedvioError> {
         for sample in 0..LEDGER_SAMPLES {
             let path = workspace
                 .root
-                .join(format!("metrics-{event_count}-{sample}.json"));
-            let ledger = MetricsLedger {
-                schema_version: METRICS_SCHEMA_VERSION,
-                events: (0..event_count).map(|_| benchmark_event()).collect(),
-                ..MetricsLedger::default()
-            };
-            let serialized = serde_json::to_vec(&ledger)
-                .map_err(|error| KedvioError::Other(error.to_string()))?;
-            ledger_bytes = serialized.len();
-            fs::write(&path, serialized)?;
+                .join(format!("metrics-{event_count}-{sample}.jsonl"));
+            seed_ledger(&path, event_count)?;
+            ledger_bytes = fs::metadata(&path)?.len() as usize;
 
+            let lock = path.with_extension("lock");
+            let event = benchmark_event();
             let started = Instant::now();
-            MetricsLedger::default().append(&path, benchmark_event())?;
+            MetricsLedger::record(&path, &lock, event)?;
             append.push(started.elapsed());
 
             let started = Instant::now();
@@ -784,6 +789,24 @@ mod tests {
 
     #[cfg(unix)]
     use std::os::unix::process::CommandExt;
+
+    #[test]
+    fn ledger_sample_starts_with_a_header_and_one_line_per_event() {
+        let workspace = TemporaryWorkspace::create().unwrap();
+        let path = workspace.root.join("metrics.jsonl");
+        super::seed_ledger(&path, 2).unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(before.lines().count(), 3);
+        super::MetricsLedger::record(
+            &path,
+            &path.with_extension("lock"),
+            super::benchmark_event(),
+        )
+        .unwrap();
+        let after = std::fs::read_to_string(path).unwrap();
+        assert!(after.starts_with(&before));
+        assert_eq!(after.lines().count(), 4);
+    }
 
     #[test]
     fn summary_uses_median_and_nearest_rank_p95() {

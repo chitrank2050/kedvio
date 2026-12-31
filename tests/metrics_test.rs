@@ -217,7 +217,7 @@ fn prune_and_reset_are_idempotent() {
     assert_eq!(MetricsLedger::load(&path).unwrap().events.len(), 1);
     MetricsLedger::reset(&path).unwrap();
     MetricsLedger::reset(&path).unwrap();
-    assert!(!path.exists());
+    assert!(MetricsLedger::load(&path).unwrap().events.is_empty());
 }
 
 #[test]

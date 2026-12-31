@@ -115,6 +115,9 @@ pub struct RtkSummary {
     /// Sandbox databases that were recreated contribute to the totals but not to these days.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) daily: Vec<RtkDay>,
+    /// The daily rows do not cover the full totals.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) daily_incomplete: bool,
 }
 
 /// One local day of RTK savings, as RTK estimates it.
@@ -160,15 +163,23 @@ fn merge_days(mut days: Vec<RtkDay>, extra: Vec<RtkDay>) -> Vec<RtkDay> {
 }
 
 fn is_calendar_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    bytes.len() == 10
-        && bytes.iter().enumerate().all(|(index, byte)| {
-            if index == 4 || index == 7 {
-                *byte == b'-'
-            } else {
-                byte.is_ascii_digit()
-            }
+    if value.len() != 10
+        || !value.bytes().enumerate().all(|(index, byte)| match index {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
         })
+    {
+        return false;
+    }
+    let (Ok(year), Ok(month), Ok(day)) = (
+        value[..4].parse(),
+        value[5..7].parse::<u8>(),
+        value[8..].parse(),
+    ) else {
+        return false;
+    };
+    time::Month::try_from(month)
+        .is_ok_and(|month| time::Date::from_calendar_date(year, month, day).is_ok())
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Deserialize, Serialize)]
@@ -184,6 +195,23 @@ struct RtkGainValues {
 }
 
 pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
+    load_rtk_summary_with_checkpoint(binary, rtk_checkpoint(binary).as_deref())
+}
+
+fn load_rtk_summary_with_checkpoint(binary: &Path, checkpoint: Option<&Path>) -> RtkSummary {
+    let Ok(_lock) = checkpoint
+        .map(|path| {
+            // Held while RTK runs, so another report waits its turn instead of failing.
+            let file = crate::state::lock::StateLock::open(&path.with_extension("lock"))?;
+            crate::state::lock::StateLock::wait_open_file(file, std::time::Duration::from_secs(2))
+        })
+        .transpose()
+    else {
+        return RtkSummary {
+            status: RtkSummaryStatus::Unavailable,
+            ..Default::default()
+        };
+    };
     let Some(output) = run_rtk_gain(binary) else {
         return RtkSummary {
             status: RtkSummaryStatus::Unavailable,
@@ -197,8 +225,8 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
         };
     };
     let mut daily = std::mem::take(&mut gain.daily);
-    if let Some(checkpoint) = rtk_checkpoint(binary) {
-        match retained_sandbox_summary(binary, &checkpoint) {
+    if let Some(checkpoint) = checkpoint {
+        match retained_sandbox_summary(binary, checkpoint) {
             Ok((extra, extra_days)) => {
                 gain.summary.add(&extra);
                 daily = merge_days(daily, extra_days);
@@ -211,6 +239,17 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
             }
         }
     }
+    let daily = merge_days(daily, Vec::new());
+    let mut covered = RtkGainValues::default();
+    for day in &daily {
+        covered.add(&RtkGainValues {
+            total_commands: day.commands,
+            total_input: day.input_tokens,
+            total_output: day.output_tokens,
+            total_saved: day.saved_tokens,
+            ..Default::default()
+        });
+    }
     let estimated_usd_saved =
         Some((gain.summary.total_saved as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
     RtkSummary {
@@ -221,7 +260,11 @@ pub(crate) fn load_rtk_summary(binary: &Path) -> RtkSummary {
         estimated_tokens_saved: Some(gain.summary.total_saved),
         average_savings_percent: Some(gain.summary.avg_savings_pct),
         estimated_usd_saved,
-        daily: merge_days(daily, Vec::new()),
+        daily_incomplete: covered.total_commands != gain.summary.total_commands
+            || covered.total_input != gain.summary.total_input
+            || covered.total_output != gain.summary.total_output
+            || covered.total_saved != gain.summary.total_saved,
+        daily,
     }
 }
 
@@ -251,6 +294,20 @@ impl RtkGainValues {
         self.total_commands.saturating_add(self.oversized_excluded)
     }
 
+    /// What these totals hold on top of `other`.
+    fn beyond(&self, other: &Self) -> Self {
+        Self {
+            total_commands: self.total_commands.saturating_sub(other.total_commands),
+            total_input: self.total_input.saturating_sub(other.total_input),
+            total_output: self.total_output.saturating_sub(other.total_output),
+            total_saved: self.total_saved.saturating_sub(other.total_saved),
+            oversized_excluded: self
+                .oversized_excluded
+                .saturating_sub(other.oversized_excluded),
+            avg_savings_pct: 0.0,
+        }
+    }
+
     fn add(&mut self, other: &Self) {
         self.total_commands = self.total_commands.saturating_add(other.total_commands);
         self.total_input = self.total_input.saturating_add(other.total_input);
@@ -272,17 +329,36 @@ struct SandboxRtkCheckpoint {
     generation: String,
     previous: RtkGainValues,
     current: RtkGainValues,
+    /// Unix time in milliseconds just before `current` was read.
+    #[serde(default)]
+    read_at: Option<i64>,
 }
 
 impl SandboxRtkCheckpoint {
-    fn observe(&mut self, generation: String, summary: RtkGainValues) {
+    /// `oldest` is the time of the database's first command and `now` when reading began, both as
+    /// Unix time in milliseconds.
+    fn observe(
+        &mut self,
+        generation: String,
+        summary: RtkGainValues,
+        oldest: Option<i64>,
+        now: i64,
+    ) {
         // Compare recorded commands: an RTK release that excludes oversized output lowers the
         // totals of the same database, which is not a reset.
-        if self.generation != generation
-            || summary.recorded_commands() < self.current.recorded_commands()
-        {
+        // A copy still holds commands from before the last read; a new database starts after it.
+        let fewer = summary.recorded_commands() < self.current.recorded_commands();
+        let separate = match (oldest, self.read_at) {
+            (Some(oldest), Some(read_at)) if self.generation != generation => oldest > read_at,
+            _ => fewer || self.generation != generation,
+        };
+        if separate {
             self.previous.add(&self.current);
+        } else if fewer {
+            // An older copy was put back: what it lacks was still saved.
+            self.previous.add(&self.current.beyond(&summary));
         }
+        self.read_at = Some(now);
         self.generation = generation;
         self.current = summary;
     }
@@ -316,14 +392,19 @@ fn retained_sandbox_summary(
         return Ok(Default::default());
     }
     let mut days = Vec::new();
-    // A reader and an explicit reset serialize before querying RTK or updating its checkpoint.
-    let _lock = crate::state::lock::StateLock::acquire(&checkpoint.with_extension("lock"))?;
     let mut state: SandboxRtkCheckpoint = match std::fs::read(checkpoint) {
         Ok(data) => serde_json::from_slice(&data)?,
         Err(e) if e.kind() == ErrorKind::NotFound => Default::default(),
         Err(e) => return Err(e),
     };
     if let Some(database) = sandbox_rtk_database(binary) {
+        #[cfg(unix)]
+        if let Some(id) = super::rtk_commands::database_id(&database)
+            && let Some(main) = super::rtk_commands::default_database()
+            && super::rtk_commands::database_id(&main) == Some(id)
+        {
+            return Ok((state.previous, days));
+        }
         let generation_of = || -> std::io::Result<String> {
             let meta = database.metadata()?;
             #[cfg(unix)]
@@ -338,7 +419,9 @@ fn retained_sandbox_summary(
                     .as_nanos()
             ))
         };
+        let now = super::rtk_commands::milliseconds(time::OffsetDateTime::now_utc());
         let generation = generation_of()?;
+        let oldest = super::rtk_commands::oldest_command(&database);
         let output = run_rtk_command(binary, RTK_GAIN_ARGS, Some(&database))
             .ok_or_else(|| Error::other("RTK sandbox summary unavailable"))?;
         if generation != generation_of()? {
@@ -348,7 +431,7 @@ fn retained_sandbox_summary(
         let summary = gain.summary;
         days = gain.daily;
         if generation != state.generation || summary != state.current {
-            state.observe(generation, summary);
+            state.observe(generation, summary, oldest, now);
             crate::config::atomic_write(checkpoint, &serde_json::to_vec(&state)?)?;
         }
     }
@@ -554,6 +637,31 @@ printf '%s' '{"summary":{"total_commands":12,"total_input":1000,"total_output":3
         assert_eq!(summary.daily[1].saved_tokens, 300);
         let serialized = serde_json::to_string(&summary).unwrap();
         assert!(!serialized.contains("private command text"));
+        assert!(!serialized.contains("daily_incomplete"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn checkpoint_lock_precedes_gain_and_missing_days_are_marked() {
+        let directory = tempfile::tempdir().unwrap();
+        let checkpoint = directory.path().join("checkpoint.json");
+        let binary = fake_rtk(
+            directory.path(),
+            r#"touch "$0.called"
+echo '{"summary":{"total_commands":1,"total_input":5,"total_output":2,"total_saved":3,"avg_savings_pct":60}}'"#,
+        );
+        let load = || super::load_rtk_summary_with_checkpoint(&binary, Some(&checkpoint));
+        let lock =
+            crate::state::lock::StateLock::acquire(&checkpoint.with_extension("lock")).unwrap();
+        assert_eq!(load().status, RtkSummaryStatus::Unavailable);
+        assert!(!binary.with_extension("called").exists());
+        drop(lock);
+        let state = super::SandboxRtkCheckpoint::default();
+        std::fs::write(&checkpoint, serde_json::to_vec(&state).unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(load()).unwrap()["daily_incomplete"],
+            true
+        );
     }
 
     #[cfg(unix)]
@@ -857,12 +965,7 @@ impl SavingsReport {
             aggregate_optional_counts(events.iter().map(|event| event.measured_input_tokens));
         let measured_output_tokens =
             aggregate_optional_counts(events.iter().map(|event| event.measured_output_tokens));
-        let estimated_tokens_saved = match (measured_input_tokens, measured_output_tokens) {
-            (Some(in_tok), Some(out_tok)) if in_tok >= out_tok => Some(in_tok - out_tok),
-            _ if input_bytes > output_bytes => Some((input_bytes - output_bytes) / 4),
-            _ if !events.is_empty() && (input_bytes > 0 || output_bytes > 0) => Some(0),
-            _ => None,
-        };
+        let estimated_tokens_saved = estimate_tokens_saved(events.iter().copied());
         let estimated_usd_saved = estimated_tokens_saved
             .map(|tokens| (tokens as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
 
@@ -1078,6 +1181,37 @@ fn is_zero(count: &usize) -> bool {
     *count == 0
 }
 
+/// Estimates the tokens these events saved: measured counts where an event has both, and a quarter
+/// of the net bytes for the rest. RTK events count only when measured.
+pub(crate) fn estimate_tokens_saved<'a>(
+    events: impl IntoIterator<Item = &'a MetricEvent>,
+) -> Option<u64> {
+    let (mut tokens, mut bytes) = (None, (0_u64, 0_u64));
+    for event in events {
+        if let (Some(input), Some(output)) =
+            (event.measured_input_tokens, event.measured_output_tokens)
+        {
+            let (total_in, total_out) = tokens.unwrap_or((0_u64, 0_u64));
+            tokens = Some((
+                total_in.saturating_add(input),
+                total_out.saturating_add(output),
+            ));
+        } else if event.source != "rtk" {
+            bytes.0 = bytes.0.saturating_add(event.input_bytes);
+            bytes.1 = bytes.1.saturating_add(event.output_bytes);
+        }
+    }
+    if tokens.is_none() && bytes == (0, 0) {
+        return None;
+    }
+    let (input, output) = tokens.unwrap_or_default();
+    Some(
+        input
+            .saturating_sub(output)
+            .saturating_add(bytes.0.saturating_sub(bytes.1) / 4),
+    )
+}
+
 fn aggregate_optional_counts(values: impl Iterator<Item = Option<u64>>) -> Option<u64> {
     let mut measured = false;
     let total = values
@@ -1100,12 +1234,41 @@ mod sandbox_checkpoint_tests {
                     total_commands: count,
                     ..Default::default()
                 },
+                None,
+                0,
             );
         }
         let saved = serde_json::to_vec(&checkpoint)?;
         let restored: SandboxRtkCheckpoint = serde_json::from_slice(&saved)?;
         assert_eq!(restored.total().total_commands, 7);
         Ok(())
+    }
+
+    #[test]
+    fn a_copy_continues_history_and_a_new_database_adds_to_it() {
+        let mut state = SandboxRtkCheckpoint::default();
+        let mut seen = |generation: &str, commands, saved, oldest, now| {
+            state.observe(
+                generation.into(),
+                RtkGainValues {
+                    total_commands: commands,
+                    total_saved: saved,
+                    ..Default::default()
+                },
+                Some(oldest),
+                now,
+            );
+            (state.total().total_commands, state.total().total_saved)
+        };
+        assert_eq!(seen("a", 10, 500, 100, 200), (10, 500));
+        // A copy counts once, even when RTK now leaves large output out of its totals.
+        assert_eq!(seen("b", 10, 400, 100, 300), (10, 400));
+        // A new database counts on top, even when it is already the larger one.
+        assert_eq!(seen("c", 15, 800, 310, 400), (25, 1_200));
+        assert_eq!(seen("c", 16, 810, 310, 500), (26, 1_210));
+        // An older copy put back loses nothing.
+        assert_eq!(seen("d", 6, 300, 310, 600), (26, 1_210));
+        assert_eq!(seen("d", 7, 310, 310, 700), (27, 1_220));
     }
 
     #[test]
@@ -1122,7 +1285,7 @@ mod sandbox_checkpoint_tests {
             avg_savings_pct: 31.5,
             oversized_excluded: 1,
         };
-        checkpoint.observe("one".into(), after_upgrade);
+        checkpoint.observe("one".into(), after_upgrade, None, 0);
         assert_eq!(checkpoint.total().total_commands, 10);
         assert_eq!(checkpoint.total().total_saved, 104);
 
@@ -1133,6 +1296,8 @@ mod sandbox_checkpoint_tests {
                 total_commands: 2,
                 ..Default::default()
             },
+            None,
+            0,
         );
         assert_eq!(checkpoint.total().total_commands, 12);
         Ok(())
@@ -1140,6 +1305,9 @@ mod sandbox_checkpoint_tests {
 
     #[test]
     fn days_merge_by_date_drop_malformed_dates_and_keep_the_most_recent() {
+        assert!(is_calendar_date("2024-02-29"));
+        assert!(!is_calendar_date("2026-02-29"));
+        assert!(!is_calendar_date("2026-04-31"));
         let day = |date: &str, saved| RtkDay {
             date: date.into(),
             commands: 1,

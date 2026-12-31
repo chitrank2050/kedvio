@@ -392,7 +392,10 @@ fn decode_snapshot(bytes: &[u8], client: super::Client) -> Result<Option<Snapsho
         }
         if r.spans.is_empty()
             || r.spans.len() > super::MAX_SPANS
-            || (r.accepted == 0 && r.counts != super::Counts::default())
+            || (r.accepted == 0
+                && (r.counts != super::Counts::default()
+                    || r.covered_input != 0
+                    || r.covered_read != 0))
         {
             return Err(Error::State);
         }
@@ -555,5 +558,40 @@ mod tests {
         let paths = KedvioPaths::from_root(temp.path().join("state"));
         let _store = Store::open(&paths).unwrap();
         assert!(matches!(super::super::status(&paths), Err(Error::Busy)));
+    }
+    /// Clients delete old transcripts, so far more files pass through than exist at once.
+    #[test]
+    fn deleted_files_make_room_for_new_ones() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        let root = temp.path().join("invented");
+        std::fs::create_dir(&root).unwrap();
+        let write = |name: &str| {
+            let body = format!(
+                "{{\"type\":\"session_meta\",\"payload\":{{\"cli_version\":\"0.160.0\"}}}}\n{{\"timestamp\":\"2026-01-01T00:00:00Z\",\"type\":\"token_usage_record\",\"payload\":{{\"response_id\":\"{name}\",\"usage\":{{\"input_tokens\":10,\"cached_input_tokens\":0,\"output_tokens\":1}}}}}}\n"
+            );
+            std::fs::write(root.join(format!("{name}.jsonl")), body).unwrap();
+        };
+        let accepted = || super::super::refresh(&paths, &root).map(|report| report.accepted);
+        write("first");
+        super::super::enable(&paths, &root, super::super::History::Existing).unwrap();
+        assert_eq!(accepted().unwrap(), 1);
+
+        let store = Store::open(&paths).unwrap();
+        let mut s = store.load().unwrap().unwrap();
+        let known = serde_json::to_value(s.sources.values().next().unwrap()).unwrap();
+        for i in s.sources.len()..super::super::MAX_SOURCES {
+            let gone = serde_json::from_value(known.clone()).unwrap();
+            s.sources.insert(format!("{i:064x}"), gone);
+        }
+        store.save(&s).unwrap();
+        drop(store);
+
+        std::fs::remove_file(root.join("first.jsonl")).unwrap();
+        write("second");
+        assert_eq!(accepted().unwrap(), 2);
+        // A file that comes back is read again, and its response recognised.
+        write("first");
+        assert_eq!(accepted().unwrap(), 2);
     }
 }

@@ -290,7 +290,9 @@ impl DashboardState {
 
                 // Only Kedvio aggregate events belong in the activity feed.
                 let mut all_events = ledger.events.clone();
-                all_events.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+                all_events.sort_by(|a, b| {
+                    crate::metrics::instant(&b.timestamp).cmp(crate::metrics::instant(&a.timestamp))
+                });
                 if all_events.len() > 50 {
                     all_events.truncate(50);
                 }
@@ -402,43 +404,31 @@ impl DashboardState {
 
 /// Aggregates a list of metric events by tool identifier.
 fn aggregate_tools(events: &[MetricEvent]) -> Vec<DashboardToolMetrics> {
-    let mut map: BTreeMap<String, DashboardToolMetrics> = BTreeMap::new();
-
+    let mut map: BTreeMap<String, Vec<&MetricEvent>> = BTreeMap::new();
     for event in events {
         let name = event.tool.clone().unwrap_or_else(|| event.source.clone());
-
-        let entry = map
-            .entry(name.clone())
-            .or_insert_with(|| DashboardToolMetrics {
-                name,
-                count: 0,
-                input_bytes: 0,
-                output_bytes: 0,
-                tokens_saved: 0,
-                reduction_pct: 0.0,
-                fail_open_count: 0,
-            });
-
-        entry.count += 1;
-        entry.input_bytes = entry.input_bytes.saturating_add(event.input_bytes);
-        entry.output_bytes = entry.output_bytes.saturating_add(event.output_bytes);
-        if event.failed_open {
-            entry.fail_open_count += 1;
-        }
-
-        let event_tokens = match (event.measured_input_tokens, event.measured_output_tokens) {
-            (Some(in_tok), Some(out_tok)) if in_tok >= out_tok => in_tok - out_tok,
-            _ if event.input_bytes > event.output_bytes => {
-                (event.input_bytes - event.output_bytes) / 4
-            }
-            _ => 0,
-        };
-        entry.tokens_saved = entry.tokens_saved.saturating_add(event_tokens);
+        map.entry(name).or_default().push(event);
     }
 
     let mut result: Vec<DashboardToolMetrics> = map
-        .into_values()
-        .map(|mut m| {
+        .into_iter()
+        .map(|(name, events)| {
+            let mut m = DashboardToolMetrics {
+                name,
+                count: events.len(),
+                tokens_saved: crate::commands::savings::estimate_tokens_saved(
+                    events.iter().copied(),
+                )
+                .unwrap_or_default(),
+                ..Default::default()
+            };
+            for event in events {
+                m.input_bytes = m.input_bytes.saturating_add(event.input_bytes);
+                m.output_bytes = m.output_bytes.saturating_add(event.output_bytes);
+                if event.failed_open {
+                    m.fail_open_count += 1;
+                }
+            }
             if m.input_bytes > 0 {
                 let saved = m.input_bytes.saturating_sub(m.output_bytes);
                 m.reduction_pct = (saved as f64 * 100.0) / m.input_bytes as f64;

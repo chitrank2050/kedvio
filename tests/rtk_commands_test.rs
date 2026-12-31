@@ -563,3 +563,68 @@ fn codex_sandbox_commands_follow_the_same_limit() {
     assert_eq!(excluded(Some(7_500), false), 2);
     assert_eq!(excluded(None, true), 0);
 }
+
+#[cfg(unix)]
+#[test]
+fn linked_history_counts_once_and_broken_history_is_partial() {
+    use kedvio::commands::rtk_commands::{RtkDatabase, load};
+    let temp = tempfile::tempdir().unwrap();
+    let databases = ["own.db", "link.db", "broken.db"].map(|name| RtkDatabase {
+        path: temp.path().join(name),
+        codex_sandbox: false,
+    });
+    fixture(&databases[0].path, true);
+    std::fs::hard_link(&databases[0].path, &databases[1].path).unwrap();
+    // One invented record has no readable time.
+    let damaged = load(&databases[..1], None, None, None);
+    assert!(damaged.partial);
+    rusqlite::Connection::open(&databases[0].path)
+        .unwrap()
+        .execute("DELETE FROM commands WHERE timestamp = 'not a time'", [])
+        .unwrap();
+    let single = load(&databases[..1], None, None, None);
+    let linked = load(&databases, None, None, None);
+    assert!(single.total_commands > 0);
+    assert_eq!(damaged.total_commands, single.total_commands);
+    assert_eq!(linked.total_commands, single.total_commands);
+    assert!(!linked.partial);
+    std::fs::write(&databases[2].path, b"broken").unwrap();
+    let report = load(&databases, None, None, None);
+    assert_eq!(report.total_commands, single.total_commands);
+    assert!(report.render_text().contains("Partial history"));
+    assert_eq!(serde_json::to_value(report).unwrap()["partial"], true);
+}
+
+#[test]
+fn only_a_stopped_scan_makes_the_count_a_lower_bound() {
+    use kedvio::commands::rtk_commands::{RtkDatabase, load};
+    let temp = tempfile::tempdir().unwrap();
+    let databases = [RtkDatabase {
+        path: temp.path().join("history.db"),
+        codex_sandbox: false,
+    }];
+    let connection = rusqlite::Connection::open(&databases[0].path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE commands AS
+             WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 5001)
+             SELECT '2026-12-01T00:00:00Z' timestamp, 'git status' rtk_cmd,
+                    2 input_tokens, 1 output_tokens, 1 saved_tokens, NULL exec_time_ms FROM n;",
+        )
+        .unwrap();
+    let report = load(&databases, None, None, None);
+    assert!(report.truncated && !report.scan_truncated);
+    assert!(!report.render_text().contains("at least"));
+    connection
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 40)
+             INSERT INTO commands SELECT commands.* FROM commands CROSS JOIN n;",
+        )
+        .unwrap();
+    let report = load(&databases, None, None, None);
+    assert!(report.render_text().contains("at least 200000"));
+    assert_eq!(
+        serde_json::to_value(report).unwrap()["scan_truncated"],
+        true
+    );
+}
