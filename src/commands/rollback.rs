@@ -141,7 +141,7 @@ pub fn rollback_tool(paths: &KedvioPaths, tool: &str) -> Result<String, KedvioEr
     let mut versions = list_versions(paths, tool)?;
     if versions.len() < 2 {
         return Err(KedvioError::Other(format!(
-            "Cannot roll back tool '{tool}': no previous version directory found (found {} version)",
+            "Cannot roll back '{tool}'. Kedvio needs at least two installed versions and found {}.",
             versions.len()
         )));
     }

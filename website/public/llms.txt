@@ -6,5 +6,5 @@
 - [Install](https://docs.kedvio.chitrankagnihotri.com/getting-started/install): One line for the app, one for the command.
 - [Quickstart](https://docs.kedvio.chitrankagnihotri.com/getting-started/quickstart): Try it on a file, then connect one agent.
 - [What the numbers mean](https://docs.kedvio.chitrankagnihotri.com/concepts/measurements): How sizes and tokens are estimated, and what they leave out.
-- [Command source](https://github.com/chitrank2050/kedvio): Rust, MIT and Apache 2.0.
+- [Command source](https://github.com/chitrank2050/kedvio): Rust, MIT or Apache 2.0.
 - [App source](https://github.com/chitrank2050/kedvio-app): SwiftUI, MIT and Apache 2.0.

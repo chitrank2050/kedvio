@@ -211,8 +211,8 @@ export default function Home() {
               for you. In Terminal, <code>kedvio optimize enable</code> makes the change straight away.
             </p>
             <p>
-              <code>kedvio uninstall</code> removes what Kedvio added, along with its history and saved outputs. If
-              you&rsquo;ve edited one of its entries in an agent&rsquo;s settings, it leaves that one and tells you.{' '}
+              <code>kedvio uninstall</code> removes what Kedvio added, along with its history and saved outputs. It
+              leaves an entry in your agent&rsquo;s settings if its command, arguments or environment were changed.{' '}
               <a href={`${DOCS}/getting-started/undo#remove-everything`}>What stays behind</a>
             </p>
             <p>
@@ -348,7 +348,7 @@ export default function Home() {
               </details>
               <details>
                 <summary>Is it free?</summary>
-                <p>Yes. The app and the command are open source, under the MIT and Apache 2.0 licenses.</p>
+                <p>Yes. The app and the command are open source, under the MIT or the Apache 2.0 license, whichever you prefer.</p>
               </details>
               <a href={`${DOCS}/questions`}>More questions</a>
             </div>

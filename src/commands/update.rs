@@ -153,10 +153,11 @@ pub async fn update_single_tool(
     tool_id: &str,
 ) -> Result<bool, KedvioError> {
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
-    let entry = catalog
-        .tools
-        .get(tool_id)
-        .ok_or_else(|| KedvioError::Other(format!("Tool '{tool_id}' not found in catalog")))?;
+    let entry = catalog.tools.get(tool_id).ok_or_else(|| {
+        KedvioError::Other(format!(
+            "Tool '{tool_id}' is not in the catalogue. Run `kedvio tools` to see available tools."
+        ))
+    })?;
 
     if !needs_update(paths, tool_id, &entry.version)? {
         info!(tool = tool_id, version = %entry.version, "Tool is already at pinned version");
@@ -226,7 +227,7 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
             Ok(Some((curr, latest))) => {
                 println!("A newer version of kedvio is available: v{latest} (current: v{curr})");
                 println!(
-                    "Update command: cargo install --git https://github.com/chitrank2050/kedvio"
+                    "To update Kedvio, run: curl -fsSL https://github.com/chitrank2050/kedvio/raw/main/scripts/install.sh | sh"
                 );
             }
             Ok(None) => {

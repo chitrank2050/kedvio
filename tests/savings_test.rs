@@ -87,7 +87,7 @@ fn text_report_snapshot_covers_table_and_unavailable_measurements() {
     let report = SavingsReport::from_events(&[&measured]);
     assert_eq!(
         report.render_text(),
-        "Kedvio Savings Report\n  Ledger: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Estimated tokens saved: 15\n  List price of those tokens: $0.0000 (@ $3.00/1M tokens; not a measured bill saving)\n  RTK: not requested (add --include-rtk)\n  Failed open: 1\n  Not measured: bytes saved (no validated output comparison), measured input tokens, measured output tokens\n"
+        "Kedvio savings report\n  Metrics file: available\n  Events: 1\n  Recorded input bytes (excluding RTK): 80\n  Recorded output bytes (excluding RTK): 20\n  Savings ratio: 75.0%\n  Estimated tokens saved: 15\n  List price of those tokens: $0.0000 (@ $3.00/1M tokens; not a measured bill saving)\n  RTK: not requested (add --include-rtk)\n  Continued after an error: 1\n  Not measured: bytes saved (no validated output comparison), measured input tokens, measured output tokens\n"
     );
 }
 

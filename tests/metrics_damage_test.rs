@@ -68,7 +68,7 @@ fn savings_reads_around_a_damaged_interior_line_and_counts_it() {
     assert_eq!(value["ledger_status"], "available");
     assert_eq!(value["event_count"], 2);
     assert_eq!(value["ledger_skipped_lines"], 1);
-    assert!(savings(&root, false).contains("Damaged ledger lines skipped: 1"));
+    assert!(savings(&root, false).contains("Damaged metrics lines skipped: 1"));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), damaged());
 
     ledger(&root, format!("{HEADER}{}", line("2026-09-22T00:00:00Z")));

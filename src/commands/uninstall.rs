@@ -113,7 +113,7 @@ pub fn run_with_adapters_and_target(
             println!("  - Remove cache directory: {}", paths.cache.display());
         }
         println!(
-            "  - Remove receipts, backups, and state: {}",
+            "  - Remove installation records, backups and settings: {}",
             paths.receipts.display()
         );
         if !keep_cache {
@@ -548,7 +548,7 @@ fn questions(
     let question = if keep_cache {
         "Uninstall Kedvio and every tool it installed?"
     } else {
-        "Uninstall Kedvio and every tool it installed? This also deletes its history."
+        "Remove Kedvio's tools, settings, usage history, saved outputs and saved Context7 key? To keep the history, saved outputs and key, cancel and run `kedvio uninstall --keep-cache`."
     };
     if ask(question, false)? != Some(true) {
         return Ok(None);

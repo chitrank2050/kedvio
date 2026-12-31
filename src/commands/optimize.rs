@@ -134,9 +134,11 @@ pub fn run(paths: &KedvioPaths, action: crate::cli::OptimizeCommand) -> Result<(
                 enable_claude(paths)?;
                 println!("Experimental Claude Code Bash output optimization enabled.");
                 println!(
-                    "Original stdout is retained in private local artifacts for recovery and may contain sensitive content."
+                    "Kedvio saves the original command output privately on this Mac. It may contain sensitive information."
                 );
-                println!("Old ones are deleted automatically; see `kedvio artifacts limits`.");
+                println!(
+                    "Kedvio deletes old outputs when it saves new ones. See `kedvio artifacts limits`."
+                );
                 println!("Turn it off with `kedvio optimize disable --client claude`.");
             } else if client.eq_ignore_ascii_case("opencode") {
                 enable_opencode(paths)?;
@@ -306,7 +308,7 @@ pub fn enable_with(
     if !hook_registration_matches(paths, adapter, hook) {
         let _ = std::fs::remove_file(&paths.optimizer_enabled);
         return Err(KedvioError::Other(
-            "Claude Code preserved a customized or missing optimizer hook; the optimizer remains disabled and its receipt was retained for inspection".into(),
+            "The Claude Code hook is missing or changed. Output optimisation remains off. Run `kedvio doctor` to check the hook.".into(),
         ));
     }
     if let Err(error) = crate::config::atomic_write(&paths.optimizer_enabled, b"enabled\n") {
@@ -376,7 +378,7 @@ pub fn disable_with(
     let hook_result = adapter.remove_hook(hook);
     let receipt_result = if optimizer_receipt_path(paths).exists() {
         Err(KedvioError::Other(
-            "optimizer marker cleared, but its Claude Code hook could not be confirmed removed; its receipt was retained for manual inspection".into(),
+            "Output optimisation is off. Kedvio kept the installation record because it could not confirm removal of the Claude Code hook. Check Claude Code settings.".into(),
         ))
     } else {
         Ok(())
@@ -399,7 +401,7 @@ pub fn uninstall(paths: &KedvioPaths, adapters: &[&dyn ClientAdapter]) -> Result
         adapter.remove_plugin(&opencode_optimizer_plugin_addon_for(paths)?)?;
         if let Some(file) = opencode_plugin_file(adapter) {
             println!(
-                "OpenCode: the output optimizer plugin was changed after Kedvio added it, so it was kept. It still shortens output and saves the originals in {} until you delete {}.",
+                "OpenCode: the output optimizer plugin was changed after Kedvio added it, so it was kept. It may still shorten output and save the originals in {} until you delete {}.",
                 paths.artifacts.display(),
                 file.display()
             );

@@ -51,7 +51,7 @@ pub fn run_with_writer<W: Write>(
 
     if meta {
         let metadata = store.load_metadata(id)?;
-        writeln!(writer, "Artifact Metadata")?;
+        writeln!(writer, "Saved output details")?;
         writeln!(writer, "  ID:          {}", metadata.id)?;
         writeln!(writer, "  Short ID:    {}", metadata.short_id())?;
         writeln!(writer, "  Bytes:       {}", metadata.byte_count)?;
@@ -141,12 +141,12 @@ pub fn list_artifacts_with_writer<W: Write>(
         return Ok(());
     }
 
-    writeln!(writer, "Stored Artifacts ({})", artifacts.len())?;
+    writeln!(writer, "Saved outputs ({})", artifacts.len())?;
     writeln!(writer)?;
     if artifacts.is_empty() {
         writeln!(
             writer,
-            "  No stored artifacts found in {}",
+            "  No saved outputs found in {}",
             paths.artifacts.display()
         )?;
         return Ok(());
@@ -263,8 +263,12 @@ pub fn prune_artifacts_with_writer<W: Write>(
     let result = store.prune(Some(max_age), Some(max_bytes))?;
     let mb_reclaimed = (result.bytes_reclaimed as f64) / (1024.0 * 1024.0);
 
-    writeln!(writer, "Artifact Pruning Complete")?;
-    writeln!(writer, "  Removed:   {} artifacts", result.removed_count)?;
+    writeln!(writer, "Saved output cleanup complete")?;
+    writeln!(
+        writer,
+        "  Removed:   {} saved outputs",
+        result.removed_count
+    )?;
     writeln!(writer, "  Reclaimed: {:.2} MB", mb_reclaimed)?;
 
     Ok(())

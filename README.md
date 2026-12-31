@@ -20,7 +20,7 @@ An agent may open a whole file to find one function, or read the same line forty
 - **Maps** show which files the rest of a repository depends on most.
 - **Packs** put a folder into one document that fits a size you set.
 - **Shorter output** folds repeated lines, and keeps the original for up to a week in case it's needed.
-- **One setup for every agent** installs six well-known tools, connects them, and can take them out again.
+- **Setup** lets you choose from six tools and configure them for the agents you use. You can remove them later.
 - **Nothing in between.** Your agent still talks straight to its provider. There is no proxy, no account and no telemetry.
 
 ## Quickstart

@@ -24,7 +24,7 @@ Installing Kedvio adds one program to `~/.local/bin`. After that, what changes d
 
 Most commands also create Kedvio's own folder, `~/Library/Application Support/Kedvio`, the first time you run one. If recording is on, `outline` adds a record there with the size of the file and of its outline.
 
-The pages for [Claude Code](../agents/claude-code.md), [Codex](../agents/codex.md) and [OpenCode](../agents/opencode.md) list the exact files. Kedvio copies a settings file before adding or removing its own entries, and leaves your entries and comments alone. If you change something it added, it treats that as yours from then on.
+The pages for [Claude Code](../agents/claude-code.md), [Codex](../agents/codex.md) and [OpenCode](../agents/opencode.md) list the exact files. Kedvio copies a settings file before adding or removing its own entries, and leaves your entries and comments alone. On uninstall, Kedvio leaves an entry if its command, arguments or environment were changed.
 
 There is one exception. `kedvio repair` can sort the MCP servers in a settings file by name, and it makes no copy for that. `kedvio repair --dry-run` shows it first, so save a copy yourself if the order matters to you.
 

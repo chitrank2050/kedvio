@@ -1,6 +1,6 @@
 # Architecture
 
-This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [guides](README.md#what-else-it-does).
+This page is for contributors. It explains how Kedvio is put together and why. For how to use it, see the [guides](README.md#documentation).
 
 ## Principles
 

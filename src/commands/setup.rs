@@ -674,28 +674,36 @@ fn install_receipt_snapshot(
         Err(error) => return Err(error.into()),
     };
     if !metadata.is_file() || metadata.len() > 1_048_576 {
-        return Err(KedvioError::Other("Existing install receipt is unsupported; preserve its ownership evidence before retrying".into()));
+        return Err(KedvioError::Other(format!(
+            "Kedvio can't use the installation record at {}. It must be a regular file no larger than 1 MiB. Back it up before attempting a repair.",
+            path.display()
+        )));
     }
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
         .take(1_048_577)
         .read_to_end(&mut bytes)?;
     if bytes.len() > 1_048_576 {
-        return Err(KedvioError::Other(
-            "Install receipt exceeded the supported limit".into(),
-        ));
+        return Err(KedvioError::Other(format!(
+            "The installation record at {} exceeds 1 MiB. Back it up before attempting a repair.",
+            path.display()
+        )));
     }
     let receipt: Receipt = serde_json::from_slice(&bytes).map_err(|_| {
-        KedvioError::Other(
-            "Install receipt is corrupt; preserve its ownership evidence before retrying".into(),
-        )
+        KedvioError::Other(format!(
+            "Kedvio can't read the installation record at {}. Back it up before attempting a repair. It records which settings Kedvio manages.",
+            path.display()
+        ))
     })?;
     if receipt.schema_version != crate::state::receipt::RECEIPT_SCHEMA_VERSION
         || receipt.tool != tool
         || receipt.version != version
         || receipt.checksum.is_empty()
     {
-        return Err(KedvioError::Other("Install receipt identity is incompatible; preserve its ownership evidence before retrying".into()));
+        return Err(KedvioError::Other(format!(
+            "The installation record at {} is incompatible with {tool} {version}. Back it up before attempting a repair.",
+            path.display()
+        )));
     }
     Ok(Some(InstallReceiptSnapshot { receipt, bytes }))
 }
@@ -711,7 +719,7 @@ fn restore_install_receipt(
             // a claim that its client configuration or filesystem effects were rolled back.
             crate::state::backup::BackupManager::new(paths.backups.join("setup-receipts")).backup(path)?;
         }
-        Ok(_) => return Err(KedvioError::Other("Installer replaced its receipt with an unsupported file; inspect receipt backups before recovery".into())),
+        Ok(_) => return Err(KedvioError::Other("The installer replaced the installation record with an unsupported file. Check the backups before restoring it.".into())),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {},
         Err(error) => return Err(error.into()),
     }
@@ -743,16 +751,16 @@ async fn install_preserving_receipt(
         if install_receipt_snapshot(&path, tool, version)?.map(|current| current.bytes)
             != previous.as_ref().map(|snapshot| snapshot.bytes.clone())
         {
-            return Err(KedvioError::Other("Install receipt changed while preparing its backup; retry before modifying client configuration".into()));
+            return Err(KedvioError::Other("The installation record changed during backup. Retry before changing agent settings.".into()));
         }
     }
     let outcome = async {
         installation.await?;
         let mut installed = install_receipt_snapshot(&path, tool, version)?
-            .ok_or_else(|| KedvioError::Other("Installer completed without a verified install receipt".into()))?.receipt;
+            .ok_or_else(|| KedvioError::Other("The installer finished without a verified installation record.".into()))?.receipt;
         if let Some(previous) = &previous {
             if installed.checksum != previous.receipt.checksum {
-                return Err(KedvioError::Other("Installer receipt source identity changed; prior client ownership was not adopted".into()));
+                return Err(KedvioError::Other("The installation checksum changed. Kedvio did not copy the previous agent settings into the new record.".into()));
             }
             for (id, change) in &previous.receipt.clients {
                 if !installed.clients.keys().any(|selected| crate::clients::matches_client(selected, id)) {
@@ -772,12 +780,12 @@ async fn install_preserving_receipt(
     if let Err(error) = outcome {
         if let Err(recovery) = restore_install_receipt(paths, &path, previous.as_ref()) {
             return Err(KedvioError::Other(format!(
-                "{error}; receipt recovery incomplete: {recovery}; client or filesystem changes may remain; inspect {}",
+                "{error} Could not restore the installation record: {recovery}. Files or agent settings may have changed. Check {}",
                 backups.display()
             )));
         }
         return Err(KedvioError::Other(format!(
-            "{error}; client or filesystem changes may remain; inspect {} for receipt recovery evidence",
+            "{error} Files or agent settings may have changed. Check {} for backup records.",
             backups.display()
         )));
     }
