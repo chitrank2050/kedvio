@@ -686,7 +686,7 @@ main > section.start:only-child {
 
 .start dd button {
   flex: none;
-  min-width: 5rem;
+  min-width: 6.5rem;
   padding-inline: 1rem;
   border-left: 1px solid var(--line);
   border-radius: 0 0.5625rem 0.5625rem 0;
@@ -723,8 +723,7 @@ main > section.start:only-child {
 }
 
 .setup pre {
-  overflow: hidden;
-  mask: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  overflow-x: auto;
   color: var(--read);
 }
 

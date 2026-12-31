@@ -123,8 +123,9 @@ export default function Home() {
               OpenCode, once you turn it on.
             </p>
             <p>
-              Kedvio adds a note saying how to get the full output. It saves that on your Mac, including anything
-              private it printed, for up to 7 days or 50 MB. You can change both.
+              Kedvio usually adds a note saying how to get the full output. It saves that on your Mac, including anything
+              private it printed. As it saves new ones, it clears those older than 7 days or beyond 50 MB. You can
+              change both limits.
             </p>
           </div>
           <figure className="panel">
@@ -150,7 +151,7 @@ export default function Home() {
             <h2>A map of {map.files} files, with the twelve to read first.</h2>
             <p>
               A map ranks files by how much of the code imports them, directly or through other files. This one is
-              Kedvio&rsquo;s own source at the default size, about 500 tokens. An agent that has never seen the
+              Kedvio&rsquo;s own source at the command&rsquo;s default size, about 500 tokens. An agent that has never seen the
               repository can begin here.
             </p>
           </div>
@@ -211,7 +212,8 @@ export default function Home() {
             </p>
             <p>
               <code>kedvio uninstall</code> removes what Kedvio added, along with its history and saved outputs. If
-              you&rsquo;ve edited one of its entries, it leaves that one and tells you.
+              you&rsquo;ve edited one of its entries in an agent&rsquo;s settings, it leaves that one and tells you.{' '}
+              <a href={`${DOCS}/getting-started/undo#remove-everything`}>What stays behind</a>
             </p>
             <p>
               Kedvio has no telemetry. What it records stays on your Mac.{' '}
@@ -236,8 +238,8 @@ export default function Home() {
                 kedvio mcp connect <span>--client claude</span> <span>--root &quot;$PWD&quot;</span>
               </code>
               <p>
-                It can then outline, map and pack files in that folder, and nothing outside it. For more folders, name
-                them all in one command.
+                Run this in your project&rsquo;s folder. Kedvio&rsquo;s tools can then outline, map and pack files there, and
+                nothing outside it. For more folders, name them all in one command.
               </p>
             </li>
             <li>
@@ -259,7 +261,9 @@ export default function Home() {
           <div className="gets">
             <figure className="panel">
               <p className="note">Part of an outline, as your agent gets it</p>
-              <pre>{outline}</pre>
+              <pre tabIndex={0} role="region" aria-label="Part of an outline">
+                {outline}
+              </pre>
             </figure>
             <table>
               <caption>What works in each agent</caption>
@@ -292,7 +296,7 @@ export default function Home() {
             <h2>Shorter doesn&rsquo;t always mean cheaper.</h2>
             <div>
               <p>
-                Files and command output are only part of what an agent sends. Much of a long conversation comes from
+                Files and command output are only part of what an agent sends. Much of a long conversation can come from
                 the provider&rsquo;s cache at a lower price, and if a short version leaves out something the agent
                 needed, it may run another command to find it.
               </p>
@@ -317,14 +321,15 @@ export default function Home() {
                 <summary>Can it change my code?</summary>
                 <p>
                   No. Outlines, maps and packs only read your source. What Kedvio edits is your agent&rsquo;s settings,
-                  when you turn something on.
+                  and for some tools your shell&rsquo;s, when you turn something on.
                 </p>
               </details>
               <details>
                 <summary>Can the agent miss something?</summary>
                 <p>
                   An outline leaves out what&rsquo;s inside each function, so the agent has to open the lines it needs.
-                  Folded output keeps one copy of every line, and the original can be fetched back.
+                  Shortened output keeps one copy of each repeated line, and turns some JSON lists into a table. The
+                  original can be fetched back.
                 </p>
               </details>
               <details>
@@ -338,8 +343,7 @@ export default function Home() {
                 <summary>How is it different from RTK?</summary>
                 <p>
                   RTK is a separate tool that shortens command output. It knows commands such as <code>git</code> and{' '}
-                  <code>cargo test</code>. Kedvio outlines and maps your code, and folds repeated lines from any
-                  command. You can use both, and Kedvio can install RTK for you.
+                  <code>cargo test</code>. Kedvio outlines and maps your code, and folds lines that repeat in a row, from any command. You can use both, and Kedvio can install RTK for you.
                 </p>
               </details>
               <details>
@@ -354,11 +358,11 @@ export default function Home() {
         <section className="start" id="install">
           <h2>Try it on your longest file.</h2>
           <p>
-            Paste one of these lines into Terminal. You need a Mac with Apple Silicon, and macOS 14 or newer for the app. You can
+            Paste one of these lines into Terminal. You need a Mac with Apple Silicon. The app also needs macOS 14 or newer, and Claude Code, Codex or OpenCode. You can
             also <a href={`${DOCS}/getting-started/install`}>download the app or build it yourself</a>.
           </p>
           <dl>
-            <dt>The Mac app, which brings the command with it</dt>
+            <dt>The Mac app. Its setup adds the command</dt>
             <dd>
               <Copy text={install(APP_SOURCE)} />
             </dd>

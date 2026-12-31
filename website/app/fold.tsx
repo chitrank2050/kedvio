@@ -109,6 +109,9 @@ export function Fold() {
       // Lines just below the window move up only as far as they need to.
       const near = ends > innerHeight ? ends - innerHeight * 0.9 : Infinity;
       scrollBy({ top: Math.min(near, lands - innerHeight * 0.2), behavior: still ? 'auto' : 'smooth' });
+      // The button that did this is off the screen now, so the keyboard follows, once the file can be reached.
+      const row = sheet.current.children[next - 1] as HTMLElement;
+      setTimeout(() => row.focus({ preventScroll: true }));
     }
   };
 
