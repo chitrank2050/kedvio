@@ -12,7 +12,7 @@ The page opens at <http://127.0.0.1:3010>. `.env.example` points both sites at y
 
 ## Data and pictures
 
-- `app/receipt.json` is `src/state/receipt.rs` line by line, with its outline from `kedvio outline --json`. Update it when that file changes, because the page shows real sizes.
+- `app/receipt.json` is `src/state/receipt.rs` from Kedvio 0.5.8 line by line, with its outline from `kedvio outline --json`. The page shows real sizes, so update the lines and the outline together, and the outline in `app/page.tsx`.
 - `app/map.json` is what `kedvio map .` lists for this repository, without `website/`.
 - `app/site.ts` has the addresses of both repositories. The install lines are made from them.
 - `public/` has the app in light and dark, with sample data only. The `narrow` pictures are for phones.
