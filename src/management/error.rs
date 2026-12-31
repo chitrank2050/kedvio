@@ -56,7 +56,9 @@ pub enum Error {
     #[error("catalog_mismatch: use Update to review the embedded catalog version first")]
     CatalogMismatch,
     /// No upgrade exists relative to the embedded catalog.
-    #[error("already_current: the active tool already matches the embedded catalog")]
+    #[error(
+        "already_current: the active tool is already at the catalogue's version or a newer one"
+    )]
     AlreadyCurrent,
     /// Native plugin commands require their own executable-bound review before bulk removal.
     #[error(

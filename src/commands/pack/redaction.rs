@@ -17,6 +17,8 @@ struct Rules {
     pem: Regex,
     tokens: Regex,
     aws: Regex,
+    basic: Regex,
+    netrc: Regex,
     address: Regex,
     assignments: Regex,
     value: Regex,
@@ -428,6 +430,12 @@ impl Rules {
                 r"(^|[^A-Za-z0-9_-])(?:sk-ant-[A-Za-z0-9_-]{32,}|sk-proj-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_-]{36,}|github_pat_[A-Za-z0-9_-]{36,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|[rs]k_live_[A-Za-z0-9]{16,}|Bearer[ \t]+[A-Za-z0-9._~+/-]{8,}=*)",
             )?,
             aws: Regex::new(r"(^|[^A-Za-z0-9_])(?:AKIA|ASIA)[A-Z0-9]{16}")?,
+            basic: Regex::new(
+                r"(?i)(authorization[^a-z0-9\r\n]{1,8}basic[ \t]+)[a-z0-9+/_-]{4,}={0,2}",
+            )?,
+            netrc: Regex::new(
+                r#"\b((?:machine\s+\S+\s+(?:(?:login|account)\s+\S+\s+)*|default\s+(?:(?:login|account)\s+\S+\s+)+)password\s+)(?:"(?:[^"\\\r\n]|\\.)*"|\S+)"#,
+            )?,
             // The user, then the password up to the last `@` before a path.
             address: Regex::new(
                 r#"://((?:\$?\{[^}\s]*\}|[^\s/:@"'<>`\\{}])*):((?:\$?\{[^}\r\n"']*\}|[^\s/@"'<>`\\])+(?:@(?:\$?\{[^}\r\n"']*\}|[^\s/@"'<>`\\,])+)*)@"#,
@@ -488,6 +496,8 @@ impl Rules {
             let leading = caps.get(1).map_or("", |m| m.as_str());
             format!("{leading}[REDACTED_SECRET]")
         });
+        let out = self.basic.replace_all(&out, "${1}[REDACTED_SECRET]");
+        let out = self.netrc.replace_all(&out, "${1}[REDACTED_SECRET]");
         let out = self.mask_addresses(&out);
         if text == Text::Code {
             return out;

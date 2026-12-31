@@ -50,7 +50,7 @@ pub mod tools;
 #[cfg(unix)]
 mod tool_apply;
 #[cfg(unix)]
-mod tool_plan;
+pub(crate) mod tool_plan;
 /// Reviewed batch tool update reports.
 #[cfg(unix)]
 pub mod update_all;

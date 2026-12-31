@@ -267,3 +267,46 @@ fn bare_output_and_invalid_ignore_rules_fail_without_partial_writes() {
         files
     );
 }
+
+#[test]
+fn a_git_folder_is_never_packed() {
+    let root = TempDir::new().unwrap();
+    fs::create_dir_all(root.path().join(".git/refs")).unwrap();
+    fs::write(root.path().join(".git/config"), "sentinel").unwrap();
+    for folder in [".git", ".git/refs"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .arg("pack")
+            .arg(root.path().join(folder))
+            .output()
+            .unwrap();
+        assert!(!output.status.success() && output.stdout.is_empty());
+    }
+}
+
+#[test]
+fn a_budget_keeps_as_many_whole_files_as_fit() {
+    let root = TempDir::new().unwrap();
+    for index in 0..40 {
+        fs::write(
+            root.path().join(format!("f{index:02}.rs")),
+            format!(
+                "pub fn f{index}() {{\n{}}}\n",
+                "    let `x` = \"<&>\";\n".repeat(index + 1)
+            ),
+        )
+        .unwrap();
+    }
+    for format in ["json", "xml", "markdown"] {
+        for limit in ["2500", "5000"] {
+            let output = pack(&root, &["--format", format, "--max-tokens", limit]);
+            assert!(output.status.success(), "{format} {limit}");
+            let bundle = String::from_utf8(output.stdout).unwrap();
+            let size = kedvio::commands::pack::estimate_tokens(&bundle);
+            let limit: usize = limit.parse().unwrap();
+            assert!(
+                size <= limit && size > limit * 9 / 10,
+                "{format} {limit}: {size}"
+            );
+        }
+    }
+}

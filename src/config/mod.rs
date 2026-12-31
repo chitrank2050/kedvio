@@ -8,6 +8,8 @@ pub mod json;
 pub mod mcp;
 pub mod toml;
 
+use crate::core::error::KedvioError;
+
 /// Atomically replaces a file using a synced temporary file in the same directory.
 ///
 /// Existing symlinks are followed and existing target permissions are retained.
@@ -17,7 +19,157 @@ pub mod toml;
 /// # Errors
 /// Returns an I/O error if resolving, creating, syncing, or replacing the file fails.
 pub fn atomic_write(path: &std::path::Path, content: &[u8]) -> std::io::Result<()> {
-    atomic_write_before_rename(path, content, || {})
+    atomic_write_before_rename(path, content, || Ok(()))
+}
+
+/// The bytes of the file at `path`, or `None` if there is no file.
+pub(crate) fn contents(path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Backs up the user's settings file at `path` and replaces it with `content`, unless it no longer
+/// holds `before`, the bytes the change was made from.
+///
+/// # Errors
+/// Returns [`KedvioError::ConfigRace`] if another program changed the file in the meantime, and an
+/// I/O error if copying or replacing it fails.
+pub(crate) fn replace(
+    client: &str,
+    path: &std::path::Path,
+    before: Option<&[u8]>,
+    content: &[u8],
+    backup: &std::path::Path,
+) -> Result<(), KedvioError> {
+    back_up(path, backup)?;
+    if !replace_unchanged(path, before, content)? {
+        return Err(KedvioError::ConfigRace {
+            client: client.into(),
+        });
+    }
+    Ok(())
+}
+
+/// Atomically replaces the file at `path`, unless it no longer holds `before`. Returns whether it
+/// did. A save that lands at the last moment is put back.
+pub(crate) fn replace_unchanged(
+    path: &std::path::Path,
+    before: Option<&[u8]>,
+    content: &[u8],
+) -> std::io::Result<bool> {
+    let mut done = false;
+    write_through(path, content, |temporary, destination| {
+        if contents(destination)?.as_deref() == before {
+            done = swap_unchanged(temporary, destination, before, content)?;
+        }
+        Ok(())
+    })?;
+    Ok(done)
+}
+
+/// Exchanges the two files, so the one that was really replaced can be compared, and exchanges them
+/// back if it isn't `before`. Checking first and renaming then would lose a save in between.
+///
+/// A replaced file is deleted only when it is `before`, or a save that a later one followed.
+#[cfg(unix)]
+fn swap_unchanged(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+    before: Option<&[u8]>,
+    content: &[u8],
+) -> std::io::Result<bool> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    use rustix::io::Errno;
+    let Some(before) = before else {
+        return match renameat_with(CWD, temporary, CWD, destination, RenameFlags::NOREPLACE) {
+            Ok(()) => Ok(true),
+            Err(Errno::EXIST) => Ok(false),
+            // Not every file system can do this.
+            Err(Errno::NOTSUP | Errno::INVAL | Errno::NOSYS) => {
+                std::fs::rename(temporary, destination).map(|()| true)
+            }
+            Err(error) => Err(error.into()),
+        };
+    };
+    // Under this name a file is never swept up as an abandoned one: it may be the user's.
+    let mut name = destination.file_name().unwrap_or_default().to_os_string();
+    name.push(".kedvio-replaced");
+    if let Some(unique) = temporary.file_name().and_then(|name| name.to_str()) {
+        name.push(unique.trim_start_matches(".kedvio-write"));
+    }
+    let held = destination.with_file_name(name);
+    std::fs::rename(temporary, &held)?;
+    let exchange = || renameat_with(CWD, &held, CWD, destination, RenameFlags::EXCHANGE);
+    match exchange() {
+        Ok(()) => {}
+        Err(Errno::NOTSUP | Errno::INVAL | Errno::NOSYS) => {
+            return std::fs::rename(&held, destination).map(|()| true);
+        }
+        Err(error) => {
+            let _ = std::fs::remove_file(&held);
+            // Deleted since it was read.
+            return if error == Errno::NOENT {
+                Ok(false)
+            } else {
+                Err(error.into())
+            };
+        }
+    }
+    let kept = |error: std::io::Error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "{error}. A version of your file is kept in {}",
+                held.display()
+            ),
+        )
+    };
+    let mut newest = std::fs::read(&held).map_err(kept)?;
+    if newest == before {
+        std::fs::remove_file(&held)?;
+        return Ok(true);
+    }
+    // Another program saved in that moment. Its version goes back, and so does any later one.
+    let mut superseded = content.to_vec();
+    for _ in 0..8 {
+        exchange().map_err(|error| kept(error.into()))?;
+        let replaced = std::fs::read(&held).map_err(kept)?;
+        if replaced == superseded {
+            std::fs::remove_file(&held)?;
+            return Ok(false);
+        }
+        superseded = std::mem::replace(&mut newest, replaced);
+    }
+    Err(kept(std::io::Error::other(format!(
+        "{} keeps changing",
+        destination.display()
+    ))))
+}
+
+#[cfg(not(unix))]
+fn swap_unchanged(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+    _: Option<&[u8]>,
+    _: &[u8],
+) -> std::io::Result<bool> {
+    std::fs::rename(temporary, destination).map(|()| true)
+}
+
+/// Repeats `change`, which reads the settings afresh, while another program is changing them.
+pub(crate) fn retry_on_race<T>(
+    mut change: impl FnMut() -> Result<T, KedvioError>,
+) -> Result<T, KedvioError> {
+    for _ in 0..2 {
+        match change() {
+            Err(KedvioError::ConfigRace { .. }) => {}
+            other => return other,
+        }
+    }
+    change()
 }
 
 /// Copies the user's file at `path` to Kedvio's `backup` before a change. An old backup goes first,
@@ -36,7 +188,19 @@ pub(crate) fn back_up(path: &std::path::Path, backup: &std::path::Path) -> std::
 fn atomic_write_before_rename(
     path: &std::path::Path,
     content: &[u8],
-    before_rename: impl FnOnce(),
+    before_rename: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    write_through(path, content, |temporary, destination| {
+        before_rename()?;
+        std::fs::rename(temporary, destination)
+    })
+}
+
+/// Writes `content` to a synced temporary file, which `place` moves to the destination.
+fn write_through(
+    path: &std::path::Path,
+    content: &[u8],
+    place: impl FnOnce(&std::path::Path, &std::path::Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -98,12 +262,10 @@ fn atomic_write_before_rename(
             file.sync_all()?;
         }
         drop(file);
-        before_rename();
-        std::fs::rename(&temporary, &destination)
+        place(&temporary, &destination)
     })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
+    // Still there only if it wasn't put in place.
+    let _ = std::fs::remove_file(&temporary);
     result
 }
 
@@ -180,6 +342,57 @@ mod tests {
             }
         })
         .unwrap();
+    }
+
+    #[test]
+    fn a_change_made_since_the_file_was_read_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, backup) = (dir.path().join("settings.json"), dir.path().join("backup"));
+        std::fs::write(&path, "theirs").unwrap();
+        let race = replace("claude", &path, Some(b"read earlier"), b"ours", &backup);
+        assert!(matches!(race, Err(KedvioError::ConfigRace { .. })));
+        let race = replace("claude", &path, None, b"ours", &backup);
+        assert!(matches!(race, Err(KedvioError::ConfigRace { .. })));
+        assert_eq!(std::fs::read(&path).unwrap(), b"theirs");
+
+        let mut read = vec![b"read earlier".to_vec(), b"theirs".to_vec()].into_iter();
+        retry_on_race(|| replace("claude", &path, read.next().as_deref(), b"ours", &backup))
+            .unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"ours");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"theirs");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_between_the_check_and_the_exchange_is_put_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let (ours, path) = (dir.path().join("ours"), dir.path().join("settings.json"));
+        let reset = |theirs: Option<&str>| {
+            std::fs::write(&ours, "ours").unwrap();
+            let _ = std::fs::remove_file(&path);
+            if let Some(theirs) = theirs {
+                std::fs::write(&path, theirs).unwrap();
+            }
+        };
+        let swap = |before: Option<&[u8]>| swap_unchanged(&ours, &path, before, b"ours").unwrap();
+        let now = || std::fs::read_to_string(&path).unwrap();
+
+        reset(Some("saved just now"));
+        assert!(!swap(Some(b"read earlier")));
+        assert_eq!(now(), "saved just now");
+        reset(Some("saved just now"));
+        assert!(!swap(None));
+        assert_eq!(now(), "saved just now");
+        reset(None);
+        assert!(!swap(Some(b"read earlier")));
+        assert!(!path.exists());
+        reset(None);
+        assert!(swap(None));
+        assert_eq!(now(), "ours");
+        reset(Some("read earlier"));
+        assert!(swap(Some(b"read earlier")));
+        assert_eq!(now(), "ours");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]

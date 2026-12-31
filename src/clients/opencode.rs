@@ -247,15 +247,26 @@ impl OpenCodeAdapter {
     }
 
     /// Changes or removes one server. Everything else in the file stays as the user wrote it.
-    fn edit_server(&self, server_id: &str, value: Option<&Value>) -> Result<(), KedvioError> {
+    /// `before` is the file as it was when `value` was worked out.
+    fn edit_server(
+        &self,
+        server_id: &str,
+        value: Option<&Value>,
+        before: Option<&[u8]>,
+    ) -> Result<(), KedvioError> {
         let path = self.config_path();
         let (_, document) = self.read_config()?;
         let mut text = document.edit("mcp", server_id, value)?;
         if value.is_none() {
             text = document.without_empty("mcp")?;
         }
-        crate::config::back_up(&path, &self.backup_path(server_id))?;
-        Ok(crate::config::atomic_write(&path, text.as_bytes())?)
+        crate::config::replace(
+            "opencode",
+            &path,
+            before,
+            text.as_bytes(),
+            &self.backup_path(server_id),
+        )
     }
 
     /// Loads the stored MCP receipt for a given server ID if present.
@@ -302,13 +313,14 @@ impl OpenCodeAdapter {
 
     /// Sets the `enabled` boolean on an existing MCP entry in `opencode.json`.
     pub fn set_mcp_enabled(&self, server_id: &str, enabled: bool) -> Result<bool, KedvioError> {
+        let before = crate::config::contents(&self.config_path())?;
         let (config, _) = self.read_config()?;
         let mut server = config["mcp"][server_id].clone();
         let Some(settings) = server.as_object_mut() else {
             return Ok(false);
         };
         settings.insert("enabled".into(), Value::Bool(enabled));
-        self.edit_server(server_id, Some(&server))?;
+        self.edit_server(server_id, Some(&server), before.as_deref())?;
         Ok(true)
     }
 
@@ -442,6 +454,7 @@ impl OpenCodeAdapter {
         }
 
         // Settings the user added stay, and a server they switched off stays off.
+        let before = crate::config::contents(&self.config_path())?;
         let (config, _) = self.read_config()?;
         let mut server = config["mcp"][server_id]
             .as_object()
@@ -455,7 +468,7 @@ impl OpenCodeAdapter {
             server.extend(ours);
         }
         server.insert("enabled".into(), Value::Bool(enabled));
-        self.edit_server(server_id, Some(&Value::Object(server)))?;
+        self.edit_server(server_id, Some(&Value::Object(server)), before.as_deref())?;
 
         let verify = self.read_mcp_entry(server_id)?;
         if verify.as_ref() != Some(entry) {
@@ -468,8 +481,8 @@ impl OpenCodeAdapter {
         Ok(())
     }
 
-    fn do_remove(&self, server_id: &str) -> Result<(), KedvioError> {
-        self.edit_server(server_id, None)
+    fn do_remove(&self, server_id: &str, before: Option<&[u8]>) -> Result<(), KedvioError> {
+        self.edit_server(server_id, None, before)
     }
 }
 
@@ -539,11 +552,12 @@ impl ClientAdapter for OpenCodeAdapter {
             match self.write_once(server_id, entry) {
                 Ok(()) => {
                     if let Err(error) = self.sync_mcp_guidance(server_id) {
+                        let before = crate::config::contents(&self.config_path())?;
                         if self.read_mcp_entry(server_id)?.as_ref() == Some(entry) {
                             if let Some(old) = previous.as_ref() {
                                 self.write_once(server_id, old)?;
                             } else {
-                                self.do_remove(server_id)?;
+                                self.do_remove(server_id, before.as_deref())?;
                             }
                             if let Some(old) = previous_receipt.as_ref() {
                                 self.save_receipt(server_id, old)?;
@@ -584,15 +598,18 @@ impl ClientAdapter for OpenCodeAdapter {
         if server_id == "context7" {
             super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
-        if super::entry_is_ours(&self.receipt_path(server_id), || {
-            self.read_mcp_entry(server_id)
-        })? {
-            self.do_remove(server_id)?;
-            self.delete_receipt(server_id);
-        } else {
-            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
-        }
-        Ok(())
+        crate::config::retry_on_race(|| {
+            let before = crate::config::contents(&self.config_path())?;
+            if super::entry_is_ours(&self.receipt_path(server_id), || {
+                self.read_mcp_entry(server_id)
+            })? {
+                self.do_remove(server_id, before.as_deref())?;
+                self.delete_receipt(server_id);
+            } else {
+                tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
+            }
+            Ok(())
+        })
     }
 
     fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {

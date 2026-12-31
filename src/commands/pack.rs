@@ -81,7 +81,7 @@ pub fn run_selected(
         write_atomic(dest, &bundle)?;
     } else {
         let mut stdout = std::io::stdout().lock();
-        stdout.write_all(bundle.as_bytes())?;
+        stdout.write_all(crate::core::terminal::for_stdout(&bundle).as_bytes())?;
         stdout.flush()?;
     }
     Ok(())
@@ -145,6 +145,14 @@ fn prepare_with_report(
     })?;
     if !root.is_dir() {
         return Err(KedvioError::Other("Pack root must be a directory".into()));
+    }
+    if root
+        .components()
+        .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
+    {
+        return Err(KedvioError::Other(
+            "Kedvio never packs a .git folder. Choose the project folder instead".into(),
+        ));
     }
     if options.max_file_size == 0 || options.max_tokens == Some(0) {
         return Err(KedvioError::Other(
@@ -225,7 +233,7 @@ fn fit_budget(
     format: PackFormat,
     redact: bool,
 ) -> Result<String, KedvioError> {
-    let mut bundle = serialize_bundle(files, format)?;
+    let bundle = serialize_bundle(files, format)?;
     let Some(limit) = budget else {
         return Ok(bundle);
     };
@@ -273,9 +281,12 @@ fn fit_budget(
             reductions.push((i, skeleton, saving));
         }
     }
+    // Every format writes files one after another, so a file's saving is the document's saving.
+    let mut size = bundle.len();
+    let fits = |size: usize| size.div_ceil(4) <= limit;
     let mut compacted = Vec::new();
     while !reductions.is_empty() {
-        let needed = bundle.len().saturating_sub(limit.saturating_mul(4));
+        let needed = size.saturating_sub(limit.saturating_mul(4));
         // Avoid discarding a large body when a smaller reduction already suffices.
         // Equal savings retain the existing deterministic entrypoint/path ordering.
         let next = reductions
@@ -284,32 +295,29 @@ fn fit_budget(
             .filter(|(_, (_, _, saving))| *saving >= needed)
             .min_by_key(|(position, (_, _, saving))| (*saving, *position))
             .map_or(0, |(position, _)| position);
-        let (i, skeleton, _) = reductions.remove(next);
+        let (i, skeleton, saving) = reductions.remove(next);
         let original = std::mem::replace(&mut files[i].content, skeleton);
         files[i].mode = FileMode::Outline;
-        let candidate = serialize_bundle(files, format)?;
-        compacted.push((i, original));
-        bundle = candidate;
-        if estimate_tokens(&bundle) <= limit {
+        size -= saving;
+        compacted.push((i, original, saving));
+        if fits(size) {
             // A late reduction can free space for earlier bodies. Restore in reverse
             // compaction order to preserve the existing entrypoint preference.
-            for (index, original) in compacted.into_iter().rev() {
-                let skeleton = std::mem::replace(&mut files[index].content, original);
-                files[index].mode = FileMode::Full;
-                let restored = serialize_bundle(files, format)?;
-                if estimate_tokens(&restored) <= limit {
-                    bundle = restored;
-                } else {
-                    files[index].content = skeleton;
-                    files[index].mode = FileMode::Outline;
+            for (index, original, saving) in compacted.into_iter().rev() {
+                if fits(size + saving) {
+                    files[index].content = original;
+                    files[index].mode = FileMode::Full;
+                    size += saving;
                 }
             }
+            let bundle = serialize_bundle(files, format)?;
+            debug_assert_eq!(bundle.len(), size);
             return Ok(bundle);
         }
     }
     Err(KedvioError::TokenBudgetExceeded {
         budget: limit,
-        estimated: estimate_tokens(&bundle),
+        estimated: size.div_ceil(4),
     })
 }
 

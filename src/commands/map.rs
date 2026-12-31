@@ -217,7 +217,7 @@ pub fn build_focused_digest(
 pub fn run_focused(options: &MapOptions, focus: &[PathBuf]) -> Result<(), KedvioError> {
     let digest = build_focused_digest(options, focus)?;
     let mut stdout = std::io::stdout().lock();
-    stdout.write_all(digest.as_bytes())?;
+    stdout.write_all(crate::core::terminal::for_stdout(&digest).as_bytes())?;
     stdout.flush()?;
     Ok(())
 }

@@ -223,7 +223,7 @@ fn collect_filtered(
             }
             let path = entry.path();
             let kind = entry.file_type()?;
-            let hard_reason = if entry.file_name() == ".git" {
+            let hard_reason = if entry.file_name().eq_ignore_ascii_case(".git") {
                 Some("git_metadata")
             } else if kind.is_symlink() {
                 Some("symlink")

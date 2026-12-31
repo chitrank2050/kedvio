@@ -35,11 +35,7 @@ pub struct ArtifactMetadata {
 impl ArtifactMetadata {
     /// Returns the short (12-character) prefix of the artifact ID.
     pub fn short_id(&self) -> &str {
-        if self.id.len() >= 12 {
-            &self.id[..12]
-        } else {
-            &self.id
-        }
+        self.id.get(..12).unwrap_or(&self.id)
     }
 }
 

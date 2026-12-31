@@ -251,7 +251,8 @@ pub fn analyze_log_content(content: &str, commands: &ProjectCommands) -> Vec<Lea
 /// The repository may be someone else's, `.git/config` included. Signature checks and lazy
 /// fetches run programs that file can name, so both stay off.
 fn fetch_git_commits(limit: usize) -> Vec<String> {
-    let output = Command::new("git")
+    let mut command = Command::new("git");
+    command
         .args([
             "-c",
             "log.showSignature=false",
@@ -261,18 +262,16 @@ fn fetch_git_commits(limit: usize) -> Vec<String> {
         .args(["log", "-n", &limit.to_string(), "--format=%s"])
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_ALLOW_PROTOCOL", "")
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .output();
-
-    let Ok(output) = output else {
+        .env("GIT_TERMINAL_PROMPT", "0");
+    let Some(output) = crate::core::bounded_output::output_within(
+        &mut command,
+        std::time::Duration::from_secs(5),
+        1024 * 1024,
+    ) else {
         return Vec::new();
     };
 
-    if !output.status.success() {
-        return Vec::new();
-    }
-
-    let text = String::from_utf8_lossy(&output.stdout);
+    let text = String::from_utf8_lossy(&output);
     text.lines()
         .map(str::trim)
         .filter(|s| !s.is_empty())

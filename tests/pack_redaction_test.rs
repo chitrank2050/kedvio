@@ -162,3 +162,39 @@ fn common_service_keys_are_hidden() {
     let code = "npm_config_registry sk_live_mode xoxo-hugs AIzawl\n";
     assert_eq!(redact_credentials(code).unwrap(), code);
 }
+
+#[test]
+fn basic_authorization_and_netrc_passwords_are_masked() {
+    use kedvio::commands::pack::{redact_credentials, redact_source_credentials};
+    let secret = "dXNlcjpodW50ZXIyLXNlY3JldA==";
+    for text in [
+        format!("Authorization: Basic {secret}\n"),
+        format!("curl -H 'authorization: basic {secret}' https://example.com\n"),
+        format!("{{\"Proxy-Authorization\": \"Basic {secret}\"}}\n"),
+        format!("headers[\"Authorization\"] = \"Basic {secret}\"\n"),
+    ] {
+        for masked in [
+            redact_credentials(&text).unwrap(),
+            redact_source_credentials(&text).unwrap(),
+        ] {
+            assert!(!masked.contains(secret), "{masked}");
+            assert!(masked.contains("REDACTED_SECRET"), "{masked}");
+        }
+    }
+    let netrc = "machine example.com\n  login ada\n  password hunter2-x\ndefault login ada password \"two words\"\n";
+    let masked = redact_credentials(netrc).unwrap();
+    assert!(
+        !masked.contains("hunter2") && !masked.contains("two words"),
+        "{masked}"
+    );
+    assert!(
+        masked.contains("example.com") && masked.contains("login ada"),
+        "{masked}"
+    );
+    assert_eq!(redact_credentials(&masked).unwrap(), masked);
+
+    let short = redact_credentials("Authorization: Basic YTpi\n").unwrap();
+    assert!(!short.contains("YTpi"), "{short}");
+    let prose = "Basic authentication sends the default password with each request.\n";
+    assert_eq!(redact_credentials(prose).unwrap(), prose);
+}

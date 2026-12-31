@@ -418,12 +418,12 @@ pub fn run(
     let output_bytes = if json {
         let json_str = serde_json::to_string_pretty(&outline)?;
         let bytes = json_str.len() as u64;
-        println!("{json_str}");
+        println!("{}", crate::core::terminal::for_stdout(&json_str));
         bytes
     } else {
         let text = outline.render_text();
         let bytes = text.len() as u64;
-        print!("{text}");
+        print!("{}", crate::core::terminal::for_stdout(&text));
         bytes
     };
 

@@ -94,7 +94,23 @@ impl CodexAdapter {
         }
     }
 
+    fn replace_config(
+        &self,
+        server_id: &str,
+        before: Option<&[u8]>,
+        doc: &DocumentMut,
+    ) -> Result<(), KedvioError> {
+        crate::config::replace(
+            "codex",
+            &self.config_path(),
+            before,
+            doc.to_string().as_bytes(),
+            &self.backup_path(server_id),
+        )
+    }
+
     fn write_once(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        let before = crate::config::contents(&self.config_path())?;
         let mut doc = self.read_config()?;
 
         let live = self.read_mcp_entry(server_id)?;
@@ -119,11 +135,7 @@ impl CodexAdapter {
         }
         toml::set_mcp_entry(&mut doc, server_id, entry);
 
-        toml::write_toml(
-            &self.config_path(),
-            &doc,
-            Some(&self.backup_path(server_id)),
-        )?;
+        self.replace_config(server_id, before.as_deref(), &doc)?;
 
         let verify = self.read_mcp_entry(server_id)?;
         if verify.as_ref() != Some(entry) {
@@ -136,14 +148,10 @@ impl CodexAdapter {
         Ok(())
     }
 
-    fn do_remove(&self, server_id: &str) -> Result<(), KedvioError> {
+    fn do_remove(&self, server_id: &str, before: Option<&[u8]>) -> Result<(), KedvioError> {
         let mut doc = self.read_config()?;
         toml::remove_mcp_entry(&mut doc, server_id);
-        toml::write_toml(
-            &self.config_path(),
-            &doc,
-            Some(&self.backup_path(server_id)),
-        )
+        self.replace_config(server_id, before, &doc)
     }
 }
 
@@ -203,6 +211,7 @@ impl ClientAdapter for CodexAdapter {
                 Ok(()) => {
                     if let Err(error) = self.sync_mcp_guidance(server_id) {
                         // Restore only our own write; preserve an intervening user edit.
+                        let before = crate::config::contents(&self.config_path())?;
                         if self.read_mcp_entry(server_id)?.as_ref() == Some(entry) {
                             let mut doc = self.read_config()?;
                             if let Some(old) = previous.as_ref() {
@@ -210,11 +219,7 @@ impl ClientAdapter for CodexAdapter {
                             } else {
                                 toml::remove_mcp_entry(&mut doc, server_id);
                             }
-                            toml::write_toml(
-                                &self.config_path(),
-                                &doc,
-                                Some(&self.backup_path(server_id)),
-                            )?;
+                            self.replace_config(server_id, before.as_deref(), &doc)?;
                             if let Some(old) = previous_receipt.as_ref() {
                                 self.save_receipt(server_id, old)?;
                             } else {
@@ -255,15 +260,18 @@ impl ClientAdapter for CodexAdapter {
         if server_id == "context7" {
             super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
-        if super::entry_is_ours(&self.receipt_path(server_id), || {
-            self.read_mcp_entry(server_id)
-        })? {
-            self.do_remove(server_id)?;
-            self.delete_receipt(server_id);
-        } else {
-            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
-        }
-        Ok(())
+        crate::config::retry_on_race(|| {
+            let before = crate::config::contents(&self.config_path())?;
+            if super::entry_is_ours(&self.receipt_path(server_id), || {
+                self.read_mcp_entry(server_id)
+            })? {
+                self.do_remove(server_id, before.as_deref())?;
+                self.delete_receipt(server_id);
+            } else {
+                tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
+            }
+            Ok(())
+        })
     }
 
     fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {

@@ -28,29 +28,6 @@ pub fn read_toml(path: &Path) -> Result<Option<DocumentMut>, KedvioError> {
     Ok(Some(doc))
 }
 
-/// Write a TOML document to `path`, preserving formatting and comments.
-///
-/// Creates a backup at `backup_path` before overwriting if provided and the destination exists.
-///
-/// # Errors
-///
-/// Returns [`KedvioError::Io`] if creating parent directories, backing up, or writing fails.
-pub fn write_toml(
-    path: &Path,
-    doc: &DocumentMut,
-    backup_path: Option<&Path>,
-) -> Result<(), KedvioError> {
-    if let Some(backup) = backup_path {
-        super::back_up(path, backup)?;
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let content = doc.to_string();
-    super::atomic_write(path, content.as_bytes())?;
-    Ok(())
-}
-
 /// Retrieve an MCP entry from the `mcp_servers` section of a TOML document.
 ///
 /// Supports both standard tables `[mcp_servers.<id>]` and inline tables `mcp_servers = { ... }`.
@@ -233,105 +210,57 @@ fn parse_env_from_item(item: Option<&Item>) -> BTreeMap<String, String> {
     env
 }
 
-/// Insert or update an MCP entry under `[mcp_servers.<server_id>]` in a TOML document.
-pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
-    // Settings the user added, such as a timeout, stay.
-    let mut server_table = doc
-        .get("mcp_servers")
-        .and_then(|servers| servers.get(server_id))
-        .and_then(Item::as_table)
-        .cloned()
-        .unwrap_or_default();
-    for key in ["base_args", "env", "env_var"] {
-        server_table.remove(key);
-    }
-    server_table.insert("command", toml_edit::value(&entry.command));
-
-    let mut args_arr = Array::new();
-    for a in &entry.args {
-        args_arr.push(a.as_str());
-    }
-    server_table.insert("args", Item::Value(Value::Array(args_arr)));
-
-    if !entry.base_args.is_empty() {
-        let mut base_arr = Array::new();
-        for a in &entry.base_args {
-            base_arr.push(a.as_str());
-        }
-        server_table.insert("base_args", Item::Value(Value::Array(base_arr)));
-    }
-
-    if !entry.env.is_empty() {
-        let mut env_table = Table::new();
-        for (k, v) in &entry.env {
-            env_table.insert(k, toml_edit::value(v));
-        }
-        server_table.insert("env", Item::Table(env_table));
-    }
-
-    if let Some(ref env_var) = entry.env_var {
-        server_table.insert("env_var", toml_edit::value(env_var));
-    }
-
-    if !doc.contains_key("mcp_servers") {
-        let mut servers_table = Table::new();
-        servers_table.set_implicit(true);
-        doc.insert("mcp_servers", Item::Table(servers_table));
-    }
-
-    if let Some(servers) = doc.get_mut("mcp_servers").and_then(|i| i.as_table_mut()) {
-        servers.insert(server_id, Item::Table(server_table));
-    } else if let Some(servers) = doc
-        .get_mut("mcp_servers")
-        .and_then(|i| i.as_value_mut())
-        .and_then(|v| v.as_inline_table_mut())
-    {
-        let mut it = InlineTable::new();
-        it.insert("command", Value::from(entry.command.clone()));
-        let mut args_arr = Array::new();
-        for a in &entry.args {
-            args_arr.push(a.as_str());
-        }
-        it.insert("args", Value::Array(args_arr));
-        if !entry.base_args.is_empty() {
-            let mut base_arr = Array::new();
-            for a in &entry.base_args {
-                base_arr.push(a.as_str());
-            }
-            it.insert("base_args", Value::Array(base_arr));
-        }
-        if !entry.env.is_empty() {
-            let mut env_it = InlineTable::new();
-            for (k, v) in &entry.env {
-                env_it.insert(k, Value::from(v.clone()));
-            }
-            it.insert("env", Value::InlineTable(env_it));
-        }
-        if let Some(ref env_var) = entry.env_var {
-            it.insert("env_var", Value::from(env_var.clone()));
-        }
-        servers.insert(server_id, Value::InlineTable(it));
-    }
+/// The table of `server_id`, whichever way the document writes it.
+fn server_table(doc: &DocumentMut, server_id: &str) -> Option<Table> {
+    let server = doc.get("mcp_servers")?.get(server_id)?;
+    server.clone().into_table().ok()
 }
 
-/// Copies the table of `server_id` from one document to another.
-pub fn copy_server(from: &DocumentMut, to: &mut DocumentMut, server_id: &str) {
-    let Some(server) = from
-        .get("mcp_servers")
-        .and_then(|servers| servers.get(server_id))
-        .and_then(Item::as_table)
-    else {
-        return;
-    };
-    let mut server = server.clone();
-    server.set_position(None);
-    let servers = to.entry("mcp_servers").or_insert_with(|| {
+/// Puts `server` into the `mcp_servers` section, written the way that section is.
+fn put_server(doc: &mut DocumentMut, server_id: &str, server: Table) {
+    let servers = doc.entry("mcp_servers").or_insert_with(|| {
         let mut table = Table::new();
         table.set_implicit(true);
         Item::Table(table)
     });
     if let Some(servers) = servers.as_table_mut() {
         servers.insert(server_id, Item::Table(server));
+    } else if let Some(servers) = servers.as_inline_table_mut() {
+        servers.insert(server_id, Value::InlineTable(server.into_inline_table()));
+    }
+}
+
+/// Insert or update an MCP entry under `[mcp_servers.<server_id>]` in a TOML document.
+pub fn set_mcp_entry(doc: &mut DocumentMut, server_id: &str, entry: &McpEntry) {
+    // Settings the user added, such as a timeout, stay.
+    let mut server = server_table(doc, server_id).unwrap_or_default();
+    for key in ["base_args", "env", "env_var"] {
+        server.remove(key);
+    }
+    server.insert("command", toml_edit::value(&entry.command));
+    let list = |items: &[String]| toml_edit::value(items.iter().collect::<Array>());
+    server.insert("args", list(&entry.args));
+    if !entry.base_args.is_empty() {
+        server.insert("base_args", list(&entry.base_args));
+    }
+    if !entry.env.is_empty() {
+        let mut env = Table::new();
+        for (key, value) in &entry.env {
+            env.insert(key, toml_edit::value(value));
+        }
+        server.insert("env", Item::Table(env));
+    }
+    if let Some(env_var) = &entry.env_var {
+        server.insert("env_var", toml_edit::value(env_var));
+    }
+    put_server(doc, server_id, server);
+}
+
+/// Copies the table of `server_id` from one document to another.
+pub fn copy_server(from: &DocumentMut, to: &mut DocumentMut, server_id: &str) {
+    if let Some(mut server) = server_table(from, server_id) {
+        server.set_position(None);
+        put_server(to, server_id, server);
     }
 }
 
@@ -358,5 +287,43 @@ pub fn remove_mcp_entry(doc: &mut DocumentMut, server_id: &str) {
 
     if remove_parent {
         doc.remove("mcp_servers");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn settings_the_user_added_stay_however_the_server_is_written() {
+        let entry = McpEntry {
+            command: "new".into(),
+            args: vec!["serve".into()],
+            base_args: Vec::new(),
+            env: [("KEY".to_string(), "value".to_string())].into(),
+            env_var: None,
+        };
+        for text in [
+            "[mcp_servers.x]\ncommand = \"old\"\ntool_timeout_sec = 90\n",
+            "[mcp_servers]\nx = { command = \"old\", tool_timeout_sec = 90 }\n",
+            "mcp_servers = { x = { command = \"old\", tool_timeout_sec = 90 } }\n",
+        ] {
+            let before: DocumentMut = text.parse().unwrap();
+            let mut doc = before.clone();
+            set_mcp_entry(&mut doc, "x", &entry);
+            let saved: DocumentMut = doc.to_string().parse().unwrap();
+            assert_eq!(get_mcp_entry(&saved, "x").unwrap().as_ref(), Some(&entry));
+            assert_eq!(
+                saved["mcp_servers"]["x"]["tool_timeout_sec"].as_integer(),
+                Some(90),
+                "{saved}"
+            );
+
+            let mut copied = DocumentMut::new();
+            copy_server(&before, &mut copied, "x");
+            let copied: DocumentMut = copied.to_string().parse().unwrap();
+            assert_eq!(copied["mcp_servers"]["x"]["command"].as_str(), Some("old"));
+        }
     }
 }

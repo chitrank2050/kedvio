@@ -334,7 +334,8 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             let real_bin = version_dir.join("rtk-bin");
 
             if version_binary.is_file() && !real_bin.exists() {
-                let _ = fs::rename(&version_binary, &real_bin);
+                // Writing the wrapper after a failed move would destroy the only copy of RTK.
+                fs::rename(&version_binary, &real_bin)?;
             }
 
             let wrapper = Self::generate_wrapper_script();
@@ -1156,6 +1157,20 @@ fn current_timestamp() -> String {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_install_keeps_the_rtk_program() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join(DEFAULT_BINARY_NAME);
+        fs::write(&program, "the program").unwrap();
+        let mode = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode));
+        mode(0o555).unwrap();
+        let result = RtkIntegration::deploy_wrapper(dir.path());
+        mode(0o755).unwrap();
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(&program).unwrap(), "the program");
+    }
 
     /// Adds or removes the text of one tool in Codex's `AGENTS.md`.
     fn change(codex: &crate::clients::CodexAdapter, tool: usize, add: bool) {

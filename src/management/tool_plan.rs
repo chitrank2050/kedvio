@@ -219,7 +219,10 @@ pub(super) fn preflight(
         return Err(Error::SharedTool);
     }
     if intent.action == Action::Update
-        && snapshot.current_version.as_deref() == Some(entry.version.as_str())
+        && snapshot
+            .current_version
+            .as_deref()
+            .is_some_and(|current| is_up_to_date(current, &entry.version))
     {
         return Err(Error::AlreadyCurrent);
     }
@@ -351,4 +354,26 @@ pub(super) fn effects(
         effects.push(Effect { path: executable.into(), change: "Invoke this selected client for native plugin management; upstream plugin-store changes are client-owned and can partially complete".into(), network: true });
     }
     Ok(effects)
+}
+
+/// Whether `current` is the catalogue's version or a newer one, so an update never goes back.
+pub(crate) fn is_up_to_date(current: &str, catalogue: &str) -> bool {
+    let version = |text: &str| semver::Version::parse(text.trim_start_matches('v')).ok();
+    current == catalogue
+        || version(current)
+            .zip(version(catalogue))
+            .is_some_and(|(current, catalogue)| current >= catalogue)
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::is_up_to_date;
+
+    #[test]
+    fn an_update_never_replaces_a_newer_version() {
+        assert!(is_up_to_date("1.10.0", "1.9.0"));
+        assert!(is_up_to_date("1.9.0", "1.9.0"));
+        assert!(!is_up_to_date("1.9.0", "1.10.0"));
+        assert!(!is_up_to_date("main", "1.10.0"));
+    }
 }

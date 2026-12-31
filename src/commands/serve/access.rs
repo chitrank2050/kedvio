@@ -99,7 +99,12 @@ impl Grant {
             return Err(Error::Access);
         }
         if let Some(reserved) = reserved {
-            if reserved.contains(&self.identity.path.join(path)) || reserved.denies(&current)? {
+            // Git's own files can hold addresses with passwords, and no tool here needs them.
+            let git = |part: &Component<'_>| part.as_os_str().eq_ignore_ascii_case(".git");
+            if parts.iter().any(git)
+                || reserved.contains(&self.identity.path.join(path))
+                || reserved.denies(&current)?
+            {
                 return Err(Error::Access);
             }
         }
@@ -277,6 +282,8 @@ pub(super) fn artifact(grant: &Grant, id: &str) -> Result<String, Error> {
 struct Scan<'a> {
     reserved: &'a Reserved,
     base: PathBuf,
+    /// The packed folder inside the grant, for the ignore rules above it.
+    root: PathBuf,
     entries: usize,
     bytes: usize,
     files: Vec<PackedFile>,
@@ -289,17 +296,33 @@ pub(super) fn collect(
     sources_only: bool,
     reserved: &Reserved,
 ) -> Result<Vec<PackedFile>, Error> {
-    let file = grant.relative(path, true, Some(reserved))?;
     let mut scan = Scan {
         reserved,
         base: grant.identity.path.join(path),
+        root: Path::new("/workspace").to_path_buf(),
         entries: 0,
         bytes: 0,
         files: Vec::new(),
         sources_only,
         limits: if sources_only { MAP } else { PACK },
     };
-    let mut defaults = GitignoreBuilder::new("/workspace");
+    // A folder the grant's own ignore files leave out stays out when it is asked for by name.
+    let mut rules = Vec::new();
+    let mut above = PathBuf::new();
+    for part in Path::new(path)
+        .components()
+        .filter(|c| *c != Component::CurDir)
+    {
+        let dir = grant.relative(above.to_str().ok_or(Error::Access)?, true, Some(reserved))?;
+        scan.read_rules(&dir, Path::new(""), &mut rules)?;
+        scan.root.push(part);
+        above.push(part);
+        if ignored(&rules, &scan.root, true).is_some_and(|ignored| ignored) {
+            return Err(Error::Access);
+        }
+    }
+    let file = grant.relative(path, true, Some(reserved))?;
+    let mut defaults = GitignoreBuilder::new(&scan.root);
     for rule in [
         "target/",
         "node_modules/",
@@ -312,9 +335,23 @@ pub(super) fn collect(
         defaults.add_line(None, rule).map_err(|_| Error::Invalid)?;
     }
     let defaults = defaults.build().map_err(|_| Error::Invalid)?;
-    scan.directory(file, Path::new(""), 0, Vec::new(), &defaults)?;
+    scan.directory(file, Path::new(""), 0, rules, &defaults)?;
     scan.files.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     Ok(scan.files)
+}
+/// Whether the ignore files leave out `full`, or `None` if none of them mentions it.
+fn ignored(rules: &[(usize, Gitignore)], full: &Path, directory: bool) -> Option<bool> {
+    (0..3)
+        .rev()
+        .find_map(|priority| {
+            rules
+                .iter()
+                .rev()
+                .filter(|(p, _)| *p == priority)
+                .map(|(_, r)| r.matched_path_or_any_parents(full, directory))
+                .find(|m| !m.is_none())
+        })
+        .map(|matched| matched.is_ignore())
 }
 impl Scan<'_> {
     /// Anything other than a readable regular `.git` file leaves the directory included.
@@ -342,30 +379,26 @@ impl Scan<'_> {
         }
         Ok(complete && is_linked_worktree(&bytes))
     }
-    fn directory(
+    /// Adds the ignore files of `dir` to `rules`.
+    fn read_rules(
         &mut self,
-        dir: File,
+        dir: &File,
         rel: &Path,
-        depth: usize,
-        mut rules: Vec<(usize, Gitignore)>,
-        defaults: &Gitignore,
+        rules: &mut Vec<(usize, Gitignore)>,
     ) -> Result<(), Error> {
-        if depth > 32 {
-            return Err(Error::Limit);
-        }
         for (priority, name) in [".gitignore", ".ignore", ".kedvioignore"]
             .into_iter()
             .enumerate()
         {
             let opened = fs::openat(
-                &dir,
+                dir,
                 name,
                 OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
                 Mode::empty(),
             );
             match opened {
                 Ok(fd) => {
-                    let mut builder = GitignoreBuilder::new(Path::new("/workspace").join(rel));
+                    let mut builder = GitignoreBuilder::new(self.root.join(rel));
                     for line in read(
                         File::from(fd),
                         16 * 1024,
@@ -382,6 +415,20 @@ impl Scan<'_> {
                 Err(_) => return Err(Error::Access),
             }
         }
+        Ok(())
+    }
+    fn directory(
+        &mut self,
+        dir: File,
+        rel: &Path,
+        depth: usize,
+        mut rules: Vec<(usize, Gitignore)>,
+        defaults: &Gitignore,
+    ) -> Result<(), Error> {
+        if depth > 32 {
+            return Err(Error::Limit);
+        }
+        self.read_rules(&dir, rel, &mut rules)?;
         let mut entries = Vec::new();
         let mut iterator = fs::Dir::read_from(&dir).map_err(|_| Error::Access)?;
         while let Some(entry) = iterator.read() {
@@ -409,7 +456,7 @@ impl Scan<'_> {
                     .map_err(|_| Error::Access)?;
                 kind = fs::FileType::from_raw_mode(stat.st_mode);
             }
-            if name == ".git" || kind == fs::FileType::Symlink {
+            if name.eq_ignore_ascii_case(".git") || kind == fs::FileType::Symlink {
                 continue;
             }
             if kind != fs::FileType::Directory && kind != fs::FileType::RegularFile {
@@ -422,22 +469,13 @@ impl Scan<'_> {
             if self.reserved.contains(&self.base.join(&relative)) {
                 continue;
             }
-            let full = Path::new("/workspace").join(&relative);
+            let full = self.root.join(&relative);
             let directory = kind == fs::FileType::Directory;
-            let matched = (0..3).rev().find_map(|priority| {
-                rules
-                    .iter()
-                    .rev()
-                    .filter(|(p, _)| *p == priority)
-                    .map(|(_, r)| r.matched_path_or_any_parents(&full, directory))
-                    .find(|m| !m.is_none())
-            });
-            if matched.as_ref().is_some_and(|m| m.is_ignore())
-                || (matched.is_none()
-                    && defaults
-                        .matched_path_or_any_parents(&full, directory)
-                        .is_ignore())
-            {
+            if ignored(&rules, &full, directory).unwrap_or_else(|| {
+                defaults
+                    .matched_path_or_any_parents(&full, directory)
+                    .is_ignore()
+            }) {
                 continue;
             }
             if !directory
