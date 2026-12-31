@@ -99,7 +99,7 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
         if !install && settings["hooks"] == json!({}) {
             settings.as_object_mut().map(|all| all.remove("hooks"));
         }
-        let content = json::render_json(&settings, indent);
+        let content = json::render_change(before.as_deref(), &settings, indent);
         match super::replace(
             file.client,
             &file.path,

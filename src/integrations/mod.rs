@@ -215,3 +215,26 @@ pub fn check_switched_off_records(
     }
     Ok(())
 }
+
+/// What Kedvio keeps in a tool's folder.
+pub(crate) const TOOL_ENTRIES: [&str; 4] = ["current", "current.tmp", "versions", "hooks"];
+
+/// Removes what Kedvio put in a tool's folder, and the folder if nothing else is in it. Kedvio
+/// never makes that folder a link, so what a link leads to stays.
+pub(crate) fn remove_tool_dir(folder: &std::path::Path) -> std::io::Result<()> {
+    if folder.is_symlink() {
+        return Ok(());
+    }
+    for name in TOOL_ENTRIES.into_iter().chain([".DS_Store"]) {
+        let path = folder.join(name);
+        match path.symlink_metadata() {
+            Ok(found) if found.is_dir() => std::fs::remove_dir_all(&path)?,
+            Ok(_) => std::fs::remove_file(&path)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    // Fails when something else is there, which stays.
+    let _ = std::fs::remove_dir(folder);
+    Ok(())
+}

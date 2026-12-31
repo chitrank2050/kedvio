@@ -50,15 +50,15 @@ impl ClaudeCodeAdapter {
     }
 
     fn config_path(&self) -> PathBuf {
-        self.home.join(".claude.json")
+        super::folders::path(&self.home, ".claude.json")
     }
 
     fn settings_path(&self) -> PathBuf {
-        self.home.join(".claude/settings.json")
+        super::folders::path(&self.home, ".claude/settings.json")
     }
 
     fn instructions_path(&self) -> PathBuf {
-        self.home.join(".claude/CLAUDE.md")
+        super::folders::path(&self.home, ".claude/CLAUDE.md")
     }
 
     fn backup_path(&self, name: &str) -> PathBuf {
@@ -422,7 +422,7 @@ impl ClaudeCodeAdapter {
             "claude",
             &self.config_path(),
             before.as_deref(),
-            json::render_json(&config, indent).as_bytes(),
+            json::render_change(before.as_deref(), &config, indent).as_bytes(),
             &self.backup_path(server_id),
         )?;
 
@@ -454,7 +454,7 @@ impl ClaudeCodeAdapter {
             "claude",
             &self.config_path(),
             before,
-            json::render_json(&config, indent).as_bytes(),
+            json::render_change(before, &config, indent).as_bytes(),
             &self.backup_path(server_id),
         )
     }

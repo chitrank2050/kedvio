@@ -189,11 +189,18 @@ impl PonytailIntegration {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        if let Some(home) = &self.home {
-            command
-                .env("HOME", home)
-                .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
-                .env("CODEX_HOME", home.join(".codex"));
+        let home = self
+            .home
+            .clone()
+            .or_else(|| std::env::var_os("HOME").map(Into::into));
+        if let Some(home) = home {
+            command.env("HOME", &home);
+            for (variable, folder) in crate::clients::folders::plugin_variables(&home) {
+                match folder {
+                    Some(folder) => command.env(variable, folder),
+                    None => command.env_remove(variable),
+                };
+            }
         }
         if bin == "git" {
             command
@@ -337,18 +344,7 @@ impl PonytailIntegration {
             .clone()
             .or_else(|| std::env::var_os("HOME").map(Into::into))
             .ok_or_else(|| KedvioError::Other("Native plugin home is unavailable".into()))?;
-        let (variable, directory) = if client == "claude" {
-            ("CLAUDE_CONFIG_DIR", ".claude")
-        } else {
-            ("CODEX_HOME", ".codex")
-        };
-        Ok(if self.home.is_some() {
-            home.join(directory)
-        } else {
-            std::env::var_os(variable)
-                .map(Into::into)
-                .unwrap_or_else(|| home.join(directory))
-        })
+        Ok(crate::clients::folders::plugins(&home, client))
     }
 
     fn read_metadata(&self, path: &std::path::Path) -> Result<String, KedvioError> {
@@ -793,6 +789,16 @@ impl PonytailIntegration {
     /// # Errors
     /// Returns client failure or cancellation without claiming rollback of its plugin store.
     pub fn remove_selected_plugin(&self, client: &str) -> Result<(), KedvioError> {
+        if self
+            .home
+            .as_ref()
+            .is_some_and(|home| crate::clients::folders::plugins_unclear(home, client))
+        {
+            return Err(KedvioError::Other(
+                "Ponytail is in two settings folders, and Kedvio didn't record which one it installed"
+                    .into(),
+            ));
+        }
         match client {
             "claude" => self
                 .run_cli_cmd(&self.claude_bin, &["plugin", "uninstall", &self.plugin_ref])
@@ -831,6 +837,7 @@ impl PonytailIntegration {
                 match id {
                     "claude" | "claude_code" => {
                         info!("Installing Ponytail for Claude Code");
+                        crate::clients::folders::remember_plugins(&self.paths, id)?;
                         self.install_claude()?;
                         verified_client = true;
                         client_changes
@@ -850,6 +857,7 @@ impl PonytailIntegration {
                     }
                     "codex" => {
                         info!("Installing Ponytail for Codex");
+                        crate::clients::folders::remember_plugins(&self.paths, id)?;
                         self.install_codex()?;
                         verified_client = true;
                         client_changes
@@ -935,6 +943,19 @@ impl PonytailIntegration {
             }
             // The client's own files show below whether its command worked.
             let command = if id == "codex" { "remove" } else { "uninstall" };
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            if home
+                .as_ref()
+                .is_some_and(|home| crate::clients::folders::plugins_unclear(home, id))
+            {
+                kept.set(true);
+                println!(
+                    "{}: Ponytail is in two settings folders, and Kedvio didn't record which one it installed, so both were kept. Remove the one you don't need with `{id} plugin {command} {}`.",
+                    adapter.name(),
+                    self.plugin_ref
+                );
+                return Ok(());
+            }
             if ours {
                 info!(client = id, "Uninstalling Ponytail");
                 let _ = match id {
@@ -949,8 +970,21 @@ impl PonytailIntegration {
                 } else {
                     "can't be checked, because Kedvio's record of it is damaged"
                 };
+                // The command has to reach the same folder from the user's terminal.
+                let folder: String = home
+                    .iter()
+                    .flat_map(|home| crate::clients::folders::plugin_variables(home))
+                    .filter(|(variable, _)| variable.to_lowercase().starts_with(id))
+                    .filter_map(|(variable, folder)| match folder {
+                        Some(folder) => Some(format!(
+                            "{variable}={} ",
+                            crate::commands::optimize::shell_quote(&folder.to_string_lossy())
+                        )),
+                        None => std::env::var_os(variable).map(|_| format!("env -u {variable} ")),
+                    })
+                    .collect();
                 println!(
-                    "{}: the Ponytail plugin {why}, so it was kept. Remove it with `{id} plugin {command} {}`.",
+                    "{}: the Ponytail plugin {why}, so it was kept. Remove it with `{folder}{id} plugin {command} {}`.",
                     adapter.name(),
                     self.plugin_ref
                 );
@@ -962,7 +996,7 @@ impl PonytailIntegration {
 
         // If something was kept, a retry needs the receipt to name that again.
         if !kept.get() {
-            let _ = Receipt::remove(&self.paths.receipts, PONYTAIL_TOOL_ID, &self.version);
+            Receipt::remove_all(&self.paths.receipts, PONYTAIL_TOOL_ID)?;
         }
 
         info!(

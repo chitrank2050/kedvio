@@ -5,26 +5,11 @@ use crate::{
     core::{error::KedvioError, paths::KedvioPaths},
     integrations::PonytailIntegration,
 };
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
-
-/// The client's own folder. Its override variable applies only to the user's real home,
-/// which is where the plugin install honours it too.
-fn client_root(home: &Path, variable: &str, directory: &str) -> PathBuf {
-    if std::env::var_os("HOME").is_some_and(|real| Path::new(&real) == home)
-        && let Some(root) = std::env::var_os(variable).filter(|root| !root.is_empty())
-    {
-        return root.into();
-    }
-    home.join(directory)
-}
+use std::{path::Path, sync::Arc, time::Duration};
 
 /// Reads Claude Code's list of installed plugins and its on/off settings.
 pub(super) fn claude_state(home: &Path, plugin_ref: &str) -> Result<PluginState, KedvioError> {
-    let root = client_root(home, "CLAUDE_CONFIG_DIR", ".claude");
+    let root = super::folders::plugins(home, "claude");
     let read = |file: &str| {
         crate::config::json::read_json(&root.join(file))
             .map(|found| found.map_or(serde_json::Value::Null, |(value, _)| value))
@@ -53,7 +38,7 @@ pub(super) fn claude_state(home: &Path, plugin_ref: &str) -> Result<PluginState,
 
 /// Reads Codex's plugin entry and looks for the files it loads.
 pub(super) fn codex_state(home: &Path, plugin_ref: &str) -> Result<PluginState, KedvioError> {
-    let root = client_root(home, "CODEX_HOME", ".codex");
+    let root = super::folders::plugins(home, "codex");
     let config = crate::config::toml::read_toml(&root.join("config.toml"))?;
     let entry = config
         .as_ref()

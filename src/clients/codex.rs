@@ -26,11 +26,11 @@ impl CodexAdapter {
     }
 
     fn config_path(&self) -> PathBuf {
-        self.home.join(".codex/config.toml")
+        super::folders::path(&self.home, ".codex/config.toml")
     }
 
     fn instructions_path(&self) -> PathBuf {
-        self.home.join(".codex/AGENTS.md")
+        super::folders::path(&self.home, ".codex/AGENTS.md")
     }
 
     fn backup_path(&self, name: &str) -> PathBuf {
@@ -47,7 +47,7 @@ impl CodexAdapter {
     pub(crate) fn hook_file(&self, hook: &HookSpec) -> crate::config::hooks::HookFile<'static> {
         crate::config::hooks::HookFile {
             client: "codex",
-            path: self.home.join(".codex/hooks.json"),
+            path: super::folders::path(&self.home, ".codex/hooks.json"),
             receipt: self.receipt_path(&format!("hook_{}", hook.id)),
             backup: self
                 .receipts_dir

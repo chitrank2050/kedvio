@@ -366,7 +366,7 @@ fn mcp_enabled(home: &Path, client: ManagedClient, tool: &str, recorded: bool) -
     if client != ManagedClient::Opencode {
         return Some(true);
     }
-    let bytes = super::read::bounded(home, Path::new(".config/opencode/opencode.json")).ok()??;
+    let bytes = super::read::in_home(home, Path::new(".config/opencode/opencode.json")).ok()??;
     let config = client_json(client, &bytes).ok()?;
     Some(
         config
@@ -403,7 +403,7 @@ pub(super) fn client_entry(
         _ => return Err(Error::Unsupported),
     };
     let Some(bytes) =
-        super::read::bounded(home, Path::new(relative)).map_err(|_| Error::UnsafePath)?
+        super::read::in_home(home, Path::new(relative)).map_err(|_| Error::UnsafePath)?
     else {
         return Ok(None);
     };
@@ -442,7 +442,7 @@ pub(super) fn instructions(home: &Path, client: ManagedClient) -> Result<Option<
         ManagedClient::Opencode => ".config/opencode/AGENTS.md",
         _ => return Err(Error::Unsupported),
     };
-    let Some(bytes) = super::read::bounded(home, Path::new(path)).map_err(|_| Error::UnsafePath)?
+    let Some(bytes) = super::read::in_home(home, Path::new(path)).map_err(|_| Error::UnsafePath)?
     else {
         return Ok(None);
     };
@@ -490,7 +490,7 @@ fn registration_status(
     if hook.id != tool {
         return Err(Error::Storage);
     }
-    let Some(bytes) = super::read::bounded(home, Path::new(".claude/settings.json"))
+    let Some(bytes) = super::read::in_home(home, Path::new(".claude/settings.json"))
         .map_err(|_| Error::UnsafePath)?
     else {
         return Ok("not-configured");

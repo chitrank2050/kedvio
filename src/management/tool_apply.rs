@@ -356,7 +356,7 @@ fn retain_removed_files(
             .map_err(|_| Error::Storage)?;
         for profile in [".zshenv", ".zprofile", ".zshrc"] {
             if let Some(bytes) =
-                super::read::bounded(home, Path::new(profile)).map_err(|_| Error::UnsafePath)?
+                super::read::in_home(home, Path::new(profile)).map_err(|_| Error::UnsafePath)?
             {
                 let text = std::str::from_utf8(&bytes).map_err(|_| Error::Storage)?;
                 if text

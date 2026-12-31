@@ -309,7 +309,7 @@ impl Context7Integration {
             .unwrap_or(true);
 
         if is_empty {
-            let _ = fs::remove_dir_all(self.tool_dir());
+            let _ = super::remove_tool_dir(&self.tool_dir());
         }
 
         // Remove receipt

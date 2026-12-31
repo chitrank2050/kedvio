@@ -157,7 +157,19 @@ pub fn write_json(
     Ok(())
 }
 
-/// The text of a settings file holding `value`, with its keys in canonical order.
+/// The text of the settings file `before` once it holds `value`, with the user's order and layout.
+pub(crate) fn render_change(
+    before: Option<&[u8]>,
+    value: &serde_json::Value,
+    indent: usize,
+) -> String {
+    before
+        .and_then(|before| std::str::from_utf8(before).ok())
+        .and_then(|before| document::rewritten(before, value))
+        .unwrap_or_else(|| render_json(value, indent))
+}
+
+/// The text of a new file holding `value`, with its keys in canonical order.
 pub(crate) fn render_json(value: &serde_json::Value, indent: usize) -> String {
     let mut canonical_value = value.clone();
     canonicalize_json_keys(&mut canonical_value);

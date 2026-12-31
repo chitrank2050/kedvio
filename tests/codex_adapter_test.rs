@@ -592,7 +592,7 @@ fn tool_guidance_uses_backup_and_preserves_unrelated_opencode_text() {
 
 #[cfg(unix)]
 #[test]
-fn tool_guidance_refuses_symlink_destination() {
+fn tool_guidance_goes_into_the_linked_file() {
     let dir = tempfile::tempdir().unwrap();
     let adapter = make_adapter(dir.path());
     let target = dir.path().join("personal.md");
@@ -600,12 +600,16 @@ fn tool_guidance_refuses_symlink_destination() {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&target, "USER_KEEP").unwrap();
     std::os::unix::fs::symlink(&target, &path).unwrap();
-    assert!(
-        adapter
-            .write_tool_instructions("rtk", "compression")
-            .is_err()
-    );
-    assert_eq!(std::fs::read_to_string(target).unwrap(), "USER_KEEP");
+    adapter
+        .write_tool_instructions("rtk", "compression")
+        .unwrap();
+    let text = std::fs::read_to_string(&target).unwrap();
+    assert!(text.contains("USER_KEEP") && text.contains("compression"));
+    adapter
+        .remove_tool_instructions("rtk", "compression")
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "USER_KEEP");
+    assert!(path.is_symlink());
 }
 
 #[test]

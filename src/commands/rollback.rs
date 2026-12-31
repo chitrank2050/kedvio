@@ -137,7 +137,7 @@ pub fn program_missing(paths: &KedvioPaths, tool: &str, version: &str) -> bool {
 ///
 /// Returns [`KedvioError`] if no previous version is available or symlink creation fails.
 pub fn rollback_tool(paths: &KedvioPaths, tool: &str) -> Result<String, KedvioError> {
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
     let mut versions = list_versions(paths, tool)?;
     if versions.len() < 2 {
         return Err(KedvioError::Other(format!(

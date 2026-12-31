@@ -12,7 +12,7 @@ pub(super) fn claude(paths: &KedvioPaths, home: &Path) -> State {
         &paths.receipts,
         "claude_code_hook_kedvio-output-optimizer.json",
     );
-    let settings = json(home, ".claude/settings.json");
+    let settings = parsed(read::in_home(home, Path::new(".claude/settings.json")));
     let (receipt, settings) = match (receipt, settings) {
         (Ok(receipt), Ok(settings)) => (receipt, settings),
         _ => {
@@ -79,7 +79,7 @@ pub(super) fn opencode(paths: &KedvioPaths, home: &Path) -> State {
         &paths.receipts,
         "opencode_plugin_kedvio-output-optimizer.json",
     );
-    let source = read::bounded(
+    let source = read::in_home(
         home,
         Path::new(".config/opencode/plugins/kedvio-output-optimizer.js"),
     );
@@ -132,8 +132,11 @@ pub(super) fn opencode(paths: &KedvioPaths, home: &Path) -> State {
 }
 
 fn json(base: &Path, path: &str) -> Result<Option<Value>, ()> {
-    read::bounded(base, Path::new(path))
-        .map_err(|_| ())?
+    parsed(read::bounded(base, Path::new(path)))
+}
+
+fn parsed(read: std::io::Result<Option<Vec<u8>>>) -> Result<Option<Value>, ()> {
+    read.map_err(|_| ())?
         .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| ()))
         .transpose()
 }

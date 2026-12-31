@@ -4,8 +4,6 @@ use super::models::ConfigurationStatus;
 use crate::clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, HookState, OpenCodeAdapter};
 use crate::commands::optimize::{opencode_optimizer_plugin_addon_for, optimizer_hook_spec_for};
 use crate::core::{error::KedvioError, paths::KedvioPaths};
-#[cfg(not(unix))]
-use crate::state::lock::StateLock;
 use std::path::Path;
 
 /// Disables only the selected verified owned mechanism, preserving other clients.
@@ -16,7 +14,7 @@ pub fn disable_client(paths: &KedvioPaths, home: &Path, client: &str) -> Result<
     #[cfg(unix)]
     let _lock = super::storage::Store::open(paths).and_then(|store| store.lock())?;
     #[cfg(not(unix))]
-    let _lock = StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
     disable_locked(paths, home, client)
 }
 
@@ -28,7 +26,7 @@ pub fn enable_client(paths: &KedvioPaths, home: &Path, client: &str) -> Result<(
     #[cfg(unix)]
     let _lock = super::storage::Store::open(paths).and_then(|store| store.lock())?;
     #[cfg(not(unix))]
-    let _lock = StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
     enable_locked(paths, home, client)
 }
 
@@ -187,7 +185,7 @@ fn backup(paths: &KedvioPaths, home: &Path, client: &str) -> Result<(), KedvioEr
         _ => return Err(KedvioError::Other("unsupported optimizer client".into())),
     };
     #[cfg(unix)]
-    if let Some(bytes) = super::read::bounded(home, Path::new(relative))? {
+    if let Some(bytes) = super::read::in_home(home, Path::new(relative))? {
         let store = super::storage::Store::open(paths)?;
         store.bytes(
             "backups",

@@ -437,11 +437,7 @@ fn plan_inner(
         targets(client)
             .into_iter()
             .map(|(root, path)| Effect {
-                path: if root {
-                    paths.root.join(path)
-                } else {
-                    record.home.join(path)
-                },
+                path: super::read::location(paths, &record.home, root, &path),
                 change: change.into(),
                 network: false,
             })
@@ -541,8 +537,8 @@ pub(super) fn fingerprints(
     let _ = client;
     all.into_iter()
         .map(|(root, path)| {
-            let bytes = super::read::bounded(if root { &paths.root } else { home }, &path)
-                .map_err(|_| Error::UnsafePath)?;
+            let bytes =
+                super::read::either(paths, home, root, &path).map_err(|_| Error::UnsafePath)?;
             Ok(Fingerprint {
                 root,
                 path,

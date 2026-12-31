@@ -59,7 +59,9 @@ If that works but the agent doesn't do it by itself, add [the short instruction]
 
 For Ponytail, check the agent's own plugin list too.
 
-Kedvio writes to `~/.claude` and `~/.codex`, even if `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder. `kedvio setup` and `kedvio doctor` warn you when that happens. Only Ponytail follows those, because the agent installs it.
+If `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points your agent to another folder, Kedvio uses that folder too. Set the variable to a full path before you run `kedvio setup`. Kedvio remembers the folder, so the Mac app finds it without the variable.
+
+If you set or change the variable later, Kedvio stays with the folder it was set up in, and `kedvio setup` and `kedvio doctor` warn you. To move it, run `kedvio uninstall --keep-cache`, then `kedvio setup`.
 
 ## Agent isn't detected
 
@@ -110,7 +112,7 @@ The RTK and MarkItDown hooks need `jq`, and do nothing without it. `doctor` tell
 
 ## Damaged records
 
-A damaged line loses only that one record. Reports skip it and say so. To rewrite the file without it:
+A damaged line loses only that one record. Reports skip it and say so. If a crash or power cut leaves half a line at the end, the next recording removes it. To rewrite the file without other damaged lines:
 
 ```text
 kedvio repair --tool metrics

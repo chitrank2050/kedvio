@@ -48,9 +48,9 @@ fn files(
         .managed_files()
         .into_iter()
         .map(|path| {
-            path.strip_prefix(home)
-                .map(|relative| (false, relative.into()))
-                .map_err(|_| Error::UnsafePath)
+            crate::clients::folders::relative(home, &path)
+                .map(|relative| (false, relative))
+                .ok_or(Error::UnsafePath)
         })
         .collect::<Result<Vec<_>, _>>()?;
     files.push((
@@ -67,8 +67,8 @@ fn content_fingerprints(
     files(paths, home, client)?
         .into_iter()
         .map(|(root, path)| {
-            let content = super::read::bounded(if root { &paths.root } else { home }, &path)
-                .map_err(|_| Error::UnsafePath)?;
+            let content =
+                super::read::either(paths, home, root, &path).map_err(|_| Error::UnsafePath)?;
             Ok(Fingerprint {
                 root,
                 path,
@@ -161,7 +161,7 @@ pub(super) fn effects(
     request: &ManagementRequest,
 ) -> Result<Vec<Effect>, Error> {
     let client = request.client().ok_or(Error::Unsupported)?;
-    let mut effects=files(paths,home,client)?.into_iter().map(|(root,path)| Effect { path:if root {paths.root.join(path)} else {home.join(path)},change:"Update only the receipt-owned Kedvio MCP entry; preserve unrelated servers. Local handshake is not native-client invocation or authentication.".into(),network:false }).collect::<Vec<_>>();
+    let mut effects=files(paths,home,client)?.into_iter().map(|(root,path)| Effect { path:super::read::location(paths, home, root, &path),change:"Update only the receipt-owned Kedvio MCP entry; preserve unrelated servers. Local handshake is not native-client invocation or authentication.".into(),network:false }).collect::<Vec<_>>();
     if let ManagementRequest::ConnectMcp {
         workspace_roots,
         artifact_ids,

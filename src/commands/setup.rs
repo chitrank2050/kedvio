@@ -388,7 +388,7 @@ async fn run_with_adapters_selected(
     paths.ensure_dirs()?;
 
     if plan.is_empty() {
-        let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+        let _lock = crate::clients::folders::lock(paths)?;
         for adapter in &target_adapters {
             if tools.iter().any(|tool| tool == "context7")
                 && adapter.read_mcp_entry("context7")?.is_some()
@@ -439,7 +439,7 @@ async fn run_with_adapters_selected(
         return Ok(());
     }
 
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
 
     let start_time = Instant::now();
 

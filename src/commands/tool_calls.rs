@@ -51,7 +51,11 @@ pub fn manage_in(
             let codex_approval = states
                 .iter()
                 .any(|(client, on)| *client == "codex" && *on)
-                .then(|| crate::health::codex_hooks::hook_approval(&home.join(".codex")))
+                .then(|| {
+                    crate::health::codex_hooks::hook_approval(&crate::clients::folders::path(
+                        &home, ".codex",
+                    ))
+                })
                 .flatten();
             if json {
                 let clients: serde_json::Map<_, _> = states
@@ -83,7 +87,7 @@ pub fn manage_in(
                     "metrics recording is disabled; run `kedvio metrics enable` first".into(),
                 ));
             }
-            let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+            let _lock = crate::clients::folders::lock(paths)?;
             enable(paths, &home, client)?;
             println!(
                 "Recording MCP tool calls from {client}: server, tool, response size, duration and failures."
@@ -96,7 +100,7 @@ pub fn manage_in(
             }
         }
         ToolCallsCommand::Disable { client } => {
-            let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+            let _lock = crate::clients::folders::lock(paths)?;
             let selected = match client {
                 Some(client) => vec![client_id(&client)?],
                 None => CLIENTS.to_vec(),

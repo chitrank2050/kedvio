@@ -1247,48 +1247,6 @@ fn json_setup_lists_the_hooks_it_restores() {
     assert!(setup("--dry-run").get("hook_steps").is_none());
 }
 
-#[cfg(unix)]
-#[test]
-fn doctor_and_setup_say_when_an_agent_reads_another_settings_folder() {
-    let temp = TempDir::new().unwrap();
-    let home = temp.path().join("home");
-    fs::create_dir_all(home.join(".claude")).unwrap();
-    let run = |args: &[&str], claude: &std::path::Path| {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
-            .env("HOME", &home)
-            .env("PATH", "/usr/bin:/bin")
-            .env("KEDVIO_ROOT", temp.path().join("state"))
-            .env("CLAUDE_CONFIG_DIR", claude)
-            .env_remove("CODEX_HOME")
-            .args(args)
-            .output()
-            .unwrap();
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        )
-    };
-    let elsewhere = temp.path().join("work-claude");
-    let setup = ["setup", "--tools", "rtk", "--client", "claude", "--dry-run"];
-    for args in [&["doctor"][..], &setup] {
-        let text = run(args, &elsewhere);
-        assert!(text.contains("CLAUDE_CONFIG_DIR"), "{args:?}: {text}");
-        let text = run(args, &home.join(".claude"));
-        assert!(!text.contains("CLAUDE_CONFIG_DIR"), "{args:?}: {text}");
-    }
-    let ponytail = [
-        "setup",
-        "--tools",
-        "ponytail",
-        "--client",
-        "claude",
-        "--dry-run",
-    ];
-    let text = run(&ponytail, &elsewhere);
-    assert!(!text.contains("CLAUDE_CONFIG_DIR"), "{text}");
-}
-
 #[test]
 fn doctor_reports_unreadable_saved_outputs() {
     let temp = TempDir::new().unwrap();

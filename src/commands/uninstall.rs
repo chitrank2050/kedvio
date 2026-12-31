@@ -138,7 +138,7 @@ pub fn run_with_adapters_and_target(
         remove_binary = answer;
     }
 
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
 
     info!("Starting Kedvio uninstallation sequence");
 
@@ -212,9 +212,20 @@ pub fn run_with_adapters_and_target(
     let mut stuck = Vec::new();
     let mut clear =
         |dir: &Path, owned: &dyn Fn(&str) -> bool| stuck.extend(remove_owned(dir, owned));
-    clear(&paths.tools, &|name| {
-        SUPPORTED_TOOLS.contains(&name) && !failed_tools.contains(name)
-    });
+    for tool in SUPPORTED_TOOLS {
+        let folder = paths.tools.join(tool);
+        // Behind a link, the folder can be shared with other programs. Each tool has already
+        // removed the versions Kedvio installed.
+        let linked = paths.tools.is_symlink() || folder.is_symlink();
+        if !failed_tools.contains(tool) && !linked {
+            clear(&folder, &|name| {
+                crate::integrations::TOOL_ENTRIES.contains(&name)
+            });
+        }
+    }
+    if !paths.tools.is_symlink() {
+        clear(&paths.tools, &|_| false);
+    }
     clear(&paths.staging, &|name| {
         matches!(
             name,
@@ -259,15 +270,27 @@ pub fn run_with_adapters_and_target(
     // Records go last, and only if nothing is stuck: they are what lets a retry tell Kedvio's
     // entries from the user's, and name again what was kept. What was removed has already
     // dropped its own.
+    // Left only if a plugin couldn't be removed. It is still Kedvio's, and only these say so.
+    let plugin = !crate::state::receipt::Receipt::all(&paths.receipts, "ponytail").is_empty();
     if clean && stuck.is_empty() {
         for client in CLIENTS {
             let backups = paths.receipts.join(format!("{client}_backups"));
             stuck.extend(remove_owned(&backups, &is_client_backup));
         }
-        stuck.extend(remove_owned(&paths.receipts, &is_receipt));
+        stuck.extend(remove_owned(&paths.receipts, &|name| {
+            let kept = plugin && (name.starts_with("ponytail-") || name.starts_with("plugins-"));
+            is_receipt(name) && !kept
+        }));
+        if plugin {
+            println!(
+                "Kedvio's record of the plugin was kept in {}, so running this again can remove the plugin.",
+                paths.receipts.display()
+            );
+        }
     }
     if clean && !keep_cache && stuck.is_empty() {
-        remove_owned(&paths.root, &|_| false);
+        // Until now the lock kept other commands out.
+        remove_owned(&paths.root, &|name| name == "lock");
         let program = paths.root.join("bin/kedvio");
         let holds_other = |folder: &Path, ours: &Path| {
             folder
@@ -278,7 +301,7 @@ pub fn run_with_adapters_and_target(
         if program.exists() {
             println!("The kedvio command was kept: {}", program.display());
         }
-        if holds_other(&paths.root, &bin) || holds_other(&bin, &program) {
+        if !plugin && (holds_other(&paths.root, &bin) || holds_other(&bin, &program)) {
             println!(
                 "Files that Kedvio didn't create were kept in {}",
                 paths.root.display()
@@ -393,13 +416,14 @@ fn remove_owned(dir: &Path, owned: &dyn Fn(&str) -> bool) -> Vec<String> {
     };
     let mut stuck = Vec::new();
     for entry in entries.flatten() {
+        let folder = entry.file_type().is_ok_and(|kind| kind.is_dir());
         if entry
             .file_name()
             .to_str()
-            .is_some_and(|name| name.starts_with(".kedvio-write-") || owned(name))
+            .is_some_and(|name| (!folder && is_unfinished_write(name)) || owned(name))
         {
             let path = entry.path();
-            let removed = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let removed = if folder {
                 fs::remove_dir_all(&path)
             } else {
                 fs::remove_file(&path)
@@ -415,6 +439,17 @@ fn remove_owned(dir: &Path, owned: &dyn Fn(&str) -> bool) -> Vec<String> {
         let _ = fs::remove_dir(dir);
     }
     stuck
+}
+
+/// `.kedvio-write-<process>-<number>`, which an interrupted write leaves.
+fn is_unfinished_write(name: &str) -> bool {
+    name.strip_prefix(".kedvio-write-")
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(process, number)| is_number(process) && is_number(number))
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Client names that start the names of receipts. A name comes before any shorter one it contains.
@@ -443,6 +478,9 @@ fn is_entry(name: &str) -> bool {
 
 /// A tool's `<tool>-<version>.json`, or a record that starts with a client's name.
 fn is_receipt(name: &str) -> bool {
+    if crate::clients::folders::is_record(name) {
+        return true;
+    }
     // These are unfinished copies: the real backup is saved before a configuration is replaced.
     // The recovery files worth keeping sit beside that configuration, which uninstall leaves.
     if name
@@ -509,16 +547,18 @@ fn is_artifact(name: &str) -> bool {
         id.len() == 64
             && id.bytes().all(|b| b.is_ascii_hexdigit())
             && (matches!(rest, "log" | "meta.json")
-                || rest.starts_with("tmp.")
-                || rest.starts_with("meta.tmp."))
+                || rest
+                    .strip_prefix("meta.")
+                    .unwrap_or(rest)
+                    .strip_prefix("tmp.")
+                    .is_some_and(is_number))
     })
 }
 
 fn is_root_file(name: &str) -> bool {
     matches!(
         name,
-        "lock"
-            | "state.json"
+        "state.json"
             | "state.tmp"
             | "optimizer.enabled"
             | "metrics.json"
@@ -529,13 +569,12 @@ fn is_root_file(name: &str) -> bool {
             | "artifacts.limits.json"
             | "rtk-sandbox-totals.json"
             | "rtk-sandbox-totals.lock"
-    ) || [
-        "metrics.corrupt.",
-        "artifacts.tmp.",
-        "artifacts.limits.tmp.",
-    ]
-    .iter()
-    .any(|prefix| name.starts_with(prefix))
+    ) || ["artifacts.tmp.", "artifacts.limits.tmp."]
+        .iter()
+        .any(|prefix| name.strip_prefix(prefix).is_some_and(is_number))
+        || name
+            .strip_prefix("metrics.corrupt.")
+            .is_some_and(|time| time.split('.').all(is_number))
 }
 
 /// Asks before uninstalling. `Some` says whether to delete the command too; `None` means stop,

@@ -252,7 +252,7 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
 
-    let _lock = crate::state::lock::StateLock::acquire(&paths.lock)?;
+    let _lock = crate::clients::folders::lock(paths)?;
 
     match tool {
         Some(t) => {

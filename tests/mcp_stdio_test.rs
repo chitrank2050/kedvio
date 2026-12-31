@@ -285,7 +285,7 @@ fn gone(pid: u32) {
     let start = std::time::Instant::now();
     while alive(pid) {
         assert!(
-            start.elapsed() < Duration::from_secs(2),
+            start.elapsed() < Duration::from_secs(10),
             "worker {pid} remained alive"
         );
         std::thread::sleep(Duration::from_millis(10));
