@@ -33,17 +33,23 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## The Mac app
 
-The app is optional. It runs the command for you, so install that first.
-
-There is no download yet, so you build the app yourself. You need macOS 14 or newer and Xcode's Command Line Tools:
+The app is optional. It needs macOS 14 or newer, and Claude Code, Codex or OpenCode. If you don't have the command yet, the app's setup installs it for you.
 
 ```sh
-git clone https://github.com/chitrank2050/kedvio-app.git
-cd kedvio-app
-sh scripts/install-local.sh
+curl -fsSL \
+https://github.com/chitrank2050/kedvio-app/raw/main/scripts/install.sh \
+  | sh
 ```
 
-This puts Kedvio in the `Applications` folder of your home folder and opens it.
+The script downloads the latest release, checks it against its published checksum, puts Kedvio in the `Applications` folder of your home folder and opens it.
+
+<Accordion title="Download the app yourself instead">
+
+1. Download `Kedvio.dmg` from the [latest release](https://github.com/chitrank2050/kedvio-app/releases/latest), open it and drag Kedvio to Applications.
+2. Open Kedvio. macOS says it can't check the app, because Kedvio isn't registered with Apple. Close that message.
+3. Go to **System Settings › Privacy & Security**, scroll down and choose **Open Anyway**. Confirm, and enter your Mac's password if it asks. If the button isn't there, open Kedvio once more and look again.
+
+</Accordion>
 
 ## Update
 
@@ -58,12 +64,7 @@ kedvio doctor
 
 The first updates every tool except Ponytail, which you have to name. The second tells you if anything needs a repair.
 
-For the app, run this in the `kedvio-app` folder:
-
-```sh
-git pull
-sh scripts/install-local.sh
-```
+The app looks for a new version when it opens and once a day. When there is one, press **Update** in the sidebar. Running the app's install line again works too. Each version of the app comes with a copy of the command. If it's newer than yours, the button then offers to update the command as well.
 
 Your settings and history stay.
 
@@ -92,6 +93,12 @@ cargo install --path . --locked
 ```
 
 There is no Homebrew package.
+
+</Accordion>
+
+<Accordion title="Build the app from source">
+
+The [app's repository](https://github.com/chitrank2050/kedvio-app#contributing) has the steps. A copy you build yourself doesn't look for new versions.
 
 </Accordion>
 

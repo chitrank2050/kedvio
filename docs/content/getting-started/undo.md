@@ -41,7 +41,7 @@ It asks whether to go ahead, and whether to delete the program too. Then it remo
 
 Some things stay:
 
-- The Mac app, if you built it. Quit it and move `~/Applications/Kedvio.app` to the Trash.
+- The Mac app. Quit it and move Kedvio to the Trash. The install line puts it in the `Applications` folder of your home folder. If you dragged it there yourself, it may be in the main one.
 - Anything Kedvio added that you've edited, moved or copied. It names each one so you can remove it. An edited OpenCode output plugin goes on shortening output, and saving the full originals, until you delete its file.
 - RTK's own history in `~/Library/Application Support/rtk`, which includes the arguments of commands it ran.
 - Copies of your files ending in `.kedvio-backup`. Kedvio lists them at the end.
