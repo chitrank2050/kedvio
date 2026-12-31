@@ -5,9 +5,9 @@ description: 'One question, and how much an agent reads to answer it each way.'
 slug: 'getting-started/example'
 ---
 
-Kedvio records what it adds to each agent's settings, so that it can remove it later. Suppose you ask your agent how it forgets one agent's record. The answer is a single function in a repository of 341 source files.
+Kedvio records what it adds to each agent's settings, so that it can remove it later. Suppose you ask your agent how it forgets one agent's record. The answer is a single function in a repository of 347 source files.
 
-You can follow along in a copy of [Kedvio's source](https://github.com/chitrank2050/kedvio), or use the same three steps on your own code.
+The output is from [the source of Kedvio 0.5.8](https://github.com/chitrank2050/kedvio/tree/v0.5.8). You can follow along in a copy of it, or use the same three steps on your own code.
 
 ## 1. Find the file
 
@@ -18,10 +18,10 @@ kedvio map .
 ```
 
 ```text
-Approximate module map: 12 shown, 329 omitted (341 total).
-"src/core/error.rs" rank=0.084596
+Approximate module map: 12 shown, 335 omitted (347 total).
+"src/core/error.rs" rank=0.084129
   pub enum KedvioError
-"src/core/paths.rs" rank=0.053921
+"src/core/paths.rs" rank=0.054017
   pub struct KedvioPaths
 …
 ```
@@ -77,9 +77,9 @@ How much an outline leaves out depends on how the file is written. These are fro
 
 | File                      | Lines | Outline, compared with the file |
 | :------------------------ | ----: | ------------------------------: |
-| `src/health/doctor.rs`    |   925 |                              7% |
+| `src/health/doctor.rs`    |   865 |                              7% |
 | `src/commands/savings.rs` | 1,173 |                             12% |
-| `src/metrics.rs`          | 1,098 |                             23% |
+| `src/metrics.rs`          | 1,157 |                             23% |
 | `src/state/receipt.rs`    |   183 |                             34% |
 
 A few long functions make a short outline. Many small ones with long comments make a longer one.
