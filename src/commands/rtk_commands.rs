@@ -194,23 +194,37 @@ pub struct RtkCommandReport {
     pub total_commands: u64,
     /// Whether the list or the scan stopped at its limit.
     pub truncated: bool,
+    /// Whether a database, or a record in one, could not be read.
+    pub partial: bool,
+    /// Whether the scan stopped before counting all commands.
+    pub scan_truncated: bool,
 }
 
 impl RtkCommandReport {
     /// The ranking as indented report lines; labels only, never arguments.
     pub fn render_text(&self) -> String {
         if self.status != RtkSummaryStatus::Available {
-            return "  RTK commands: unavailable\n".into();
+            return if self.partial {
+                "  RTK commands: unavailable (partial history)\n".into()
+            } else {
+                "  RTK commands: unavailable\n".into()
+            };
         }
         let mut text = format!(
-            "  RTK commands in range: {}{}\n",
+            "  RTK commands in range: {}{}{}\n",
+            if self.scan_truncated { "at least " } else { "" },
             self.total_commands,
-            if self.truncated {
+            if self.scan_truncated {
+                " (scan limit reached)"
+            } else if self.truncated {
                 " (list truncated)"
             } else {
                 ""
             }
         );
+        if self.partial {
+            text.push_str("  Partial history. Some of RTK's records could not be read.\n");
+        }
         for total in self.by_command.iter().take(10) {
             text.push_str(&format!(
                 "    {:<24} {:>6} runs  {:>10} tokens saved\n",
@@ -236,7 +250,7 @@ pub struct RtkCommand {
     pub output_tokens: u64,
     /// RTK's estimate of tokens kept out of the model; zero when filtering made output larger.
     pub saved_tokens: u64,
-    /// How long the command ran, when RTK recorded it.
+    /// How long the command ran; zero when RTK did not record it.
     pub duration_ms: u64,
     /// Recorded in Kedvio's private Codex sandbox database rather than RTK's own.
     pub codex_sandbox: bool,
@@ -305,9 +319,17 @@ pub fn databases(binary: &Path) -> Vec<RtkDatabase> {
     found
 }
 
+/// Identifies a database even when two paths are hard links.
+#[cfg(unix)]
+pub(super) fn database_id(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = path.metadata().ok()?;
+    meta.is_file().then(|| (meta.dev(), meta.ino()))
+}
+
 /// RTK's own database: its configured path, or `<data dir>/rtk/history.db`. On Linux the data
 /// dir honours `XDG_DATA_HOME`; macOS always uses Application Support.
-fn default_database() -> Option<PathBuf> {
+pub(super) fn default_database() -> Option<PathBuf> {
     let dirs = directories::BaseDirs::new()?;
     let config = if cfg!(target_os = "macos") {
         dirs.data_dir().join("rtk/config.toml")
@@ -361,25 +383,43 @@ pub fn load(
         |value: Option<&str>| value.and_then(|text| OffsetDateTime::parse(text, &Rfc3339).ok());
     let (since, until) = (bound(since), bound(until));
     let mut read_any = false;
-    let mut truncated = false;
+    let mut scan_truncated = false;
+    let mut partial = false;
+    #[cfg(unix)]
+    let mut seen = std::collections::HashSet::new();
     let mut commands = Vec::new();
     for database in databases {
-        if let Ok((rows, stopped)) = read_database(database, since, until, input_limit) {
+        #[cfg(unix)]
+        let id = database_id(&database.path);
+        #[cfg(unix)]
+        if id.is_some_and(|id| seen.contains(&id)) {
+            continue;
+        }
+        if let Ok((rows, stopped, unreadable)) = read_database(database, since, until, input_limit)
+        {
+            #[cfg(unix)]
+            if let Some(id) = id {
+                seen.insert(id);
+            }
             read_any = true;
-            truncated |= stopped;
+            scan_truncated |= stopped;
+            partial |= unreadable;
             commands.extend(rows);
+        } else if database.path.try_exists().unwrap_or(true) {
+            partial = true;
         }
     }
     if !read_any {
         return RtkCommandReport {
             status: RtkSummaryStatus::Unavailable,
+            partial,
             ..Default::default()
         };
     }
     commands.sort_by_key(|command| std::cmp::Reverse(command.recorded));
     let by_command = rank(&commands);
     let total_commands = commands.len() as u64;
-    truncated |= commands.len() > COMMAND_LIMIT;
+    let truncated = scan_truncated || commands.len() > COMMAND_LIMIT;
     commands.truncate(COMMAND_LIMIT);
     RtkCommandReport {
         status: RtkSummaryStatus::Available,
@@ -387,6 +427,8 @@ pub fn load(
         by_command,
         total_commands,
         truncated,
+        partial,
+        scan_truncated,
     }
 }
 
@@ -434,12 +476,27 @@ fn open_read_only(path: &Path) -> rusqlite::Result<Connection> {
     Ok(connection)
 }
 
+/// Unix time in milliseconds.
+pub(super) fn milliseconds(at: OffsetDateTime) -> i64 {
+    i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
+}
+
+/// When the first command `database` still holds ran, as Unix time in milliseconds.
+pub(super) fn oldest_command(database: &Path) -> Option<i64> {
+    let connection = open_read_only(database).ok()?;
+    let oldest: String = connection
+        .query_row("SELECT MIN(timestamp) FROM commands", [], |row| row.get(0))
+        .ok()?;
+    Some(milliseconds(OffsetDateTime::parse(&oldest, &Rfc3339).ok()?))
+}
+
+/// The commands, whether the scan stopped at its limit, and whether a row could not be read.
 fn read_database(
     database: &RtkDatabase,
     since: Option<OffsetDateTime>,
     until: Option<OffsetDateTime>,
     input_limit: Option<u64>,
-) -> rusqlite::Result<(Vec<RtkCommand>, bool)> {
+) -> rusqlite::Result<(Vec<RtkCommand>, bool, bool)> {
     let connection = open_read_only(&database.path)?;
     // Older RTK databases predate the duration column.
     let has_duration = connection
@@ -466,19 +523,26 @@ fn read_database(
     let mut rows = statement.query([low, high])?;
     let mut commands = Vec::new();
     let mut kept = 0;
+    let mut unreadable = false;
     while let Some(row) = rows.next()? {
         let Ok(recorded) = row.get::<_, String>(0) else {
+            unreadable = true;
             continue;
         };
         let Ok(at) = OffsetDateTime::parse(&recorded, &Rfc3339) else {
+            unreadable = true;
             continue;
         };
         if until.is_some_and(|end| at > end) || since.is_some_and(|start| at < start) {
             continue;
         }
+        if (2..=4).any(|column| row.get::<_, i64>(column).is_err()) {
+            unreadable = true;
+            continue;
+        }
         kept += 1;
         if kept > SCAN_LIMIT {
-            return Ok((commands, true));
+            return Ok((commands, true, unreadable));
         }
         let command: String = row.get(1).unwrap_or_default();
         let count = |index: usize| {
@@ -506,7 +570,7 @@ fn read_database(
             net_saved: row.get(4).unwrap_or(0),
         });
     }
-    Ok((commands, false))
+    Ok((commands, false, unreadable))
 }
 
 /// Sums commands per label. Like RTK's daily totals, savings are net of commands whose output

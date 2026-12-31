@@ -336,3 +336,42 @@ fn dashboard_shows_recorded_outline_even_without_savings() {
     assert_eq!(state.recent_events.len(), 1);
     assert_eq!(state.recent_events[0].source, "outline");
 }
+
+#[test]
+fn dashboard_combines_byte_savings_and_orders_fractional_seconds() {
+    let temp = TempDir::new().unwrap();
+    let path = temp.path().join("metrics.jsonl");
+    let mut event = DashboardState::mock_sample().recent_events.remove(1);
+    event.input_bytes = 5;
+    event.output_bytes = 2;
+    event.measured_input_tokens = None;
+    event.measured_output_tokens = None;
+    let mut later = event.clone();
+    later.timestamp = "2026-09-28T08:05:00.5Z".into();
+    kedvio::metrics::MetricsLedger {
+        events: vec![event, later.clone()],
+        ..Default::default()
+    }
+    .save(&path)
+    .unwrap();
+    let mut state = DashboardState::new(&path, 3.0);
+    state.reload();
+    assert_eq!(state.recent_events[0].timestamp, later.timestamp);
+    assert_eq!(state.tools[0].tokens_saved, 1);
+    assert_eq!(state.report.estimated_tokens_saved, Some(1));
+
+    // Measured and unmeasured events of one tool both count.
+    let mut measured = later.clone();
+    measured.measured_input_tokens = Some(150);
+    measured.measured_output_tokens = Some(50);
+    later.input_bytes = 4_000;
+    kedvio::metrics::MetricsLedger {
+        events: vec![measured, later],
+        ..Default::default()
+    }
+    .save(&path)
+    .unwrap();
+    state.reload();
+    assert_eq!(state.tools[0].tokens_saved, 1_099);
+    assert_eq!(state.report.estimated_tokens_saved, Some(1_099));
+}

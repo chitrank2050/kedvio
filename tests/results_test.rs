@@ -94,12 +94,7 @@ fn recording_moves_an_older_ledger_over_and_reset_deletes_every_copy() {
             .success()
     );
     assert_eq!(events(home, &[]), 0);
-    for name in [
-        "metrics.json",
-        "metrics.jsonl",
-        "metrics.corrupt.12",
-        "metrics.corrupt.12.1",
-    ] {
+    for name in ["metrics.json", "metrics.corrupt.12", "metrics.corrupt.12.1"] {
         assert!(!state.join(name).exists(), "{name}");
     }
     assert!(state.join("metrics.corrupt.mine.json").exists());

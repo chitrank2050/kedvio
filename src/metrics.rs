@@ -297,7 +297,7 @@ impl MetricsLedger {
                 != Some(id)
             {
                 ledger.extra.insert("last_staging_batch".into(), id.into());
-                ledger.merge_events(staged.events);
+                ledger.merge_staged(staged.events);
                 if persist {
                     ledger.rewrite(path, path)?;
                 }
@@ -310,11 +310,32 @@ impl MetricsLedger {
         if pending.is_file() {
             let staged = Self::read_staged(&pending)?;
             skipped += staged.skipped_lines;
-            ledger.merge_events(staged.events);
+            ledger.merge_staged(staged.events);
         }
         trim_events(&mut ledger.events);
         ledger.skipped_lines = skipped;
         Ok(ledger)
+    }
+
+    /// Merges events a sandboxed command staged, without those from before the last removal: one
+    /// that used another temporary folder can turn up after it.
+    fn merge_staged(&mut self, mut events: Vec<MetricEvent>) {
+        if let Some(cutoff) = self.extra.get(REMOVED_BEFORE).and_then(|v| v.as_str()) {
+            events.retain(|event| instant(&event.timestamp) >= instant(cutoff));
+        }
+        self.merge_events(events);
+    }
+
+    /// Remembers that everything before `cutoff` was removed on purpose.
+    fn mark_removed(&mut self, cutoff: &str) {
+        let later = self
+            .extra
+            .get(REMOVED_BEFORE)
+            .and_then(|v| v.as_str())
+            .is_some_and(|old| instant(old) >= instant(cutoff));
+        if !later {
+            self.extra.insert(REMOVED_BEFORE.into(), cutoff.into());
+        }
     }
 
     fn merge_events(&mut self, events: Vec<MetricEvent>) {
@@ -624,14 +645,12 @@ impl MetricsLedger {
         let staged_removed = edit_pending(path, Some(&cutoff))?;
         // Loading first moves a ledger in the older format over.
         let mut current = Self::load(path)?;
-        if !path.exists() {
-            return Ok(staged_removed);
-        }
         validate_append_boundary(path)?;
         let before = current.events.len();
         current
             .events
             .retain(|event| instant(&event.timestamp) >= instant(&cutoff));
+        current.mark_removed(&cutoff);
         current.rewrite(path, path)?;
         *self = current;
         Ok(staged_removed + before - self.events.len())
@@ -653,10 +672,12 @@ impl MetricsLedger {
             current
                 .events
                 .retain(|event| instant(&event.timestamp) >= instant(&cutoff));
+            current.mark_removed(&cutoff);
         } else {
             // A reset deletes everything on purpose, damaged lines included.
             current.events.clear();
             current.skipped_lines = 0;
+            current.mark_removed(&now()?);
         }
         // An explicit active snapshot prevents legacy fallback from resurrecting reset events.
         current.rewrite(path, path)?;
@@ -666,12 +687,15 @@ impl MetricsLedger {
         Ok(before - current.events.len() + edit_pending(path, cutoff)?)
     }
 
-    /// Deletes the ledger if present.
+    /// Deletes every event. An empty ledger stays, to remember when.
     pub fn reset(path: &Path) -> Result<(), io::Error> {
         let _lock = acquire_metrics_lock(path)?;
         Self::remove_staged(path)?;
-        Self::remove_copies(path)?;
-        remove_if_present(path)
+        // The time comes first, so nothing removed can return if this is cut short.
+        let mut empty = Self::default();
+        empty.mark_removed(&now()?);
+        empty.rewrite(path, path)?;
+        Self::remove_copies(path)
     }
 
     /// Deletes the older format and the copies `back_up` made, which hold the same events.
@@ -743,6 +767,15 @@ fn validate_lock_path(path: &Path, lock_path: &Path) -> Result<(), io::Error> {
 
 fn recording_setting_path(path: &Path) -> std::path::PathBuf {
     path.with_extension("enabled")
+}
+
+/// The ledger field holding the time before which every event was removed on purpose.
+const REMOVED_BEFORE: &str = "removed_before";
+
+fn now() -> io::Result<String> {
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .map_err(invalid_data)
 }
 
 /// Converts a Unix-second or RFC 3339 timestamp to canonical UTC RFC 3339.
@@ -1076,6 +1109,44 @@ mod tests {
         MetricsLedger::edit_reviewed(&path, None, || Ok(())).unwrap();
         assert!(!copies.iter().any(|name| temp.path().join(name).exists()));
         assert!(path.exists());
+    }
+
+    #[test]
+    fn removed_events_do_not_return_from_another_temporary_folder() {
+        let event = |time: &str| {
+            format!(
+                "{{\"timestamp\":\"{time}\",\"client\":\"codex\",\"source\":\"rtk\",\"input_bytes\":2,\"output_bytes\":1,\"failed_open\":false}}\n"
+            )
+        };
+        let (old, new) = (event("2026-09-22T00:00:00Z"), event("2999-01-01T00:00:00Z"));
+        let header = "{\"header\":{\"schema_version\":2}}\n";
+        type Remove = fn(&Path);
+        let removals: [Remove; 3] = [
+            |path| MetricsLedger::reset(path).unwrap(),
+            |path| {
+                MetricsLedger::edit_reviewed(path, None, || Ok(())).unwrap();
+            },
+            |path| {
+                MetricsLedger::default()
+                    .prune_before(path, "2026-10-01T00:00:00Z")
+                    .unwrap();
+            },
+        ];
+        for (remove, ledger) in removals.into_iter().flat_map(|r| [(r, true), (r, false)]) {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("metrics.jsonl");
+            if ledger {
+                std::fs::write(&path, format!("{header}{old}")).unwrap();
+            }
+            remove(&path);
+            // Staged before the removal, but found only now.
+            let pending = pending_path(&path, true).unwrap().unwrap();
+            std::fs::write(&pending, format!("{header}{old}{new}")).unwrap();
+            assert_eq!(MetricsLedger::load_snapshot(&path).unwrap().events.len(), 1);
+            let kept = MetricsLedger::checkpoint_snapshot(&path).unwrap().events;
+            assert_eq!(kept.len(), 1);
+            assert!(kept[0].timestamp.starts_with("2999"));
+        }
     }
 
     #[test]

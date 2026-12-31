@@ -33,6 +33,14 @@ kedvio savings --client claude --since 2026-12-01T00:00:00Z
 - `--watch`, `-w`: Open the dashboard. It can't be combined with `--json` or the filters.
 - `--json`: Print JSON. `ledger_skipped_lines` appears if damaged records were left out.
 
+In JSON, `rtk_summary.daily_incomplete` appears only when the daily figures do not cover the full totals.
+
+With `--include-rtk-commands`, `rtk_commands` includes these fields.
+
+- `partial` is true if Kedvio could not read an existing database.
+- `truncated` is true if Kedvio limited the list or stopped scanning. If `scan_truncated` is true, `total_commands` is a lower bound and the ranking covers only the commands scanned.
+- `commands[].duration_ms` is the recorded duration in milliseconds, or `0` if RTK did not record it.
+
 ## dashboard
 
 `kedvio dashboard` shows the recorded sizes in a live view. See [its keys](../../guides/terminal-savings.md#watch-it-live).

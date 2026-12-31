@@ -283,6 +283,16 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
         s.cursor = 0;
         return Ok(());
     }
+    // Without this, deleted files would fill the list for good. One that returns is read again, and
+    // its responses are recognised by their identities.
+    let present = files
+        .iter()
+        .map(|path| source_id(s, path))
+        .collect::<Result<BTreeSet<_>, _>>()?;
+    let added = present.iter().filter(|id| !s.sources.contains_key(*id));
+    if s.sources.len() + added.count() > MAX_SOURCES {
+        s.sources.retain(|id, _| present.contains(id));
+    }
     // History "new" counts only what happened after consent.
     let consent = if s.history == History::New {
         Some(

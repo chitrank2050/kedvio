@@ -122,26 +122,26 @@ pub fn run_claude_hook<R: Read, W: Write>(
     let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
     if let Ok(meta) = store.store(stdout, Some("claude"), None) {
         let saved_bytes = input_bytes.saturating_sub(final_stdout.len() as u64);
-        let saved_kb = (saved_bytes as f64) / 1024.0;
-        let breadcrumb = if is_toon {
-            format!(
-                "\n\n[Kedvio: TOON-compacted {} records (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
-                record_count,
-                saved_kb,
-                meta.short_id(),
-                store.log_path(&meta.id).display()
-            )
+        // Keep the note length fixed even if the net saving has fewer digits.
+        let width = format!("{:.1}", saved_bytes as f64 / 1024.0).len();
+        let action = if is_toon {
+            format!("TOON-compacted {record_count} records")
         } else {
-            let original_lines = stdout.lines().count();
-            let folded_lines = original_lines.saturating_sub(final_stdout.lines().count());
+            let folded = stdout
+                .lines()
+                .count()
+                .saturating_sub(final_stdout.lines().count());
+            format!("Folded {folded} lines")
+        };
+        let breadcrumb = |saved_kb: f64| {
             format!(
-                "\n\n[Kedvio: Folded {} lines (saved {:.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
-                folded_lines,
-                saved_kb,
+                "\n\n[Kedvio: {action} (saved {saved_kb:width$.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
                 meta.short_id(),
                 store.log_path(&meta.id).display()
             )
         };
+        let net = saved_bytes.saturating_sub(breadcrumb(0.0).len() as u64);
+        let breadcrumb = breadcrumb(net as f64 / 1024.0);
         if final_stdout.len() + breadcrumb.len() < stdout.len() {
             final_stdout.push_str(&breadcrumb);
         }
@@ -337,6 +337,8 @@ mod tests {
             .unwrap();
         assert!(replaced_stdout.contains("[repeated 20 times]"));
         assert!(replaced_stdout.contains("[Kedvio: Folded"));
+        let net = stdout.len() - replaced_stdout.len();
+        assert!(replaced_stdout.contains(&format!("saved {:.1} KB", net as f64 / 1024.0)));
         assert!(replaced_stdout.contains("Retrieve full output with 'kedvio expand"));
 
         let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
