@@ -1,5 +1,6 @@
 """Release versions must agree before artifacts can be published."""
 
+import os
 import pathlib
 import subprocess
 import tempfile
@@ -10,6 +11,36 @@ GUARD = pathlib.Path(__file__).resolve().parents[2] / "scripts/release/verify-ve
 
 
 class VersionGuardTests(unittest.TestCase):
+    def test_workflow_checks_main_before_running_candidate_scripts(self):
+        workflow = (GUARD.parents[2] / ".github/workflows/release.yml").read_text()
+        start = workflow.index("          set -euo pipefail", workflow.index("Resolve release tag"))
+        end = workflow.index("      - name:", start)
+        self.assertLess(end, workflow.index("scripts/release/"))
+        script = """
+git() {
+  case "$1" in
+    rev-parse) [ "$MODE" = recover ] ;;
+    rev-list) echo candidate ;;
+    merge-base) [ "$*" = "merge-base --is-ancestor candidate refs/remotes/origin/main" ] && [ "$ON_MAIN" = yes ] ;;
+    *) exit 9 ;;
+  esac
+}
+""" + workflow[start:end]
+        for event, mode in [("workflow_dispatch", "create"), ("workflow_dispatch", "recover"), ("push", "")]:
+            for tag, on_main, accepted in [("v1.2.3", "yes", True), ("v1.2.3", "no", False),
+                                           ("v1.2.3-rc.1", "yes", False)]:
+                env = dict(os.environ, GITHUB_EVENT_NAME=event, MODE=mode, GITHUB_SHA="candidate",
+                           INPUT_VERSION=tag, REF_NAME=tag, ON_MAIN=on_main, GITHUB_OUTPUT=os.devnull,
+                           CANDIDATE_RUN_ID="123" if mode == "recover" else "", GITHUB_RUN_ID="456")
+                result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
+                self.assertEqual(result.returncode == 0, accepted, (event, mode, tag, result.stderr))
+
+    def test_local_release_rejects_prereleases_before_fetching(self):
+        script = GUARD.with_name("local-release.sh").read_text().split("fail() {", 1)[0]
+        result = subprocess.run(["bash", "-c", script, "release", "publish", "v1.2.3-rc.1"],
+                                capture_output=True)
+        self.assertEqual(result.returncode, 2)
+
     def test_manifest_lock_tag_and_binary_must_agree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
@@ -44,6 +75,9 @@ class VersionGuardTests(unittest.TestCase):
             self.assertNotEqual(check(with_binary=True).returncode, 0)
             binary.write_text('#!/bin/sh\nexit 1\n')
             self.assertNotEqual(check(with_binary=True).returncode, 0)
+            manifest.write_text(manifest.read_text().replace("0.3.1", "0.3.1-rc.1"))
+            lock.write_text(lock.read_text().replace("0.3.1", "0.3.1-rc.1"))
+            self.assertNotEqual(check("v0.3.1-rc.1").returncode, 0)
             manifest.write_text("invalid toml")
             self.assertNotEqual(check().returncode, 0)
 

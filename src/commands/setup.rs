@@ -402,10 +402,17 @@ async fn run_with_adapters_selected(
         }
         drop(_lock);
         apply_preset_settings(paths, preset, target_client)?;
+        let verifications = verify_tools(paths, tools)?;
+        for item in verifications.iter().filter(|item| !item.verified) {
+            eprintln!(
+                "Warning: {}. Run `kedvio doctor`.",
+                item.integration_summary
+            );
+        }
         if json {
             let result = SetupResult {
                 plan,
-                verifications: Vec::new(),
+                verifications,
                 duration_secs: 0.0,
             };
             let json_output = serde_json::to_string_pretty(&result)
@@ -478,32 +485,7 @@ async fn run_with_adapters_selected(
 
     restore_hooks(paths, &target_adapters, tools, json)?;
 
-    // 3. Build verification items
-    let mut verifications = Vec::new();
-    let tools_order = [
-        ("markitdown", "MarkItDown"),
-        ("context7", "Context7"),
-        ("serena", "Serena"),
-        ("codebase-memory", "Codebase Memory"),
-        ("ponytail", "Ponytail"),
-        ("rtk", "RTK"),
-    ];
-
-    for (tool_id, tool_name) in tools_order {
-        if !tools.iter().any(|selected| selected == tool_id) {
-            continue;
-        }
-        if let Ok(Some(receipt)) = find_latest_receipt(&paths.receipts, tool_id) {
-            let summary = summarize_client_changes(&receipt);
-            verifications.push(VerificationItem {
-                id: tool_id.to_string(),
-                name: tool_name.to_string(),
-                integration_summary: summary,
-                verification_scope: "local_installation_and_configuration".into(),
-                verified: true,
-            });
-        }
-    }
+    let verifications = verify_tools(paths, tools)?;
 
     if compact {
         compact_selected_configurations(paths, &target_adapters, json)?;
@@ -522,13 +504,14 @@ async fn run_with_adapters_selected(
         let json_output = serde_json::to_string_pretty(&result)
             .map_err(|e| KedvioError::Other(format!("Serialization error: {e}")))?;
         println!("{json_output}");
-    } else if guide {
+    } else if guide && verifications.iter().all(|item| item.verified) {
         guided::finished(&plan, elapsed)?;
     } else {
         println!();
         println!("Local verification summary (MCP/documentation access not checked):");
         for item in &verifications {
-            println!("  ✓ {:<16} {}", item.name, item.integration_summary);
+            let mark = if item.verified { "✓" } else { "!" };
+            println!("  {mark} {:<16} {}", item.name, item.integration_summary);
         }
         println!();
         println!("Total time: {:.1}s", elapsed);
@@ -592,33 +575,52 @@ fn create_spinner(msg: &str) -> ProgressBar {
     pb
 }
 
-fn find_latest_receipt(
-    receipts_dir: &std::path::Path,
-    tool: &str,
-) -> Result<Option<Receipt>, KedvioError> {
-    if !receipts_dir.exists() {
-        return Ok(None);
-    }
+/// Checks the installation record of each selected tool.
+fn verify_tools(
+    paths: &KedvioPaths,
+    tools: &[String],
+) -> Result<Vec<VerificationItem>, KedvioError> {
+    let mut verifications = Vec::new();
+    let catalogue =
+        crate::catalog::load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
+    let tools_order = [
+        ("markitdown", "MarkItDown"),
+        ("context7", "Context7"),
+        ("serena", "Serena"),
+        ("codebase-memory", "Codebase Memory"),
+        ("ponytail", "Ponytail"),
+        ("rtk", "RTK"),
+    ];
 
-    let entries = match std::fs::read_dir(receipts_dir) {
-        Ok(e) => e,
-        Err(_) => return Ok(None),
-    };
-
-    let prefix = format!("{tool}-");
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str.starts_with(&prefix) && name_str.ends_with(".json") {
-            let content = std::fs::read_to_string(entry.path())
-                .map_err(|e| KedvioError::Other(format!("Failed to read receipt: {e}")))?;
-            let receipt: Receipt = serde_json::from_str(&content)
-                .map_err(|e| KedvioError::Other(format!("Failed to parse receipt: {e}")))?;
-            return Ok(Some(receipt));
+    for (tool_id, tool_name) in tools_order {
+        if !tools.iter().any(|selected| selected == tool_id) {
+            continue;
         }
+        let entry = catalogue
+            .tools
+            .get(tool_id)
+            .ok_or_else(|| KedvioError::Other("Setup tool is missing from the catalogue".into()))?;
+        verifications.push(verify_receipt(paths, tool_id, tool_name, &entry.version));
     }
+    Ok(verifications)
+}
 
-    Ok(None)
+fn verify_receipt(paths: &KedvioPaths, tool: &str, name: &str, version: &str) -> VerificationItem {
+    let path = paths
+        .receipts
+        .join(crate::state::receipt::receipt_file_name(tool, version));
+    let (verified, integration_summary) = match install_receipt_snapshot(&path, tool, version) {
+        Ok(Some(snapshot)) => (true, summarize_client_changes(&snapshot.receipt)),
+        Ok(None) => (false, format!("Missing receipt for {tool} {version}")),
+        Err(error) => (false, format!("Could not verify {tool} {version}: {error}")),
+    };
+    VerificationItem {
+        id: tool.into(),
+        name: name.into(),
+        integration_summary,
+        verification_scope: "local_installation_and_configuration".into(),
+        verified,
+    }
 }
 
 fn summarize_client_changes(receipt: &Receipt) -> String {

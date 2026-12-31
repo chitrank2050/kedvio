@@ -223,3 +223,20 @@ async fn failed_fresh_installer_keeps_evidence_without_adopting_unverified_clien
         "partial-unverified"
     );
 }
+
+#[test]
+fn verification_uses_only_the_installed_version() {
+    let (_temp, paths) = fixture();
+    let mut old = receipt("claude", "old");
+    old.version = "4.9.14".into();
+    old.save(&paths.receipts).unwrap();
+    let verify = || verify_receipt(&paths, "context7", "Context7", "4.9.15");
+    assert!(!verify().verified);
+    assert!(verify().integration_summary.contains("Missing receipt"));
+    let path = receipt("codex", "new").save(&paths.receipts).unwrap();
+    assert!(verify().verified);
+    assert_eq!(verify().integration_summary, "mcp(codex)");
+    fs::write(path, "{").unwrap();
+    assert!(!verify().verified);
+    assert!(verify().integration_summary.contains("Could not verify"));
+}

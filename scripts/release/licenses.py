@@ -1,7 +1,7 @@
 """Collect the licence texts of every library built into Kedvio.
 
     licenses.py            write assets/licenses.txt.gz, which `kedvio licenses` prints
-    licenses.py --check    fail when that file doesn't list exactly today's libraries
+    licenses.py --check    fail when a library or its licence text differs from that file
 
 Run it after changing Cargo.lock. Writing needs the Rust toolchain's documentation, which holds the
 notices of the standard library: rustup component add rust-docs
@@ -113,7 +113,7 @@ def standard_library():
     return re.sub(r"\n\s*\n+", "\n\n", "".join(parser.parts)).strip()
 
 
-def write():
+def collection():
     own = [(ROOT / name).read_text().strip() for name in ("LICENSE-MIT", "LICENSE-APACHE")]
     parts = [
         "Kedvio is released under the MIT or the Apache 2.0 license, whichever you prefer.",
@@ -123,25 +123,29 @@ def write():
     packages, shared = libraries(), {}
     parts.append("\n".join(heading(package) for package in packages))
     for package in packages:
+        if "MPL-2.0" in (package["license"] or ""):
+            parts.append(f"Source for {heading(package)}\n"
+                         f"https://crates.io/api/v1/crates/{package['name']}/{package['version']}/download")
         for text in texts(package):
             # The same licence is often wrapped differently; one copy is enough.
             shared.setdefault(" ".join(text.split()), (text, []))[1].append(heading(package))
     for text, users in shared.values():
         parts.append("\n".join(dict.fromkeys(users)) + "\n\n" + text)
-    parts.append("The Rust standard library\n\n" + standard_library())
-    body = f"\n\n{RULE}\n".join(parts) + "\n"
-    OUTPUT.write_bytes(gzip.compress(body.encode(), 9, mtime=0))
-    print(f"{len(packages)} libraries, {len(shared)} texts, {len(body) // 1024} KB, {OUTPUT.stat().st_size // 1024} KB packed")
+    # Ends where the standard library starts. Its notices change with every Rust release, so the
+    # check leaves them out.
+    return f"\n\n{RULE}\n".join([*parts, "The Rust standard library\n\n"])
+
+
+def write():
+    OUTPUT.write_bytes(gzip.compress((collection() + standard_library() + "\n").encode(), 9, mtime=0))
 
 
 def check():
-    listed = gzip.decompress(OUTPUT.read_bytes()).decode().split(RULE)[4].strip().splitlines()
-    wanted = [heading(package) for package in libraries()]
-    if listed != wanted:
-        for line in sorted(set(wanted) ^ set(listed)):
-            print(("missing: " if line in wanted else "no longer used: ") + line, file=sys.stderr)
+    saved, wanted = gzip.decompress(OUTPUT.read_bytes()).decode(), collection()
+    # The standard library's notices are far longer than this; less means they were cut off.
+    if not saved.startswith(wanted) or len(saved) - len(wanted) < 10_000:
         sys.exit("assets/licenses.txt.gz is out of date; run scripts/release/licenses.py")
-    print(f"licence texts cover all {len(wanted)} libraries")
+    print("Licence texts are up to date")
 
 
 if __name__ == "__main__":

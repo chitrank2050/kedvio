@@ -35,11 +35,11 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
-      contents: write
-      actions: read
-      pull-requests: read
-      id-token: write
-      attestations: write
+      contents: write # Create tags and publish releases.
+      actions: read # Read workflow runs and artifacts.
+      pull-requests: read # Read pull request details.
+      id-token: write # Request a signing token.
+      attestations: write # Publish build provenance.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
@@ -52,9 +52,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check GitHub release policy
-        run: python3 scripts/release/verify-release-policy.py --channel github
-
       - name: Resolve release tag
         id: release
         env:
@@ -66,8 +63,8 @@ jobs:
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             version="${INPUT_VERSION#v}"
-            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-              echo "::error::Version must follow semantic versioning: $INPUT_VERSION"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Expected a stable version: $INPUT_VERSION"
               exit 1
             fi
             tag="v$version"
@@ -89,6 +86,10 @@ jobs:
             fi
           else
             tag="$REF_NAME"
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Expected a stable release tag"
+              exit 1
+            fi
           fi
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "recover" ]; then
             source_commit="$(git rev-list -n 1 "refs/tags/$tag")"
@@ -100,6 +101,10 @@ jobs:
             fi
           else
             source_commit="$GITHUB_SHA"
+          fi
+          if ! git merge-base --is-ancestor "$source_commit" refs/remotes/origin/main; then
+            echo "::error::Release commit must be on main"
+            exit 1
           fi
           echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
           echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
@@ -113,6 +118,9 @@ jobs:
         env:
           SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
         run: git checkout --detach "$SOURCE_COMMIT"
+
+      - name: Check GitHub release policy
+        run: python3 scripts/release/verify-release-policy.py --channel github
 
       - name: Test recovery candidate identity guard
         run: bash tests/release/recovery-candidate-identity.sh
@@ -196,14 +204,14 @@ jobs:
         run: |
           python3 scripts/release/licenses.py --check
           cargo fmt --all -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --all-features
-          cargo doc --no-deps
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-features
+          cargo doc --locked --no-deps
           python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
 
       - name: Build release binary
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        run: cargo build --release --target aarch64-apple-darwin
+        run: cargo build --locked --release --target aarch64-apple-darwin
 
       - name: Package release archive
         if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'

@@ -210,7 +210,10 @@ fn rtk_health_check_smoke_test() {
     let (paths, shell_manager) = setup_env(&temp);
     let (claude, desktop, codex, opencode) = setup_client_adapters(&temp, &paths);
 
-    let mock_bin = mock_binary_script("0.2.2");
+    let mock_bin = mock_binary_script("0.2.2").replace(
+        "echo \"rtk 0.2.2\"",
+        "head -c 1048576 /dev/zero >&2\necho \"rtk 0.2.2\"",
+    );
     let archive = temp.path().join("rtk-archive.tar");
     create_test_tar(&archive, &[("rtk", mock_bin.as_bytes(), true)]);
 
@@ -225,6 +228,28 @@ fn rtk_health_check_smoke_test() {
         .health_check()
         .expect("health check should succeed");
     assert_eq!(version, "rtk 0.2.2");
+}
+
+#[test]
+fn rtk_health_check_reaps_a_timed_out_child() {
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let integration = RtkIntegration::new(paths, shell);
+    fs::create_dir_all(integration.current_symlink()).unwrap();
+    let binary = integration.binary_path();
+    fs::write(&binary, "#!/bin/sh\necho $$ > \"$0.pid\"\nexec sleep 60\n").unwrap();
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+    let error = integration.health_check().unwrap_err();
+    assert!(error.to_string().contains("timed out"));
+    let pid = fs::read_to_string(binary.with_extension("pid")).unwrap();
+    assert!(
+        !Command::new("/bin/kill")
+            .args(["-0", pid.trim()])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
 }
 
 #[test]

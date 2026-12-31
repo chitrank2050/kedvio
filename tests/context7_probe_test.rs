@@ -49,7 +49,8 @@ async fn run(
     };
     let result = probe::check(&entry, online, Duration::from_secs(2)).await;
     let calls = std::fs::read_to_string(methods).unwrap_or_default();
-    if let Ok(pid) = std::fs::read_to_string(pid) {
+    {
+        let pid = std::fs::read_to_string(pid).unwrap();
         assert!(
             !std::process::Command::new("/bin/kill")
                 .args(["-0", &pid])
@@ -81,9 +82,20 @@ async fn online_probe_checks_both_documentation_tools() {
 
 #[tokio::test]
 async fn missing_tools_auth_errors_and_unbounded_servers_fail_safely() {
-    for mode in ["missing", "auth-error", "oversized", "hang"] {
-        let (result, _) = run(mode, true).await;
+    for (mode, message, expected) in [
+        ("missing", "does not advertise", "initialize\ntools/list\n"),
+        (
+            "auth-error",
+            "documentation tool failed",
+            "initialize\ntools/list\ntools/call\ntools/call\n",
+        ),
+        ("oversized", "exceeded the verification output limit", ""),
+        ("hang", "verification timed out", ""),
+    ] {
+        let (result, calls) = run(mode, true).await;
+        assert_eq!(calls, expected, "{mode}");
         let error = result.unwrap_err().to_string();
+        assert!(error.contains(message), "{mode}: {error}");
         assert!(!error.contains("PRIVATE_SERVER_DETAIL"));
         assert!(!error.contains("xxxxx"));
     }
