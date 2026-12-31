@@ -395,6 +395,7 @@ export default function Home() {
           <a href={CLI_SOURCE}>Command on GitHub</a>
           <a href={APP_SOURCE}>App on GitHub</a>
           <a href={`${DOCS}/concepts/storage-and-privacy`}>Storage and privacy</a>
+          <a href="/font-licenses.txt">Font licenses</a>
         </nav>
       </footer>
     </>

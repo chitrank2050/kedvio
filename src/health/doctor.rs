@@ -45,6 +45,9 @@ pub struct RuntimeHealth {
     pub version: Option<String>,
     /// Whether health check succeeded.
     pub healthy: bool,
+    /// Reason the installed runtime failed its check.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// Health status of a managed tool.
@@ -125,38 +128,48 @@ pub fn diagnose(
     }
 
     // 2. Diagnose Runtimes
-    let python_runtime = PythonRuntime::new(paths.clone());
-    let python_installed = python_runtime.is_installed();
-    let python_ver = if python_installed {
-        python_runtime.smoke_test().ok()
-    } else {
-        None
-    };
-    let python_healthy = python_installed && python_ver.is_some();
-
-    let node_runtime = NodeRuntime::new(paths.clone());
-    let node_installed = node_runtime.is_installed();
-    let node_ver = if node_installed {
-        node_runtime.smoke_test().ok()
-    } else {
-        None
-    };
-    let node_healthy = node_installed && node_ver.is_some();
-
-    let runtimes = vec![
+    let python = PythonRuntime::new(paths.clone());
+    let node = NodeRuntime::new(paths.clone());
+    let runtimes = [
+        ("python", python.is_installed().then(|| python.smoke_test())),
+        ("node", node.is_installed().then(|| node.smoke_test())),
+    ]
+    .into_iter()
+    .map(|(name, result)| {
+        let installed = result.is_some();
+        let (version, error) = match result {
+            Some(Ok(version)) => (Some(version), None),
+            Some(Err(error)) => {
+                let reason = error
+                    .to_string()
+                    .chars()
+                    .take(240)
+                    .filter(|c| !c.is_control())
+                    .collect();
+                (None, Some(reason))
+            }
+            None => (None, None),
+        };
         RuntimeHealth {
-            name: "python".to_string(),
-            installed: python_installed,
-            version: python_ver,
-            healthy: python_healthy,
-        },
-        RuntimeHealth {
-            name: "node".to_string(),
-            installed: node_installed,
-            version: node_ver,
-            healthy: node_healthy,
-        },
-    ];
+            name: name.into(),
+            installed,
+            healthy: version.is_some(),
+            version,
+            error,
+        }
+    })
+    .collect::<Vec<_>>();
+    for runtime in &runtimes {
+        if let Some(error) = &runtime.error {
+            issues.push(DriftIssue::new(
+                &runtime.name,
+                "runtime",
+                DriftKind::ConfigDrift,
+                format!("{} does not run: {error}", runtime.name),
+                false,
+            ));
+        }
+    }
 
     // 3. Diagnose Tools
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
@@ -711,7 +724,7 @@ pub fn diagnose(
     issues.extend(edited);
 
     // 6. Diagnose Artifact Store Health
-    if paths.artifacts.exists() {
+    {
         let store = crate::state::artifacts::ArtifactStore::new(&paths.artifacts);
         let limits = store.limits();
         if let Err(error) = &limits {
@@ -723,10 +736,21 @@ pub fn diagnose(
                 false,
             ));
         }
-        if let Some((limits, stats)) = limits
-            .ok()
-            .and_then(|limits| Some((limits, store.stats(limits.age()).ok()?)))
-        {
+        if let Some((limits, stats)) = limits.ok().and_then(|limits| {
+            store
+                .stats(limits.age())
+                .inspect_err(|error| {
+                    issues.push(DriftIssue::new(
+                        "artifacts",
+                        "store",
+                        DriftKind::ConfigDrift,
+                        format!("Could not read saved outputs: {error}"),
+                        false,
+                    ));
+                })
+                .ok()
+                .map(|stats| (limits, stats))
+        }) {
             let mut passed = Vec::new();
             if stats.old_count > 0 {
                 passed.push(format!(

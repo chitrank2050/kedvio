@@ -12,6 +12,8 @@ categories = ["command-line-utilities", "development-tools"]
 # Source archives contain the CLI, embedded assets and reproducible Rust tests.
 include = [
     "/src/**",
+    "/scripts/install.sh",
+    "/scripts/uninstall.sh",
     "/assets/**",
     "/tests/*.rs",
     "/tests/fixtures/**",
@@ -59,9 +61,6 @@ cliclack = "0.5.8"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1", features = ["fs", "process", "net"] }
-
-[dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
 
 # Centralized lint configuration (Rust 1.74+)
 [lints.rust]

@@ -67,14 +67,16 @@ if [ "$mode" = build ]; then
   grep -q '^\[Full Changelog\]' "$out/notes.md" || fail "the commit list is incomplete"
   "$python" tests/release/notes-composition.py
   "$python" scripts/release/compose-notes.py "$tag" "$out/notes.md" "$out/notes.md"
-  printf 'tag=%s\ncommit=%s\n' "$tag" "$commit" > "$out/candidate.txt"
+  digest="$(shasum -a 256 "$out/$name")"
+  printf 'tag=%s\ncommit=%s\nsha256=%s\n' "$tag" "$commit" "${digest%% *}" > "$out/candidate.txt"
   echo "Built $tag from $commit in $out. Nothing is published."
   exit 0
 fi
 
-[ "$(cat "$out/candidate.txt" 2>/dev/null)" = "$(printf 'tag=%s\ncommit=%s' "$tag" "$commit")" ] ||
+digest="$(shasum -a 256 "$out/$name")"
+[ "$(cat "$out/candidate.txt" 2>/dev/null)" = "$(printf 'tag=%s\ncommit=%s\nsha256=%s' "$tag" "$commit" "${digest%% *}")" ] ||
   fail "build $tag from this commit first"
-(cd "$out" && shasum -a 256 --check "$name.sha256")
+[ "$(cat "$out/$name.sha256")" = "$(cd "$out" && shasum -a 256 "$name")" ] || fail "the checksum file doesn't match $name"
 if ! gh release view "$tag" >/dev/null 2>&1; then
   if [ -z "$(git ls-remote origin "refs/tags/$tag")" ]; then
     git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git tag -a "$tag" "$commit" -m "Release $tag"

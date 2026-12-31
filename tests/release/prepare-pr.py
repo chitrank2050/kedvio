@@ -145,6 +145,7 @@ class PreparePrTests(unittest.TestCase):
             '--root "$ACCEPTANCE_PREFIX" --target aarch64-apple-darwin',
             'python3 tools/cli-gap-acceptance/run.py --prefix "$ACCEPTANCE_PREFIX"',
             'python3 tools/cli-gap-acceptance/latency.py --prefix "$ACCEPTANCE_PREFIX"',
+            "grep -q 'Mach-O 64-bit executable arm64' <<< \"$binary_type\"",
             'test "$resolved" = "$ACCEPTANCE_PREFIX/bin/kedvio"',
             'verify-version.py "v$version" --binary "$resolved"',
             'install_receipt_sha256', 'binary_sha256',

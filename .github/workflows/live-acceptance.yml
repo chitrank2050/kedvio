@@ -18,7 +18,7 @@ jobs:
     env:
       CARGO_BUILD_JOBS: 3
     permissions:
-      contents: read
+      contents: read # Check out the repository.
     steps:
       - name: Harden runner
         uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
@@ -81,7 +81,8 @@ jobs:
           resolved="$(command -v kedvio)"
           test "$resolved" = "$ACCEPTANCE_PREFIX/bin/kedvio"
           file "$resolved" | tee "$ACCEPTANCE_EVIDENCE/binary.log"
-          file "$resolved" | grep -q 'Mach-O 64-bit executable arm64'
+          binary_type="$(file "$resolved")"
+          grep -q 'Mach-O 64-bit executable arm64' <<< "$binary_type"
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
           python3 scripts/release/verify-version.py "v$version" --binary "$resolved" | tee "$ACCEPTANCE_EVIDENCE/version.log"
           echo "version=$version" >> "$GITHUB_OUTPUT"

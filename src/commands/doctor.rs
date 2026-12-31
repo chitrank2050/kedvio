@@ -70,7 +70,8 @@ fn print(report: &DoctorReport, json: bool) -> Result<(), KedvioError> {
             let ver = label(runtime.version.as_deref().unwrap_or("unknown"));
             println!("  ✓ {} ({ver})", runtime.name);
         } else if runtime.installed {
-            println!("  ! {} (installed, but failed health check)", runtime.name);
+            let reason = runtime.error.as_deref().unwrap_or("Health check failed");
+            println!("  ! {} ({reason})", runtime.name);
         } else {
             println!("  • {} (not installed)", runtime.name);
         }

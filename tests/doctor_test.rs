@@ -1288,3 +1288,37 @@ fn doctor_and_setup_say_when_an_agent_reads_another_settings_folder() {
     let text = run(&ponytail, &elsewhere);
     assert!(!text.contains("CLAUDE_CONFIG_DIR"), "{text}");
 }
+
+#[test]
+fn doctor_reports_unreadable_saved_outputs() {
+    let temp = TempDir::new().unwrap();
+    let (mut paths, shell) = setup_env(&temp);
+    paths.artifacts = temp.path().join("file");
+    std::fs::write(&paths.artifacts, "").unwrap();
+    let report = diagnose(&paths, &[], &shell).unwrap();
+    assert!(report.issues.iter().any(|issue| {
+        !issue.repairable && issue.description.contains("Could not read saved outputs")
+    }));
+}
+
+#[test]
+fn doctor_keeps_a_short_runtime_error_without_control_characters() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = TempDir::new().unwrap();
+    let (paths, shell) = setup_env(&temp);
+    let node = kedvio::runtime::node::NodeRuntime::new(paths.clone()).node_path();
+    std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+    let script = format!(
+        "#!/bin/sh\necho 'broken\x1b{}' >&2\nexit 1\n",
+        "x".repeat(400)
+    );
+    std::fs::write(&node, script).unwrap();
+    std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let report = diagnose(&paths, &[], &shell).unwrap();
+    let runtime = report.runtimes.iter().find(|r| r.name == "node").unwrap();
+    assert!(!runtime.healthy);
+    assert!(!report.is_healthy());
+    let reason = runtime.error.as_ref().unwrap();
+    assert!(reason.contains("broken"));
+    assert!(reason.len() <= 240 && !reason.contains(char::is_control));
+}

@@ -33,6 +33,9 @@ pub const DEFAULT_BINARY_NAME: &str = "rtk";
 /// Default smoke test timeout in seconds.
 pub const DEFAULT_SMOKE_TIMEOUT_SECS: u64 = 15;
 
+/// More output than this from a version check is dropped.
+const MAX_SMOKE_BYTES: u64 = 1024 * 1024;
+
 /// Default prebuilt release archive URL for macOS Apple Silicon.
 pub const DEFAULT_DOWNLOAD_URL: &str =
     "https://github.com/rtk-ai/rtk/releases/download/v1.4.0/rtk-oss-aarch64-apple-darwin.tar.gz";
@@ -1069,34 +1072,60 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         let start = Instant::now();
         let timeout = Duration::from_secs(DEFAULT_SMOKE_TIMEOUT_SECS);
 
-        let mut child = Command::new(&binary)
+        let mut command = Command::new(&binary);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        let mut child = command
             .arg("--version")
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .map_err(|e| KedvioError::Other(format!("Failed to spawn RTK health check: {e}")))?;
 
+        let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
+            stop(&mut child);
+            return Err(KedvioError::Other("RTK output unavailable".into()));
+        };
+        let stdout = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(stdout, MAX_SMOKE_BYTES),
+                &mut bytes,
+            )
+            .map(|_| bytes)
+        });
+        let stderr = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(stderr, MAX_SMOKE_BYTES),
+                &mut bytes,
+            )
+            .map(|_| bytes)
+        });
+
         loop {
             match child.try_wait() {
-                Ok(Some(status)) => {
-                    let output = child.wait_with_output().map_err(|e| {
-                        KedvioError::Other(format!("Failed to read health check output: {e}"))
-                    })?;
-
+                Ok(Some(status)) if stdout.is_finished() && stderr.is_finished() => {
+                    let stdout = stdout
+                        .join()
+                        .map_err(|_| KedvioError::Other("Could not read RTK output".into()))??;
+                    let stderr = stderr
+                        .join()
+                        .map_err(|_| KedvioError::Other("Could not read RTK errors".into()))??;
                     if !status.success() {
-                        let stderr = String::from_utf8_lossy(&output.stderr);
+                        let stderr = String::from_utf8_lossy(&stderr);
                         return Err(KedvioError::Other(format!(
                             "RTK health check failed with status {status}: {stderr}"
                         )));
                     }
 
-                    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    let stdout = String::from_utf8_lossy(&stdout).trim().to_string();
                     info!(version = stdout.as_str(), "RTK health check succeeded");
                     return Ok(stdout);
                 }
-                Ok(None) => {
+                Ok(_) => {
                     if start.elapsed() >= timeout {
-                        let _ = child.kill();
+                        stop(&mut child);
                         return Err(KedvioError::Other(format!(
                             "RTK health check timed out after {}s",
                             DEFAULT_SMOKE_TIMEOUT_SECS
@@ -1105,6 +1134,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                     std::thread::sleep(Duration::from_millis(50));
                 }
                 Err(e) => {
+                    stop(&mut child);
                     return Err(KedvioError::Other(format!(
                         "Failed waiting on RTK process: {e}"
                     )));
@@ -1112,6 +1142,14 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             }
         }
     }
+}
+
+/// Stops a health check and everything it started, so its output closes too.
+fn stop(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    crate::core::process_group::kill(child.id());
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// Recursively searches for a binary named `target` within `dir`.

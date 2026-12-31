@@ -406,7 +406,7 @@ impl ArtifactStore {
     ///
     /// Returns [`KedvioError`] if reading the directory fails.
     pub fn stats(&self, stale_age: Duration) -> Result<ArtifactStats, KedvioError> {
-        if !self.dir.exists() {
+        if !self.dir.try_exists()? {
             return Ok(ArtifactStats::default());
         }
 

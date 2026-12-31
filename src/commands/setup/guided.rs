@@ -62,8 +62,13 @@ pub(super) fn cancelled() -> Result<(), KedvioError> {
 pub(super) fn tools(paths: &KedvioPaths) -> Result<Option<Vec<String>>, KedvioError> {
     let mut select =
         cliclack::multiselect("Which tools do you want? Space selects, Enter continues");
+    let catalogue =
+        crate::catalog::load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
     for (id, name, hint) in TOOLS {
-        let installed = matches!(super::find_latest_receipt(&paths.receipts, id), Ok(Some(_)));
+        let installed = catalogue
+            .tools
+            .get(id)
+            .is_some_and(|entry| super::verify_receipt(paths, id, name, &entry.version).verified);
         let hint = if installed {
             format!("installed; {hint}")
         } else {

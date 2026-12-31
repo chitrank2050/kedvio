@@ -110,7 +110,17 @@ fn opencode_starts_a_clean_up_at_most_hourly() {
         .replace("export default KedvioOutputOptimizer;", "");
     let binary = serde_json::to_string(env!("CARGO_BIN_EXE_kedvio")).unwrap();
     let script = temp.path().join("plugin.cjs");
-    fs::write(&script, format!("const KEDVIO_MANAGED_BIN = {binary};\n{source}\nKedvioOutputOptimizer().then(plugin => plugin['tool.execute.after']({{tool:'bash'}}, {{output: 'same line\\n'.repeat(1000)}}));")).unwrap();
+    let spy = r#"
+const cp = require("child_process");
+const spawn = cp.spawn;
+cp.spawn = (bin, args, options) => {
+  if (args[0] === "artifacts" && args[1] === "prune") {
+    require("fs").appendFileSync(process.env.KEDVIO_ROOT + "/launches", "1");
+  }
+  return spawn(bin, args, options);
+};
+"#;
+    fs::write(&script, format!("{spy}\nconst KEDVIO_MANAGED_BIN = {binary};\n{source}\nKedvioOutputOptimizer().then(plugin => plugin['tool.execute.after']({{tool:'bash'}}, {{output: 'same line\\n'.repeat(1000)}}));")).unwrap();
     let run = || {
         let status = Command::new("node")
             .arg(&script)
@@ -126,8 +136,7 @@ fn opencode_starts_a_clean_up_at_most_hourly() {
     while !stamp.exists() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let first = fs::metadata(&stamp).unwrap().modified().unwrap();
+    assert!(stamp.exists());
     run();
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    assert_eq!(fs::metadata(&stamp).unwrap().modified().unwrap(), first);
+    assert_eq!(fs::read_to_string(root.join("launches")).unwrap(), "1");
 }
