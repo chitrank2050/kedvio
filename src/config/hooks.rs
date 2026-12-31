@@ -57,6 +57,7 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
     }
     let desired = json!({"matcher": hook.matcher, "hooks": [command_hook]});
     for _ in 0..3 {
+        let before = super::contents(&file.path)?;
         let (mut settings, indent) = json::read_json(&file.path)?.unwrap_or((json!({}), 2));
         let found = receipt
             .as_ref()
@@ -98,7 +99,17 @@ pub fn mutate(file: &HookFile<'_>, hook: &HookSpec, install: bool) -> Result<(),
         if !install && settings["hooks"] == json!({}) {
             settings.as_object_mut().map(|all| all.remove("hooks"));
         }
-        json::write_json(&file.path, &settings, indent, Some(&file.backup))?;
+        let content = json::render_json(&settings, indent);
+        match super::replace(
+            file.client,
+            &file.path,
+            before.as_deref(),
+            content.as_bytes(),
+            &file.backup,
+        ) {
+            Err(KedvioError::ConfigRace { .. }) => continue,
+            other => other?,
+        }
         if !install && settings == json!({}) && !file.path.is_symlink() {
             std::fs::remove_file(&file.path)?;
         } else if json::read_json(&file.path)?.map(|(value, _)| value) != Some(settings) {

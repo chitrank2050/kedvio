@@ -81,9 +81,14 @@ pub async fn check_self_update() -> Result<Option<(String, String)>, KedvioError
     }
 }
 
-/// Whether `tool_id` is not at `pinned` yet, its files are gone, or its last update did not finish.
+/// Whether `tool_id` is older than `pinned`, its files are gone, or its last update did not finish.
 fn needs_update(paths: &KedvioPaths, tool_id: &str, pinned: &str) -> Result<bool, KedvioError> {
     let active = crate::commands::rollback::current_version(paths, tool_id)?;
+    if active.as_deref().is_some_and(|active| {
+        active != pinned && crate::management::tool_plan::is_up_to_date(active, pinned)
+    }) {
+        return Ok(false);
+    }
     // Ponytail lives in the agents' plugin folders, not here.
     let files_gone = tool_id != "ponytail"
         && !paths
@@ -313,6 +318,18 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
+
+    #[cfg(unix)]
+    #[test]
+    fn a_newer_tool_is_never_downgraded() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = KedvioPaths::from_root(temp.path().join("state"));
+        let tool = paths.tools.join("serena");
+        std::fs::create_dir_all(tool.join("versions")).unwrap();
+        std::os::unix::fs::symlink("versions/1.10.0", tool.join("current")).unwrap();
+        assert!(!needs_update(&paths, "serena", "1.9.0").unwrap());
+        assert!(needs_update(&paths, "serena", "1.11.0").unwrap());
+    }
 
     #[test]
     fn every_tool_is_updated_only_for_its_recorded_clients() {

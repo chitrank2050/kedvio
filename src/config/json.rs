@@ -153,11 +153,15 @@ pub fn write_json(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    super::atomic_write(path, render_json(value, indent).as_bytes())?;
+    Ok(())
+}
+
+/// The text of a settings file holding `value`, with its keys in canonical order.
+pub(crate) fn render_json(value: &serde_json::Value, indent: usize) -> String {
     let mut canonical_value = value.clone();
     canonicalize_json_keys(&mut canonical_value);
-    let content = to_pretty(&canonical_value, indent);
-    super::atomic_write(path, content.as_bytes())?;
-    Ok(())
+    to_pretty(&canonical_value, indent)
 }
 
 #[cfg(test)]

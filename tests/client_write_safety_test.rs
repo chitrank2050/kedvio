@@ -225,3 +225,66 @@ fn removing_a_path_entry_keeps_the_profile_link_and_permissions() {
     assert_eq!(fs::read_to_string(&target).unwrap(), "alias g=git\n");
     assert_eq!(mode(&target), 0o640);
 }
+
+/// Another program saving its settings while Kedvio changes them loses nothing.
+#[test]
+fn settings_saved_by_the_client_during_a_change_are_kept() {
+    let home = TempDir::new().unwrap();
+    let path = home.path().join(".claude.json");
+    // Large enough that a save often lands between Kedvio's read and its write.
+    let filler = "x".repeat(200_000);
+    seed(&path, format!(r#"{{"filler":"{filler}"}}"#).as_bytes());
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saver = std::thread::spawn({
+        let (path, stop) = (path.clone(), stop.clone());
+        move || {
+            let mut saved = 0;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let Ok(mut settings) =
+                    serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap())
+                else {
+                    continue;
+                };
+                assert!(
+                    settings["count"].as_u64().unwrap_or(0) >= saved,
+                    "a save was lost"
+                );
+                saved += 1;
+                settings["count"] = saved.into();
+                let new = path.with_extension("client");
+                fs::write(&new, settings.to_string()).unwrap();
+                fs::rename(&new, &path).unwrap();
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        }
+    });
+    let adapter = ClaudeCodeAdapter::new(home.path().into(), home.path().join("receipts"));
+    for number in 0..40 {
+        // A change that keeps meeting saves may give up, but it never overwrites one.
+        let _ = adapter.write_mcp_entry(&format!("server-{number}"), &entry("kedvio"));
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    saver.join().expect("a save was lost");
+}
+
+#[test]
+fn settings_of_an_unexpected_shape_are_left_alone() {
+    let home = TempDir::new().unwrap();
+    let path = home.path().join(".claude.json");
+    let adapter = ClaudeCodeAdapter::new(home.path().into(), home.path().join("receipts"));
+    for content in ["[1]", r#"{"mcpServers":["mine"],"kept":1}"#] {
+        seed(&path, content.as_bytes());
+        assert!(adapter.write_mcp_entry("rtk", &entry("rtk")).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    }
+}
+
+fn entry(command: &str) -> McpEntry {
+    McpEntry {
+        command: command.into(),
+        args: vec!["serve".into()],
+        base_args: Vec::new(),
+        env: BTreeMap::new(),
+        env_var: None,
+    }
+}

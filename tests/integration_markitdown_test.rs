@@ -42,6 +42,7 @@ if [ "$1" = "-V" ] || [ "$1" = "--version" ]; then
     echo "Python 3.12.8"
     exit 0
 fi
+[ "$1" = "-I" ] && shift
 if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
     DEST="$3"
     mkdir -p "$DEST/bin"

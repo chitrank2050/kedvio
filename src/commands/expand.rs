@@ -21,7 +21,17 @@ pub fn run(
     tail: Option<usize>,
     meta: bool,
 ) -> Result<(), KedvioError> {
-    run_with_writer(paths, id, head, tail, meta, &mut io::stdout())
+    let mut shown = Vec::new();
+    run_with_writer(paths, id, head, tail, meta, &mut shown)?;
+    print(&shown)
+}
+
+fn print(shown: &[u8]) -> Result<(), KedvioError> {
+    let text = String::from_utf8_lossy(shown);
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(crate::core::terminal::for_stdout(&text).as_bytes())?;
+    stdout.flush()?;
+    Ok(())
 }
 
 /// Executes the `kedvio expand <id>` command, writing output to the specified writer.
@@ -106,7 +116,9 @@ pub fn run_with_writer<W: Write>(
 ///
 /// Returns [`KedvioError`] if directory traversal or serialization fails.
 pub fn list_artifacts(paths: &KedvioPaths, json: bool) -> Result<(), KedvioError> {
-    list_artifacts_with_writer(paths, json, &mut io::stdout())
+    let mut shown = Vec::new();
+    list_artifacts_with_writer(paths, json, &mut shown)?;
+    print(&shown)
 }
 
 /// Lists stored artifacts, writing output to the specified writer.

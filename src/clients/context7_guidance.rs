@@ -122,8 +122,9 @@ pub(crate) fn write_verified(
         }
         crate::config::atomic_write(backup, old.as_bytes())?;
     }
-    crate::config::atomic_write(path, value.as_bytes())?;
-    if read(path)?.as_deref() != Some(value) {
+    let replaced =
+        crate::config::replace_unchanged(path, expected.map(str::as_bytes), value.as_bytes())?;
+    if !replaced || read(path)?.as_deref() != Some(value) {
         return Err(KedvioError::ConfigRace {
             client: "context7 guidance".into(),
         });
@@ -185,6 +186,7 @@ pub(super) fn sync(home: &Path, receipts: &Path, client: &str) -> Result<(), Ked
     let encoded = serde_json::to_vec(&owned)
         .map_err(|_| KedvioError::Other("Cannot encode guidance receipt".into()))?;
     crate::config::atomic_write(&receipt_path(receipts, client), &encoded)?;
+    let mut wrote_agents = false;
     let result = (|| {
         write_verified(
             &agents,
@@ -192,6 +194,7 @@ pub(super) fn sync(home: &Path, receipts: &Path, client: &str) -> Result<(), Ked
             original_file.as_deref(),
             &receipts.join(format!("{client}_backups/context7_agents.md.bak")),
         )?;
+        wrote_agents = true;
         if write_skill {
             write_verified(
                 &skill,
@@ -203,9 +206,9 @@ pub(super) fn sync(home: &Path, receipts: &Path, client: &str) -> Result<(), Ked
         Ok(())
     })();
     if let Err(error) = result {
-        restore_if_unchanged(&agents, &next, original_file.as_deref())?;
-        if write_skill {
-            restore_if_unchanged(&skill, SKILL, existing_skill.as_deref())?;
+        // The skill comes last, so after an error it was never written.
+        if wrote_agents {
+            restore_if_unchanged(&agents, &next, original_file.as_deref())?;
         }
         restore_if_unchanged(
             &receipt_path(receipts, client),

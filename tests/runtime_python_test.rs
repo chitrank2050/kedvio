@@ -140,14 +140,15 @@ fn test_create_venv_invokes_python_venv_module() {
     let paths = setup_paths(&temp);
     let runtime = PythonRuntime::new(paths.clone());
 
-    // Create a mock python interpreter that creates a mock venv when called with `-m venv`
+    // Create a mock python interpreter that creates a mock venv when called with `-I -m venv`
     let bin_dir = runtime.runtime_dir().join("bin");
     fs::create_dir_all(&bin_dir).unwrap();
     let python_path = runtime.python_path();
 
     let script_content = r#"#!/bin/sh
-if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then
-    TARGET="$3"
+# Without -I, a venv.py in the current folder would run instead.
+if [ "$1" = "-I" ] && [ "$2" = "-m" ] && [ "$3" = "venv" ]; then
+    TARGET="$4"
     mkdir -p "$TARGET/bin"
     cat << 'EOF' > "$TARGET/bin/python3"
 #!/bin/sh

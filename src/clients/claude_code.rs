@@ -175,11 +175,12 @@ impl ClientAdapter for ClaudeCodeAdapter {
             match self.write_once(server_id, entry) {
                 Ok(()) => {
                     if let Err(error) = self.sync_mcp_guidance(server_id) {
+                        let before = crate::config::contents(&self.config_path())?;
                         if self.read_mcp_entry(server_id)?.as_ref() == Some(entry) {
                             if let Some(old) = previous.as_ref() {
                                 self.write_once(server_id, old)?;
                             } else {
-                                self.do_remove(server_id)?;
+                                self.do_remove(server_id, before.as_deref())?;
                             }
                             if let Some(old) = previous_receipt.as_ref() {
                                 self.save_receipt(server_id, old)?;
@@ -221,15 +222,18 @@ impl ClientAdapter for ClaudeCodeAdapter {
         if server_id == "context7" {
             super::context7_guidance::remove(&self.home, &self.receipts_dir, self.id())?;
         }
-        if super::entry_is_ours(&self.receipt_path(server_id), || {
-            self.read_mcp_entry(server_id)
-        })? {
-            self.do_remove(server_id)?;
-            self.delete_receipt(server_id);
-        } else {
-            tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
-        }
-        Ok(())
+        crate::config::retry_on_race(|| {
+            let before = crate::config::contents(&self.config_path())?;
+            if super::entry_is_ours(&self.receipt_path(server_id), || {
+                self.read_mcp_entry(server_id)
+            })? {
+                self.do_remove(server_id, before.as_deref())?;
+                self.delete_receipt(server_id);
+            } else {
+                tracing::info!("{server_id}: no unchanged entry of Kedvio's, leaving it");
+            }
+            Ok(())
+        })
     }
 
     fn mcp_record(&self, server_id: &str) -> Option<PathBuf> {
@@ -367,16 +371,23 @@ impl ClientAdapter for ClaudeCodeAdapter {
 
 impl ClaudeCodeAdapter {
     fn write_once(&self, server_id: &str, entry: &McpEntry) -> Result<(), KedvioError> {
+        let before = crate::config::contents(&self.config_path())?;
         let (mut config, indent) = self.read_config()?;
-
-        if !config.is_object() {
-            config = json!({});
-        }
-        let obj = ensure_object(&mut config);
-        let servers_map = obj
+        // Anything else there is the user's, and replacing it would lose it.
+        let invalid = |what: &str| {
+            KedvioError::InvalidConfig(format!(
+                "{}: {what} must be an object",
+                self.config_path().display()
+            ))
+        };
+        let servers_map = config
+            .as_object_mut()
+            .ok_or_else(|| invalid("the file"))?
             .entry("mcpServers")
-            .or_insert_with(|| Value::Object(Map::new()));
-        ensure_object(servers_map);
+            .or_insert_with(|| json!({}));
+        if !servers_map.is_object() {
+            return Err(invalid("mcpServers"));
+        }
 
         let live_exists = servers_map.get(server_id).is_some();
         let skip = match self.load_receipt(server_id) {
@@ -407,11 +418,12 @@ impl ClaudeCodeAdapter {
         }
         ensure_object(servers_map).insert(server_id.to_string(), entry_value);
 
-        json::write_json(
+        crate::config::replace(
+            "claude",
             &self.config_path(),
-            &config,
-            indent,
-            Some(&self.backup_path(server_id)),
+            before.as_deref(),
+            json::render_json(&config, indent).as_bytes(),
+            &self.backup_path(server_id),
         )?;
 
         let verify = self.read_mcp_entry(server_id)?;
@@ -426,7 +438,7 @@ impl ClaudeCodeAdapter {
     }
 
     /// Internal: remove the mcpServers entry and rewrite config.
-    fn do_remove(&self, server_id: &str) -> Result<(), KedvioError> {
+    fn do_remove(&self, server_id: &str, before: Option<&[u8]>) -> Result<(), KedvioError> {
         let (mut config, indent) = self.read_config()?;
         if !config.is_object() {
             return Ok(());
@@ -438,11 +450,12 @@ impl ClaudeCodeAdapter {
                 obj.remove("mcpServers");
             }
         }
-        json::write_json(
+        crate::config::replace(
+            "claude",
             &self.config_path(),
-            &config,
-            indent,
-            Some(&self.backup_path(server_id)),
+            before,
+            json::render_json(&config, indent).as_bytes(),
+            &self.backup_path(server_id),
         )
     }
 

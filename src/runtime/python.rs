@@ -257,8 +257,9 @@ impl PythonRuntime {
             fs::create_dir_all(parent)?;
         }
 
+        // Without `-I`, Python runs a `venv.py` in the current folder instead of its own module.
         let output = Command::new(&python)
-            .args(["-m", "venv", &venv_dir.to_string_lossy()])
+            .args(["-I", "-m", "venv", &venv_dir.to_string_lossy()])
             .output()?;
 
         if !output.status.success() {

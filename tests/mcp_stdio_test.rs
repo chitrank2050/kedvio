@@ -457,6 +457,46 @@ fn ignores_are_local_deterministic_and_default_exclusions_can_be_overridden() {
     server.exit();
 }
 #[test]
+fn an_excluded_folder_stays_excluded_when_asked_for_by_name() {
+    let (_tmp, root, state) = fixture();
+    for dir in ["private/deep", "src/generated", "src/kept", "dist", ".git"] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        std::fs::write(root.join(dir).join("a.rs"), "pub fn sentinel() {}\n").unwrap();
+    }
+    std::fs::write(root.join(".kedvioignore"), "private/\n/src/kept/b.rs\n").unwrap();
+    std::fs::write(root.join("src/.gitignore"), "generated/\n").unwrap();
+    std::fs::write(root.join("src/kept/b.rs"), "pub fn hidden() {}\n").unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    for tool in ["kedvio_pack", "kedvio_map"] {
+        for path in [
+            "private",
+            "private/deep",
+            "./private",
+            "src/generated",
+            ".git",
+            ".GIT",
+        ] {
+            let answer = server.call(tool, json!({ "path": path }));
+            assert!(
+                !answer.to_string().contains("sentinel"),
+                "{tool} {path}: {answer}"
+            );
+        }
+        for path in ["src/kept", "dist"] {
+            let answer = server.call(tool, json!({ "path": path }));
+            assert!(
+                text(&answer).contains("sentinel"),
+                "{tool} {path}: {answer}"
+            );
+            assert!(!text(&answer).contains("hidden"), "{tool} {path}: {answer}");
+        }
+    }
+    let answer = server.call("kedvio_outline", json!({"path": ".git/a.rs"}));
+    assert!(!answer.to_string().contains("sentinel"), "{answer}");
+    server.exit();
+}
+#[test]
 fn linked_worktrees_below_the_selected_path_are_skipped_but_submodules_are_kept() {
     let (_tmp, root, state) = fixture();
     for (directory, git_file) in [

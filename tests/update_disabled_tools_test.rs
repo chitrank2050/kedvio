@@ -20,7 +20,7 @@ use kedvio::integrations::{Context7Integration, MarkItDownIntegration, SerenaInt
 use kedvio::runtime::{NodeRuntime, PythonRuntime};
 use kedvio::state::receipt::Receipt;
 
-const OLD: &str = "1.0.0";
+const OLD: &str = "0.0.9";
 const CONTEXT7: &str = "4.9.15";
 const SERENA: &str = "1.7.0";
 const MARKITDOWN: &str = "0.1.10";
@@ -31,6 +31,7 @@ mkdir -p node_modules/@upstash/context7-mcp/dist
 echo '// entrypoint' > node_modules/@upstash/context7-mcp/dist/index.js
 ";
 const PYTHON: &str = r#"#!/bin/sh
+[ "$1" = "-I" ] && shift
 if [ "$2" = venv ]; then
     mkdir -p "$3/bin" && cp "$0" "$3/bin/python3"
 elif [ "$2" = pip ]; then
@@ -603,7 +604,7 @@ async fn update_stops_before_any_change_when_it_cannot_tell_which_clients_use_a_
             let env = Env::new();
             env.install("context7", OLD, &[&env.claude]).await;
             env.install("serena", OLD, &[&env.claude]).await;
-            let path = env.paths.receipts.join("serena-1_0_0.json");
+            let path = env.paths.receipts.join("serena-0_0_9.json");
             match damage {
                 "unreadable" => fs::write(&path, "{").unwrap(),
                 "missing" => fs::remove_file(&path).unwrap(),
