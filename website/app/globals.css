@@ -1,0 +1,1152 @@
+/* The app's own colours. Indigo marks what the agent reads, and nothing else. */
+:root {
+  color-scheme: light dark;
+  /* The page is two equal halves with this between them, from the header to the footer. */
+  --gap: 4rem;
+  /* On very wide screens the page stops growing, so words stay near what they describe. */
+  --page: 100rem;
+  --ground: light-dark(#f4f4f6, #1a1a1e);
+  --ink: light-dark(#1c1c21, #ededf1);
+  --quiet: light-dark(#4b4b53, #b9b9c1);
+  --faint: light-dark(#63636b, #9c9ca6);
+  --read: light-dark(#4f46e5, #a5b4fc);
+  --hover: light-dark(#ecebfb, #2b2c47);
+  --skipped: light-dark(#c3c3cb, #45454e);
+  --edge: light-dark(#7d8087, #6b6e76);
+  /* The app's own cards, so its pictures and the drawn figures match. */
+  --panel: light-dark(#ffffff, #232327);
+  --line: light-dark(#e3e3e8, #333338);
+  --ease: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    400 1.0625rem/1.55 'Mona Sans Variable',
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+.row {
+  font-family: 'Commit Mono', ui-monospace, monospace;
+}
+
+code {
+  font-size: 0.92em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--read);
+  outline-offset: 2px;
+}
+
+.hero {
+  display: grid;
+  grid-template:
+    'header header' auto
+    'sheet pitch' minmax(auto, 1fr)
+    'sheet count' auto
+    'sheet controls' minmax(auto, 0.15fr)
+    'sheet note' auto / calc((100% - 4.25rem - var(--gap)) / 2 + 4.25rem) minmax(0, 1fr);
+  column-gap: var(--gap);
+  /* Tall enough for a function to open with room to press the others. */
+  min-height: max(100svh, 49.5rem);
+  max-width: var(--page);
+  margin-inline: auto;
+  padding-block: 1.75rem;
+  padding-right: clamp(1.5rem, 4vw, 4rem);
+}
+
+.hero header {
+  grid-area: header;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  /* Starts where the code and every section below do. */
+  padding: 0 0 clamp(1.75rem, 6svh, 4.5rem) 4.25rem;
+}
+
+.hero .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.brand {
+  font-weight: 650;
+  font-stretch: 112%;
+  font-size: 1.1875rem;
+}
+
+.pitch {
+  grid-area: pitch;
+  align-self: end;
+  padding-block: 1.5rem 1.75rem;
+}
+
+h1 {
+  font-size: clamp(2.75rem, 3.9vw, 4.5rem);
+  font-weight: 620;
+  font-stretch: 110%;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.pitch p {
+  max-width: 34rem;
+  margin-top: 1rem;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+.pitch .what {
+  margin-top: 1.5rem;
+  color: var(--ink);
+  font-size: 1.1875rem;
+}
+
+.count {
+  grid-area: count;
+  max-width: 34rem;
+  margin-bottom: 1.25rem;
+}
+
+.key {
+  text-wrap: balance;
+  margin-top: 0.75rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+/* Until the file folds, there is nothing for it to explain. */
+[data-view='whole'] .key {
+  visibility: hidden;
+}
+
+/* For screen readers only. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.count span {
+  display: block;
+  text-wrap: balance;
+}
+
+.count strong {
+  display: block;
+  font-size: 2.75rem;
+  font-weight: 560;
+  font-stretch: 110%;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--read);
+}
+
+/* Room for two lines, so the file and its buttons stay still when the words change. */
+.count .says {
+  min-height: 3.1em;
+}
+
+/* The whole file in grey, and what the agent reads of it. */
+.share {
+  height: 0.5rem;
+  margin-block: 0.625rem 0.75rem;
+  border-block: 2px solid var(--skipped);
+  border-top-color: transparent;
+  position: relative;
+}
+
+.share::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0 auto;
+  height: 2px;
+  background: var(--read);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform 800ms var(--ease);
+}
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.625rem;
+}
+
+.button,
+.controls button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.125rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.625rem;
+  font-weight: 520;
+  transition: background-color 150ms;
+}
+
+/* Keeps the next button still when the words change. */
+.controls button:first-child {
+  min-width: 9.75rem;
+}
+
+.controls button:hover {
+  background: light-dark(#e6e6ea, #2a2a30);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ground);
+  text-decoration: none;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--ink) 85%, var(--ground));
+}
+
+.go {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.button:active,
+.controls button:active {
+  transform: scale(0.98);
+}
+
+.hero .note {
+  grid-area: note;
+  max-width: 34rem;
+  text-wrap: pretty;
+  margin-top: 1.25rem;
+}
+
+.note {
+  color: var(--faint);
+  font-size: 0.875rem;
+}
+
+/* The file. Each line is a stroke that turns into its own text, at the same width. */
+.sheet {
+  grid-area: sheet;
+  position: relative;
+  container-type: size;
+  /* Long lines can be scrolled sideways; the fade says there is more. */
+  overflow: auto hidden;
+  scrollbar-width: none;
+  mask: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+
+.row {
+  --pitch: min(1.3rem, 2.4 * max(1svh, 0.49rem));
+  position: absolute;
+  left: 0;
+  min-width: 100%;
+  top: 0;
+  /* Moving 183 lines by `top` lays the page out again on every frame, which Safari can't keep up with. */
+  translate: 0 calc(var(--at) * 100cqh);
+  display: flex;
+  align-items: center;
+  height: var(--pitch);
+  margin-top: calc(var(--pitch) / -2);
+  padding: 0;
+  font-size: 0.8125rem;
+  text-align: left;
+  white-space: pre;
+  transition: translate 800ms var(--ease);
+  transition-delay: calc(var(--line) * 1.5ms);
+}
+
+.number {
+  width: 4.25rem;
+  padding-right: 1.25rem;
+  flex: none;
+  text-align: right;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.strokes {
+  position: absolute;
+  left: 4.25rem;
+  right: 0;
+  height: 2px;
+  color: var(--read);
+}
+
+.number,
+.strokes,
+.code {
+  transition-property: opacity, color, height, transform;
+  transition-duration: 350ms, 350ms, 500ms, 600ms;
+  transition-timing-function: linear, linear, var(--ease), var(--ease);
+  transition-delay: calc(var(--line) * 1.5ms);
+}
+
+/* In the outline, names lead and everything else in the line stands back. */
+.symbol .code {
+  /* Room for the name to grow without its end being cut off. */
+  margin-right: 11em;
+  color: var(--faint);
+  transform-origin: var(--indent) 50%;
+}
+
+.symbol b {
+  font-weight: 400;
+  color: var(--ink);
+}
+
+[data-view='outline'] .symbol .code {
+  transform: scale(1.18);
+}
+
+[data-state='read'] :is(.number, .code),
+[data-state='skipped'] :is(.number, .code),
+[data-state='text'] .strokes {
+  opacity: 0;
+}
+
+/* Lines the agent never reads stay, squeezed together and grey. */
+[data-state='skipped'] .strokes {
+  height: 1px;
+  color: var(--skipped);
+}
+
+[data-state='text'] :is(.number, .code) {
+  transition-delay: calc(250ms + var(--line) * 1.5ms);
+}
+
+[data-state='read'],
+[data-state='skipped'] {
+  pointer-events: none;
+}
+
+/* With one function open, the rest steps back. */
+[data-view='open'] .row,
+[data-view='open'] .row > * {
+  transition-delay: 0ms;
+}
+
+[data-view='open'] .symbol:not([aria-expanded='true']) b {
+  color: var(--quiet);
+}
+
+[data-view='open'] [aria-expanded='true'] .code {
+  color: var(--ink);
+}
+
+[data-view='open'] .comment .strokes {
+  opacity: 0.45;
+}
+
+[data-view='open'] .body[data-state='text'] .number,
+[data-view='open'] [aria-expanded='true'] .number {
+  color: var(--read);
+}
+
+/* Without this, Safari measures the enlarged name in the wrong place, for VoiceOver and the focus ring alike. */
+button.row {
+  overflow: hidden;
+}
+
+button.row[data-state='text']:hover {
+  background: var(--hover);
+}
+
+button.row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Below the first screen, everything starts where the code does. */
+main > section:not(.hero),
+footer {
+  --left: 4.25rem;
+  --right: clamp(1.5rem, 4vw, 4rem);
+  max-width: var(--page);
+  margin-inline: auto;
+  padding-inline: var(--left) var(--right);
+}
+
+main > section:not(.hero) {
+  margin-top: clamp(6rem, 11vw, 11rem);
+}
+
+h2 {
+  font-size: clamp(2rem, 3.4vw, 3rem);
+  font-weight: 600;
+  font-stretch: 110%;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.words p,
+.honest p {
+  margin-top: 1.25rem;
+  max-width: 34rem;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  /* This font asks for an underline a third of the letters' height, and Safari obeys. */
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+p a {
+  white-space: nowrap;
+}
+
+/* Words beside a figure that needs more room than they do. The side changes down the page. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 2.5rem var(--gap);
+  align-items: center;
+}
+
+.split.agree {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+
+.panel {
+  padding: 1.5rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.panel .note + * {
+  margin-top: 1rem;
+}
+
+.panel pre {
+  font:
+    400 0.8125rem/1.75 'Commit Mono',
+    ui-monospace,
+    monospace;
+}
+
+/* A heading across the page, with its text in two columns. */
+.repeat .words {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--gap);
+  margin-bottom: 3rem;
+}
+
+.repeat h2 {
+  grid-column: 1 / -1;
+}
+
+/* Forty copies, each as wide as the words it stands for, beside the one the agent gets. */
+.repeat .panel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+}
+
+.repeat .panel > div {
+  --letter: min(100cqw / 74, 0.5625rem);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  padding: 2rem;
+}
+
+.repeat .panel > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.copies {
+  --step: 0.4375rem;
+  height: calc(39 * var(--step) + 2px);
+  background: linear-gradient(var(--skipped) 2px, transparent 2px) 0 0 / 100% var(--step);
+}
+
+/* Says the saving where the missing lines would be. */
+.total {
+  margin-top: auto;
+  padding-top: 2rem;
+  color: var(--quiet);
+}
+
+.total strong {
+  display: block;
+  color: var(--read);
+  font-size: 2.75rem;
+  font-weight: 560;
+  font-stretch: 110%;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.last {
+  width: calc(9 * var(--letter));
+  height: 2px;
+  margin-top: calc(0.4375rem - 2px);
+  background: var(--skipped);
+}
+
+.repeat pre {
+  color: var(--read);
+  font-size: max(calc(var(--letter) / 0.6), 0.8125rem);
+  white-space: pre-wrap;
+}
+
+/* The files in the map, and a tick for each one it leaves out. */
+.map ol {
+  padding: 0;
+  list-style: none;
+}
+
+.map li {
+  display: grid;
+  column-gap: 1rem;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  align-items: center;
+  min-height: 2.125rem;
+}
+
+.map li + li {
+  border-top: 1px solid var(--line);
+}
+
+.map code {
+  font-size: 0.8125rem;
+}
+
+.map li span {
+  height: 2px;
+  background: var(--read);
+}
+
+.rest {
+  display: block;
+  width: 100%;
+  height: 4rem;
+  margin-block: 1.5rem 0.75rem;
+  stroke: var(--skipped);
+  stroke-width: 2px;
+}
+
+.rest path {
+  vector-effect: non-scaling-stroke;
+}
+
+/* The app's cards, at no more than their real size, so they stay sharp. */
+figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+}
+
+/* The whole window, centred, at no more than its real size. It fades where the page goes on. */
+.app {
+  text-align: center;
+}
+
+.app :is(.words p, figcaption) {
+  max-width: 44rem;
+  margin-inline: auto;
+  text-wrap: balance;
+}
+
+.app figure {
+  max-width: 77.75rem;
+  margin: 3.5rem auto 0;
+}
+
+.app .app img {
+  border-radius: 1rem 1rem 0 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  mask: linear-gradient(#000 92%, transparent);
+}
+
+.activity-narrow {
+  display: none;
+}
+
+figcaption {
+  margin-top: 1rem;
+  text-wrap: pretty;
+}
+
+.agree img {
+  /* The window's own corners, at any size. */
+  border-radius: 2.23% / 3.3%;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* What it won't do, beside what people ask. */
+.before {
+  align-items: start;
+}
+
+.before > div {
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+}
+
+.honest p {
+  max-width: 38rem;
+}
+
+.honest p:first-child {
+  margin-top: 0;
+}
+
+/* The page ends on the same surface as its figures, and the footer continues it. */
+main > section.start:not(.hero) {
+  max-width: none;
+  padding: clamp(5rem, 9vw, 8.5rem) 1.25rem;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+/* On the page for a wrong address, there is nothing else. */
+main > section.start:only-child {
+  display: grid;
+  align-content: center;
+  min-height: 100svh;
+  margin-top: 0;
+}
+
+.start h2 {
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+}
+
+.start dl {
+  max-width: 54rem;
+  margin: 2.5rem auto 0;
+  text-align: left;
+}
+
+.start dt {
+  margin-bottom: 0.5rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+.start dd {
+  position: relative;
+  display: flex;
+  margin-bottom: 1.5rem;
+  background: var(--ground);
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+}
+
+.start dd code {
+  flex: 1;
+  min-width: 0;
+  padding: 0.875rem 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.start dd button {
+  flex: none;
+  min-width: 5rem;
+  padding-inline: 1rem;
+  border-left: 1px solid var(--line);
+  border-radius: 0 0.5625rem 0.5625rem 0;
+  font-size: 0.9375rem;
+  font-weight: 520;
+}
+
+.start dd button:hover {
+  background: var(--hover);
+}
+
+.start .actions {
+  justify-content: center;
+}
+
+.start p {
+  max-width: 36rem;
+  margin: 1.5rem auto 0;
+  color: var(--quiet);
+  text-wrap: balance;
+}
+
+/* Three steps across, then what an agent gets and where it works. */
+.setup .words p {
+  max-width: 44rem;
+}
+
+.gets {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 2.5rem var(--gap);
+  align-items: center;
+  margin-top: 4rem;
+}
+
+.setup pre {
+  overflow: hidden;
+  mask: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  color: var(--read);
+}
+
+.setup ol {
+  display: grid;
+  grid-template: auto auto auto / repeat(3, minmax(0, 1fr));
+  column-gap: 2.5rem;
+  margin-top: 3rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+/* Titles, commands and notes each line up across the three. */
+.setup li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  counter-increment: step;
+}
+
+.setup h3::before {
+  content: counter(step) '. ';
+  color: var(--faint);
+}
+
+.setup h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.setup li > code {
+  display: block;
+  margin-block: 0.75rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.setup th[scope='col'] {
+  width: 21%;
+}
+
+.setup li > code span {
+  white-space: nowrap;
+}
+
+.setup li p {
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+caption {
+  padding-bottom: 0.75rem;
+  color: var(--faint);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+table :is(th, td) {
+  padding: 0.875rem 1rem 0.875rem 0;
+  font-weight: 400;
+}
+
+thead th {
+  font-weight: 600;
+}
+
+tbody tr {
+  border-top: 1px solid var(--skipped);
+}
+
+tbody th {
+  color: var(--quiet);
+}
+
+.no {
+  color: var(--faint);
+}
+
+details {
+  border-top: 1px solid var(--skipped);
+}
+
+summary {
+  padding: 1rem 0 1rem 1.25rem;
+  text-indent: -1.25rem;
+  font-size: 1.1875rem;
+  font-weight: 520;
+  cursor: pointer;
+}
+
+summary:hover {
+  background: var(--hover);
+}
+
+summary:focus-visible {
+  outline-offset: -2px;
+}
+
+details p {
+  max-width: 41.25rem;
+  padding-left: 1.25rem;
+  padding-bottom: 1.5rem;
+  color: var(--quiet);
+  text-wrap: pretty;
+}
+
+.questions div > a {
+  display: inline-block;
+  margin-top: 1rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-top: 2.5rem;
+}
+
+.hero nav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+nav a {
+  text-decoration: none;
+}
+
+nav a:hover {
+  text-decoration: underline;
+}
+
+footer {
+  position: relative;
+  display: grid;
+  /* The links start where the right-hand half does. */
+  grid-template-columns: calc(50% + var(--gap) / 2) 1fr 1fr;
+  padding-block: 2.5rem 3.5rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+/* Its surface reaches both edges of the window. */
+footer::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+
+footer .brand {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--ink);
+}
+
+footer nav {
+  display: grid;
+  align-content: start;
+  gap: 0.625rem;
+}
+
+footer nav a {
+  padding-block: 0.125rem;
+}
+
+/* Tall windows have room to keep the count apart from the button. */
+@media (min-width: 64.01rem) and (min-height: 58rem) {
+  .pitch {
+    padding-bottom: 4rem;
+  }
+}
+
+/* Short laptop windows keep the file's buttons on the first screen. */
+@media (min-width: 64.01rem) and (max-height: 48rem) {
+  .hero {
+    grid-template-rows: auto auto auto 1fr auto;
+  }
+
+  h1 {
+    font-size: 2.5rem;
+  }
+
+  .pitch {
+    padding-block: 1rem 1.25rem;
+  }
+
+  .pitch :is(p, .what, .go) {
+    margin-top: 0.875rem;
+  }
+
+  .hero .note {
+    margin-top: 0.75rem;
+  }
+}
+
+/* The very shortest have no room to explain it twice. */
+@media (min-width: 64.01rem) and (max-height: 44rem) {
+  .pitch p:not(.what) {
+    display: none;
+  }
+}
+
+@media (max-width: 64rem) {
+  .hero {
+    display: block;
+    min-height: 0;
+    padding: 1.75rem 0 0;
+  }
+
+  .hero > :not(.sheet) {
+    margin-inline: 1.25rem;
+  }
+
+  .hero header {
+    padding: 0;
+  }
+
+  .pitch {
+    padding-block: 3rem 2.5rem;
+  }
+
+  .pitch p {
+    max-width: 34rem;
+  }
+
+  .sheet {
+    height: 46rem;
+    mask: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+    margin-bottom: 1.75rem;
+  }
+
+  .hero .note {
+    margin-top: 1.5rem;
+  }
+
+  .row {
+    --pitch: 1.05rem;
+    font-size: 0.75rem;
+  }
+
+  .number {
+    width: 2.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .strokes {
+    left: 2.75rem;
+  }
+
+  main > section:not(.hero),
+  footer {
+    --left: 1.25rem;
+    --right: 1.25rem;
+  }
+
+  .split,
+  .split.agree,
+  .gets,
+  .repeat .words {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup ol {
+    display: block;
+  }
+
+  .setup li + li {
+    margin-top: 2.25rem;
+  }
+
+  .split > .words {
+    order: -1;
+  }
+
+  .before > div {
+    gap: 1.5rem;
+  }
+
+  .honest {
+    margin-bottom: 2.5rem;
+  }
+
+  .map code {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Long function names are cut short, so the buttons stay on one row. */
+  .controls {
+    flex-wrap: nowrap;
+  }
+
+  .controls button:first-child {
+    flex: none;
+  }
+
+  .controls button {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  tbody th {
+    width: 34%;
+  }
+
+  .setup th[scope='col'] {
+    width: auto;
+  }
+
+  .panel {
+    padding: 1.125rem;
+  }
+
+  .repeat .panel {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+
+  .repeat .panel > div {
+    padding: 1.125rem;
+  }
+
+  .repeat .panel > div + div {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  /* The window would be too small to read, so phones get one of its cards. */
+  .app .app {
+    display: none;
+  }
+
+  .activity-narrow {
+    display: block;
+  }
+
+  /* The result wraps, at a size that can be read. */
+  /* The bar goes under the name, where it has room to show its length. */
+  .map li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.375rem;
+    padding-block: 0.375rem;
+  }
+
+  p a {
+    white-space: normal;
+  }
+
+  table :is(th, td) {
+    padding-right: 0.5rem;
+    font-size: 0.875rem;
+  }
+
+  footer {
+    grid-template-columns: 1fr 1fr;
+    gap: 2.5rem 1.5rem;
+  }
+
+  footer > p {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 22rem) {
+  .count .says {
+    min-height: 4.65em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share::before,
+  .row,
+  .row > * {
+    transition: none;
+  }
+}
+
+/* High contrast themes drop background pictures, and the lines of the file are drawn with them. */
+@media (forced-colors: active) {
+  .strokes,
+  .map li span {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .map li span {
+    background: CanvasText;
+  }
+
+  [data-state='skipped'] .strokes {
+    color: GrayText;
+  }
+}
+
+@media print {
+  * {
+    print-color-adjust: exact;
+  }
+
+  .controls,
+  .press {
+    display: none;
+  }
+
+  .sheet {
+    mask: none;
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "files": 347,
+  "listed": [
+    {
+      "path": "src/core/error.rs",
+      "rank": 0.0841
+    },
+    {
+      "path": "src/core/paths.rs",
+      "rank": 0.054
+    },
+    {
+      "path": "src/clients/mod.rs",
+      "rank": 0.0191
+    },
+    {
+      "path": "src/management/error.rs",
+      "rank": 0.0158
+    },
+    {
+      "path": "src/metrics/transcripts/mod.rs",
+      "rank": 0.0118
+    },
+    {
+      "path": "src/config/hooks.rs",
+      "rank": 0.0115
+    },
+    {
+      "path": "src/commands/outline.rs",
+      "rank": 0.0113
+    },
+    {
+      "path": "src/catalog/schema.rs",
+      "rank": 0.0091
+    },
+    {
+      "path": "src/metrics.rs",
+      "rank": 0.0069
+    },
+    {
+      "path": "src/state/receipt.rs",
+      "rank": 0.0068
+    },
+    {
+      "path": "src/management/plan.rs",
+      "rank": 0.0064
+    },
+    {
+      "path": "src/cli.rs",
+      "rank": 0.0026
+    }
+  ]
+}
