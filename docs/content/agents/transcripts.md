@@ -74,7 +74,7 @@ kedvio metrics transcripts --client claude disable
 
 This stops reading and keeps the counts. If you turn it on again, Kedvio also reads what was written in between; to leave that out, reset and then enable with `--history new`.
 
-To delete the counts and the permission, reset. It doesn't ask first:
+Reset deletes the counts and permission. It asks for confirmation unless you pass `--yes`. Noninteractive use requires `--yes`.
 
 ```text
 kedvio metrics transcripts --client claude reset --yes

@@ -7,13 +7,15 @@ slug: 'reference/cli/check-and-repair'
 
 ## doctor
 
-`kedvio doctor` checks installed tools, hooks and agent settings, and says how to fix what's wrong. It changes nothing.
+`kedvio doctor` checks installed tools, hooks and agent settings, and says how to fix what's wrong. It can create Kedvio's storage folders and restrict access to their owner.
 
 ```text
 kedvio doctor
 ```
 
 - `--json`: Print JSON.
+
+A successful exit means the checks finished. To check installation health in a script, use `kedvio doctor --json` and check the issues, excluding advisories.
 
 **Issues** are faults, each with a command or a note on fixing it by hand. **Advisories** (`ℹ`) are things you changed or that Kedvio couldn't confirm, and need no repair. In JSON their `kind` is `UserModified` or `Unverified`.
 

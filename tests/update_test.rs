@@ -84,7 +84,7 @@ fn rollback_fails_when_only_single_version_exists() {
         result
             .unwrap_err()
             .to_string()
-            .contains("no previous version")
+            .contains("at least two installed versions and found 1.")
     );
 }
 

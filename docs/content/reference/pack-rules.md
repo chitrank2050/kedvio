@@ -28,7 +28,9 @@ A file over 1 MiB is listed but its contents are skipped. `--max-file-size` chan
 
 `--include` and `--exclude` take up to 128 patterns each. They only narrow the choice: they can't bring back an ignored file.
 
-`--changed-since` compares with a commit you already have locally. It never fetches, and it doesn't run your Git hooks or filters. It gives up if Git takes more than five seconds.
+`--changed-since` compares with a commit you already have locally. It never fetches, and it doesn't run your Git hooks or filters. Each Git command has a five-second timeout and a 1 MiB output limit.
+
+The total text input limit is 256 MiB. If you reach it, choose a smaller folder or exclude files.
 
 ## Fitting the size
 
@@ -36,7 +38,7 @@ Sizes are estimated at four bytes per token and include the file names and marku
 
 With `--max-tokens`, Kedvio replaces source files with outlines until the pack fits. If outlining a single file is enough, it picks the one that loses the least. Otherwise it starts with the largest files and leaves the usual entry points, such as `main.rs`, until last. Then it goes back and restores any file that fits after all.
 
-JSON, YAML, TOML and CSV files are never outlined. Neither are small files, or ones where Kedvio recognises no declarations.
+JSON, YAML, TOML and CSV files are never outlined. Even a small source file can be outlined if Kedvio recognises declarations and the outline makes the pack smaller.
 
 The same files and options always give the same pack. The output file is replaced only once the new one is complete.
 

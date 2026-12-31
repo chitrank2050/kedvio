@@ -11,6 +11,8 @@ To find out whether any of this makes a difference for you, turn on recording an
 kedvio metrics enable
 ```
 
+Reports include up to 10,000 events in total, including up to 3,000 MCP calls. Older events can drop out even if you never run `kedvio metrics prune`.
+
 The app shows the same records in [Activity](../app/activity.mdx).
 
 Kedvio then notes how large each output was before and after it was shortened. It does the same for files you or your agent outline, with `kedvio outline` or through MCP. It records sizes and names on your Mac, never the content. [Storage and privacy](../concepts/storage-and-privacy.md#recording) lists the fields.
@@ -24,8 +26,8 @@ kedvio savings
 This is the report after the 41-line example from [Shorter output](shorter-output.mdx#check-that-it-works):
 
 ```text
-Kedvio Savings Report
-  Ledger: available
+Kedvio savings report
+  Metrics file: available
   Events: 1
   Recorded input bytes (excluding RTK): 810
   Recorded output bytes (excluding RTK): 325

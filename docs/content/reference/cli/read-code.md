@@ -13,7 +13,7 @@ slug: 'reference/cli/read-code'
 kedvio outline path/to/file.rs
 ```
 
-- `--types-only`: Only types, structs, enums and interfaces.
+- `--types-only`: Only types, structs, enums, Rust traits and interfaces.
 - `--json`: Print JSON.
 
 ## map

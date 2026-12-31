@@ -20,10 +20,10 @@ fn preset_parser() -> clap::builder::PossibleValuesParser {
 #[command(
     name = "kedvio",
     version,
-    about = "Context optimization control plane with a zero-daemon core for AI coding agents"
+    about = "Set up tools for AI coding agents, shorten command output and measure local usage."
 )]
 pub struct Cli {
-    /// Enable verbose (debug) logging.
+    /// Print debug messages. In MCP mode, print only worker process IDs.
     #[arg(long, global = true)]
     pub verbose: bool,
 
@@ -44,7 +44,7 @@ pub enum Command {
         /// Approved workspace roots, in root-index order. No implicit cwd grant.
         #[arg(long="root", required=true, action=clap::ArgAction::Append)]
         roots: Vec<PathBuf>,
-        /// Exact full artifact identifiers separately approved for expansion.
+        /// Full IDs of saved outputs the server may show.
         #[arg(long="artifact-id", action=clap::ArgAction::Append)]
         artifact_ids: Vec<String>,
     },
@@ -104,7 +104,7 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Repair drifted or broken installs.
+    /// Repair missing or broken installations and settings.
     Repair {
         /// Skip confirmation prompts.
         #[arg(short, long)]
@@ -126,7 +126,7 @@ pub enum Command {
     },
     /// Roll back a tool to its previous version.
     Rollback {
-        /// Target a specific tool (default: most recent).
+        /// Tool to roll back. You can omit the name if only one tool has multiple installed versions.
         tool: Option<String>,
     },
     /// Show aggregate local token-savings metrics.
@@ -197,9 +197,9 @@ pub enum Command {
         #[command(subcommand)]
         command: McpCommand,
     },
-    /// Retrieve and expand original tool output from a folded breadcrumb.
+    /// Show the original output of a command Kedvio shortened.
     Expand {
-        /// Artifact ID or prefix (from the breadcrumb).
+        /// Saved output ID or its first few characters, shown with the shortened output.
         id: String,
         /// Only print the first N lines.
         #[arg(long)]
@@ -207,17 +207,17 @@ pub enum Command {
         /// Only print the last N lines.
         #[arg(long)]
         tail: Option<usize>,
-        /// Show artifact metadata instead of raw content.
+        /// Show details about the saved output instead of its contents.
         #[arg(long)]
         meta: bool,
     },
-    /// Inspect or clean up stored output artifacts.
+    /// Inspect or remove saved outputs.
     Artifacts {
-        /// Artifact action.
+        /// What to do with saved outputs.
         #[command(subcommand)]
         command: ArtifactsCommand,
     },
-    /// Analyze recent failure patterns and synthesize actionable workspace guidelines.
+    /// Suggest rules for your agent's instruction file from recent Git commits and saved command outputs.
     Learn {
         /// Target instruction file (default: autodetect AGENTS.md or CLAUDE.md).
         #[arg(long)]
@@ -225,10 +225,10 @@ pub enum Command {
         /// Number of git commits to analyze (default: 20).
         #[arg(long, default_value = "20")]
         commits: usize,
-        /// Automatically apply synthesized rules without interactive confirmation.
+        /// Automatically apply suggested rules without interactive confirmation.
         #[arg(long, short = 'y')]
         yes: bool,
-        /// Only preview synthesized rules without modifying instruction files.
+        /// Only preview suggested rules without modifying instruction files.
         #[arg(long)]
         dry_run: bool,
     },
@@ -287,7 +287,7 @@ pub enum Command {
     Outline {
         /// Source file to outline.
         path: PathBuf,
-        /// Only show type, struct, enum, and interface declarations.
+        /// Only show type, struct, enum, Rust trait and interface declarations.
         #[arg(long)]
         types_only: bool,
         /// Emit machine-readable JSON.
@@ -299,7 +299,7 @@ pub enum Command {
         /// Compatibility flag. Dashboard includes installed RTK automatically.
         #[arg(long, hide = true)]
         include_rtk: bool,
-        /// Polling interval in milliseconds for live watch mode (default: 1000).
+        /// Refresh interval in milliseconds (default 1000, minimum 100).
         #[arg(long, default_value = "1000")]
         interval_ms: u64,
         /// Estimated cost in USD per million input tokens (default: $3.00).
@@ -363,9 +363,9 @@ pub enum Command {
     Clients,
     /// Print Kedvio's license and those of the libraries built into it.
     Licenses,
-    /// List available tools in the catalog.
+    /// List the tools available in Kedvio's catalogue.
     Tools {
-        /// Emit machine-readable catalogue inventory.
+        /// Print the tool list as JSON.
         #[arg(long)]
         json: bool,
     },
@@ -413,7 +413,7 @@ pub enum MetricsCommand {
         /// Skip the confirmation prompt.
         #[arg(short, long)]
         yes: bool,
-        /// Reset both Kedvio ledger and external RTK token statistics.
+        /// Delete Kedvio metrics events and reset RTK token statistics.
         #[arg(long)]
         all: bool,
     },
@@ -523,7 +523,7 @@ pub enum OptimizeCommand {
 pub enum ManagementAction {
     /// Apply only selected rules from an authenticated generated preview.
     ApplyLearnedRules,
-    /// Clean reviewed active artifact candidates with recovery copies.
+    /// Remove selected saved outputs and keep recovery copies.
     PruneArtifacts,
     /// Enable separately consented provider accounting.
     EnableTranscriptAccounting,
@@ -531,7 +531,7 @@ pub enum ManagementAction {
     DisableTranscriptAccounting,
     /// Refresh an explicitly consented transcript source.
     RefreshTranscriptAccounting,
-    /// Reset one independently selected measurement ledger.
+    /// Reset the selected set of measurements.
     ResetMeasurements,
     /// Prune output observations before a supplied cutoff.
     PruneMeasurements,
@@ -539,21 +539,21 @@ pub enum ManagementAction {
     SetOutputRecording,
     /// Remove owned selected-client integrations; retain the CLI and data.
     RemoveAllManaged,
-    /// Install one catalog tool for explicit clients.
+    /// Install one catalogue tool for the selected clients.
     InstallTool,
-    /// Update one owned tool to its catalog version.
+    /// Update a tool Kedvio manages to its catalogue version.
     UpdateTool,
     /// Review updates for all eligible installed tools.
     UpdateAll,
-    /// Repair one receipt-owned tool.
+    /// Repair a tool Kedvio manages.
     RepairTool,
-    /// Activate a receipt-backed retained version.
+    /// Switch to a version Kedvio kept and recorded.
     RollbackTool,
     /// Remove selected owned tool registrations.
     RemoveTool,
     /// Install the exact explicitly resolved official release.
     InstallRelease,
-    /// Review catalog installation and configuration for one CLI client.
+    /// Review catalogue installation and configuration for one CLI client.
     SetupClient,
     /// Configure the scoped Kedvio MCP server with explicit grants.
     ConnectMcp,
@@ -581,13 +581,13 @@ pub enum ManagementQueryKind {
     LearnPreview,
     /// Explicit offline synthetic performance measurements.
     Benchmark,
-    /// Explicitly requested bounded artifact text.
+    /// Preview the requested saved output.
     Artifact,
     /// Independent measurement consent and aggregate coverage.
     MeasurementSettings,
-    /// Bounded local artifact storage summary.
+    /// Show how much space saved outputs use.
     Storage,
-    /// Embedded catalog and local registration evidence.
+    /// Show the built-in catalogue and local registrations.
     Tools,
 }
 
@@ -613,7 +613,7 @@ pub struct ManagementPlanArgs {
     /// Include existing history or baseline existing sources.
     #[arg(long, value_enum)]
     pub history: Option<crate::metrics::transcripts::History>,
-    /// Independent ledger for reset-measurements.
+    /// Measurements to clear with reset-measurements.
     #[arg(long, value_enum)]
     pub target: Option<crate::management::plan::MeasurementTarget>,
     /// Also reset verified RTK history, only with output reset.
@@ -622,13 +622,13 @@ pub struct ManagementPlanArgs {
     /// Explicit cutoff for prune-measurements.
     #[arg(long)]
     pub before: Option<String>,
-    /// Explicit artifact retention age in days.
+    /// Days to keep saved outputs.
     #[arg(long)]
     pub days: Option<u64>,
-    /// Explicit artifact active-store quota in MiB.
+    /// Storage limit for saved outputs in MiB.
     #[arg(long)]
     pub max_mb: Option<u64>,
-    /// Exact embedded catalog tool for tool lifecycle actions.
+    /// Tool ID from the built-in catalogue.
     #[arg(long)]
     pub tool_id: Option<String>,
     /// Exact catalogue tools for setup-client; repeat or separate with commas.
@@ -661,7 +661,7 @@ pub struct ManagementPlanArgs {
     /// Explicit read-only workspace grants for connect-mcp.
     #[arg(long = "workspace-root")]
     pub workspace_roots: Vec<PathBuf>,
-    /// Exact immutable artifact grant identifiers.
+    /// Full IDs of saved outputs to allow.
     #[arg(long = "artifact-id")]
     pub artifact_ids: Vec<String>,
     /// Emit versioned JSON.
@@ -678,7 +678,7 @@ pub enum ManagementCommand {
         /// Explicit report kind.
         #[arg(long, value_enum)]
         kind: ManagementQueryKind,
-        /// Exact artifact ID or an unambiguous hexadecimal prefix of at least eight characters.
+        /// Full saved output ID or an unambiguous hexadecimal prefix of at least eight characters.
         #[arg(long)]
         artifact_id: Option<String>,
         /// Explicit source file for outline.
@@ -822,18 +822,18 @@ pub enum McpCommand {
 /// User-facing actions for inspecting and pruning stored artifacts.
 #[derive(Subcommand, Debug)]
 pub enum ArtifactsCommand {
-    /// List stored tool output artifacts.
+    /// List saved tool outputs.
     List {
         /// Emit machine-readable JSON.
         #[arg(long)]
         json: bool,
     },
-    /// Prune stored artifacts older than the specified age or exceeding directory quota.
+    /// Remove saved outputs that exceed the age or storage limit.
     Prune {
-        /// Maximum artifact age in days before pruning (default: your limit, 7 unless changed).
+        /// Maximum saved output age in days before pruning (default: your limit, 7 unless changed).
         #[arg(long)]
         days: Option<u64>,
-        /// Maximum total artifact storage in megabytes (default: your limit, 50 unless changed).
+        /// Maximum total space for saved outputs in MiB (default: your limit, 50 unless changed).
         #[arg(long)]
         max_mb: Option<u64>,
         /// Internal, used by the OpenCode plugin: prune only if that wasn't done in the last hour.
@@ -1214,7 +1214,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
             meta,
         } => {
             if let Err(e) = crate::commands::expand::run(paths, &id, head, tail, meta) {
-                eprintln!("Error expanding artifact: {e}");
+                eprintln!("Could not show saved output: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
@@ -1237,7 +1237,7 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 }
             };
             if let Err(e) = res {
-                eprintln!("Error managing artifacts: {e}");
+                eprintln!("Could not manage saved outputs: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

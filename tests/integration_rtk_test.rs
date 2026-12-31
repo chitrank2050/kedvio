@@ -721,10 +721,10 @@ fn codex_auxiliary_guidance_preserves_custom_file_and_removes_only_owned_unchang
                     .is_none()
             );
         } else {
-            assert_eq!(
-                fs::read_to_string(&rtk_md).unwrap(),
-                RtkIntegration::codex_rtk_md_content()
-            );
+            let guidance = fs::read_to_string(&rtk_md).unwrap();
+            assert_eq!(guidance, RtkIntegration::codex_rtk_md_content());
+            assert!(guidance.contains("Filtering can drop details"));
+            assert!(guidance.contains("Use `rtk proxy <cmd>` when exact output matters"));
             assert!(
                 receipt.clients["codex"]
                     .entry_content
@@ -1119,6 +1119,40 @@ fn clients_updated_one_at_a_time_keep_ownership() {
     );
     clients.pinned().uninstall(&adapters).unwrap();
     clients.assert_no_rtk_files();
+}
+
+#[test]
+fn an_update_replaces_only_unedited_codex_guidance() {
+    for edited in [false, true] {
+        let clients = Clients::new();
+        let adapters: [&dyn ClientAdapter; 1] = [&clients.codex];
+        clients
+            .old()
+            .install_from_archive(&clients.archive, &adapters)
+            .unwrap();
+        // The earlier release wrote other words, and recorded them.
+        let mut receipt = Receipt::load(&clients.paths.receipts, "rtk", "0.49.0").unwrap();
+        receipt.clients.get_mut("codex").unwrap().entry_content["codex_guidance"]["content"] =
+            "earlier words".into();
+        receipt.save(&clients.paths.receipts).unwrap();
+        let rtk_md = clients.home.join(".codex/RTK.md");
+        let text = if edited { "my words" } else { "earlier words" };
+        fs::write(&rtk_md, text).unwrap();
+        clients
+            .pinned()
+            .install_from_archive(&clients.archive, &adapters)
+            .unwrap();
+        let expected = if edited {
+            "my words"
+        } else {
+            RtkIntegration::codex_rtk_md_content()
+        };
+        assert_eq!(fs::read_to_string(&rtk_md).unwrap(), expected);
+        if !edited {
+            clients.pinned().uninstall(&adapters).unwrap();
+            clients.assert_no_rtk_files();
+        }
+    }
 }
 
 #[test]

@@ -50,7 +50,9 @@ It doesn't link nested or private types, free functions, or members added in an 
 
 ## Which files are read
 
-Maps follow the same ignore rules as [packs](pack-rules.md#included-files), and read only the five languages above. Files over 1 MiB are left out, and the map says how many and names up to three. `--max-file-size` changes the limit, in bytes.
+Maps follow the same ignore rules as [packs](pack-rules.md#included-files), and read only the five languages above. Files over 1 MiB are left out, and the map reports the count and up to three names if space allows. Both text and JSON can omit this notice. `--max-file-size` changes the limit, in bytes.
+
+The total text input limit is 256 MiB. If you reach it, choose a smaller folder or exclude files.
 
 Kedvio masks keys and passwords it recognises before scanning. A map contains no function bodies, comments or values.
 

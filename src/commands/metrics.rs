@@ -42,7 +42,7 @@ pub fn manage_with_interactive(
             println!("Stored events: {}", ledger.events.len());
             if ledger.skipped_lines > 0 {
                 println!(
-                    "Damaged ledger lines skipped: {} (see `kedvio doctor`)",
+                    "Damaged metrics lines skipped: {} (see `kedvio doctor`)",
                     ledger.skipped_lines
                 );
             }
@@ -59,7 +59,7 @@ pub fn manage_with_interactive(
             let rtk_bin = paths.tools.join("rtk/current/rtk");
 
             let prompt = if all {
-                "Delete all stored Kedvio metrics and reset RTK token statistics?"
+                "Delete Kedvio's recorded metrics events and reset RTK's token statistics? Transcript measurements will be kept."
             } else {
                 "Delete all stored metrics events?"
             };
@@ -95,7 +95,7 @@ pub fn manage_with_interactive(
                 })?;
             if !confirm_action(
                 yes,
-                "Delete stored metrics events before this time?",
+                &format!("Delete all metrics events recorded before {before}?"),
                 is_interactive,
             )? {
                 println!("Metrics prune cancelled.");

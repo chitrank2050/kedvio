@@ -350,7 +350,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
 
     /// Content for Codex `~/.codex/RTK.md` managed by Kedvio.
     pub fn codex_rtk_md_content() -> &'static str {
-        "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nCommand output is condensed to save tokens, preserving all errors, failures, and essential signals while eliminating noisy repetition. Truncated results state their recovery path.\nRe-run a command as `rtk proxy <cmd>` only when its output is unusable or contradicted by exit code.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
+        "# RTK (Rust Token Killer)\n\nPrefix verbose CLI commands with `rtk` to compress output tokens before processing:\n- Test runners: `rtk cargo test`, `rtk vitest`, `rtk pytest`, `rtk npm test`\n- Version control: `rtk git status`, `rtk git diff`, `rtk git log`\n- Build & inspection: `rtk cargo clippy`, `rtk ls src/`\n\nKeep the prefix inside chains: `rtk git add . && rtk git commit -m \"msg\"`.\n\nDo NOT prefix:\n- `kedvio outline`: Run `kedvio outline <path>` directly (lexical-structural outlines with approximate line spans; inspect source slices for implementation details).\n- Scripting & runtime commands: Run `node`, `python3`, `sed`, `cat`, `awk`, `sh`, `bash` directly without `rtk`.\n\n# Command output\n\nFiltering can drop details, including errors. Use `rtk proxy <cmd>` when exact output matters.\n\n## About RTK\n\n- `rtk gain` / `rtk gain --history` — token savings, overall and per command.\n- `rtk proxy <cmd>` — run a command unfiltered, still tracked.\n- `RTK_DISABLED=1 <cmd>` — skip RTK for one command.\n"
     }
 
     /// Returns the markdown text for managed instructions in `AGENTS.md`.
@@ -754,7 +754,20 @@ exec "$(dirname "$0")/rtk-bin" "$@"
                         if before.is_none() {
                             instruction_entry["codex_guidance"] =
                                 Self::write_codex_guidance(&agents, &rtk_md, prior.as_ref())?;
-                        } else if let Some(owned) = prior {
+                        } else if let Some(mut owned) = prior {
+                            // An edited copy is the user's; an unedited one follows this release.
+                            let content = Self::codex_rtk_md_content();
+                            if before.as_deref() == owned["content"].as_str()
+                                && before.as_deref() != Some(content)
+                            {
+                                crate::clients::context7_guidance::write_verified(
+                                    &rtk_md,
+                                    content,
+                                    before.as_deref(),
+                                    &rtk_md.with_extension("md.kedvio-backup"),
+                                )?;
+                                owned["content"] = json!(content);
+                            }
                             instruction_entry["codex_guidance"] = owned;
                         }
                     }

@@ -57,4 +57,4 @@ No. Kedvio starts when you or your agent need it, and then stops. [What keeps ru
 
 ## Is it free?
 
-Yes. The command and the app are open source, under the MIT and Apache 2.0 licenses. The other tools have their own licenses, and Kedvio downloads each one from its makers. `kedvio licenses` prints the licenses of the libraries built into Kedvio.
+Yes. The command and the app are open source, under the MIT or the Apache 2.0 license, whichever you prefer. The other tools have their own licenses, and Kedvio downloads each one from its makers. `kedvio licenses` prints the licenses of the libraries built into Kedvio.

@@ -563,7 +563,7 @@ pub fn run(
     atomic_write(&target_path, final_content.as_bytes())?;
 
     println!(
-        "✓ Successfully updated '{}' with {} synthesized guideline(s).",
+        "✓ Updated '{}'. Rules added: {}.",
         target_path.display(),
         new_rules.len()
     );

@@ -422,10 +422,11 @@ fn enable_mcp_server(
     tool_id: &str,
     target_client: Option<&str>,
 ) -> Result<(), KedvioError> {
-    let tool_entry = catalog
-        .tools
-        .get(tool_id)
-        .ok_or_else(|| KedvioError::Other(format!("Unknown tool '{tool_id}' in catalog")))?;
+    let tool_entry = catalog.tools.get(tool_id).ok_or_else(|| {
+        KedvioError::Other(format!(
+            "Tool '{tool_id}' is not in the catalogue. Run `kedvio tools` to see available tools."
+        ))
+    })?;
 
     if tool_entry.integration != "mcp" {
         return Err(KedvioError::Other(format!(
@@ -531,10 +532,11 @@ fn disable_mcp_server(
     tool_id: &str,
     target_client: Option<&str>,
 ) -> Result<(), KedvioError> {
-    let tool_entry = catalog
-        .tools
-        .get(tool_id)
-        .ok_or_else(|| KedvioError::Other(format!("Unknown tool '{tool_id}' in catalog")))?;
+    let tool_entry = catalog.tools.get(tool_id).ok_or_else(|| {
+        KedvioError::Other(format!(
+            "Tool '{tool_id}' is not in the catalogue. Run `kedvio tools` to see available tools."
+        ))
+    })?;
 
     if tool_entry.integration != "mcp" {
         return Err(KedvioError::Other(format!(

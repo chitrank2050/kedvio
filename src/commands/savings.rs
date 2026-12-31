@@ -937,12 +937,12 @@ impl SavingsReport {
 
     fn render_summary_text(&self) -> String {
         let mut lines = vec![
-            "Kedvio Savings Report".to_string(),
-            format!("Ledger: {}", self.ledger_status.as_str()),
+            "Kedvio savings report".to_string(),
+            format!("Metrics file: {}", self.ledger_status.as_str()),
         ];
         if self.ledger_skipped_lines > 0 {
             lines.push(format!(
-                "Damaged ledger lines skipped: {} (see `kedvio doctor`)",
+                "Damaged metrics lines skipped: {} (see `kedvio doctor`)",
                 self.ledger_skipped_lines
             ));
         }
@@ -1050,7 +1050,10 @@ impl SavingsReport {
             count(self.measured_output_tokens),
             &mut lines,
         );
-        lines.push(format!("Failed open: {}", self.failed_open_events));
+        lines.push(format!(
+            "Continued after an error: {}",
+            self.failed_open_events
+        ));
         let mut not_measured = vec!["bytes saved (no validated output comparison)".to_string()];
         if self.rtk_summary.status != RtkSummaryStatus::NotRequested {
             not_measured.push("RTK bytes saved (the rewrite hook has no output)".into());

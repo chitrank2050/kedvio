@@ -108,7 +108,7 @@ fn test_reversible_breadcrumb_hook_roundtrip() {
     run_with_writer(&paths, artifact_short_id, None, None, true, &mut meta_buf)
         .expect("expand artifact metadata");
     let meta_str = String::from_utf8(meta_buf).expect("utf-8 meta");
-    assert!(meta_str.contains("Artifact Metadata"));
+    assert!(meta_str.contains("Saved output details"));
     assert!(meta_str.contains(artifact_short_id));
     assert!(!meta_str.contains("cargo check"));
     assert!(!meta_str.contains("private-command-secret"));
@@ -190,7 +190,7 @@ fn test_artifacts_list_and_prune_commands() {
     let mut list_buf = Vec::new();
     list_artifacts_with_writer(&paths, false, &mut list_buf).expect("list text");
     let list_str = String::from_utf8(list_buf).expect("utf-8");
-    assert!(list_str.contains("Stored Artifacts (2)"));
+    assert!(list_str.contains("Saved outputs (2)"));
     assert!(list_str.contains("claude"));
     assert!(list_str.contains("cargo test"));
     assert!(list_str.contains("opencode"));
@@ -207,15 +207,15 @@ fn test_artifacts_list_and_prune_commands() {
     let mut prune_buf = Vec::new();
     prune_artifacts_with_writer(&paths, 0, 0, &mut prune_buf).expect("prune");
     let prune_str = String::from_utf8(prune_buf).expect("utf-8");
-    assert!(prune_str.contains("Artifact Pruning Complete"));
-    assert!(prune_str.contains("Removed:   2 artifacts"));
+    assert!(prune_str.contains("Saved output cleanup complete"));
+    assert!(prune_str.contains("Removed:   2 saved outputs"));
 
     // Verify list is now empty
     let mut empty_buf = Vec::new();
     list_artifacts_with_writer(&paths, false, &mut empty_buf).expect("list empty");
     let empty_str = String::from_utf8(empty_buf).expect("utf-8");
-    assert!(empty_str.contains("Stored Artifacts (0)"));
-    assert!(empty_str.contains("No stored artifacts found"));
+    assert!(empty_str.contains("Saved outputs (0)"));
+    assert!(empty_str.contains("No saved outputs found"));
 }
 
 #[test]

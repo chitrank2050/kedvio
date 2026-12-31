@@ -37,5 +37,5 @@ kedvio savings --client claude --since 2026-12-01T00:00:00Z
 
 `kedvio dashboard` shows the recorded sizes in a live view. See [its keys](../../guides/terminal-savings.md#watch-it-live).
 
-- `--interval-ms <MS>`: How often it refreshes. Default 1000.
+- `--interval-ms <MS>`: How often it refreshes. The default is 1,000 ms. Values below 100 ms use 100 ms.
 - `--cost-per-million <USD>`: Default 3.

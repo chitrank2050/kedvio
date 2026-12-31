@@ -56,11 +56,11 @@ It touches only the agents a tool is already set up for. A server you switched o
 
 ## rollback
 
-`kedvio rollback [TOOL]` switches a tool to the newest other version Kedvio kept, which is normally the one before. Run it again and you're back where you started. If you leave out the name and more than one tool can go back, Kedvio lists them and changes nothing.
+`kedvio rollback [TOOL]` switches a tool to another installed version. With exactly two installed versions, running the command again switches back. With more than two, Kedvio always selects the newest version other than the active one. If you leave out the name and more than one tool can go back, Kedvio lists them and changes nothing.
 
 ## uninstall
 
-`kedvio uninstall` removes the tools, their settings and Kedvio's data. [Undo and uninstall](../../getting-started/undo.md#remove-everything) lists what stays.
+`kedvio uninstall` removes the tools, their settings and Kedvio's data. Kedvio leaves an entry if its command, arguments or environment were changed. [Undo and uninstall](../../getting-started/undo.md#remove-everything) lists what stays.
 
 ```text
 kedvio uninstall --dry-run

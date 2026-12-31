@@ -42,7 +42,8 @@ It asks whether to go ahead, and whether to delete the program too. Then it remo
 Some things stay:
 
 - The Mac app. Quit it and move Kedvio to the Trash. The install line puts it in the `Applications` folder of your home folder. If you dragged it there yourself, it may be in the main one.
-- Anything Kedvio added that you've edited, moved or copied. It names each one so you can remove it. An edited OpenCode output plugin goes on shortening output, and saving the full originals, until you delete its file.
+- Kedvio leaves an entry in your agent's settings if its command, arguments or environment were changed. It lists these entries so you can remove them.
+- An edited OpenCode output plugin may go on shortening output, and saving the full originals, until you delete its file.
 - RTK's own history in `~/Library/Application Support/rtk`, which includes the arguments of commands it ran.
 - Copies of your files ending in `.kedvio-backup`. Kedvio lists them at the end.
 - Files named `.kedvio-compact-recovery-*` next to your agent's settings, if you used `mcp compact`. They are full copies of your settings and can contain keys. Kedvio doesn't list them, so delete them yourself.
@@ -68,7 +69,7 @@ https://github.com/chitrank2050/kedvio/raw/main/scripts/uninstall.sh \
 
 If the clean-up fails, the script stops before deleting the program. Fix the problem it shows, then run `kedvio uninstall --purge`.
 
-If you already deleted the program, install it again and uninstall properly. Deleting Kedvio's folder by hand leaves your agents pointing at tools that are gone.
+If you already deleted the program, reinstall Kedvio and run `kedvio uninstall`. This removes references to Kedvio's tools from your agents' settings and shell profiles.
 
 Versions 0.5.4 and older left `mcp connect` entries behind. If you uninstalled one of those, delete the `kedvio` entry from each agent's MCP settings.
 
