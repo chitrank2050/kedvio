@@ -151,6 +151,8 @@ fn a_pack_never_holds_its_own_output_under_another_spelling() {
     assert_eq!(text.contains("Résumé.xml"), !one_file);
 }
 
+// Only the macOS `time` reports memory this way.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_huge_grouped_import_is_skipped() {
     let temp = TempDir::new().unwrap();
