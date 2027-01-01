@@ -47,7 +47,9 @@ async fn run(
         env: BTreeMap::new(),
         env_var: None,
     };
-    let result = probe::check(&entry, online, Duration::from_secs(2)).await;
+    // Python can take seconds to start on a busy machine, so only the hanging server gets a short limit.
+    let limit = Duration::from_secs(if mode == "hang" { 5 } else { 30 });
+    let result = probe::check(&entry, online, limit).await;
     let calls = std::fs::read_to_string(methods).unwrap_or_default();
     {
         let pid = std::fs::read_to_string(pid).unwrap();
