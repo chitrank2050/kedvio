@@ -115,7 +115,7 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Install the test runner
-        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
 
@@ -144,9 +144,9 @@ jobs:
           persist-credentials: false
 
       - name: Install cargo-deny and git-cliff 🛡️
-        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
-          tool: cargo-deny,git-cliff
+          tool: cargo-deny,git-cliff@2.14.2 # The version the release uses.
 
       - name: License & Advisory Audit
         run: cargo-deny check
@@ -187,9 +187,10 @@ jobs:
         uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
         with:
           toolchain: 1.89.0
+          rustflags: '' # Some test code is for the Mac only, so unused code isn't an error here.
 
       - name: Install the test runner
-        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest
 
