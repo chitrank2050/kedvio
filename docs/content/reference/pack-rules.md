@@ -9,7 +9,7 @@ This is the detail behind [Packs](../guides/packs.mdx).
 
 ## Included files
 
-Files are listed in path order. Three kinds of ignore file count, in this order: `.kedvioignore`, `.ignore`, `.gitignore`. They can be in any folder and can use `!` to bring something back. Your global Git ignores, `.git/info/exclude` and ignore files above the folder you pack don't count. Hidden files are included unless ignored.
+Files are listed in path order. Three kinds of ignore file count, in this order: `.kedvioignore`, `.ignore`, `.gitignore`. They can be in any folder and can use `!` to bring something back. Your global Git ignores, `.git/info/exclude` and ignore files above the folder you pack don't count. Hidden files are included unless ignored. If `.kedvioignore` is a link, the command follows it, but the MCP server refuses the call.
 
 Always left out:
 

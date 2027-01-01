@@ -496,6 +496,23 @@ fn an_excluded_folder_stays_excluded_when_asked_for_by_name() {
     assert!(!answer.to_string().contains("sentinel"), "{answer}");
     server.exit();
 }
+/// The command line follows a linked `.kedvioignore`. The server follows no links, so it refuses
+/// instead of sending what the file leaves out.
+#[test]
+fn a_linked_kedvioignore_is_not_skipped_silently() {
+    let (tmp, root, state) = fixture();
+    std::fs::write(root.join("hidden.rs"), "pub fn sentinel() {}\n").unwrap();
+    let rules = tmp.path().join("shared-rules");
+    std::fs::write(&rules, "hidden.rs\n").unwrap();
+    std::os::unix::fs::symlink(&rules, root.join(".kedvioignore")).unwrap();
+    let mut server = Session::start(&root, &state, &[]);
+    server.initialize();
+    for tool in ["kedvio_pack", "kedvio_map"] {
+        let answer = server.call(tool, json!({}));
+        assert!(!answer.to_string().contains("sentinel"), "{tool}: {answer}");
+    }
+    server.exit();
+}
 #[test]
 fn linked_worktrees_below_the_selected_path_are_skipped_but_submodules_are_kept() {
     let (_tmp, root, state) = fixture();

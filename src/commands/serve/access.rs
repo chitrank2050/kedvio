@@ -411,7 +411,10 @@ impl Scan<'_> {
                     }
                     rules.push((priority, builder.build().map_err(|_| Error::Invalid)?));
                 }
-                Err(rustix::io::Errno::NOENT | rustix::io::Errno::LOOP) => (),
+                Err(rustix::io::Errno::NOENT) => (),
+                // Git doesn't follow a linked `.gitignore` either. `.kedvioignore` is there to
+                // keep files out, so one that can't be read stops the call.
+                Err(rustix::io::Errno::LOOP) if name != ".kedvioignore" => (),
                 Err(_) => return Err(Error::Access),
             }
         }
