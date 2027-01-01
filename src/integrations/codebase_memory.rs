@@ -89,16 +89,15 @@ pub fn stuck_sockets(runtime_root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether no process has `socket` open. A live but busy helper refuses connections too, so a
-/// refusal alone proves nothing. Any doubt counts as open.
+/// Whether no process has a `socket` that refused a connection open. On macOS a live but busy
+/// helper refuses connections too, so a refusal alone proves nothing, and any doubt counts as
+/// open. Elsewhere only a socket nobody listens on refuses.
 #[cfg(unix)]
 fn is_closed(socket: &Path) -> bool {
-    let lsof = if cfg!(target_os = "macos") {
-        "/usr/sbin/lsof"
-    } else {
-        "lsof"
-    };
-    std::process::Command::new(lsof)
+    if !cfg!(target_os = "macos") {
+        return true;
+    }
+    std::process::Command::new("/usr/sbin/lsof")
         .args(["-w", "-t", "--"])
         .arg(socket)
         .stdin(std::process::Stdio::null())
