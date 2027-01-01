@@ -140,3 +140,31 @@ cp.spawn = (bin, args, options) => {
     run();
     assert_eq!(fs::read_to_string(root.join("launches")).unwrap(), "1");
 }
+
+/// Someone may delete Kedvio by hand and leave the plugin. Node ends a program over a failed start
+/// that nothing listens for, and here that program is OpenCode.
+#[test]
+fn opencode_survives_a_missing_kedvio() {
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("Skipping optional plugin check: Node is not installed");
+        return;
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("state");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("metrics.enabled"), "").unwrap();
+    let source = kedvio::clients::opencode::OPENCODE_OPTIMIZER_PLUGIN_JS
+        .replace("export const ", "const ")
+        .replace("export default KedvioOutputOptimizer;", "");
+    let script = temp.path().join("plugin.cjs");
+    fs::write(&script, format!("{source}\nconst output = {{output: 'same line\\n'.repeat(1000)}};\nKedvioOutputOptimizer().then(plugin => plugin['tool.execute.after']({{tool:'bash'}}, output));\nsetTimeout(() => console.log(output.output), 200);")).unwrap();
+    let output = Command::new("node")
+        .arg(&script)
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", &root)
+        .env("KEDVIO_METRICS_BIN", temp.path().join("deleted"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("repeated 1000 times"));
+}

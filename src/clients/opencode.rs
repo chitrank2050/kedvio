@@ -172,7 +172,7 @@ function optimizeOutput(text, toolName) {
             env: { ...process.env, KEDVIO_ROOT: baseDir },
           }
         );
-        child.unref();
+        child.on("error", () => {}).unref();
       } catch (_) {}
     }
 
