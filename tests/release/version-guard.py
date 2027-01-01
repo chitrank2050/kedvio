@@ -11,35 +11,54 @@ GUARD = pathlib.Path(__file__).resolve().parents[2] / "scripts/release/verify-ve
 
 
 class VersionGuardTests(unittest.TestCase):
-    def test_workflow_checks_main_before_running_candidate_scripts(self):
+    def test_workflow_accepts_only_a_new_stable_tag_on_main(self):
         workflow = (GUARD.parents[2] / ".github/workflows/release.yml").read_text()
-        start = workflow.index("          set -euo pipefail", workflow.index("Resolve release tag"))
+        start = workflow.index("          set -euo pipefail", workflow.index("Check the tag is a new version on main"))
         end = workflow.index("      - name:", start)
         self.assertLess(end, workflow.index("scripts/release/"))
         script = """
-git() {
-  case "$1" in
-    rev-parse) [ "$MODE" = recover ] ;;
-    rev-list) echo candidate ;;
-    merge-base) [ "$*" = "merge-base --is-ancestor candidate refs/remotes/origin/main" ] && [ "$ON_MAIN" = yes ] ;;
-    *) exit 9 ;;
+git() { [ "$*" = "merge-base --is-ancestor candidate refs/remotes/origin/main" ] && [ "$ON_MAIN" = yes ]; }
+gh() { echo v1.2.2; }
+""" + workflow[start:end]
+        for kind, tag, on_main, accepted in [
+            ("tag", "v1.2.3", "yes", True),
+            ("tag", "v1.2.3", "no", False),
+            ("tag", "v1.2.3-rc.1", "yes", False),
+            ("tag", "v1.2.2", "yes", False),  # Already published.
+            ("branch", "v1.2.3", "yes", False),
+        ]:
+            env = dict(os.environ, REF_TYPE=kind, TAG_NAME=tag, ON_MAIN=on_main, GITHUB_SHA="candidate")
+            result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
+            self.assertEqual(result.returncode == 0, accepted, (kind, tag, on_main, result.stderr))
+
+    def test_only_a_release_branch_can_be_tagged(self):
+        workflow = (GUARD.parents[2] / ".github/workflows/tag-release.yml").read_text()
+        script = """
+gh() {
+  case "$*" in
+    *"git/ref/tags/"*) [ -n "$EXISTING" ] && echo "$EXISTING" ;;
+    *) echo "$*" >> "$CALLS" ;;
   esac
 }
-""" + workflow[start:end]
-        for event, mode in [("workflow_dispatch", "create"), ("workflow_dispatch", "recover"), ("push", "")]:
-            for tag, on_main, accepted in [("v1.2.3", "yes", True), ("v1.2.3", "no", False),
-                                           ("v1.2.3-rc.1", "yes", False)]:
-                env = dict(os.environ, GITHUB_EVENT_NAME=event, MODE=mode, GITHUB_SHA="candidate",
-                           INPUT_VERSION=tag, REF_NAME=tag, ON_MAIN=on_main, GITHUB_OUTPUT=os.devnull,
-                           CANDIDATE_RUN_ID="123" if mode == "recover" else "", GITHUB_RUN_ID="456")
+""" + workflow[workflow.index("          set -euo pipefail"):]
+        for branch, existing, calls in [
+            ("chore/release-v1.2.3", "", ["git/refs", "--ref v1.2.3"]),
+            ("chore/release-v1.2.3", "merged", ["--ref v1.2.3"]),  # Run again after a failure.
+            ("chore/release-v1.2.3", "other", []),
+            ("chore/release-v1.2.3;id", "", []),
+            ("chore/release-v1.2", "", []),
+        ]:
+            with tempfile.TemporaryDirectory() as directory:
+                log = pathlib.Path(directory) / "calls"
+                log.touch()
+                env = dict(os.environ, BRANCH=branch, EXISTING=existing, COMMIT="merged", CALLS=str(log),
+                           GH_REPO="owner/repo", GITHUB_STEP_SUMMARY=os.devnull)
                 result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
-                self.assertEqual(result.returncode == 0, accepted, (event, mode, tag, result.stderr))
-
-    def test_local_release_rejects_prereleases_before_fetching(self):
-        script = GUARD.with_name("local-release.sh").read_text().split("fail() {", 1)[0]
-        result = subprocess.run(["bash", "-c", script, "release", "publish", "v1.2.3-rc.1"],
-                                capture_output=True)
-        self.assertEqual(result.returncode, 2)
+                made = log.read_text().splitlines()
+                self.assertEqual(result.returncode == 0, bool(calls), (branch, existing, result.stderr))
+                self.assertEqual(len(made), len(calls), made)
+                for call, expected in zip(made, calls):
+                    self.assertIn(expected, call)
 
     def test_manifest_lock_tag_and_binary_must_agree(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,27 +1,12 @@
 name: Release
 
+# Merging a release pull request tags it and starts this (tag-release.yml). Pushing a version tag
+# by hand starts it too. If a job fails, use GitHub's "Re-run failed jobs": the files already built
+# are kept, so what gets published is never rebuilt.
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: "Release version (for example 0.1.0 or v0.1.0)"
-        required: true
-        type: string
-      mode:
-        description: "Publish a prepared version or recover an existing tag/release"
-        required: true
-        default: create
-        type: choice
-        options:
-          - create
-          - recover
-      candidate_run_id:
-        description: "Original candidate workflow run ID (required for recovery)"
-        required: false
-        type: string
   push:
-    tags:
-      - "v*.*.*"
+    tags: ['v*.*.*']
+  workflow_dispatch:
 
 permissions: {}
 
@@ -29,15 +14,164 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  TAG_NAME: ${{ github.ref_name }}
+  ARCHIVE: kedvio-aarch64-apple-darwin.tar.gz
+
 jobs:
-  release:
-    name: Build and publish release
+  check:
+    name: Check version and write notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # Check out the repository and list its releases.
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag is a new version on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" != tag ] || [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a stable version tag"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::Release commit must be on main"
+            exit 1
+          fi
+          published="$(gh release list --exclude-drafts --limit 200 --json tagName --jq '.[].tagName')"
+          if grep -Fqx "$TAG_NAME" <<< "$published"; then
+            echo "::error::$TAG_NAME is already published"
+            exit 1
+          fi
+
+      - name: Check release policy, versions and licence texts
+        run: |
+          python3 scripts/release/verify-release-policy.py --channel github
+          python3 scripts/release/verify-version.py "$TAG_NAME"
+          python3 scripts/release/licenses.py --check
+
+      - name: Generate release notes
+        uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
+        with:
+          version: v2.14.2
+          config: cliff.toml
+          args: --current --offline --strip header --output ${{ runner.temp }}/notes/release-notes.md
+
+      - name: Check and finish release notes
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/notes/release-notes.md"
+          grep -Eq '^### ' "$notes"
+          grep -Eq '^\[Full Changelog\]\(https://github.com/chitrank2050/kedvio/(compare|commits)/' "$notes"
+          python3 scripts/release/compose-notes.py "$TAG_NAME" "$notes" "$notes"
+
+      - name: Keep release notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes/release-notes.md
+          if-no-files-found: error
+          retention-days: 30
+
+  tested:
+    name: Wait for this commit's tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      checks: read # Read the CI result of the released commit.
+    steps:
+      # CI already tests every commit on main, so the release doesn't run the same tests again.
+      - name: Require a passed CI gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 80); do
+            result="$(gh api --method GET "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" \
+              -f check_name='CI Gate 🚦' -f filter=latest \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last | .conclusion // "pending"')" ||
+              result=pending
+            case "$result" in
+              success) echo "CI passed for $GITHUB_SHA."; exit 0 ;;
+              pending) ;;
+              *) echo "::error::CI finished with: $result. Fix or re-run it, then re-run this job."; exit 1 ;;
+            esac
+            echo "Waiting for CI ($attempt)"
+            sleep 30
+          done
+          echo "::error::CI has not finished for $GITHUB_SHA. Re-run this job when it has."
+          exit 1
+
+  build:
+    name: Build the Apple Silicon binary
+    needs: check
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
-      contents: write # Create tags and publish releases.
-      actions: read # Read workflow runs and artifacts.
-      pull-requests: read # Read pull request details.
+      contents: read # Check out the repository.
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A published binary never comes from a cache, which other runs can write to.
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          target: aarch64-apple-darwin
+          cache: false
+
+      - name: Build
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+        run: cargo build --locked --release --target aarch64-apple-darwin
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          binary="target/aarch64-apple-darwin/release/kedvio"
+          python3 scripts/release/verify-version.py "$TAG_NAME" --binary "$binary"
+          mkdir dist
+          COPYFILE_DISABLE=1 tar -czf "dist/$ARCHIVE" -C "$(dirname "$binary")" kedvio
+          cd dist
+          shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"
+
+      - name: Keep the built files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  # The only job that can change the repository. It runs no code from it.
+  publish:
+    name: Publish
+    needs: [check, tested, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Publish the release.
       id-token: write # Request a signing token.
       attestations: write # Publish build provenance.
     steps:
@@ -46,339 +180,37 @@ jobs:
         with:
           egress-policy: audit
 
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get the built files and notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-          persist-credentials: false
+          path: release
+          merge-multiple: true
 
-      - name: Resolve release tag
-        id: release
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-          MODE: ${{ inputs.mode }}
-          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
-          REF_NAME: ${{ github.ref_name }}
+      - name: Check the files
+        working-directory: release
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            version="${INPUT_VERSION#v}"
-            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Expected a stable version: $INPUT_VERSION"
-              exit 1
-            fi
-            tag="v$version"
-            if git rev-parse "$tag" >/dev/null 2>&1; then
-              if [ "$MODE" != "recover" ]; then
-                echo "::error::Tag $tag already exists; choose recover to retry publication"
-                exit 1
-              fi
-              if [[ ! "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ ]]; then
-                echo "::error::Recover requires the candidate_run_id from the original release workflow summary"
-                exit 1
-              fi
-            elif [ "$MODE" = "recover" ]; then
-              echo "::error::Cannot recover missing tag $tag"
-              exit 1
-            elif [ -n "$CANDIDATE_RUN_ID" ]; then
-              echo "::error::candidate_run_id is only valid with mode=recover"
-              exit 1
-            fi
-          else
-            tag="$REF_NAME"
-            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "::error::Expected a stable release tag"
-              exit 1
-            fi
-          fi
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "recover" ]; then
-            source_commit="$(git rev-list -n 1 "refs/tags/$tag")"
-          elif [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            source_commit="$(git rev-list -n 1 "refs/tags/$tag")"
-            if [ "$source_commit" != "$GITHUB_SHA" ]; then
-              echo "::error::Tag $tag resolves to $source_commit, not event commit $GITHUB_SHA"
-              exit 1
-            fi
-          else
-            source_commit="$GITHUB_SHA"
-          fi
-          if ! git merge-base --is-ancestor "$source_commit" refs/remotes/origin/main; then
-            echo "::error::Release commit must be on main"
-            exit 1
-          fi
-          echo "tag_name=$tag" >> "$GITHUB_OUTPUT"
-          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$MODE" = "recover" ]; then
-            echo "candidate_run_id=$CANDIDATE_RUN_ID" >> "$GITHUB_OUTPUT"
-          else
-            echo "candidate_run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
-          fi
+          sha256sum --check "$ARCHIVE.sha256"
+          test "$(tar -tzf "$ARCHIVE")" = kedvio
+          test -s release-notes.md
 
-      - name: Check out release candidate
-        env:
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-        run: git checkout --detach "$SOURCE_COMMIT"
-
-      - name: Check GitHub release policy
-        run: python3 scripts/release/verify-release-policy.py --channel github
-
-      - name: Test recovery candidate identity guard
-        run: bash tests/release/recovery-candidate-identity.sh
-
-      - name: Verify release source version
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        env:
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-        run: |
-          python3 tests/release/version-guard.py
-          python3 scripts/release/verify-version.py "$TAG_NAME"
-
-      - name: Download original candidate artifact
-        id: candidate
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recover'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CANDIDATE_RUN_ID: ${{ steps.release.outputs.candidate_run_id }}
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          current_workflow_id="$(gh run view "$CURRENT_RUN_ID" \
-            --json workflowDatabaseId \
-            --jq '.workflowDatabaseId')"
-          candidate_run="$(gh run view "$CANDIDATE_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --json event,headSha,workflowDatabaseId,workflowName)"
-          printf '%s\n' "$candidate_run" | \
-            bash scripts/release/verify-candidate-run.sh "$SOURCE_COMMIT" "$current_workflow_id"
-          gh run download "$CANDIDATE_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name kedvio-release-candidate \
-            --dir "$RUNNER_TEMP/candidate"
-          mkdir -p dist
-          cp "$RUNNER_TEMP/candidate/kedvio-aarch64-apple-darwin.tar.gz" dist/
-          cp "$RUNNER_TEMP/candidate/kedvio-aarch64-apple-darwin.tar.gz.sha256" dist/
-          cp "$RUNNER_TEMP/candidate/release-notes.md" "$RUNNER_TEMP/release-notes.md"
-          metadata="$RUNNER_TEMP/candidate/release-metadata.txt"
-          grep -Fx "tag=$TAG_NAME" "$metadata"
-          grep -Fx "source_commit=$SOURCE_COMMIT" "$metadata"
-          attestation="$(sed -n 's/^attestation=//p' "$metadata")"
-          if [ "$attestation" != "success" ] && [ "$attestation" != "skipped" ]; then
-            echo "::error::Candidate attestation metadata is missing or invalid"
-            exit 1
-          fi
-          echo "attestation=$attestation" >> "$GITHUB_OUTPUT"
-          archive_sha="$(shasum -a 256 dist/kedvio-aarch64-apple-darwin.tar.gz | cut -d ' ' -f 1)"
-          grep -Fx "sha256=$archive_sha" "$metadata"
-          checksum="dist/kedvio-aarch64-apple-darwin.tar.gz.sha256"
-          # Normalize only stdin; retain original recovery receipt bytes.
-          sed 's#  dist/#  #' "$checksum" | (cd dist && shasum -a 256 --check -)
-
-      - name: Test recovery candidate attestation guard
-        run: bash tests/release/recovery-candidate-attestation.sh
-
-      - name: Verify recovered candidate attestation
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'recover'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ATTESTATION_STATUS: ${{ steps.candidate.outputs.attestation }}
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-        run: |
-          bash scripts/release/verify-candidate-attestation.sh \
-            "$ATTESTATION_STATUS" \
-            dist/kedvio-aarch64-apple-darwin.tar.gz \
-            "$GITHUB_REPOSITORY" \
-            "$SOURCE_COMMIT"
-
-      - name: Set up Rust
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-        with:
-          components: rustfmt, clippy
-          target: aarch64-apple-darwin
-          cache: false
-
-      - name: Validate release
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        run: |
-          python3 scripts/release/licenses.py --check
-          cargo fmt --all -- --check
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo test --locked --all-features
-          cargo doc --locked --no-deps
-          python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
-
-      - name: Build release binary
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        run: cargo build --locked --release --target aarch64-apple-darwin
-
-      - name: Package release archive
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        env:
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          binary="target/aarch64-apple-darwin/release/kedvio"
-          python3 scripts/release/verify-version.py "$TAG_NAME" --binary "$binary"
-          archive="dist/kedvio-aarch64-apple-darwin.tar.gz"
-          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$(dirname "$binary")" "$(basename "$binary")"
-          (cd dist && shasum -a 256 "$(basename "$archive")") > "$archive.sha256"
-
-      # GitHub offers attestations for public repositories only.
-      - name: Attest release archive
-        id: attest
-        if: (github.event_name != 'workflow_dispatch' || inputs.mode != 'recover') && github.event.repository.visibility == 'public'
+      - name: Record where the files were built
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/kedvio-aarch64-apple-darwin.tar.gz
-          push-to-registry: false
+          subject-path: release/${{ env.ARCHIVE }}
 
-      - name: Generate release notes
-        id: notes
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        uses: orhun/git-cliff-action@f50e11560dce63f7c33227798f90b924471a88b5 # v4.8.0
-        with:
-          version: v2.14.2
-          config: cliff.toml
-          args: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'create' && format('--unreleased --tag {0}', steps.release.outputs.tag_name) || '--current' }} --offline --strip header --output ${{ runner.temp }}/release-notes.md
+      - name: Publish
+        working-directory: release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Validate release notes and changelog fixture
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        env:
-          NOTES_PATH: ${{ runner.temp }}/release-notes.md
-          GIT_CLIFF_BIN: ${{ runner.temp }}/git-cliff/bin/git-cliff
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test -s "$NOTES_PATH"
-          grep -Eq '^### (Features|Bug Fixes|Performance|Refactoring|Documentation|Testing|CI/CD & Build|Maintenance|Revert)$' "$NOTES_PATH"
-          grep -Eq '^\[Full Changelog\]\(https://github.com/chitrank2050/kedvio/(compare|commits)/' "$NOTES_PATH"
-          duplicates="$(grep -Eo '/commit/[0-9a-f]+' "$NOTES_PATH" | sort | uniq -d)"
-          test -z "$duplicates"
-          bash tests/release/changelog-fixture.sh "$GIT_CLIFF_BIN"
-
-      - name: Compose release highlights
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        env:
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-        run: |
-          python3 tests/release/notes-composition.py
-          python3 scripts/release/compose-notes.py "$TAG_NAME" "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/release-notes.md"
-
-      - name: Prepare release candidate artifact
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        env:
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-          ATTESTATION_RESULT: ${{ steps.attest.outcome || 'skipped' }}
-        run: |
-          set -euo pipefail
-          candidate="$RUNNER_TEMP/kedvio-release-candidate"
-          mkdir -p "$candidate"
-          test -s "$RUNNER_TEMP/release-notes.md"
-          cp dist/kedvio-aarch64-apple-darwin.tar.gz "$candidate/"
-          cp dist/kedvio-aarch64-apple-darwin.tar.gz.sha256 "$candidate/"
-          cp "$RUNNER_TEMP/release-notes.md" "$candidate/"
-          archive_sha="$(shasum -a 256 dist/kedvio-aarch64-apple-darwin.tar.gz | cut -d ' ' -f 1)"
-          printf 'tag=%s\nsource_commit=%s\nsha256=%s\nattestation=%s\n' "$TAG_NAME" "$SOURCE_COMMIT" "$archive_sha" "$ATTESTATION_RESULT" > "$candidate/release-metadata.txt"
-
-      - name: Store immutable release candidate
-        if: github.event_name != 'workflow_dispatch' || inputs.mode != 'recover'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: kedvio-release-candidate
-          path: ${{ runner.temp }}/kedvio-release-candidate/
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 90
-
-      - name: Create release tag
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'create'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPOSITORY: ${{ github.repository }}
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}"
-          remote_commit="$(git ls-remote origin "refs/tags/$TAG_NAME^{}" | cut -f 1)"
-          if [ -z "$remote_commit" ]; then
-            remote_commit="$(git ls-remote origin "refs/tags/$TAG_NAME" | cut -f 1)"
-          fi
-          if [ -n "$remote_commit" ]; then
-            if [ "$remote_commit" != "$SOURCE_COMMIT" ]; then
-              echo "::error::Remote tag $TAG_NAME points to $remote_commit, expected $SOURCE_COMMIT"
-              exit 1
-            fi
-            git fetch origin "refs/tags/$TAG_NAME:refs/tags/$TAG_NAME"
-            echo "Tag $TAG_NAME already points to the validated candidate commit."
-          else
-            git tag -a "$TAG_NAME" "$SOURCE_COMMIT" -m "Release $TAG_NAME"
-            git push origin "refs/tags/$TAG_NAME"
-          fi
-
-      - name: Publish GitHub release
-        id: publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-        run: |
-          set -euo pipefail
-          archive="dist/kedvio-aarch64-apple-darwin.tar.gz"
-          checksum="dist/kedvio-aarch64-apple-darwin.tar.gz.sha256"
-          notes="$RUNNER_TEMP/release-notes.md"
-          test -s "$notes"
-          sed 's#  dist/#  #' "$checksum" | (cd dist && shasum -a 256 --check -)
-          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            mkdir -p "$RUNNER_TEMP/existing-release"
-            for asset in "$archive" "$checksum"; do
-              name="$(basename "$asset")"
-              if gh release download "$TAG_NAME" --pattern "$name" --dir "$RUNNER_TEMP/existing-release"; then
-                cmp "$asset" "$RUNNER_TEMP/existing-release/$name"
-              else
-                gh release upload "$TAG_NAME" "$asset"
-              fi
-            done
-            gh release edit "$TAG_NAME" --notes-file "$notes" --draft=false
-            echo "Existing release $TAG_NAME assets verified or safely completed."
-          else
-            gh release create "$TAG_NAME" "$archive" "$checksum" \
-              --verify-tag \
-              --title "$TAG_NAME" \
-              --notes-file "$notes"
-          fi
-
-      - name: Write release summary
-        if: always()
-        env:
-          TAG_NAME: ${{ steps.release.outputs.tag_name }}
-          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
-          CANDIDATE_RUN_ID: ${{ steps.release.outputs.candidate_run_id }}
-          RECOVERY_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'recover' }}
-          ATTESTATION_RESULT: ${{ steps.candidate.outputs.attestation || steps.attest.outcome || 'skipped' }}
-          PUBLICATION_RESULT: ${{ steps.publish.outcome || 'not-run' }}
-        run: |
-          if [ "$RECOVERY_MODE" = "true" ]; then
-            if [ "$ATTESTATION_RESULT" = "success" ]; then
-              ATTESTATION_RESULT="original candidate: verified (not re-attested)"
-            else
-              ATTESTATION_RESULT="original candidate: unattested (not re-attested)"
-            fi
-          fi
+          gh release create "$TAG_NAME" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --verify-tag --title "$TAG_NAME" --notes-file release-notes.md
           {
-            echo "# Release summary"
+            echo "# Published $TAG_NAME"
             echo
-            echo "- Tag: $TAG_NAME"
-            echo "- Commit: $SOURCE_COMMIT"
-            echo "- Candidate workflow run: $CANDIDATE_RUN_ID"
-            echo "- Archive: dist/kedvio-aarch64-apple-darwin.tar.gz"
-            echo "- Checksum: $(cut -d ' ' -f 1 dist/kedvio-aarch64-apple-darwin.tar.gz.sha256 2>/dev/null || echo unavailable)"
-            echo "- Attestation: $ATTESTATION_RESULT"
-            echo "- Publication: $PUBLICATION_RESULT"
+            echo "- Commit: $GITHUB_SHA"
+            echo "- SHA-256: $(cut -d ' ' -f 1 "$ARCHIVE.sha256")"
           } >> "$GITHUB_STEP_SUMMARY"

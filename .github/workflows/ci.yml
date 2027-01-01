@@ -23,9 +23,10 @@ on:
 
 permissions: {}
 
+# A new push replaces a pull request's run. Runs on main always finish: a release waits for them.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -53,7 +54,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Classify changed paths
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -114,46 +114,14 @@ jobs:
       - name: Clippy audit
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Validate IDE acceptance harness
-        run: |
-          python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
-          python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
-
-      - name: Run test suite
-        run: cargo test --locked --all-features
-
-      - name: Validate release recovery candidate guard
-        run: bash tests/release/recovery-candidate-identity.sh
-
-      - name: Test release version guard
-        run: |
-          python3 tests/release/version-guard.py
-          python3 tests/release/prepare-version.py
-          python3 tests/release/prepare-pr.py
-          python3 tests/release/notes-composition.py
-          python3 tests/release/checksum-compatibility.py
-          python3 tests/release/licences.py
-          python3 tests/release/policy-guard.py
-
-      - name: Capture failure summary
-        if: failure()
-        run: |
-          {
-            echo "# CI failure summary"
-            echo
-            echo "- Commit: $GITHUB_SHA"
-            echo "- Runner: $RUNNER_OS"
-            echo "- Rust: $(rustc --version)"
-            echo "- Cargo: $(cargo --version)"
-          } > ci-failure-summary.md
-
-      - name: Upload failure summary
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Install the test runner
+        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
         with:
-          name: ci-failure-summary
-          path: ci-failure-summary.md
-          if-no-files-found: ignore
+          tool: cargo-nextest
+
+      # Each test gets its own process, and test files run side by side.
+      - name: Run test suite
+        run: cargo nextest run --locked --all-features --no-fail-fast
 
   # ─── DEPENDENCY & LICENSE AUDIT ──────────────────────────────
   audit:
@@ -175,16 +143,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install cargo-deny 🛡️
+      - name: Install cargo-deny and git-cliff 🛡️
         uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
         with:
-          tool: cargo-deny
+          tool: cargo-deny,git-cliff
 
       - name: License & Advisory Audit
         run: cargo-deny check
 
       - name: License Texts
         run: python3 scripts/release/licenses.py --check
+
+      - name: Test the release and acceptance scripts
+        run: |
+          for test in tests/release/{version-guard,prepare-version,prepare-pr,notes-composition,licences,policy-guard}.py; do
+            python3 "$test"
+          done
+          bash tests/release/changelog-fixture.sh
+          python3 -m unittest discover -s tools/mcp-client-acceptance -p 'test_*.py'
+          python3 -m unittest discover -s tools/mcp-acceptance -p 'test_*.py'
 
   portable:
     name: Portable Linux Tests 🐧
@@ -205,21 +182,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run portable tests in Rust container
-        # Use an immutable Debian bootstrap image, install the declared Rust MSRV,
-        # Linux portability check is repeatable without starving the runner.
-        # Tests run as an ordinary user, because root ignores the file permissions they rely on.
-        # One at a time: Linux refuses to run a script while another test's new process still has it open.
-        run: >-
-          docker run --rm
-          --platform linux/amd64
-          --cpus 3
-          --memory 8g
-          --pids-limit 512
-          --volume "$GITHUB_WORKSPACE:/workspace"
-          --workdir /workspace
-          rust:1.85-bookworm@sha256:e51d0265072d2d9d5d320f6a44dde6b9ef13653b035098febd68cce8fa7c0bc4
-          sh -c 'apt-get update && apt-get install --yes --no-install-recommends jq && rustup toolchain install 1.89.0 --profile minimal && useradd --create-home tester && su tester -c "CARGO_TARGET_DIR=/tmp/target RUSTUP_TOOLCHAIN=1.89.0 RUST_TEST_THREADS=1 cargo test --all-features --locked --no-fail-fast"'
+      # The oldest Rust that Kedvio promises to build with.
+      - name: Setup Rust toolchain 🦀
+        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
+        with:
+          toolchain: 1.89.0
+
+      - name: Install the test runner
+        uses: taiki-e/install-action@b6ff580856c41316412a0b9b60540fbc6f8c82cc # v2.86.7
+        with:
+          tool: cargo-nextest
+
+      - name: Run test suite
+        run: cargo nextest run --locked --all-features --no-fail-fast
+
+      - name: Build the code docs and test their examples
+        run: |
+          cargo doc --locked --no-deps
+          cargo test --locked --doc
 
   # ─── SECRET SCANNING ─────────────────────────────────────────
   secret_scan:
