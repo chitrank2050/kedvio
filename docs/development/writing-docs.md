@@ -23,7 +23,7 @@ npm run build
 | Address                          | `docs.kedvio.chitrankagnihotri.com`, also in `site` in `monoline-docs.yml`   |
 | `CLOUDFLARE_WEB_ANALYTICS_TOKEN` | The site token from Cloudflare Web Analytics. Without it, nothing is counted |
 
-The published site is public even while the repository is private. [`monoline-docs.config.mjs`](../monoline-docs.config.mjs) lets search engines in and counts visits only there. Every other build asks search engines to stay away.
+[`monoline-docs.config.mjs`](../monoline-docs.config.mjs) lets search engines in and counts visits only on the published site. Every other build asks search engines to stay away.
 
 ## Writing a page
 
