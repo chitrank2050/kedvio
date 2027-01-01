@@ -233,22 +233,32 @@ fn settings_saved_by_the_client_during_a_change_are_kept() {
     let path = home.path().join(".claude.json");
     // Large enough that a save often lands between Kedvio's read and its write.
     let filler = "x".repeat(200_000);
-    seed(&path, format!(r#"{{"filler":"{filler}"}}"#).as_bytes());
+    seed(
+        &path,
+        format!(r#"{{"filler":"{filler}","count":0}}"#).as_bytes(),
+    );
+    // Kedvio puts a save it replaced straight back, so an older count may show for a moment. A
+    // save that doesn't come back is lost.
+    let settings_with = |path: &Path, saved: u64| {
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Ok(settings) =
+                serde_json::from_slice::<serde_json::Value>(&fs::read(path).unwrap())
+                && settings["count"].as_u64().unwrap() >= saved
+            {
+                return settings;
+            }
+            assert!(std::time::Instant::now() < deadline, "a save was lost");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saver = std::thread::spawn({
         let (path, stop) = (path.clone(), stop.clone());
         move || {
             let mut saved = 0;
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                let Ok(mut settings) =
-                    serde_json::from_slice::<serde_json::Value>(&fs::read(&path).unwrap())
-                else {
-                    continue;
-                };
-                assert!(
-                    settings["count"].as_u64().unwrap_or(0) >= saved,
-                    "a save was lost"
-                );
+                let mut settings = settings_with(&path, saved);
                 saved += 1;
                 settings["count"] = saved.into();
                 let new = path.with_extension("client");
@@ -256,6 +266,7 @@ fn settings_saved_by_the_client_during_a_change_are_kept() {
                 fs::rename(&new, &path).unwrap();
                 std::thread::sleep(Duration::from_millis(3));
             }
+            saved
         }
     });
     let adapter = ClaudeCodeAdapter::new(home.path().into(), home.path().join("receipts"));
@@ -264,7 +275,8 @@ fn settings_saved_by_the_client_during_a_change_are_kept() {
         let _ = adapter.write_mcp_entry(&format!("server-{number}"), &entry("kedvio"));
     }
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    saver.join().expect("a save was lost");
+    let saved = saver.join().expect("a save was lost");
+    settings_with(&path, saved);
 }
 
 #[test]
