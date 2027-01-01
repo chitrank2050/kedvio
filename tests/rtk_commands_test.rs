@@ -214,7 +214,7 @@ fn older_schema_without_durations_still_reads() {
     ))["rtk_commands"]
         .clone();
     assert_eq!(report["status"], "available");
-    assert_eq!(report["commands"][0]["duration_ms"], 0);
+    assert!(report["commands"][0]["duration_ms"].is_null());
 }
 
 #[test]
@@ -615,6 +615,8 @@ fn only_a_stopped_scan_makes_the_count_a_lower_bound() {
     let report = load(&databases, None, None, None);
     assert!(report.truncated && !report.scan_truncated);
     assert!(!report.render_text().contains("at least"));
+    let listed = serde_json::to_value(&report).unwrap();
+    assert!(listed["commands"][0]["duration_ms"].is_null());
     connection
         .execute_batch(
             "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i < 40)

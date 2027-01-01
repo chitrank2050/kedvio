@@ -250,8 +250,8 @@ pub struct RtkCommand {
     pub output_tokens: u64,
     /// RTK's estimate of tokens kept out of the model; zero when filtering made output larger.
     pub saved_tokens: u64,
-    /// How long the command ran; zero when RTK did not record it.
-    pub duration_ms: u64,
+    /// How long the command ran; missing when RTK did not record it.
+    pub duration_ms: Option<u64>,
     /// Recorded in Kedvio's private Codex sandbox database rather than RTK's own.
     pub codex_sandbox: bool,
     /// The installed RTK leaves this command out of its totals, so the token sums in
@@ -502,11 +502,7 @@ fn read_database(
     let has_duration = connection
         .prepare("SELECT 1 FROM pragma_table_info('commands') WHERE name = 'exec_time_ms'")?
         .exists([])?;
-    let duration = if has_duration {
-        "COALESCE(exec_time_ms, 0)"
-    } else {
-        "0"
-    };
+    let duration = if has_duration { "exec_time_ms" } else { "NULL" };
     // RTK writes UTC timestamps, so a text range uses its index; a day's margin keeps rows
     // written with another offset, and the exact window is applied after parsing.
     let margin = time::Duration::days(1);
@@ -563,7 +559,10 @@ fn read_database(
             input_tokens,
             output_tokens: count(3),
             saved_tokens: count(4),
-            duration_ms: count(5),
+            duration_ms: row
+                .get::<_, i64>(5)
+                .ok()
+                .and_then(|v| u64::try_from(v).ok()),
             codex_sandbox: database.codex_sandbox,
             excluded_from_totals: input_limit.is_some_and(|limit| input_tokens > limit),
             recorded: at,

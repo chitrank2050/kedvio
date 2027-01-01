@@ -39,7 +39,7 @@ With `--include-rtk-commands`, `rtk_commands` includes these fields.
 
 - `partial` is true if Kedvio could not read an existing database.
 - `truncated` is true if Kedvio limited the list or stopped scanning. If `scan_truncated` is true, `total_commands` is a lower bound and the ranking covers only the commands scanned.
-- `commands[].duration_ms` is the recorded duration in milliseconds, or `0` if RTK did not record it.
+- `commands[].duration_ms` is the recorded duration in milliseconds, or `null` if RTK did not record it.
 
 ## dashboard
 
