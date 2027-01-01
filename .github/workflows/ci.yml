@@ -12,12 +12,6 @@ name: CI 🌊
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - '.vscode/**'
-      - '.editorconfig'
-      - '.gitignore'
   pull_request:
     branches: [main]
 
@@ -55,6 +49,8 @@ jobs:
         with:
           persist-credentials: false
 
+      # Pull requests skip the jobs they can't affect. Runs on main skip nothing, because a release
+      # relies on them.
       - name: Classify changed paths
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -69,6 +65,7 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'deny.toml'
+              - 'cliff.toml'
               - '.release-policy.toml'
               - 'scripts/install.sh'
               - 'scripts/uninstall.sh'
@@ -85,7 +82,7 @@ jobs:
   quality:
     name: Rust Hygiene & Checks 🦀🛡️
     needs: changes
-    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:
@@ -127,7 +124,7 @@ jobs:
   audit:
     name: Cargo Deny Audit 🛡️
     needs: changes
-    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -166,7 +163,7 @@ jobs:
   portable:
     name: Portable Linux Tests 🐧
     needs: changes
-    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -232,7 +229,7 @@ jobs:
   workflow_security:
     name: Workflow Security (zizmor) 🌈
     needs: changes
-    if: needs.changes.outputs.workflows == 'true'
+    if: github.event_name == 'push' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -34,7 +34,7 @@ To regenerate the README demo, install VHS and run `cargo build --release --lock
 
 ## 2. If a release fails
 
-Open the failed run and choose **Re-run failed jobs**. Files that were already built are kept for 30 days, so what gets published is the build that was checked.
+Open the failed run and choose **Re-run failed jobs**. Files that were already built are kept for 30 days, so what gets published is the build that was checked. An old run can't publish after a newer version is out.
 
 If the release itself is wrong, fix it and publish the next version. A tag can't be moved and a published file can't be replaced.
 

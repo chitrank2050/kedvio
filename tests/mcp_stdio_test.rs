@@ -509,6 +509,7 @@ fn a_linked_kedvioignore_is_not_skipped_silently() {
     server.initialize();
     for tool in ["kedvio_pack", "kedvio_map"] {
         let answer = server.call(tool, json!({}));
+        assert_eq!(answer["result"]["isError"], true, "{tool}: {answer}");
         assert!(!answer.to_string().contains("sentinel"), "{tool}: {answer}");
     }
     server.exit();
