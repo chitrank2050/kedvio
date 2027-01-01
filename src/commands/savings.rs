@@ -879,6 +879,9 @@ pub struct SavingsReport {
     pub bytes_saved: Option<u64>,
     /// Estimated tokens saved based on measured token deltas or byte compression.
     pub estimated_tokens_saved: Option<u64>,
+    /// Input the estimate is based on, for a percentage of it; not in the JSON.
+    #[serde(skip)]
+    pub estimated_input_tokens: Option<u64>,
     /// List price of the estimated tokens. Not a measured saving: caching and extra turns change a bill.
     pub estimated_usd_saved: Option<f64>,
     /// Estimated cost in USD per million tokens used for savings calculation.
@@ -965,7 +968,8 @@ impl SavingsReport {
             aggregate_optional_counts(events.iter().map(|event| event.measured_input_tokens));
         let measured_output_tokens =
             aggregate_optional_counts(events.iter().map(|event| event.measured_output_tokens));
-        let estimated_tokens_saved = estimate_tokens_saved(events.iter().copied());
+        let (estimated_input_tokens, estimated_tokens_saved) =
+            estimate_tokens(events.iter().copied()).unzip();
         let estimated_usd_saved = estimated_tokens_saved
             .map(|tokens| (tokens as f64 / 1_000_000.0) * DEFAULT_COST_PER_MILLION);
 
@@ -983,6 +987,7 @@ impl SavingsReport {
             savings_ratio_percent,
             bytes_saved: None,
             estimated_tokens_saved,
+            estimated_input_tokens,
             estimated_usd_saved,
             cost_per_million: DEFAULT_COST_PER_MILLION,
             measured_input_tokens,
@@ -1184,11 +1189,11 @@ fn is_zero(count: &usize) -> bool {
     *count == 0
 }
 
-/// Estimates the tokens these events saved: measured counts where an event has both, and a quarter
-/// of the net bytes for the rest. RTK events count only when measured.
-pub(crate) fn estimate_tokens_saved<'a>(
+/// Estimates the input tokens of these events and how many were saved: measured counts where an
+/// event has both, and a quarter of the bytes for the rest. RTK events count only when measured.
+pub(crate) fn estimate_tokens<'a>(
     events: impl IntoIterator<Item = &'a MetricEvent>,
-) -> Option<u64> {
+) -> Option<(u64, u64)> {
     let (mut tokens, mut bytes) = (None, (0_u64, 0_u64));
     for event in events {
         if let (Some(input), Some(output)) =
@@ -1208,11 +1213,12 @@ pub(crate) fn estimate_tokens_saved<'a>(
         return None;
     }
     let (input, output) = tokens.unwrap_or_default();
-    Some(
+    Some((
+        input.saturating_add(bytes.0 / 4),
         input
             .saturating_sub(output)
             .saturating_add(bytes.0.saturating_sub(bytes.1) / 4),
-    )
+    ))
 }
 
 fn aggregate_optional_counts(values: impl Iterator<Item = Option<u64>>) -> Option<u64> {
