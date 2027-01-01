@@ -96,3 +96,26 @@ fn half_a_script_does_nothing() {
     }
     assert!(!temp.path().join("home").exists());
 }
+
+#[test]
+fn replaces_an_older_kedvio_but_not_something_else() {
+    let temp = release(|hash| format!("{hash}  {ARCHIVE}\n"));
+    let root = temp.path();
+    let target = root.join("home/.local/bin/kedvio");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, "my notes").unwrap();
+    let output = install(root, SCRIPT, None);
+    assert!(!output.status.success(), "{output:?}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "my notes");
+
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    let output = install(root, SCRIPT, None);
+    assert!(output.status.success(), "{output:?}");
+    assert!(fs::read_to_string(&target).unwrap().contains("echo hello"));
+
+    fs::remove_file(&target).unwrap();
+    fs::create_dir(&target).unwrap();
+    let output = install(root, SCRIPT, None);
+    assert!(!output.status.success(), "a folder: {output:?}");
+    assert!(fs::read_dir(&target).unwrap().next().is_none());
+}

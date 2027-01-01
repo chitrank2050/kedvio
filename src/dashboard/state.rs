@@ -416,10 +416,8 @@ fn aggregate_tools(events: &[MetricEvent]) -> Vec<DashboardToolMetrics> {
             let mut m = DashboardToolMetrics {
                 name,
                 count: events.len(),
-                tokens_saved: crate::commands::savings::estimate_tokens_saved(
-                    events.iter().copied(),
-                )
-                .unwrap_or_default(),
+                tokens_saved: crate::commands::savings::estimate_tokens(events.iter().copied())
+                    .map_or(0, |(_, saved)| saved),
                 ..Default::default()
             };
             for event in events {

@@ -18,6 +18,13 @@ case "$INSTALL_DIR" in
     *) INSTALL_DIR="$PWD/$INSTALL_DIR" ;;
 esac
 
+# An older Kedvio gets replaced; anything else with that name stays.
+TARGET="$INSTALL_DIR/kedvio"
+if [ -d "$TARGET" ] || { [ -e "$TARGET" ] && [ ! -x "$TARGET" ]; }; then
+    echo "Error: $TARGET exists and isn't a program. Move it, or set KEDVIO_INSTALL_DIR to another folder." >&2
+    exit 1
+fi
+
 # 1. Verify platform
 OS="$(uname -s)"
 ARCH="$(uname -m)"

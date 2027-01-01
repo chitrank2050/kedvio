@@ -233,6 +233,7 @@ fn test_dashboard_flash_message_and_reset_state() {
     let content = format!("{:?}", buffer);
     assert!(content.contains("Confirm Metrics Reset"));
     assert!(content.contains("Reset Kedvio metrics only? [y/N]"));
+    assert!(content.contains("MCP call history"));
     assert!(content.contains("Refreshed at 21:35:10 UTC"));
 }
 
@@ -374,4 +375,30 @@ fn dashboard_combines_byte_savings_and_orders_fractional_seconds() {
     state.reload();
     assert_eq!(state.tools[0].tokens_saved, 1_099);
     assert_eq!(state.report.estimated_tokens_saved, Some(1_099));
+}
+
+/// One event measured in tokens (50 of 100 saved) and one only in bytes (200 of 400).
+#[test]
+fn token_gauge_counts_the_input_of_every_event() {
+    let temp = TempDir::new().unwrap();
+    let ledger = temp.path().join("metrics.jsonl");
+    std::fs::write(
+        &ledger,
+        r#"{"timestamp":"2026-10-01T00:00:00Z","client":"claude","source":"optimizer","input_bytes":400,"output_bytes":200,"measured_input_tokens":100,"measured_output_tokens":50,"failed_open":false}
+{"timestamp":"2026-10-01T00:00:01Z","client":"claude","source":"optimizer","input_bytes":400,"output_bytes":200,"failed_open":false}
+"#,
+    )
+    .unwrap();
+    let state = DashboardState::new_with_rtk(&ledger, None, 3.0);
+    assert_eq!(state.report.event_count, 2);
+    let mut terminal = Terminal::new(TestBackend::new(140, 40)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, &state)).unwrap();
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|c| c.symbol())
+        .collect();
+    assert!(text.contains("50.0% context saved"), "{text}");
 }

@@ -74,3 +74,14 @@ fn says_so_when_the_command_is_still_there() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains(&command.display().to_string()));
 }
+
+#[test]
+fn leaves_a_file_that_is_not_kedvio() {
+    let home = tempfile::tempdir().unwrap();
+    install(home.path(), "elsewhere", 0);
+    let notes = home.path().join(".local/bin/kedvio");
+    fs::create_dir_all(notes.parent().unwrap()).unwrap();
+    fs::write(&notes, "my notes").unwrap();
+    uninstall(home.path());
+    assert_eq!(fs::read_to_string(&notes).unwrap(), "my notes");
+}
