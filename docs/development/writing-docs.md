@@ -16,7 +16,7 @@ npm run build
 
 ## Host the site
 
-The site isn't online yet. [`vercel.json`](../vercel.json) is ready for [Vercel](https://vercel.com): import the repository as a project of its own and set its root directory to `docs`. The home page in `website/` is a second project. Each one builds only from `main`, and only when its own folder changed.
+[`vercel.json`](../vercel.json) has the settings for [Vercel](https://vercel.com). Import the repository as a project of its own and set its root directory to `docs`. The home page in `website/` is a second project. Each one builds only from `main`, and only when its own folder changed.
 
 | Setting                          | Value                                                                        |
 | :------------------------------- | :--------------------------------------------------------------------------- |

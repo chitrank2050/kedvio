@@ -5,7 +5,7 @@ description: 'Every Kedvio command, by what you want to do.'
 slug: 'reference/cli'
 ---
 
-These pages cover Kedvio 0.5.9. For the version you have, run `kedvio <command> --help`.
+These pages cover Kedvio 0.5.10. For the version you have, run `kedvio <command> --help`.
 
 | To                                                          | Use                                                         |
 | :---------------------------------------------------------- | :---------------------------------------------------------- |
