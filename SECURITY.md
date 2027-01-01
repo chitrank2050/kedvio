@@ -93,8 +93,8 @@ enabled; the write is best effort and may finish just after the hook exits.
 Disable the optimizer with `kedvio optimize disable`; this retains existing
 artifacts. Metrics and per-client transcript-ingestion consent are separate
 preferences. Transcript ingestion reads approved local logs and stores bounded
-aggregate/checkpoint metadata, not raw transcripts. See [storage and privacy](docs/content/concepts/storage-and-privacy.md)
-and [transcript consent](docs/content/agents/transcripts.md).
+aggregate/checkpoint metadata, not raw transcripts. See [storage and privacy](https://docs.kedvio.chitrankagnihotri.com/concepts/storage-and-privacy)
+and [transcript consent](https://docs.kedvio.chitrankagnihotri.com/agents/transcripts).
 
 `kedvio savings --include-rtk` is a separate, per-command opt-in. It invokes the
 managed RTK binary for its aggregate JSON summary, labels its token figures as

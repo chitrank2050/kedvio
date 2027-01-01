@@ -50,11 +50,11 @@ From the root of a project:
 kedvio mcp connect --client claude --root "$PWD"
 ```
 
-Use `codex` or `opencode` for those agents, then restart the agent. [Let your agent use it](docs/content/getting-started/using-with-your-agent.md) covers several projects, and a way that needs only a short instruction in `CLAUDE.md`.
+Use `codex` or `opencode` for those agents, then restart the agent. [Let your agent use it](https://docs.kedvio.chitrankagnihotri.com/getting-started/using-with-your-agent) covers several projects, and a way that needs only a short instruction in `CLAUDE.md`.
 
 ## The Mac app
 
-[Kedvio for Mac](https://github.com/chitrank2050/kedvio-app) is optional. It runs the same command for you, and shows what was saved, by which tool and in which agent. [How to install it](docs/content/getting-started/install.mdx#the-mac-app).
+[Kedvio for Mac](https://github.com/chitrank2050/kedvio-app) is optional. It runs the same command for you, and shows what was saved, by which tool and in which agent. [How to install it](https://docs.kedvio.chitrankagnihotri.com/getting-started/install#the-mac-app).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/window-dark.webp">
@@ -65,47 +65,47 @@ Use `codex` or `opencode` for those agents, then restart the agent. [Let your ag
 
 ## What works in each agent
 
-| Kedvio's own features        | Claude Code                                        | Codex                                        | OpenCode                                        |
-| :--------------------------- | :------------------------------------------------- | :------------------------------------------- | :---------------------------------------------- |
-| Outlines, maps and packs     | Yes                                                | Yes                                          | Yes                                             |
-| Fold repeated output         | Bash commands                                      | No                                           | Every tool                                      |
-| Turn an MCP server on or off | Yes                                                | Yes                                          | Yes                                             |
-| Record the size of MCP calls | Yes                                                | Yes, after you approve                       | No                                              |
-| Which files Kedvio changes   | [See the list](docs/content/agents/claude-code.md) | [See the list](docs/content/agents/codex.md) | [See the list](docs/content/agents/opencode.md) |
+| Kedvio's own features        | Claude Code                                                                  | Codex                                                                  | OpenCode                                                                  |
+| :--------------------------- | :--------------------------------------------------------------------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| Outlines, maps and packs     | Yes                                                                          | Yes                                                                    | Yes                                                                       |
+| Fold repeated output         | Bash commands                                                                | No                                                                     | Every tool                                                                |
+| Turn an MCP server on or off | Yes                                                                          | Yes                                                                    | Yes                                                                       |
+| Record the size of MCP calls | Yes                                                                          | Yes, after you approve                                                 | No                                                                        |
+| Which files Kedvio changes   | [See the list](https://docs.kedvio.chitrankagnihotri.com/agents/claude-code) | [See the list](https://docs.kedvio.chitrankagnihotri.com/agents/codex) | [See the list](https://docs.kedvio.chitrankagnihotri.com/agents/opencode) |
 
-VS Code, Cursor and [other editors](docs/content/agents/editors.md) can use the outlines, maps and packs too.
+VS Code, Cursor and [other editors](https://docs.kedvio.chitrankagnihotri.com/agents/editors) can use the outlines, maps and packs too.
 
 Kedvio can also install these tools, made by other people:
 
-| Tool                                                     | What it does                                       | Works in              |
-| :------------------------------------------------------- | :------------------------------------------------- | :-------------------- |
-| [RTK](docs/content/tools/rtk.md)                         | Shortens the output of tests, builds and `git`     | All three             |
-| [Context7](docs/content/tools/context7.md)               | Looks up current library documentation             | All three             |
-| [Serena](docs/content/tools/serena.md)                   | Finds and renames functions across files           | All three             |
-| [MarkItDown](docs/content/tools/markitdown.md)           | Turns PDF, Word, Excel and PowerPoint into text    | All three             |
-| [Codebase Memory](docs/content/tools/codebase-memory.md) | Answers how the parts of a large repository relate | All three             |
-| [Ponytail](docs/content/tools/ponytail.md)               | Asks the agent to write less code                  | Claude Code and Codex |
+| Tool                                                                               | What it does                                       | Works in              |
+| :--------------------------------------------------------------------------------- | :------------------------------------------------- | :-------------------- |
+| [RTK](https://docs.kedvio.chitrankagnihotri.com/tools/rtk)                         | Shortens the output of tests, builds and `git`     | All three             |
+| [Context7](https://docs.kedvio.chitrankagnihotri.com/tools/context7)               | Looks up current library documentation             | All three             |
+| [Serena](https://docs.kedvio.chitrankagnihotri.com/tools/serena)                   | Finds and renames functions across files           | All three             |
+| [MarkItDown](https://docs.kedvio.chitrankagnihotri.com/tools/markitdown)           | Turns PDF, Word, Excel and PowerPoint into text    | All three             |
+| [Codebase Memory](https://docs.kedvio.chitrankagnihotri.com/tools/codebase-memory) | Answers how the parts of a large repository relate | All three             |
+| [Ponytail](https://docs.kedvio.chitrankagnihotri.com/tools/ponytail)               | Asks the agent to write less code                  | Claude Code and Codex |
 
-Start with one. [Which tool to pick](docs/content/tools/overview.mdx) says when each is worth it, and when to skip it.
+Start with one. [Which tool to pick](https://docs.kedvio.chitrankagnihotri.com/tools/overview) says when each is worth it, and when to skip it.
 
 ## Commands
 
-| I want to                                | Use                                                                               |
-| :--------------------------------------- | :-------------------------------------------------------------------------------- |
-| List what is in a long file              | [`kedvio outline`](docs/content/guides/outlines.mdx)                              |
-| See which files matter most              | [`kedvio map`](docs/content/guides/maps.mdx)                                      |
-| Give an agent several files at once      | [`kedvio pack`](docs/content/guides/packs.mdx)                                    |
-| Fold repeated output                     | [`kedvio optimize`](docs/content/guides/shorter-output.mdx)                       |
-| Read the full output again               | [`kedvio expand`](docs/content/guides/shorter-output.mdx#get-the-original-back)   |
-| Install tools for your agents            | [`kedvio setup`](docs/content/tools/overview.mdx)                                 |
-| Turn an MCP server off for one agent     | [`kedvio mcp`](docs/content/tools/overview.mdx#switch-a-server-off)               |
-| See recorded sizes and prompt-cache use  | [`kedvio dashboard`](docs/content/guides/terminal-savings.md)                     |
-| Get rule suggestions from recent commits | [`kedvio learn`](docs/content/guides/suggested-rules.mdx)                         |
-| Find and fix a broken setup              | [`kedvio doctor`, `kedvio repair`](docs/content/troubleshooting.md)               |
-| Update the tools, or go back a version   | [`kedvio update`, `kedvio rollback`](docs/content/reference/cli/set-up.md#update) |
-| Remove the tools and settings it added   | [`kedvio uninstall`](docs/content/getting-started/undo.md)                        |
+| I want to                                | Use                                                                                                         |
+| :--------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| List what is in a long file              | [`kedvio outline`](https://docs.kedvio.chitrankagnihotri.com/guides/outlines)                               |
+| See which files matter most              | [`kedvio map`](https://docs.kedvio.chitrankagnihotri.com/guides/maps)                                       |
+| Give an agent several files at once      | [`kedvio pack`](https://docs.kedvio.chitrankagnihotri.com/guides/packs)                                     |
+| Fold repeated output                     | [`kedvio optimize`](https://docs.kedvio.chitrankagnihotri.com/guides/shorter-output)                        |
+| Read the full output again               | [`kedvio expand`](https://docs.kedvio.chitrankagnihotri.com/guides/shorter-output#get-the-original-back)    |
+| Install tools for your agents            | [`kedvio setup`](https://docs.kedvio.chitrankagnihotri.com/tools/overview)                                  |
+| Turn an MCP server off for one agent     | [`kedvio mcp`](https://docs.kedvio.chitrankagnihotri.com/tools/overview#switch-a-server-off)                |
+| See recorded sizes and prompt-cache use  | [`kedvio dashboard`](https://docs.kedvio.chitrankagnihotri.com/guides/terminal-savings)                     |
+| Get rule suggestions from recent commits | [`kedvio learn`](https://docs.kedvio.chitrankagnihotri.com/guides/suggested-rules)                          |
+| Find and fix a broken setup              | [`kedvio doctor`, `kedvio repair`](https://docs.kedvio.chitrankagnihotri.com/troubleshooting)               |
+| Update the tools, or go back a version   | [`kedvio update`, `kedvio rollback`](https://docs.kedvio.chitrankagnihotri.com/reference/cli/set-up#update) |
+| Remove the tools and settings it added   | [`kedvio uninstall`](https://docs.kedvio.chitrankagnihotri.com/getting-started/undo)                        |
 
-The [command reference](docs/content/reference/cli.md) has the rest, with every option.
+The [command reference](https://docs.kedvio.chitrankagnihotri.com/reference/cli) has the rest, with every option.
 
 ## What it changes on your Mac
 
@@ -122,9 +122,9 @@ Installing Kedvio changes no agent settings. Each feature stays off until you tu
 One setup choice does more: `kedvio setup --preset focused` also starts recording sizes.
 
 > [!NOTE]
-> Kedvio's commands finish and exit, and its MCP server stops when the agent's session ends. The exception is [Codebase Memory](docs/content/tools/codebase-memory.md), an optional tool that keeps its own process running.
+> Kedvio's commands finish and exit, and its MCP server stops when the agent's session ends. The exception is [Codebase Memory](https://docs.kedvio.chitrankagnihotri.com/tools/codebase-memory), an optional tool that keeps its own process running.
 
-Its files are in `~/Library/Application Support/Kedvio`. See [what it changes](docs/content/getting-started/what-it-changes.md), [how to undo it](docs/content/getting-started/undo.md) and [what is stored](docs/content/concepts/storage-and-privacy.md).
+Its files are in `~/Library/Application Support/Kedvio`. See [what it changes](https://docs.kedvio.chitrankagnihotri.com/getting-started/what-it-changes), [how to undo it](https://docs.kedvio.chitrankagnihotri.com/getting-started/undo) and [what is stored](https://docs.kedvio.chitrankagnihotri.com/concepts/storage-and-privacy).
 
 ## Compared with a proxy
 
@@ -138,13 +138,13 @@ Some tools shorten what an agent sends by sitting between it and the provider. A
 
 ## Will it save you money?
 
-It might. Kedvio can tell you that a command's output went from 40 KB to 6 KB, for example. It can't tell you that your bill fell by the same share, because prompt caching, extra turns and the model's own replies all affect the cost. [What the numbers mean](docs/content/concepts/measurements.md) explains how far to trust each figure.
+It might. Kedvio can tell you that a command's output went from 40 KB to 6 KB, for example. It can't tell you that your bill fell by the same share, because prompt caching, extra turns and the model's own replies all affect the cost. [What the numbers mean](https://docs.kedvio.chitrankagnihotri.com/concepts/measurements) explains how far to trust each figure.
 
 ## Documentation
 
-- [Get started](docs/content/getting-started/quickstart.mdx), then follow a [worked example](docs/content/getting-started/example.md)
-- [Common questions](docs/content/questions.md) and [troubleshooting](docs/content/troubleshooting.md)
-- [Command reference](docs/content/reference/cli.md)
+- [Get started](https://docs.kedvio.chitrankagnihotri.com/getting-started/quickstart), then follow a [worked example](https://docs.kedvio.chitrankagnihotri.com/getting-started/example)
+- [Common questions](https://docs.kedvio.chitrankagnihotri.com/questions) and [troubleshooting](https://docs.kedvio.chitrankagnihotri.com/troubleshooting)
+- [Command reference](https://docs.kedvio.chitrankagnihotri.com/reference/cli)
 - [What changed in each version](https://github.com/chitrank2050/kedvio/releases)
 
 ## Contributing
