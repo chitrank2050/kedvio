@@ -491,6 +491,27 @@ fn private_backups_and_symlink_rejection() {
     assert_eq!(fs::read_to_string(&outside).unwrap(), "PRESERVE");
 }
 
+/// Dotfile managers keep the real settings elsewhere and link to them.
+#[cfg(unix)]
+#[test]
+fn linked_settings_are_compacted_and_restored_through_the_link() {
+    let (temp, paths, adapters, config) = compaction_fixture();
+    let dotfiles = temp.path().join("dotfiles");
+    fs::create_dir(&dotfiles).unwrap();
+    let real = dotfiles.join("claude.json");
+    fs::rename(&config, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &config).unwrap();
+    let original = fs::read(&real).unwrap();
+
+    compact(&paths, &adapters).unwrap();
+    assert!(config.is_symlink());
+    assert!(fs::read(&real).unwrap().len() < original.len());
+
+    uncompact(&paths, &adapters).unwrap();
+    assert!(config.is_symlink());
+    assert_eq!(fs::read(&real).unwrap(), original);
+}
+
 #[test]
 fn comments_and_non_tool_configuration_are_preserved() {
     let (_temp, paths, adapters, config) = compaction_fixture();

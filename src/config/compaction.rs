@@ -85,6 +85,12 @@ fn run_unix(
     client: &str,
     compact: Option<bool>,
 ) -> Result<usize, KedvioError> {
+    // Settings kept elsewhere and linked here: change the real file and leave the link alone.
+    let linked = match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_symlink() => Some(fs::canonicalize(path)?),
+        _ => None,
+    };
+    let path = linked.as_deref().unwrap_or(path);
     let backup = receipts.join(format!("{client}_compact_backup.bak"));
     let receipt = receipts.join(format!("{client}_compact_receipt.json"));
     let saved = read(&backup)?;
