@@ -345,7 +345,7 @@ jobs:
                 gh release upload "$TAG_NAME" "$asset"
               fi
             done
-            gh release edit "$TAG_NAME" --notes-file "$notes"
+            gh release edit "$TAG_NAME" --notes-file "$notes" --draft=false
             echo "Existing release $TAG_NAME assets verified or safely completed."
           else
             gh release create "$TAG_NAME" "$archive" "$checksum" \

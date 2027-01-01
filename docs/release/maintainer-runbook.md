@@ -49,4 +49,22 @@ If release publication fails after tagging or during upload:
    - Verifies provenance attestation if present against the repository and workflow identity.
    - Publishes without recompiling to guarantee byte-for-byte artifact immutability.
 
+If the candidate itself is wrong, fix it and release the next version. The tag can't be moved.
+
+## 3. Repository Rules
+
+- **`main`:** changes only through a pull request, with its checks passed and its conversations resolved. An admin can skip this when merging a pull request, but can't push to `main`.
+- **Version tags:** nobody can move or delete a `v*` tag.
+- **Releases:** the files of a published release can't be changed. A version number can't be used again, even if the release or the repository is deleted.
+
+```sh
+gh api repos/chitrank2050/kedvio/rulesets --input .github/rulesets/main.json
+gh api repos/chitrank2050/kedvio/rulesets --input .github/rulesets/tags.json
+gh api --method PUT repos/chitrank2050/kedvio/immutable-releases
+```
+
+GitHub allows rules on a free account only when the repository is public. It doesn't read the files by itself: after changing one, change the rule in **Settings › Rules** too. If a job's name in the workflows changes, change it in `main.json` and in the rule as well, or no pull request can be merged.
+
+Don't require **Types and build**. It runs only when the website changes, so every other pull request would wait for it forever.
+
 For detailed live-acceptance steps and macOS runner testing, see [live-acceptance.md](live-acceptance.md).
