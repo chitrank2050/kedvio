@@ -53,6 +53,11 @@ struct Usage {
     cache_read_input_tokens: Option<u64>,
     cache_creation_input_tokens: Option<u64>,
     output_tokens: Option<u64>,
+    // Price details never decide whether a record counts, so any shape is accepted.
+    #[serde(default)]
+    cache_creation: serde_json::Value,
+    #[serde(default)]
+    speed: serde_json::Value,
 }
 pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
     super::validation::validate(line)?;
@@ -142,5 +147,11 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
         version: Some(a.version),
         model: super::native::model_label(m.model.as_deref()),
         agent: a.is_sidechain == Some(true),
+        hour: u
+            .cache_creation
+            .get("ephemeral_1h_input_tokens")
+            .and_then(serde_json::Value::as_u64)
+            .filter(|hour| c.write.is_some_and(|write| *hour <= write)),
+        fast: u.speed == "fast",
     }))
 }

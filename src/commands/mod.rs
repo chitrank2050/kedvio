@@ -1,6 +1,9 @@
 //! Command implementations for the Kedvio CLI.
 
 pub mod benchmark;
+/// Where the money goes, estimated at list prices.
+#[cfg(unix)]
+pub mod bill;
 /// Observed prompt-cache reports, separate from compression estimates.
 #[cfg(unix)]
 pub mod cache;

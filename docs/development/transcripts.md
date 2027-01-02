@@ -41,15 +41,28 @@ Each accepted response also keeps one content-free timeline point:
 - a 16-character keyed digest of its source file, standing in for the session, derived separately from the checkpoint key. Responses of one file share it; it cannot be linked to the file, its path or the client's session ID;
 - the model label, when the record names one (Claude Code on each response, Codex from the latest turn context in the same file). Only known families are kept by name (`claude-`, `gpt-`, `codex-`, `o1`/`o3`/`o4`, `gemini-`), after any provider prefix and without a `:` version suffix; any other name, which could be a deployment, a local model or an account-scoped identifier, is stored as `other`;
 - the context window, when the client reports it (Codex `token_count` events);
-- whether a subagent produced it (Claude Code `isSidechain`).
+- whether a subagent produced it (Claude Code `isSidechain`);
+- how many of its cache-write tokens were saved for an hour (Claude Code `cache_creation.ephemeral_1h_input_tokens`; left out when missing or larger than the write itself);
+- whether it ran in fast mode (Claude Code `speed`);
+- whether it was the first timed response read from its file.
 
 Compactions keep the same minute and session digest, plus the context size before and after and whether they were automatic when the client reports them (Claude Code `compact_boundary`; Codex `compacted` records carry only the time). Each compaction is kept once by the client's own identity for it (Claude Code `uuid`; Codex `window_id` with the record's time, since forked threads share a window ID), so history copied into another file is not counted twice; without one, its position in the file is used. At most 2,000 compactions are kept, oldest dropped first after each refresh. Context and compaction records of an unexpected shape are ignored rather than rejected, since they never change counts. Under `--history new`, compactions before consent are left out like responses.
 
 `kedvio metrics transcripts timeline [--since <RFC 3339>] [--json]` reads private state only, never sources, and prints the points (with their counts) and compactions oldest first; conflicting responses are left out. Times are kept to the minute, so `--since` is rounded down to its minute.
 
-The timeline starts when this version first refreshes: responses already behind a checkpoint keep their counts but get no point. To include them, reset and enable again with `--history existing`. State is written as schema 2; earlier Kedvio versions reject it and need a transcript reset after a downgrade. The timeline shows when you worked and how long sessions ran; it never holds prompts, responses, paths or identities. Reset deletes it with the rest of the transcript state.
+The timeline starts when this version first refreshes: responses already behind a checkpoint keep their counts but get no point. To include them, reset and enable again with `--history existing`. State is written as schema 2; earlier Kedvio versions reject it and need a transcript reset after a downgrade. Versions up to 0.5.12 also reject points with the last three fields above. Points written by those versions don't have the fields, and a refresh doesn't add them. The timeline shows when you worked and how long sessions ran; it never holds prompts, responses, paths or identities. Reset deletes it with the rest of the transcript state.
 
 Coverage is always **best-effort observed records**. Completing a scan does not prove complete provider usage, cache hits, billing or savings caused by Kedvio. Codex sources must begin with session metadata naming a well-formed version; Claude assistant records must carry one. Malformed version strings remain unsupported. Codex metadata cannot establish which executable later resumed a file. Local acceptance covers installed client versions and generated transcript envelopes, not universal client/provider compatibility.
+
+## Bill check
+
+`kedvio bill [--client] [--since] [--json]` prices the timeline in `src/commands/bill.rs`, and never opens a transcript. Prices are in `src/commands/bill/prices.rs`, with the day they were last checked; compare them with both providers' pages before each release. A model that isn't listed is left out and counted under `unpriced`, never given a neighbour's price.
+
+- Cache writes cost 2 times the input price when saved for an hour and 1.25 times otherwise. Older GPT models have no price for writes, so theirs count as ordinary input. Codex doesn't say which, so its writes use the 30-minute price, 1.25 times.
+- Fast mode doubles every price. Codex doesn't record its faster tiers, so those replies are priced as standard.
+- Prompts above 272,000 tokens (GPT models with a published long-prompt price) or 100,000 tokens (Claude Haiku 5.5) use the long-prompt price for the whole request.
+- A reply counts as a cache rebuild when more than 5,000 tokens, and more than half, of what the previous reply left in the cache weren't read back. Subagents are priced but not checked for rebuilds.
+- A rebuild's cause is the first that fits: a compaction in between, another model, a pause at least as long as the cache lasts, otherwise `other`.
 
 ## Format changes
 

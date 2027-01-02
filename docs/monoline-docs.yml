@@ -87,6 +87,8 @@ navigation:
               href: /concepts/storage-and-privacy
             - label: Undo and uninstall
               href: /getting-started/undo
+            - label: Where the money goes
+              href: /guides/bill-check
             - label: Savings in the terminal
               href: /guides/terminal-savings
             - label: What the numbers mean

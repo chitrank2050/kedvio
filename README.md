@@ -99,6 +99,7 @@ Start with one. [Which tool to pick](https://docs.kedvio.chitrankagnihotri.com/t
 | Read the full output again               | [`kedvio expand`](https://docs.kedvio.chitrankagnihotri.com/guides/shorter-output#get-the-original-back)    |
 | Install tools for your agents            | [`kedvio setup`](https://docs.kedvio.chitrankagnihotri.com/tools/overview)                                  |
 | Turn an MCP server off for one agent     | [`kedvio mcp`](https://docs.kedvio.chitrankagnihotri.com/tools/overview#switch-a-server-off)                |
+| See where your agents' money goes        | [`kedvio bill`](https://docs.kedvio.chitrankagnihotri.com/guides/bill-check)                                |
 | See recorded sizes and prompt-cache use  | [`kedvio dashboard`](https://docs.kedvio.chitrankagnihotri.com/guides/terminal-savings)                     |
 | Get rule suggestions from recent commits | [`kedvio learn`](https://docs.kedvio.chitrankagnihotri.com/guides/suggested-rules)                          |
 | Find and fix a broken setup              | [`kedvio doctor`, `kedvio repair`](https://docs.kedvio.chitrankagnihotri.com/troubleshooting)               |

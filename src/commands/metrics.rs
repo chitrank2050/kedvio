@@ -255,6 +255,16 @@ fn manage_transcripts(
     Ok(())
 }
 
+/// Reads `--since`. Times are kept to the minute, so the cutoff is too: a response at 12:00:45
+/// is kept for 12:00:30.
+#[cfg(unix)]
+pub(crate) fn cutoff(since: &str) -> Result<time::OffsetDateTime, KedvioError> {
+    time::OffsetDateTime::parse(since, &time::format_description::well_known::Rfc3339)
+        .ok()
+        .and_then(|t| t.replace_second(0).ok())
+        .and_then(|t| t.replace_nanosecond(0).ok())
+        .ok_or_else(|| KedvioError::Other("--since needs an RFC 3339 time".into()))
+}
 #[cfg(unix)]
 fn print_timeline(
     paths: &KedvioPaths,
@@ -266,13 +276,7 @@ fn print_timeline(
         .map_err(KedvioError::Transcript)?;
     if let Some(since) = since {
         let format = &time::format_description::well_known::Rfc3339;
-        // Times are kept to the minute, so the cutoff is too: a response at 12:00:45 is kept
-        // for --since 12:00:30.
-        let cutoff = time::OffsetDateTime::parse(since, format)
-            .ok()
-            .and_then(|t| t.replace_second(0).ok())
-            .and_then(|t| t.replace_nanosecond(0).ok())
-            .ok_or_else(|| KedvioError::Other("--since needs an RFC 3339 time".into()))?;
+        let cutoff = cutoff(since)?;
         let keep = |at: &str| time::OffsetDateTime::parse(at, format).is_ok_and(|t| t >= cutoff);
         timeline.points.retain(|p| keep(&p.point.at));
         timeline.compactions.retain(|c| keep(&c.at));
