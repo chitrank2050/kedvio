@@ -1,0 +1,4 @@
+# This test checks how long a lock is waited for, so other tests must not slow it down.
+[[profile.default.overrides]]
+filter = 'test(recording_gets_its_turn_between_back_to_back_prunes)'
+threads-required = "num-cpus"
