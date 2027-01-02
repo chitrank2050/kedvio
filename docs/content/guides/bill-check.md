@@ -39,13 +39,13 @@ Claude Code
 
 ## What each line means, and what helps
 
-| Line                            | What you pay for                                       | What can lower it                                  |
-| :------------------------------ | :----------------------------------------------------- | :------------------------------------------------- |
-| Re-reading the conversation     | The agent sends everything again with each step        | Fewer steps, shorter sessions, compacting earlier  |
-| Saving new content to the cache | Files, command output and messages seen the first time | Shorter output, reading parts of files             |
-| Rebuilding the cache            | Paying again for content that had been in the cache    | Fewer long pauses in the middle of a large session |
-| Writing replies                 | Everything the model writes, its thinking included     | Asking for less code and shorter answers           |
-| Sessions start with             | Instructions, tools and skills loaded before you type  | Turning off servers and skills you don't use       |
+| Line                            | What you pay for                                       | What can lower it                                                                  |
+| :------------------------------ | :----------------------------------------------------- | :--------------------------------------------------------------------------------- |
+| Re-reading the conversation     | The agent sends everything again with each step        | Fewer steps, shorter sessions, compacting earlier                                  |
+| Saving new content to the cache | Files, command output and messages seen the first time | Shorter output, reading parts of files                                             |
+| Rebuilding the cache            | Paying again for content that had been in the cache    | A new session for each new task, above all after a long pause                      |
+| Writing replies                 | Everything the model writes, its thinking included     | Asking for less code and shorter answers                                           |
+| Sessions start with             | Instructions, tools and skills loaded before you type  | Turning off servers and skills you don't use; `/context` in Claude Code lists them |
 
 These are places to look. Kedvio can't promise that a change saves money, because the agent may take more steps in return.
 
