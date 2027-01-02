@@ -68,12 +68,12 @@ jobs:
         with:
           version: v2.14.2
           config: cliff.toml
-          args: --current --offline --strip header --output ${{ runner.temp }}/notes/release-notes.md
+          args: --current --offline --strip header --output ${{ runner.temp }}/release-notes.md
 
       - name: Check and finish release notes
         run: |
           set -euo pipefail
-          notes="$RUNNER_TEMP/notes/release-notes.md"
+          notes="$RUNNER_TEMP/release-notes.md"
           grep -Eq '^### ' "$notes"
           grep -Eq '^\[Full Changelog\]\(https://github.com/chitrank2050/kedvio/(compare|commits)/' "$notes"
           python3 scripts/release/compose-notes.py "$TAG_NAME" "$notes" "$notes"
@@ -82,7 +82,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-notes
-          path: ${{ runner.temp }}/notes/release-notes.md
+          path: ${{ runner.temp }}/release-notes.md
           if-no-files-found: error
           retention-days: 30
 
