@@ -74,6 +74,7 @@ jobs:
               - 'rust-toolchain.toml'
               - 'rustfmt.toml'
               - '.cargo/**'
+              - '.config/**'
             workflows:
               - '.github/workflows/**'
               - '.github/actions/**'
