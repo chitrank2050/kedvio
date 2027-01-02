@@ -308,6 +308,7 @@ fn removing_one_client_keeps_a_shared_installation_and_other_client() {
     );
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn tool_update_is_pinned_at_review_and_cancel_does_not_download() {
     use kedvio::management::{
@@ -664,6 +665,7 @@ fn selected_native_tool_install_uses_only_the_reviewed_client_command() {
     assert!(!home.join(".claude.json").exists());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn completed_client_setup_still_reconciles_context7_guidance() {
     use kedvio::clients::{ClientAdapter, CodexAdapter};
@@ -808,6 +810,7 @@ fn removing_instruction_tool_keeps_other_tool_and_custom_text() {
     assert!(Receipt::load(&paths.receipts, "rtk", "1.4.0").is_ok());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn update_all_reports_pins_and_skips_config_changed_after_review() {
     use kedvio::management::{
@@ -873,6 +876,7 @@ fn update_all_reports_pins_and_skips_config_changed_after_review() {
     );
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn update_all_is_no_op_at_the_catalogue_pin() {
     use kedvio::management::{

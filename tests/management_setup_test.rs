@@ -1,5 +1,5 @@
 //! Setup reviews bind configuration and catalog intent; cancellation never enables collection.
-#![cfg(unix)]
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #![allow(clippy::unwrap_used)]
 use serde_json::Value;
 use std::{fs, path::Path};

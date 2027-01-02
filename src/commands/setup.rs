@@ -300,6 +300,9 @@ async fn run_with_adapters_selected(
         }
     }
 
+    for tool in tools {
+        crate::platform::check_tool(tool)?;
+    }
     let mut plan = build_setup_plan(paths, selected_clients, target_client, tools, preset)?;
     let guide =
         !yes && !json && !dry_run && io::stdin().is_terminal() && io::stdout().is_terminal();

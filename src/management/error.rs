@@ -83,6 +83,12 @@ pub enum Error {
     /// Action is not advertised by this core.
     #[error("unsupported_action: this core does not support that action")]
     Unsupported,
+    /// The pinned download requires Apple silicon.
+    #[error("{0} can only be set up on Macs with Apple silicon.")]
+    AppleOnly(&'static str),
+    /// This host cannot replace the running CLI through managed updates.
+    #[error("To update Kedvio, run the install command again.")]
+    Reinstall,
     /// A link, ownership or path boundary failed.
     #[error("unsafe_path: management ownership or path could not be verified")]
     UnsafePath,
@@ -118,7 +124,7 @@ impl Error {
             Self::StalePlan => "stale_plan",
             Self::ExpiredPlan => "expired_plan",
             Self::Busy => "busy",
-            Self::Unsupported => "unsupported_action",
+            Self::Unsupported | Self::AppleOnly(_) | Self::Reinstall => "unsupported_action",
             Self::UnsafePath => "unsafe_path",
             Self::Storage => "storage_unavailable",
             Self::Recovery => "recovery_required",

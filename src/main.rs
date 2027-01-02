@@ -67,6 +67,8 @@ fn main() -> ExitCode {
                 | cli::Command::MetricsRecord { .. }
                 | cli::Command::Inspect { .. }
                 | cli::Command::Setup { .. }
+                | cli::Command::Repair { .. }
+                | cli::Command::Update { .. }
                 | cli::Command::Plan { .. }
                 | cli::Command::Tools { .. }
                 | cli::Command::Optimize {

@@ -356,8 +356,11 @@ fn a_terminal_without_the_variable_is_told_and_the_mac_app_is_not() {
 fn a_variable_that_is_not_a_full_path_is_reported() {
     let machine = Machine::new();
     let folders = Some((Path::new("work"), Path::new("")));
-    let preview = ["setup", "--tools", "rtk", "--client", "claude", "--dry-run"];
-    for args in [&["doctor"][..], &preview] {
+    for args in [
+        &["doctor"][..],
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        &["setup", "--tools", "rtk", "--client", "claude", "--dry-run"],
+    ] {
         let text = machine.run(folders, args).1;
         assert!(
             text.contains("CLAUDE_CONFIG_DIR is not a full path"),

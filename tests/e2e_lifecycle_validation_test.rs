@@ -1,3 +1,4 @@
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
 //! End-to-end lifecycle validation tests.
 //!
 //! Tests the complete sequence across clean machine detection, tool planning,

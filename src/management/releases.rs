@@ -63,7 +63,7 @@ struct Asset {
 /// Rejects unavailable, oversized or incompatible release metadata and unsafe state roots.
 pub fn resolve(paths: &KedvioPaths, home: &Path) -> Result<ReleaseSelection, KedvioError> {
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(Error::Unsupported.into());
+        return Err(Error::Reinstall.into());
     }
     super::bootstrap::validate_root(&paths.root)?;
     let source = Source::official()?;

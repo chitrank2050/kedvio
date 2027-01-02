@@ -18,7 +18,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "assets/licenses.txt.gz"
-TARGET = "aarch64-apple-darwin"
+TARGETS = ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")
 NAMES = re.compile(r"(licen[sc]e|copying|notice|unlicense|copyright)", re.IGNORECASE)
 RULE = "=" * 80
 # For a library that names the MIT licence but ships no copy of it.
@@ -47,7 +47,12 @@ SOFTWARE."""
 
 def libraries():
     """Packages linked into the released program, without build tools and test helpers."""
-    command = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET]
+    packages = {p["id"]: p for target in TARGETS for p in target_libraries(target)}
+    return sorted(packages.values(), key=lambda package: (package["name"], package["version"]))
+
+
+def target_libraries(target):
+    command = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target]
     data = json.loads(subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE).stdout)
     nodes = {node["id"]: node for node in data["resolve"]["nodes"]}
     seen, waiting = set(), [data["resolve"]["root"]]
@@ -61,8 +66,7 @@ def libraries():
                 if any(kind["kind"] is None for kind in dep["dep_kinds"])
             ]
     seen.discard(data["resolve"]["root"])
-    found = [package for package in data["packages"] if package["id"] in seen]
-    return sorted(found, key=lambda package: (package["name"], package["version"]))
+    return [package for package in data["packages"] if package["id"] in seen]
 
 
 def heading(package):

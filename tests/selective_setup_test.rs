@@ -12,6 +12,7 @@ fn command(home: &Path, root: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn selected_dry_run_only_plans_required_tools_and_runtimes() {
     let temp = tempfile::tempdir().unwrap();
@@ -103,6 +104,7 @@ fn setup_rejects_unknown_conflicting_and_incompatible_selections() {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn recommended_is_an_explicit_compatible_bundle() {
     let temp = tempfile::tempdir().unwrap();
@@ -154,6 +156,7 @@ fn reviewed_setup_requires_selection_before_creating_state() {
     assert!(!root.exists());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn empty_plan_dry_run_and_missing_confirmation_preserve_configuration() {
     use kedvio::{
@@ -211,6 +214,7 @@ fn empty_plan_dry_run_and_missing_confirmation_preserve_configuration() {
 }
 
 #[cfg(unix)]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn reviewed_subset_avoids_unselected_native_plugin_prerequisite() {
     let temp = tempfile::tempdir().unwrap();
@@ -288,7 +292,9 @@ fn previews_and_rejected_setup_do_not_launch_client_version_commands() {
             .unwrap();
         assert_eq!(
             output.status.success(),
-            args[0] == "plan" || args.contains(&"--dry-run")
+            args[0] == "plan"
+                || (cfg!(all(target_os = "macos", target_arch = "aarch64"))
+                    && args.contains(&"--dry-run"))
         );
         assert_eq!(
             fs::read_dir(&home).unwrap().count(),
@@ -299,6 +305,7 @@ fn previews_and_rejected_setup_do_not_launch_client_version_commands() {
 }
 
 #[cfg(unix)]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn confirmed_setup_probes_only_selected_client_and_reports_actual_version() {
     use kedvio::{

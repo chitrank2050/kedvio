@@ -1,7 +1,8 @@
 //! `scripts/install.sh` against a stand-in for GitHub.
-#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#![cfg(unix)]
 #![allow(clippy::unwrap_used)]
 
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
@@ -24,25 +25,34 @@ fn release(checksum: impl Fn(&str) -> String) -> tempfile::TempDir {
         String::from_utf8(output.stdout).unwrap()
     };
     run(Command::new("tar").args(["-czf", ARCHIVE, "kedvio"]));
-    let hash = run(Command::new("shasum").args(["-a", "256", ARCHIVE]));
-    let hash = hash.split_whitespace().next().unwrap();
-    fs::write(root.join(format!("{ARCHIVE}.sha256")), checksum(hash)).unwrap();
+    let hash = hex::encode(Sha256::digest(fs::read(root.join(ARCHIVE)).unwrap()));
+    fs::write(root.join(format!("{ARCHIVE}.sha256")), checksum(&hash)).unwrap();
     let curl = root.join("bin/curl");
     // Called as `curl -fsSL <address> -o <file>`.
     let copy = format!("#!/bin/sh\ncp \"{}/${{2##*/}}\" \"$4\"\n", root.display());
     fs::write(&curl, copy).unwrap();
     fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    host(root, "Darwin", "arm64");
     temp
 }
 
 /// Pipes `script` to a shell in the `project` folder, as `curl | sh` does.
 fn install(root: &Path, script: &str, folder: Option<&str>) -> Output {
+    install_with_path(
+        root,
+        script,
+        folder,
+        &format!("{}/bin:/usr/bin:/bin", root.display()),
+    )
+}
+
+fn install_with_path(root: &Path, script: &str, folder: Option<&str>, path: &str) -> Output {
     let mut command = Command::new("/bin/sh");
     command
         .current_dir(root.join("project"))
         .env_clear()
         .env("HOME", root.join("home"))
-        .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+        .env("PATH", path)
         .env("KEDVIO_VERSION", "v9.9.9")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -118,4 +128,50 @@ fn replaces_an_older_kedvio_but_not_something_else() {
     let output = install(root, SCRIPT, None);
     assert!(!output.status.success(), "a folder: {output:?}");
     assert!(fs::read_dir(&target).unwrap().next().is_none());
+}
+
+fn host(root: &Path, os: &str, arch: &str) {
+    let uname = root.join("bin/uname");
+    fs::write(
+        &uname,
+        format!("#!/bin/sh\ncase $1 in -s) echo {os};; -m) echo {arch};; esac\n"),
+    )
+    .unwrap();
+    fs::set_permissions(uname, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn linux_archives() {
+    for (machine, arch) in [
+        ("amd64", "x86_64"),
+        ("x86_64", "x86_64"),
+        ("arm64", "aarch64"),
+        ("aarch64", "aarch64"),
+    ] {
+        let archive = format!("kedvio-{arch}-unknown-linux-gnu.tar.gz");
+        let temp = release(|hash| format!("{hash}  {archive}\n"));
+        let root = temp.path();
+        host(root, "Linux", machine);
+        for suffix in ["", ".sha256"] {
+            fs::rename(
+                root.join(format!("{ARCHIVE}{suffix}")),
+                root.join(format!("{archive}{suffix}")),
+            )
+            .unwrap();
+        }
+        let output = install(root, SCRIPT, None);
+        assert!(output.status.success(), "{output:?}");
+        assert!(root.join("home/.local/bin/kedvio").exists());
+    }
+}
+
+#[test]
+fn requires_a_checksum_program_before_download() {
+    let temp = release(|_| String::new());
+    let root = temp.path();
+    host(root, "Linux", "amd64");
+    let output = install_with_path(root, SCRIPT, None, root.join("bin").to_str().unwrap());
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("sha256sum or shasum"));
+    assert!(!root.join("home").exists());
 }

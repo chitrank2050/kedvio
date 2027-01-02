@@ -87,8 +87,8 @@ fn setup_json_compact_finishes_selected_work_before_one_success_document() {
         &paths,
         &[
             "setup",
-            "--preset",
-            "recommended",
+            "--tools",
+            "ponytail",
             "--client",
             "claude",
             "--yes",
@@ -124,8 +124,8 @@ fn setup_compacts_an_already_installed_selection_without_polluting_json() {
         &paths,
         &[
             "setup",
-            "--preset",
-            "recommended",
+            "--tools",
+            "ponytail",
             "--client",
             "claude",
             "--yes",
@@ -166,8 +166,8 @@ fn failed_requested_compaction_keeps_completed_setup_and_emits_no_success_json()
         &paths,
         &[
             "setup",
-            "--preset",
-            "recommended",
+            "--tools",
+            "ponytail",
             "--client",
             "claude",
             "--yes",

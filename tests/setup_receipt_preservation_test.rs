@@ -1,5 +1,5 @@
 //! Direct selected-client setup keeps earlier registrations and guidance ownership.
-#![cfg(unix)]
+#![cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #![allow(clippy::unwrap_used)]
 use kedvio::{
     clients::{ClaudeCodeAdapter, ClientAdapter, CodexAdapter, ShellManager},

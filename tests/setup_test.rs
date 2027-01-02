@@ -122,6 +122,7 @@ fn test_plan_targeting_specific_client() {
     assert!(plan::build_plan(&paths, None, Some("unknown_client")).is_err());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn test_setup_dry_run_leaves_disk_untouched() {
     let temp = TempDir::new().unwrap();
@@ -207,6 +208,7 @@ fn test_status_command_reports_uninstalled_then_installed() {
     assert!(!tool_names.contains(&"RTK"));
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn test_setup_empty_when_all_installed() {
     let temp = TempDir::new().unwrap();
