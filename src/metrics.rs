@@ -245,16 +245,53 @@ impl MetricsLedger {
         }
     }
 
-    /// Reads staged events. Sandboxed agents can write this file directly, so an event that
-    /// recording would have refused counts as a damaged line.
-    fn read_staged(path: &Path) -> io::Result<Self> {
-        let mut staged = Self::read_single_file(path, false)?;
+    /// Reads staged events, the bytes they came from, and what identifies the file. Sandboxed agents can write this file
+    /// directly, so an event that recording would have refused counts as a damaged line, and so
+    /// does a file that isn't a ledger.
+    fn read_staged(path: &Path) -> io::Result<(Self, Vec<u8>, String)> {
+        use sha2::{Digest, Sha256};
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true);
+        // A link put in place of the file is never followed, nor a pipe waited for.
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(
+            &mut options,
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+        );
+        let file = options.open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(io::Error::other("staged metrics are not a file"));
+        }
+        let mut content = Vec::new();
+        file.take(MAX_METRICS_BYTES as u64)
+            .read_to_end(&mut content)?;
+        let mut staged = Self::parse(&content).unwrap_or_else(|_| Self {
+            skipped_lines: 1,
+            ..Self::default()
+        });
         let read = staged.events.len();
         staged.events.retain(|event| validate_event(event).is_ok());
         staged.skipped_lines += read - staged.events.len();
-        Ok(staged)
+        // Two files can hold the same events, so what identifies one also says which file it was.
+        let mut id = Sha256::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            for part in [
+                metadata.ino() as i64,
+                metadata.mtime(),
+                metadata.mtime_nsec(),
+            ] {
+                id.update(part.to_le_bytes());
+            }
+        }
+        id.update(&content);
+        Ok((staged, content, hex::encode(id.finalize())))
     }
 
+    /// Kedvio only reads, renames and deletes staged files: written to, a planted link could send
+    /// the write anywhere.
     fn snapshot_locked(path: &Path, persist: bool) -> io::Result<Self> {
         let mut ledger = Self::read_single_file(path, false)?;
         let Some(pending) = pending_path(path, false)? else {
@@ -263,38 +300,30 @@ impl MetricsLedger {
         };
         let mut skipped = ledger.skipped_lines;
         let batch = pending.with_extension("batch");
-        // A sealed batch survives a restart between the durable save and unlink.
-        // Its random ID is committed atomically with its events.
+        // A batch set aside survives a restart between the durable save and unlink. What
+        // identifies it is saved together with its events.
         for _ in 0..2 {
-            if !batch.exists() && persist && pending.is_file() {
-                let mut staged = Self::read_staged(&pending)?;
-                let mut nonce = [0u8; 16];
-                getrandom::fill(&mut nonce).map_err(|e| io::Error::other(e.to_string()))?;
-                staged
-                    .extra
-                    .insert("staging_batch".into(), hex::encode(nonce).into());
-                skipped += staged.skipped_lines;
-                staged.rewrite(&pending, path)?;
+            if !is_plain_file(&batch) && persist && is_plain_file(&pending) {
                 std::fs::rename(&pending, &batch)?;
             }
-            if !batch.is_file() {
+            if !is_plain_file(&batch) {
                 break;
             }
-            let staged = Self::read_staged(&batch)?;
+            let (staged, content, id) = Self::read_staged(&batch)?;
             skipped += staged.skipped_lines;
-            let id = staged
-                .extra
-                .get("staging_batch")
-                .and_then(|v| v.as_str())
-                .ok_or_else(|| invalid_data("missing staging batch ID"))?;
+            // Earlier versions wrote an identifier into the batch.
+            let id = match staged.extra.get("staging_batch").and_then(|v| v.as_str()) {
+                Some(id) => id.to_string(),
+                None => id,
+            };
             if persist && staged.skipped_lines > 0 {
-                back_up(&std::fs::read(&batch)?, path)?;
+                back_up(&content, path)?;
             }
             if ledger
                 .extra
                 .get("last_staging_batch")
                 .and_then(|v| v.as_str())
-                != Some(id)
+                != Some(id.as_str())
             {
                 ledger.extra.insert("last_staging_batch".into(), id.into());
                 ledger.merge_staged(staged.events);
@@ -307,8 +336,8 @@ impl MetricsLedger {
             }
             std::fs::remove_file(&batch)?;
         }
-        if pending.is_file() {
-            let staged = Self::read_staged(&pending)?;
+        if is_plain_file(&pending) {
+            let (staged, ..) = Self::read_staged(&pending)?;
             skipped += staged.skipped_lines;
             ledger.merge_staged(staged.events);
         }
@@ -644,7 +673,6 @@ impl MetricsLedger {
         let _lock = acquire_metrics_lock(path)?;
         let cutoff = normalize_timestamp(cutoff)?;
         Self::snapshot_locked(path, true)?;
-        let staged_removed = edit_pending(path, Some(&cutoff))?;
         // Loading first moves a ledger in the older format over.
         let mut current = Self::load(path)?;
         let before = current.events.len();
@@ -654,7 +682,7 @@ impl MetricsLedger {
         current.mark_removed(&cutoff);
         current.rewrite(path, path)?;
         *self = current;
-        Ok(staged_removed + before - self.events.len())
+        Ok(before - self.events.len())
     }
 
     /// Resets or prunes the active ledger after a caller's under-lock precondition check.
@@ -685,7 +713,7 @@ impl MetricsLedger {
         if cutoff.is_none() {
             Self::remove_copies(path)?;
         }
-        Ok(before - current.events.len() + edit_pending(path, cutoff)?)
+        Ok(before - current.events.len())
     }
 
     /// Deletes every event. An empty ledger stays, to remember when.
@@ -747,6 +775,11 @@ impl MetricsLedger {
         }
         crate::config::atomic_write(path, &rendered)
     }
+}
+
+/// Whether `path` itself is a file, not a link to one.
+fn is_plain_file(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_file())
 }
 
 fn remove_if_present(path: &Path) -> io::Result<()> {
@@ -933,26 +966,6 @@ fn backup_error(error: &io::Error) -> io::Error {
         error.kind(),
         format!("could not back up the damaged metrics ledger, so it was left unchanged: {error}"),
     )
-}
-
-// The canonical lock serializes every staging writer and reader.
-fn edit_pending(path: &Path, cutoff: Option<&str>) -> io::Result<usize> {
-    let Some(staged) = pending_path(path, false)?.filter(|p| p.is_file()) else {
-        return Ok(0);
-    };
-    let mut ledger = MetricsLedger::read_single_file(&staged, false)?;
-    let before = ledger.events.len();
-    if let Some(cutoff) = cutoff {
-        let cutoff = normalize_timestamp(cutoff)?;
-        ledger
-            .events
-            .retain(|e| instant(&e.timestamp) >= instant(&cutoff));
-        ledger.rewrite(&staged, path)?;
-    } else {
-        std::fs::remove_file(staged)?;
-        return Ok(before);
-    }
-    Ok(before - ledger.events.len())
 }
 
 // Darwin provides a private temporary directory per login user. Reject shared
@@ -1216,5 +1229,58 @@ mod tests {
             .collect();
         assert_eq!(copies.len(), 1);
         assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), staged);
+    }
+
+    /// Sandboxed agents can write to the staging folder, so nothing in it is trusted.
+    #[test]
+    fn a_planted_staging_file_changes_nothing_outside_and_hides_nothing() {
+        let header = "{\"header\":{\"schema_version\":2}}\n";
+        let event = "{\"timestamp\":\"2026-09-22T00:00:00Z\",\"client\":\"codex\",\"source\":\"rtk\",\"input_bytes\":2,\"output_bytes\":1,\"failed_open\":false}\n";
+        for extension in ["jsonl", "batch"] {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join("metrics.jsonl");
+            std::fs::write(&path, format!("{header}{event}")).unwrap();
+            let staged = pending_path(&path, true)
+                .unwrap()
+                .unwrap()
+                .with_extension(extension);
+
+            let other = root.path().join("empty.txt");
+            std::fs::write(&other, "").unwrap();
+            for target in [&other, &path] {
+                std::os::unix::fs::symlink(target, &staged).unwrap();
+                let ledger = MetricsLedger::checkpoint_snapshot(&path).unwrap();
+                assert_eq!(ledger.events.len(), 1);
+                assert_eq!(std::fs::read(&other).unwrap(), b"");
+                let _ = std::fs::remove_file(&staged);
+            }
+
+            for junk in ["not a ledger\n", "{\"header\":{\"schema_version\":99}}\n"] {
+                std::fs::write(&staged, junk).unwrap();
+                let seen = MetricsLedger::load_snapshot(&path).unwrap();
+                assert_eq!((seen.events.len(), seen.skipped_lines), (1, 1));
+                let saved = MetricsLedger::checkpoint_snapshot(&path).unwrap();
+                assert_eq!((saved.events.len(), saved.skipped_lines), (1, 1));
+                assert!(!staged.exists(), "it is set aside, with a copy");
+            }
+            let copies = std::fs::read_dir(root.path()).unwrap().filter(|entry| {
+                let name = entry.as_ref().unwrap().file_name();
+                name.to_string_lossy().contains("corrupt")
+            });
+            assert_eq!(copies.count(), 2);
+        }
+    }
+
+    #[test]
+    fn two_staged_files_with_the_same_event_both_count() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metrics.jsonl");
+        let staged = pending_path(&path, true).unwrap().unwrap();
+        let text = "{\"header\":{\"schema_version\":2}}\n{\"timestamp\":\"2026-09-22T00:00:00Z\",\"client\":\"codex\",\"source\":\"rtk\",\"input_bytes\":2,\"output_bytes\":1,\"failed_open\":false}\n";
+        for count in [1, 2] {
+            std::fs::write(&staged, text).unwrap();
+            let ledger = MetricsLedger::checkpoint_snapshot(&path).unwrap();
+            assert_eq!(ledger.events.len(), count);
+        }
     }
 }
