@@ -93,6 +93,18 @@ fn generated_plugin_uses_pinned_core_and_retains_unsupported_json() {
             assert_eq!(text, input);
         }
     }
+    // The saving in the note leaves out the note itself.
+    let input = "hit\n".repeat(1000);
+    let output = Command::new("node")
+        .arg(&script)
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", temp.path().join("state"))
+        .env("FIXTURE_INPUT", &input)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let saved = (input.len() - text.len()) as f64 / 1024.0;
+    assert!(text.contains(&format!("(saved {saved:.1} KB)")), "{text}");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

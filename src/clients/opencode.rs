@@ -141,10 +141,10 @@ function optimizeOutput(text, toolName) {
     }
     const shortId = id.slice(0, 12);
     const savedBytes = bytes(text) - bytes(candidate);
-    const savedKb = (savedBytes / 1024).toFixed(1);
-    const breadcrumb = isToon
-      ? `\n\n[Kedvio: TOON-compacted ${recordCount} records (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}', search it with --find TEXT, or inspect ${logPath}]`
-      : `\n\n[Kedvio: Folded ${foldedLines} lines (saved ${savedKb} KB). Retrieve full output with 'kedvio expand ${shortId}', search it with --find TEXT, or inspect ${logPath}]`;
+    const action = isToon ? `TOON-compacted ${recordCount} records` : `Folded ${foldedLines} lines`;
+    const note = (saved) =>
+      `\n\n[Kedvio: ${action} (saved ${(saved / 1024).toFixed(1)} KB). Retrieve full output with 'kedvio expand ${shortId}', search it with --find TEXT, or inspect ${logPath}]`;
+    const breadcrumb = note(savedBytes - bytes(note(savedBytes)));
     if (candidate.length + breadcrumb.length < text.length) {
       candidate += breadcrumb;
     }
