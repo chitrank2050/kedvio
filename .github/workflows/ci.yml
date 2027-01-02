@@ -37,6 +37,7 @@ jobs:
       pull-requests: read # Read pull request details.
     outputs:
       src: ${{ steps.filter.outputs.src }}
+      release: ${{ steps.filter.outputs.release }}
       workflows: ${{ steps.filter.outputs.workflows }}
     steps:
       - name: Harden Runner 🛡️
@@ -49,32 +50,39 @@ jobs:
         with:
           persist-credentials: false
 
-      # Pull requests skip the jobs they can't affect. Runs on main skip nothing, because a release
-      # relies on them.
+      # Jobs that a change can't affect are skipped, on pull requests and on main. A release needs the
+      # tests to have run on its own commit, and it always changes Cargo.toml, so it gets all of them.
       - name: Classify changed paths
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           filters: |
+            # What the command is built from and tested with. The pictures in assets/brand aren't.
             src:
               - 'src/**'
               - 'tests/**'
-              - 'tools/**'
-              - 'assets/**'
+              - 'assets/*'
+              - 'assets/hooks/**'
+              - 'assets/locks/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
-              - 'deny.toml'
-              - 'cliff.toml'
-              - '.release-policy.toml'
               - 'scripts/install.sh'
               - 'scripts/uninstall.sh'
-              - 'scripts/release/**'
               - 'clippy.toml'
               - 'rust-toolchain.toml'
               - 'rustfmt.toml'
               - '.cargo/**'
               - '.config/**'
+              - '.github/workflows/ci.yml'
+            # What only the license audit and the script tests read.
+            release:
+              - 'scripts/release/**'
+              - 'tools/**'
+              - 'LICENSE-*'
+              - 'deny.toml'
+              - 'cliff.toml'
+              - '.release-policy.toml'
             workflows:
               - '.github/workflows/**'
               - '.github/actions/**'
@@ -83,7 +91,7 @@ jobs:
   quality:
     name: Rust Hygiene & Checks 🦀🛡️
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: needs.changes.outputs.src == 'true'
     runs-on: macos-latest
     timeout-minutes: 15
     permissions:
@@ -125,7 +133,7 @@ jobs:
   audit:
     name: Cargo Deny Audit 🛡️
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: needs.changes.outputs.src == 'true' || needs.changes.outputs.release == 'true' || needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -164,7 +172,7 @@ jobs:
   portable:
     name: Portable Linux Tests 🐧
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.src == 'true' || needs.changes.outputs.workflows == 'true'
+    if: needs.changes.outputs.src == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -230,7 +238,7 @@ jobs:
   workflow_security:
     name: Workflow Security (zizmor) 🌈
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.workflows == 'true'
+    if: needs.changes.outputs.workflows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

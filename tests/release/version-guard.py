@@ -31,6 +31,19 @@ gh() { echo v1.2.2; }
             result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
             self.assertEqual(result.returncode == 0, accepted, (kind, tag, on_main, result.stderr))
 
+    def test_a_release_needs_the_mac_tests_to_have_run_on_its_commit(self):
+        workflow = (GUARD.parents[2] / ".github/workflows/release.yml").read_text()
+        start = workflow.index("          set -euo pipefail", workflow.index("Require a passed CI run on main"))
+        script = """
+sleep() { exit 9; }
+gh() { case "$*" in *"/jobs"*) echo "$MAC" ;; *) echo "7 $CI" ;; esac; }
+""" + workflow[start:workflow.index("\n  build:", start)]
+        for ci, mac, code in [("success", "success", 0), ("success", "skipped", 1), ("success", "", 1),
+                              ("failure", "failure", 1), ("pending", "", 9)]:
+            env = dict(os.environ, CI=ci, MAC=mac, GITHUB_SHA="candidate", GITHUB_REPOSITORY="owner/repo")
+            result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
+            self.assertEqual(result.returncode, code, (ci, mac, result.stdout, result.stderr))
+
     def test_only_a_release_branch_can_be_tagged(self):
         workflow = (GUARD.parents[2] / ".github/workflows/tag-release.yml").read_text()
         script = """
