@@ -50,7 +50,7 @@ pub(crate) fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), 
 }
 
 /// Switches `current` to `version` and runs `check`. If the check fails, the version that worked
-/// before is put back and the new one is deleted.
+/// before, if there was one, is put back and the new one is deleted.
 pub(crate) fn activate(
     version: &Path,
     current: &Path,
@@ -59,11 +59,17 @@ pub(crate) fn activate(
     let previous = std::fs::read_link(current).ok();
     create_atomic_symlink(version, current)?;
     if let Err(error) = check() {
-        if let Some(previous) =
-            previous.filter(|previous| previous.exists() && !same_folder(previous, version))
-        {
-            create_atomic_symlink(&previous, current)?;
-            let _ = std::fs::remove_dir_all(version);
+        match previous {
+            // The version that was in use already is all there is.
+            Some(previous) if !previous.exists() || same_folder(&previous, version) => {}
+            Some(previous) => {
+                create_atomic_symlink(&previous, current)?;
+                let _ = std::fs::remove_dir_all(version);
+            }
+            None => {
+                let _ = std::fs::remove_file(current);
+                let _ = std::fs::remove_dir_all(version);
+            }
         }
         return Err(error);
     }
@@ -319,5 +325,18 @@ mod activate_tests {
         let failed = || Err(crate::core::error::KedvioError::Other("broken".into()));
         assert!(super::activate(&real.join("1.0"), &current, failed).is_err());
         assert!(current.exists());
+    }
+
+    #[test]
+    fn a_failed_first_install_leaves_nothing_behind() {
+        let root = tempfile::tempdir().unwrap();
+        let version = root.path().join("1.0");
+        std::fs::create_dir(&version).unwrap();
+        let current = root.path().join("current");
+
+        let failed = || Err(crate::core::error::KedvioError::Other("broken".into()));
+        assert!(super::activate(&version, &current, failed).is_err());
+        assert!(std::fs::symlink_metadata(&current).is_err());
+        assert!(!version.exists());
     }
 }
