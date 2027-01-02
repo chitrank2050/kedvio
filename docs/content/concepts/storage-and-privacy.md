@@ -83,4 +83,4 @@ If an agent's sandbox blocks writes to Kedvio's folder, records go to a private 
 
 ## This website
 
-This site and Kedvio's home page count visits with Cloudflare Web Analytics, which sets no cookies. That is separate from the command and the app, which send no usage data.
+This site and Kedvio's home page count visits with Cloudflare Web Analytics, which sets no cookies. Vercel hosts both sites and, like any web host, sees the IP address of each visitor. That is separate from the command and the app, which send no usage data.

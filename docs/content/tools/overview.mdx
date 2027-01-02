@@ -96,3 +96,12 @@ In the app, open the tool's row in **Tools** and choose **Remove** from the **â€
 The terminal has no command to remove just one tool. You can switch an MCP server off. To stop RTK or MarkItDown in Claude Code, delete its hook from `~/.claude/settings.json`. `kedvio update` then leaves the hook out, but `repair` and `setup` would put it back.
 
 `kedvio uninstall` removes all tools at once, along with Kedvio's data.
+
+## Licenses
+
+Each tool is its makers' work, under their license. Kedvio downloads it from them and doesn't change the terms.
+
+- **RTK** is Apache 2.0, except its engine. That part is under the [Business Source License 1.1](https://github.com/rtk-ai/rtk/blob/v1.4.0/engine/LICENSE), which lets you use it for free, at work too, but not sell it or host it for others as a service.
+- **Context7**, **Serena**, **MarkItDown**, **Ponytail** and **Codebase Memory** are MIT.
+
+These are the licenses of the versions this release installs. Context7's license covers the server on your Mac. Its online service has its own terms.

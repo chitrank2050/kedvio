@@ -116,3 +116,5 @@ By contributing, you agree that your contributions are licensed under Kedvio's d
 
 - [MIT License](LICENSE-MIT)
 - [Apache License 2.0](LICENSE-APACHE)
+
+You keep the copyright to your work. Please only send work you have the right to share, which may mean asking your employer first.

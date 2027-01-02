@@ -395,8 +395,14 @@ export default function Home() {
           <a href={CLI_SOURCE}>Command on GitHub</a>
           <a href={APP_SOURCE}>App on GitHub</a>
           <a href={`${DOCS}/concepts/storage-and-privacy`}>Storage and privacy</a>
+          <a href={`${CLI_SOURCE}/blob/main/TRADEMARK.md`}>Name and logo</a>
           <a href="/font-licenses.txt">Font licenses</a>
         </nav>
+        <p className="legal">
+          Free and open source, under the <a href={`${CLI_SOURCE}/blob/main/LICENSE-MIT`}>MIT</a> or the{' '}
+          <a href={`${CLI_SOURCE}/blob/main/LICENSE-APACHE`}>Apache 2.0</a> license. Kedvio is an independent project. It
+          isn&rsquo;t affiliated with Anthropic, OpenAI or the makers of the agents and tools it works with.
+        </p>
       </footer>
     </>
   );

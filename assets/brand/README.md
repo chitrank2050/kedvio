@@ -15,4 +15,4 @@ swift scripts/brand/brand.swift
 | `social.svg`, `social.png`           | The repository's social preview, 1280 × 640                           |
 | `favicon.png`                        | 512 px icon for the docs site                                         |
 
-The wordmark is drawn from strokes rather than set in a font, so no font licence applies. The assets are covered by the repository's licence.
+The wordmark is drawn from strokes rather than set in a font, so no font licence applies. You can use the files as [Using the Kedvio name and logo](../../TRADEMARK.md) describes.
