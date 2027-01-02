@@ -201,6 +201,9 @@ pub enum Command {
     Expand {
         /// Saved output ID or its first few characters, shown with the shortened output.
         id: String,
+        /// Find literal text, ignoring case, with two lines of context.
+        #[arg(long, conflicts_with_all = ["head", "tail", "meta"], value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        find: Option<String>,
         /// Only print the first N lines.
         #[arg(long)]
         head: Option<usize>,
@@ -1209,11 +1212,16 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
         }
         Command::Expand {
             id,
+            find,
             head,
             tail,
             meta,
         } => {
-            if let Err(e) = crate::commands::expand::run(paths, &id, head, tail, meta) {
+            let result = match find {
+                Some(text) => crate::commands::expand::find(paths, &id, &text),
+                None => crate::commands::expand::run(paths, &id, head, tail, meta),
+            };
+            if let Err(e) = result {
                 eprintln!("Could not show saved output: {e}");
                 return ExitCode::FAILURE;
             }
