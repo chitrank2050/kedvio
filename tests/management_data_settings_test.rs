@@ -826,7 +826,8 @@ fn output_reset_rechecks_snapshot_after_waiting_for_metrics_writer() {
     let operation = root
         .join("management/operations")
         .join(format!("{id}.json"));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    // Only a stuck process should reach this limit; a busy machine is slow to start one.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while !operation.exists() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }

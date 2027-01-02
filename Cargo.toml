@@ -76,6 +76,11 @@ wildcard_dependencies = "deny"
 # Keep existing explicit nested guards when the MSRV enables let-chain suggestions.
 collapsible_if = "allow"
 
+# Kedvio checksums its own program before a reviewed change. Without this, the
+# tests that launch it spend most of their time there.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [profile.release]
 strip = true
 lto = true
