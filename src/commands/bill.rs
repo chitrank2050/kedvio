@@ -527,7 +527,7 @@ impl ClientBill {
         };
         if self.unread_files > 0 {
             out.push_str(&format!(
-                "  {} transcript files aren't read yet, so the real cost is higher. To read them, repeat `kedvio metrics transcripts --client {flag} refresh` with your --root.\n",
+                "  {} transcript files aren't read yet, so the real cost is higher. To read them, run `kedvio metrics transcripts --client {flag} refresh --all` with your --root.\n",
                 self.unread_files
             ));
         }

@@ -9,7 +9,7 @@ slug: 'guides/bill-check'
 
 ## Before you start
 
-Let Kedvio [read token counts](../agents/transcripts.md#turn-it-on) for each agent, then run `refresh` until the backlog is 0. OpenCode isn't supported.
+Let Kedvio [read token counts](../agents/transcripts.md#turn-it-on) for each agent, then run the `refresh` command shown there. OpenCode isn't supported.
 
 ## Run it
 

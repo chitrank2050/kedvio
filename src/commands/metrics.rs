@@ -182,10 +182,7 @@ fn manage_transcripts(
         Action::Timeline { since, json } => {
             return print_timeline(paths, client, since.as_deref(), json);
         }
-        Action::Refresh { root, json } => (
-            transcripts::refresh_for(paths, &root, client).map_err(KedvioError::Transcript)?,
-            json,
-        ),
+        Action::Refresh { root, all, json } => (refresh(paths, &root, client, all)?, json),
         Action::Disable => (
             transcripts::disable_for(paths, client).map_err(KedvioError::Transcript)?,
             false,
@@ -253,6 +250,36 @@ fn manage_transcripts(
         println!("Coverage: {}", serde_json::to_string(&report.coverage)?);
     }
     Ok(())
+}
+
+/// Reads new token counts once or, with `all`, until nothing is left to read.
+#[cfg(unix)]
+fn refresh(
+    paths: &KedvioPaths,
+    root: &std::path::Path,
+    client: crate::metrics::transcripts::Client,
+    all: bool,
+) -> Result<crate::metrics::transcripts::Report, KedvioError> {
+    use std::io::IsTerminal;
+    // A long stretch of a file can hold nothing to count, so a few quiet reads aren't the end.
+    const QUIET: u32 = 100;
+    let read = || {
+        crate::metrics::transcripts::refresh_for(paths, root, client)
+            .map_err(KedvioError::Transcript)
+    };
+    let mut report = read()?;
+    let mut quiet = 0;
+    while all && report.coverage.backlog > 0 && quiet < QUIET {
+        let next = read()?;
+        if next.coverage.backlog != report.coverage.backlog && std::io::stderr().is_terminal() {
+            eprintln!("{} files left to read", next.coverage.backlog);
+        }
+        let moved =
+            next.coverage.backlog != report.coverage.backlog || next.accepted != report.accepted;
+        quiet = if moved { 0 } else { quiet + 1 };
+        report = next;
+    }
+    Ok(report)
 }
 
 /// Reads `--since`. Times are kept to the minute, so the cutoff is too: a response at 12:00:45
