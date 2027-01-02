@@ -46,7 +46,7 @@ header:
 content:
   copyPageLink: false
 footer:
-  text: Released under the MIT and Apache 2.0 licenses.
+  text: Released under the MIT or the Apache 2.0 license. Not affiliated with Anthropic, OpenAI or the makers of the tools it works with.
   links:
     - label: Created by Chitrank Agnihotri
       href: https://chitrankagnihotri.com

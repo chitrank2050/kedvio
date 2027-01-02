@@ -2,7 +2,7 @@
 
 You can copy, change and sell Kedvio's code under the [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE) license. Those licenses cover the code. They don't let you present your own version as Kedvio.
 
-The Kedvio name, the K mark, the app icon and the wordmark belong to Chitrank Agnihotri. This page covers the command, the Mac app and the websites.
+The Kedvio name, the K mark, the app icon and the wordmark identify this project, and they belong to Chitrank Agnihotri. This page covers the command, the Mac app and the websites.
 
 ## Fine without asking
 
@@ -16,7 +16,7 @@ The Kedvio name, the K mark, the app icon and the wordmark belong to Chitrank Ag
 
 - Publish a changed version under the name Kedvio, or a name people could mistake for it. Give it its own name and icon. You can say it's "based on Kedvio".
 - Use the name or logo in a way that suggests we made, checked or support your product.
-- Use Kedvio as the name of a product, company, domain or account, or register it as a trademark.
+- Use Kedvio, or a name close to it, for developer software, or for a domain or account that people could take for this project.
 
 ## Not sure?
 

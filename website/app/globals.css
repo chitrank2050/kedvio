@@ -893,6 +893,12 @@ footer .brand {
   color: var(--ink);
 }
 
+footer .legal {
+  grid-column: 1 / -1;
+  max-width: 44rem;
+  margin-top: 2.5rem;
+}
+
 footer nav {
   display: grid;
   align-content: start;
