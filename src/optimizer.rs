@@ -135,7 +135,7 @@ pub fn run_claude_hook<R: Read, W: Write>(
         };
         let breadcrumb = |saved_kb: f64| {
             format!(
-                "\n\n[Kedvio: {action} (saved {saved_kb:width$.1} KB). Retrieve full output with 'kedvio expand {}' or inspect {}]",
+                "\n\n[Kedvio: {action} (saved {saved_kb:width$.1} KB). Retrieve full output with 'kedvio expand {}', search it with --find TEXT, or inspect {}]",
                 meta.short_id(),
                 store.log_path(&meta.id).display()
             )

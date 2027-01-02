@@ -267,3 +267,56 @@ fn an_artifact_id_is_never_a_path() {
         assert!(error.to_string().contains("not found"), "{error}");
     }
 }
+
+fn search(content: &str, query: &str, extra: &[&str]) -> std::process::Output {
+    let temp = TempDir::new().unwrap();
+    let paths = setup_test_env(&temp);
+    let meta = ArtifactStore::new(&paths.artifacts)
+        .store(content, None, None)
+        .unwrap();
+    std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+        .env("HOME", temp.path())
+        .env("KEDVIO_ROOT", temp.path().join("kedvio_root"))
+        .args(["expand", meta.short_id(), "--find", query])
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+fn found(content: &str, query: &str) -> String {
+    let out = search(content, query, &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn find_merges_context_and_numbers_literal_matches() {
+    assert_eq!(
+        found("x.y\na\nb\nX.Y\nc\nd\nxay\ne\nf\nx.Y", "x.y"),
+        "1:x.y\n2-a\n3-b\n4:X.Y\n5-c\n6-d\n--\n8-e\n9-f\n10:x.Y\n"
+    );
+    assert_eq!(found("xay", "X.y"), "No lines contain \"X.y\".\n");
+}
+
+#[test]
+fn find_limits_matches_and_clips_unicode() {
+    let output = found(&"hit\n".repeat(53), "hit");
+    assert_eq!(output.matches(":hit").count(), 50);
+    assert!(output.ends_with("3 more lines matched. Try narrower text.\n"));
+    let wide = "界".repeat(600);
+    let output = found(&format!("{wide}Écho{wide}\n{wide}"), "éCHO");
+    assert!(output.starts_with("1:…") && output.contains("Écho") && output.contains("…\n2-"));
+    assert!(output.lines().all(|line| line.chars().count() <= 504));
+}
+
+#[test]
+fn find_rejects_empty_text_and_other_views() {
+    assert!(!search("a", "", &[]).status.success());
+    for args in [&["--head", "1"][..], &["--tail", "1"], &["--meta"]] {
+        assert!(!search("a", "a", args).status.success());
+    }
+}

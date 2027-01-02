@@ -22,7 +22,10 @@ kedvio expand 847817e1437e --head 25
 ```
 
 - `--head <N>`, `--tail <N>`: Only the first or last lines.
+- `--find <TEXT>`: Only the lines that contain this text, ignoring case, with two lines around each. It can't be combined with the other options.
 - `--meta`: The agent, time and size instead of the text.
+
+`--find` shows the first 50 matching lines and says how many more there are. Lines over 500 characters are cut, with a `…` at each cut.
 
 ## artifacts
 

@@ -26,6 +26,81 @@ pub fn run(
     print(&shown)
 }
 
+/// Print matching lines and nearby context from a saved output.
+pub(crate) fn find(paths: &KedvioPaths, id: &str, text: &str) -> Result<(), KedvioError> {
+    const LIMIT: usize = 50;
+    let pattern = regex::RegexBuilder::new(&regex::escape(text))
+        .case_insensitive(true)
+        .build()
+        .map_err(|e| KedvioError::Other(format!("Could not search for text: {e}")))?;
+    let content = ArtifactStore::new(&paths.artifacts).load_content(id)?;
+    let matches = content
+        .lines()
+        .enumerate()
+        .filter_map(|(i, line)| pattern.find(line).map(|m| (i, m.range())));
+    let mut matches = matches.peekable();
+    if matches.peek().is_none() {
+        return print(format!("No lines contain \"{text}\".\n").as_bytes());
+    }
+    let mut shown = Vec::new();
+    let mut count = 0;
+    let mut end = 0;
+    for (i, line) in content.lines().enumerate() {
+        let next = matches.peek().map(|(n, _)| *n);
+        if i >= end {
+            let Some(n) = next else { break };
+            if count == LIMIT {
+                break;
+            }
+            if n > i + 2 {
+                continue;
+            }
+            if end != 0 && i > end {
+                writeln!(shown, "--")?;
+            }
+            end = n + 3;
+        }
+        if next == Some(i) {
+            if count == LIMIT {
+                break;
+            }
+            count += 1;
+            end = i + 3;
+            let range = matches.next().map(|(_, range)| range);
+            writeln!(shown, "{}:{}", i + 1, clip(line, range))?;
+        } else {
+            writeln!(shown, "{}-{}", i + 1, clip(line, None))?;
+        }
+    }
+    let more = matches.count();
+    if more > 0 {
+        writeln!(shown, "{more} more lines matched. Try narrower text.")?;
+    }
+    print(&shown)
+}
+
+fn clip(line: &str, hit: Option<std::ops::Range<usize>>) -> String {
+    const WIDTH: usize = 500;
+    let len = line.chars().count();
+    if len <= WIDTH {
+        return line.to_owned();
+    }
+    let start = hit.map_or(0, |range| {
+        let before = line[..range.start].chars().count();
+        let padding = WIDTH.saturating_sub(line[range].chars().count()) / 2;
+        before.saturating_sub(padding).min(len - WIDTH)
+    });
+    let mut out = String::new();
+    if start > 0 {
+        out.push('…');
+    }
+    out.extend(line.chars().skip(start).take(WIDTH));
+    if start + WIDTH < len {
+        out.push('…');
+    }
+    out
+}
+
 fn print(shown: &[u8]) -> Result<(), KedvioError> {
     let text = String::from_utf8_lossy(shown);
     let mut stdout = io::stdout().lock();

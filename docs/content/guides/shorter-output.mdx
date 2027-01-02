@@ -45,7 +45,7 @@ Retrying connection [repeated 40 times]
 Connected
 
 [Kedvio: Folded 39 lines (saved 0.7 KB). Retrieve full
-output with 'kedvio expand 847817e1437e' or inspect …]
+output with 'kedvio expand 847817e1437e', search it with --find TEXT, or inspect …]
 ```
 
 The original is now saved: `kedvio artifacts list` shows it, and so does the app's **Artifacts** page. If it isn't there, run `kedvio doctor`, or open **Diagnostics** in the app.
@@ -71,7 +71,10 @@ Kedvio saves the original before it changes anything. If it can't, the agent get
 ```text
 kedvio expand 847817e1437e
 kedvio expand 847817e1437e --head 30
+kedvio expand 847817e1437e --find "missing field"
 ```
+
+`--find` prints only the lines that contain your text, with two lines around each. It ignores case. `12:` marks a match on line 12, and `12-` a line near one.
 
 Originals are deleted after 7 days, or oldest first once they pass 50 MB. To keep them longer:
 
