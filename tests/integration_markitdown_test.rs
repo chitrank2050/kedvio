@@ -546,10 +546,11 @@ async fn markitdown_update_atomic_symlink() {
     );
 
     // Update to 0.2.0
-    let receipt_v2 = MarkItDownIntegration::with_version(paths.clone(), runtime, shell, "0.2.0")
-        .install(&adapters)
-        .await
-        .unwrap();
+    let receipt_v2 =
+        MarkItDownIntegration::with_version(paths.clone(), runtime.clone(), shell.clone(), "0.2.0")
+            .install(&adapters)
+            .await
+            .unwrap();
     assert_eq!(receipt_v2.version, "0.2.0");
 
     let v2_dir = paths.tools.join("markitdown/versions/0.2.0");
@@ -559,6 +560,21 @@ async fn markitdown_update_atomic_symlink() {
     );
 
     assert!(Receipt::load(&paths.receipts, "markitdown", "0.2.0").is_ok());
+
+    // An update that does not run leaves the working version in use.
+    let python = fs::read_to_string(runtime.python_path()).unwrap();
+    fs::write(
+        runtime.python_path(),
+        python.replace("echo \"markitdown 0.1.10\"\n    exit 0", "exit 1"),
+    )
+    .unwrap();
+    let broken = MarkItDownIntegration::with_version(paths, runtime, shell, "0.3.0");
+    assert!(broken.install(&adapters).await.is_err());
+    assert_eq!(
+        fs::read_link(integration.current_symlink()).unwrap(),
+        v2_dir
+    );
+    assert!(!broken.version_dir().exists());
 }
 
 #[tokio::test]

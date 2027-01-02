@@ -2,7 +2,6 @@
 //! while strictly preserving user customizations.
 
 use std::fs;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use tracing::info;
@@ -264,7 +263,10 @@ pub fn apply_repairs(
                 let versions = list_versions(paths, &action.tool_id)?;
                 if let Some(latest) = versions.last() {
                     let latest_version_dir = tool_dir.join("versions").join(latest);
-                    create_atomic_symlink(&latest_version_dir, &tool_dir.join("current"))?;
+                    crate::integrations::create_atomic_symlink(
+                        &latest_version_dir,
+                        &tool_dir.join("current"),
+                    )?;
                     fixed_count += 1;
                 }
             }
@@ -311,26 +313,16 @@ pub fn apply_repairs(
             }
             "hook_script" => {
                 if action.tool_id == "markitdown" {
-                    let hooks_dir = markitdown.hooks_dir();
-                    fs::create_dir_all(&hooks_dir)?;
-                    let script_path = markitdown.hook_script_path();
-                    fs::write(&script_path, markitdown.generate_hook_script())?;
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
-                    }
+                    crate::integrations::write_script(
+                        &markitdown.hook_script_path(),
+                        &markitdown.generate_hook_script(),
+                    )?;
                     fixed_count += 1;
                 } else if action.tool_id == "rtk" {
-                    let hooks_dir = rtk.hooks_dir();
-                    fs::create_dir_all(&hooks_dir)?;
-                    let script_path = rtk.hook_script_path();
-                    fs::write(&script_path, rtk.generate_hook_script())?;
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
-                    }
+                    crate::integrations::write_script(
+                        &rtk.hook_script_path(),
+                        &rtk.generate_hook_script(),
+                    )?;
                     fixed_count += 1;
                 }
             }
@@ -407,26 +399,4 @@ pub fn apply_repairs(
     }
 
     Ok(fixed_count)
-}
-
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }

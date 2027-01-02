@@ -357,6 +357,29 @@ async fn codebase_memory_update_atomic_symlink_preserves_cache() {
     // Cache is preserved during update
     assert!(user_cache.is_file());
     assert_eq!(fs::read_to_string(&user_cache).unwrap(), "index version 1");
+
+    // An update that does not run leaves the working version in use.
+    let broken = temp.path().join("broken.tar");
+    create_test_tar(
+        &broken,
+        &[("codebase-memory-mcp", b"#!/bin/sh\nexit 1\n", true)],
+    );
+    let v3_integration = CodebaseMemoryIntegration::with_source(
+        paths.clone(),
+        "0.12.0",
+        "https://example.com/mock.tar.gz",
+        "sha256:dummy",
+    );
+    assert!(
+        v3_integration
+            .install_from_archive(&broken, &adapters)
+            .is_err()
+    );
+    assert_eq!(
+        fs::read_link(v2_integration.current_symlink()).unwrap(),
+        v2_dir
+    );
+    assert!(!v3_integration.version_dir().exists());
 }
 
 #[tokio::test]

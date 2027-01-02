@@ -327,7 +327,7 @@ fn rtk_installing_another_version_switches_to_it() {
 
     let integration_v2 = RtkIntegration::with_archive(
         paths.clone(),
-        shell_manager,
+        shell_manager.clone(),
         "0.3.0",
         "https://example.com/rtk-0.3.0.tar.gz",
         "sha256:dummy",
@@ -339,6 +339,34 @@ fn rtk_installing_another_version_switches_to_it() {
 
     assert_eq!(integration_v2.health_check().unwrap(), "rtk 0.3.0");
     assert!(Receipt::load(&paths.receipts, RTK_TOOL_ID, "0.3.0").is_ok());
+
+    // An update that does not run leaves the working version in use.
+    let broken = temp.path().join("broken.tar");
+    create_test_tar(&broken, &[("rtk", b"#!/bin/sh\nexit 1\n", true)]);
+    let integration_v3 = RtkIntegration::with_archive(
+        paths.clone(),
+        shell_manager.clone(),
+        "0.4.0",
+        "https://example.com/rtk-0.4.0.tar.gz",
+        "sha256:dummy",
+    );
+    assert!(
+        integration_v3
+            .install_from_archive(&broken, &adapters)
+            .is_err()
+    );
+    assert_eq!(integration_v2.health_check().unwrap(), "rtk 0.3.0");
+    assert!(!integration_v3.version_dir().exists());
+
+    // A hook that is running keeps reading its own copy while the script is replaced.
+    let mut running = fs::File::open(integration_v2.hook_script_path()).unwrap();
+    fs::write(integration_v2.hook_script_path(), "old script").unwrap();
+    integration_v2
+        .install_from_archive(&archive_v2, &adapters)
+        .unwrap();
+    let mut read = String::new();
+    std::io::Read::read_to_string(&mut running, &mut read).unwrap();
+    assert_eq!(read, "old script");
 }
 
 fn execute_rtk_hook_with_json(
@@ -1282,14 +1310,16 @@ fn an_update_that_fails_after_switching_versions_is_not_healthy() {
         .old()
         .install_from_archive(&clients.archive, &adapters)
         .unwrap();
-    let broken = clients.temp.path().join("broken.tar");
-    create_test_tar(&broken, &[("rtk", b"#!/bin/sh\nexit 1\n", true)]);
+    // The new version runs, but its receipt can't be saved.
+    let receipt = clients.paths.receipts.join("rtk-1_4_0.json");
+    fs::create_dir(&receipt).unwrap();
     assert!(
         clients
             .pinned()
-            .install_from_archive(&broken, &adapters)
+            .install_from_archive(&clients.archive, &adapters)
             .is_err()
     );
+    fs::remove_dir(&receipt).unwrap();
 
     let (components, healthy) = clients.diagnose(&adapters);
     assert_eq!(components, ["version"]);

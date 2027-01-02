@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +17,6 @@ use crate::clients::shell::ShellManager;
 use crate::clients::{Capability, ClientAdapter, HookSpec};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
-use crate::platform;
 use crate::runtime::PythonRuntime;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 
@@ -350,22 +349,12 @@ fi
             .pip_install_in_venv(&venv_dir, &self.package, &self.version)?;
 
         // Atomically create or swap current symlink
-        create_atomic_symlink(&self.version_dir(), &self.current_symlink())?;
-
-        // Run smoke test / health check
-        self.health_check()?;
+        super::activate(&self.version_dir(), &self.current_symlink(), || {
+            self.health_check()
+        })?;
 
         // Deploy hook script
-        let hooks_dir = self.hooks_dir();
-        fs::create_dir_all(&hooks_dir)?;
-        let hook_script = self.hook_script_path();
-        fs::write(&hook_script, self.generate_hook_script())?;
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&hook_script, fs::Permissions::from_mode(0o755))?;
-        }
+        super::write_script(&self.hook_script_path(), &self.generate_hook_script())?;
 
         let mut client_changes = BTreeMap::new();
         let hook_spec = self.hook_spec();
@@ -553,30 +542,6 @@ fi
             }
         }
     }
-}
-
-/// Atomically creates or replaces a symlink pointing `link` to `target`.
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-    platform::clear_quarantine(link).ok();
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }
 
 fn current_timestamp() -> String {

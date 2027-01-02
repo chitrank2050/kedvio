@@ -342,8 +342,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             }
 
             let wrapper = Self::generate_wrapper_script();
-            fs::write(&version_binary, wrapper)?;
-            fs::set_permissions(&version_binary, fs::Permissions::from_mode(0o755))?;
+            super::write_script(&version_binary, wrapper)?;
             if real_bin.exists() {
                 let _ = fs::set_permissions(&real_bin, fs::Permissions::from_mode(0o755));
             }
@@ -574,6 +573,7 @@ exec "$(dirname "$0")/rtk-bin" "$@"
             .env("RTK_TELEMETRY_DISABLED", "1")
             .current_dir(home)
             .args(["init", "-g", "--opencode"])
+            .stdin(std::process::Stdio::null())
             .output()?;
         if !output.status.success() {
             return Ok(None);
@@ -703,21 +703,12 @@ exec "$(dirname "$0")/rtk-bin" "$@"
         platform::clear_quarantine(&version_dir).ok();
 
         // Atomically create or swap the `current` symlink
-        create_atomic_symlink(&version_dir, &self.current_symlink())?;
-
-        // Run smoke test / health check
-        self.health_check()?;
+        super::activate(&version_dir, &self.current_symlink(), || {
+            self.health_check()
+        })?;
 
         // Deploy hook script
-        let hooks_dir = self.hooks_dir();
-        fs::create_dir_all(&hooks_dir)?;
-        let hook_script = self.hook_script_path();
-        fs::write(&hook_script, self.generate_hook_script())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&hook_script, fs::Permissions::from_mode(0o755))?;
-        }
+        super::write_script(&self.hook_script_path(), &self.generate_hook_script())?;
 
         let mut client_changes = BTreeMap::new();
         let hook_spec = self.hook_spec();
@@ -1171,30 +1162,6 @@ fn find_binary_in_dir(dir: &Path, target: &str) -> Option<PathBuf> {
     }
 
     None
-}
-
-/// Atomically creates or replaces a symlink pointing `link` to `target`.
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-    platform::clear_quarantine(link).ok();
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }
 
 fn current_timestamp() -> String {

@@ -297,14 +297,13 @@ impl CodebaseMemoryIntegration {
         platform::clear_quarantine(&version_dir).ok();
 
         // Atomically create or swap the `current` symlink
-        create_atomic_symlink(&version_dir, &self.current_symlink())?;
+        super::activate(&version_dir, &self.current_symlink(), || {
+            self.health_check()
+        })?;
 
         // Ensure persistent cache directory exists
         let cache_dir = self.cache_dir();
         fs::create_dir_all(&cache_dir)?;
-
-        // Run smoke test / health check
-        self.health_check()?;
 
         let mcp = self.mcp_entry();
         let mut client_changes = BTreeMap::new();
@@ -482,30 +481,6 @@ fn find_binary_in_dir(dir: &Path, target: &str) -> Option<PathBuf> {
     }
 
     None
-}
-
-/// Atomically creates or replaces a symlink pointing `link` to `target`.
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-    platform::clear_quarantine(link).ok();
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }
 
 fn current_timestamp() -> String {
