@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "kedvio"
-version = "0.5.10"
+version = "0.5.11"
 dependencies = [
  "clap",
  "cliclack",
