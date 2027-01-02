@@ -61,6 +61,8 @@ Coverage is always **best-effort observed records**. Completing a scan does not 
 - Cache writes cost 2 times the input price when saved for an hour and 1.25 times otherwise. Older GPT models have no price for writes, so theirs count as ordinary input. Codex doesn't say which, so its writes use the 30-minute price, 1.25 times.
 - Fast mode doubles every price. Codex doesn't record its faster tiers, so those replies are priced as standard.
 - Prompts above 272,000 tokens (GPT models with a published long-prompt price) or 100,000 tokens (Claude Haiku 5.5) use the long-prompt price for the whole request.
+- After `--since`, each client’s JSON `days` lists the UTC `day`, priced `replies` and `usd`, oldest first, skipping empty days. This includes subagents and adds up to `usd.total`.
+- `long` counts priced main replies whose whole prompt exceeds `over_tokens` (200,000), including cache reads and writes. Its `usd` is the full cost of those replies, already in the total. The text line appears only when `replies` is positive.
 - A reply counts as a cache rebuild when more than 5,000 tokens, and more than half, of what the previous reply left in the cache weren't read back. Subagents are priced but not checked for rebuilds.
 - A rebuild's cause is the first that fits: a compaction in between, another model, a pause at least as long as the cache lasts, otherwise `other`.
 

@@ -466,3 +466,31 @@ fn newer_codex_versions_are_read_like_any_other() {
     assert_eq!(report.versions["0.172.0"].accepted, 1);
     assert_eq!(report.coverage.unsupported, 0);
 }
+
+#[test]
+fn refresh_all_reads_a_long_history_in_one_go() {
+    let (_temp, paths, root) = setup();
+    for i in 0..11 {
+        fs::write(
+            root.join(format!("{i}.jsonl")),
+            log(&format!("reply-{i}"), 100),
+        )
+        .unwrap();
+    }
+    transcripts::enable(&paths, &root, History::Existing).unwrap();
+    let refresh = |all: &[&str]| {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_kedvio"))
+            .env("KEDVIO_ROOT", &paths.root)
+            .args(["metrics", "transcripts", "refresh", "--json", "--root"])
+            .arg(&root)
+            .args(all)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    assert_ne!(refresh(&[])["coverage"]["backlog"], 0);
+    let report = refresh(&["--all"]);
+    assert_eq!(report["coverage"]["backlog"], 0);
+    assert_eq!(report["accepted"], 11);
+}

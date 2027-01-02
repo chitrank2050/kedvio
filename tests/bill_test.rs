@@ -79,6 +79,11 @@ fn splits_the_cost_and_finds_a_cache_rebuilt_after_a_pause() {
     home.read(Client::Claude);
     let bill = home.bill(&["--client", "claude"]);
     assert_eq!(bill["replies"], 3);
+    assert_eq!(
+        bill["long"],
+        json!({"over_tokens":200000,"replies":0,"usd":0.0})
+    );
+    assert!(!String::from_utf8_lossy(&home.run(&[]).stdout).contains("Replies with more"));
     assert_eq!(bill["sessions"], 1);
     near(&bill["usd"]["output"], 0.006);
     near(&bill["usd"]["cache_saved"], 0.176);
@@ -401,4 +406,45 @@ fn a_compaction_without_its_final_size_is_still_the_cause() {
     home.read(Client::Claude);
     let bill = home.bill(&["--client", "claude"]);
     assert_eq!(bill["rebuilds"]["compaction"]["count"], 1);
+}
+
+#[test]
+fn daily_costs_include_agents_but_long_prompts_only_count_main_replies() {
+    let home = Home::new();
+    let mut agent = reply("agent", "23:59", 0, 210_000);
+    agent["isSidechain"] = json!(true);
+    let mut later = reply("later", "00:00", 100_000, 110_000);
+    later["timestamp"] = json!("2026-12-03T00:00:00Z");
+    home.session(
+        "a.jsonl",
+        &[
+            reply("early", "10:00", 0, 210_000),
+            reply("exact", "11:00", 0, 200_000),
+            agent,
+            later,
+        ],
+    );
+    home.read(Client::Claude);
+    let args = ["--client", "claude", "--since", "2026-12-01T11:00:00Z"];
+    let bill = home.bill(&args);
+    let days = bill["days"].as_array().unwrap();
+    assert_eq!(days.len(), 2);
+    assert_eq!(days[0]["day"], "2026-12-01");
+    assert_eq!(days[0]["replies"], 2);
+    near(&days[0]["usd"], 3.284);
+    assert_eq!(days[1]["day"], "2026-12-03");
+    assert_eq!(days[1]["replies"], 1);
+    near(
+        &bill["usd"]["total"],
+        3.284 + days[1]["usd"].as_f64().unwrap(),
+    );
+    assert_eq!(bill["long"]["over_tokens"], 200_000);
+    assert_eq!(bill["long"]["replies"], 1);
+    assert_eq!(bill["long"]["usd"], days[1]["usd"]);
+    let out = home.run(&args);
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.contains("  Replies with more than 200,000 tokens of conversation: 1, $0.90\n"),
+        "{text}"
+    );
 }

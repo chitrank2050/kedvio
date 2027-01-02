@@ -497,6 +497,9 @@ pub enum TranscriptCommand {
         /// The same source root explicitly selected at enable time.
         #[arg(long)]
         root: PathBuf,
+        /// Keep reading until nothing is left. Without it, one run reads at most four files.
+        #[arg(long)]
+        all: bool,
         /// Emit content-free counts and coverage JSON.
         #[arg(long)]
         json: bool,

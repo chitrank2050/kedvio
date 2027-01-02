@@ -24,10 +24,10 @@ Kedvio doesn't watch the folder. To read what's new, run `refresh` with the same
 
 ```text
 kedvio metrics transcripts --client claude refresh \
-  --root ~/.claude/projects
+  --root ~/.claude/projects --all
 ```
 
-Each refresh reads at most four files, starting with those that have something new, so a long history takes many runs. The report shows a backlog. When that reaches 0, Kedvio has read everything it can. Files that are too large or can't be read aren't in the backlog.
+`--all` keeps going until everything is read, which can take a while the first time. Without it, a refresh reads at most four files, starting with those that have something new. The report shows a backlog. When that reaches 0, Kedvio has read everything it can. Files that are too large or can't be read aren't in the backlog.
 
 All the commands on this page use Codex if you leave out `--client`.
 
