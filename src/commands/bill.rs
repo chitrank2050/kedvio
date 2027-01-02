@@ -65,6 +65,26 @@ pub struct Start {
     /// Re-reading that first prompt in later replies; part of [`Usd::cache_read`].
     pub reread_usd: f64,
 }
+/// Priced replies on one UTC day.
+#[derive(Debug, Serialize)]
+pub struct Day {
+    /// UTC date in YYYY-MM-DD form.
+    pub day: String,
+    /// Priced replies, including subagents.
+    pub replies: usize,
+    /// Full cost of those replies.
+    pub usd: f64,
+}
+/// Main replies with large prompts.
+#[derive(Debug, Serialize)]
+pub struct Long {
+    /// Exclusive prompt size threshold.
+    pub over_tokens: u64,
+    /// Priced main replies above the threshold.
+    pub replies: usize,
+    /// Full cost of those replies.
+    pub usd: f64,
+}
 /// One agent's bill. Agents are never added together.
 #[derive(Debug, Serialize)]
 pub struct ClientBill {
@@ -82,6 +102,10 @@ pub struct ClientBill {
     pub to: Option<String>,
     /// Estimated cost, absent when nothing could be priced.
     pub usd: Option<Usd>,
+    /// Daily totals, oldest first.
+    pub days: Vec<Day>,
+    /// Part of the total spent on large prompts in main conversations.
+    pub long: Long,
     /// Part of the total spent by subagents.
     pub subagents_usd: f64,
     /// Cache rebuilds in main conversations.
@@ -135,6 +159,12 @@ pub fn price(client: Client, timeline: Timeline, since: Option<OffsetDateTime>) 
         from: None,
         to: None,
         usd: None,
+        days: Vec::new(),
+        long: Long {
+            over_tokens: 200_000,
+            replies: 0,
+            usd: 0.0,
+        },
         subagents_usd: 0.0,
         rebuilds: Rebuilds::default(),
         start: None,
@@ -162,6 +192,7 @@ pub fn price(client: Client, timeline: Timeline, since: Option<OffsetDateTime>) 
             p.counts.input,
         )
     });
+    let mut days = BTreeMap::new();
     let mut usd = Usd::default();
     let mut sessions = BTreeSet::new();
     let mut starts = Vec::new();
@@ -256,9 +287,21 @@ pub fn price(client: Client, timeline: Timeline, since: Option<OffsetDateTime>) 
         usd.output += output_usd;
         usd.cache_read += read_usd;
         usd.total += total;
+        let date = point.at.get(..10).unwrap_or_default();
+        let day = days.entry(date).or_insert_with(|| Day {
+            day: date.to_owned(),
+            replies: 0,
+            usd: 0.0,
+        });
+        day.replies += 1;
+        day.usd += total;
         if point.agent {
             bill.subagents_usd += total;
         } else {
+            if input > bill.long.over_tokens {
+                bill.long.replies += 1;
+                bill.long.usd += total;
+            }
             let new = sessions.insert(&point.session);
             if let Some((_, size)) = start.filter(|(session, _)| *session == point.session) {
                 if new {
@@ -277,6 +320,7 @@ pub fn price(client: Client, timeline: Timeline, since: Option<OffsetDateTime>) 
             bill.to = Some(point.at.clone());
         }
     }
+    bill.days = days.into_values().collect();
     bill.sessions = sessions.len();
     starts.sort_unstable();
     let middle = starts.len() / 2;
@@ -439,6 +483,14 @@ impl ClientBill {
             out.push_str(&format!("  {label:<33}{percent:>4.0}%  ${part:.2}\n"));
         }
         out.push('\n');
+        if self.long.replies > 0 {
+            out.push_str(&format!(
+                "  Replies with more than {} tokens of conversation: {}, ${:.2}\n",
+                format_number(self.long.over_tokens),
+                self.long.replies,
+                self.long.usd
+            ));
+        }
         for (label, cause) in [
             ("after a long pause", &self.rebuilds.pause),
             ("after compacting", &self.rebuilds.compaction),

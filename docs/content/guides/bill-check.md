@@ -49,6 +49,10 @@ Claude Code
 
 These are places to look. Kedvio can't promise that a change saves money, because the agent may take more steps in return.
 
+With `--json`, `days` lists priced replies and their cost by UTC day, oldest first, skipping empty days.
+
+The `long` figure shows how many main replies had prompts over 200,000 tokens and what they cost, already included in the total.
+
 ## How close it is
 
 Kedvio uses each model's published price, so discounts, taxes and other fees aren't included. It leaves out models it has no price for, and says how many replies that was.
