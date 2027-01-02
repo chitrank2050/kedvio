@@ -1,4 +1,20 @@
-# This test checks how long a lock is waited for, so other tests must not slow it down.
+# These tests fail when something takes too long, so each runs alone, before the others. Sharing a
+# busy machine would slow them down without anything being wrong.
 [[profile.default.overrides]]
-filter = 'test(recording_gets_its_turn_between_back_to_back_prunes)'
+filter = '''
+test(a_burst_of_hooks_at_the_caps_loses_nothing)
++ test(recording_gets_its_turn_between_back_to_back_prunes)
++ test(/_(is|are)_read_once$/)
++ test(unfinished_source_stays_small)
++ test(unterminated_rust_imports_stay_linear)
++ test(markitdown_hook_fast_path_and_cache)
++ test(markitdown_accounting_is_opt_in_and_cannot_delay_hook_output)
++ test(a_full_stdout_pipe_cannot_keep_the_session_alive_forever)
++ test(native_plugin_hang_is_bounded_and_cancelled_without_claiming_success)
++ test(a_codex_that_never_answers_is_given_up_on)
++ test(compatibility_probe_bounds_timeout_and_cleans_descendant_pipes)
++ test(stalled_git_stdin_is_covered_by_the_native_command_deadline)
++ test(rtk_import_times_out_without_blocking_the_report)
+'''
+priority = 100
 threads-required = "num-cpus"
