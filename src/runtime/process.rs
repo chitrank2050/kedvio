@@ -47,8 +47,13 @@ pub(crate) async fn version_output(path: &Path, timeout: Duration) -> Result<Out
             // Tokio kill waits for termination, so no child or blocking worker survives.
             child.kill().await?;
             Err(KedvioError::RuntimeSetup(format!(
-                "Runtime smoke test timed out after {} seconds; check macOS Gatekeeper or reinstall the runtime",
-                timeout.as_secs()
+                "Runtime smoke test timed out after {} seconds. {}",
+                timeout.as_secs(),
+                if cfg!(target_os = "macos") {
+                    "Check macOS Gatekeeper or reinstall the runtime."
+                } else {
+                    "Reinstall the runtime."
+                }
             )))
         }
     }

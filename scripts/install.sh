@@ -29,17 +29,28 @@ fi
 OS="$(uname -s)"
 ARCH="$(uname -m)"
 
-if [ "$OS" != "Darwin" ]; then
-    echo "Error: Kedvio currently supports macOS (Darwin) only. Detected: $OS" >&2
+case "$OS:$ARCH" in
+    Darwin:arm64|Darwin:aarch64)
+        TARGET_TRIPLE=aarch64-apple-darwin
+        echo "Detected macOS on Apple Silicon ($ARCH)."
+        ;;
+    Darwin:*)
+        echo "Error: Kedvio currently supports Apple Silicon (aarch64/arm64) only. Detected: $ARCH" >&2
+        exit 1
+        ;;
+    Linux:x86_64|Linux:amd64) TARGET_TRIPLE=x86_64-unknown-linux-gnu ;;
+    Linux:aarch64|Linux:arm64) TARGET_TRIPLE=aarch64-unknown-linux-gnu ;;
+    *) echo "Error: Unsupported system: $OS $ARCH." >&2; exit 1 ;;
+esac
+
+if command -v shasum >/dev/null 2>&1; then
+    checksum() { shasum -a 256 "$1"; }
+elif command -v sha256sum >/dev/null 2>&1; then
+    checksum() { sha256sum "$1"; }
+else
+    echo "Error: Install sha256sum or shasum first." >&2
     exit 1
 fi
-
-if [ "$ARCH" != "arm64" ] && [ "$ARCH" != "aarch64" ]; then
-    echo "Error: Kedvio currently supports Apple Silicon (aarch64/arm64) only. Detected: $ARCH" >&2
-    exit 1
-fi
-
-echo "Detected macOS on Apple Silicon ($ARCH)."
 
 # 2. Determine release version
 if [ -z "$KEDVIO_VERSION" ]; then
@@ -55,7 +66,7 @@ fi
 echo "Target version: $KEDVIO_VERSION"
 
 # 3. Download tarball and checksum
-TARBALL_NAME="kedvio-aarch64-apple-darwin.tar.gz"
+TARBALL_NAME="kedvio-$TARGET_TRIPLE.tar.gz"
 DOWNLOAD_URL="https://github.com/$REPO/releases/download/$KEDVIO_VERSION/$TARBALL_NAME"
 CHECKSUM_URL="$DOWNLOAD_URL.sha256"
 
@@ -76,7 +87,8 @@ echo "Verifying SHA-256 checksum..."
 cd "$TMP_DIR"
 # Compares the hash itself, because some older checksum files name the archive by another path.
 EXPECTED_HASH=$(awk 'NR == 1 {print $1}' "$TARBALL_NAME.sha256")
-ACTUAL_HASH=$(shasum -a 256 "$TARBALL_NAME" | awk '{print $1}')
+ACTUAL_HASH=$(checksum "$TARBALL_NAME")
+ACTUAL_HASH=${ACTUAL_HASH%% *}
 if [ -z "$ACTUAL_HASH" ] || [ "$EXPECTED_HASH" != "$ACTUAL_HASH" ]; then
     echo "Error: Checksum mismatch! Expected $EXPECTED_HASH, got $ACTUAL_HASH" >&2
     exit 1

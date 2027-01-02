@@ -59,9 +59,15 @@ pub fn run_scoped(
     dry_run: bool,
     tool: Option<&str>,
 ) -> Result<(), KedvioError> {
+    if let Some(id) = tool {
+        crate::platform::check_tool(id)?;
+    }
     let report = diagnose(paths, adapters, shell_manager)?;
     let actions = scope_repairs(plan_repairs(&report), tool);
 
+    for action in &actions {
+        crate::platform::check_tool(&action.tool_id)?;
+    }
     if actions.is_empty() {
         println!("Kedvio Repair");
         println!();
@@ -100,6 +106,7 @@ pub fn run_scoped(
         println!();
     }
 
+    paths.ensure_dirs()?;
     let _lock = crate::clients::folders::lock(paths)?;
 
     let fixed_count = apply_repairs(paths, &actions, adapters, shell_manager)?;

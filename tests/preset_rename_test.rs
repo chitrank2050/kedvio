@@ -59,6 +59,7 @@ fn unknown_presets_are_still_rejected() {
     assert!(!output.status.success());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn setup_json_dry_run_keeps_the_notice_off_stdout() {
     let home = tempfile::tempdir().unwrap();

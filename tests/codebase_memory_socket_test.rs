@@ -90,6 +90,7 @@ fn only_a_dead_unidentified_old_socket_counts() {
     assert_eq!(stuck_sockets(temp.path()), none, "not the helper's socket");
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn doctor_reports_the_socket_and_repair_removes_only_it() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);

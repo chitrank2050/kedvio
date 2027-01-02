@@ -642,6 +642,7 @@ fn current_hook_script_is_not_reported() {
     );
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn scoped_repair_rewrites_stale_hook_and_leaves_other_tools_alone() {
     let temp = TempDir::new().unwrap();
@@ -1154,6 +1155,7 @@ fn edited_or_switched_off_tool_hooks_are_not_broken() {
     assert!(!hooks[0].repairable);
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn setup_restores_a_removed_hook_without_reinstalling() {
     let temp = TempDir::new().unwrap();
@@ -1219,6 +1221,7 @@ fn doctor_says_when_hooks_cannot_run_without_jq() {
     assert!(hooks().is_empty());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn json_setup_lists_the_hooks_it_restores() {
     let temp = TempDir::new().unwrap();

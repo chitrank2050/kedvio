@@ -232,6 +232,7 @@ const OPENCODE: &[&str] = &[".config"];
 const CODEX_AND_OPENCODE: &[&str] = &[".codex", ".agents", ".config"];
 const ALL: &[&str] = &[".claude.json", ".claude", ".codex", ".agents", ".config"];
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_leaves_switched_off_tools_off_and_enable_registers_the_new_version() {
     for (update, tools) in [
@@ -267,6 +268,7 @@ async fn update_leaves_switched_off_tools_off_and_enable_registers_the_new_versi
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_follows_each_client_when_a_tool_is_off_in_only_one() {
     for tool in ["context7", "serena"] {
@@ -289,6 +291,7 @@ async fn update_follows_each_client_when_a_tool_is_off_in_only_one() {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn enable_after_an_update_ignores_a_registration_record_from_the_old_version() {
     let env = Env::new();
@@ -304,6 +307,7 @@ async fn enable_after_an_update_ignores_a_registration_record_from_the_old_versi
     );
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn rollback_doctor_repair_and_uninstall_respect_a_tool_updated_while_off() {
     let env = Env::new();
@@ -323,6 +327,7 @@ async fn rollback_doctor_repair_and_uninstall_respect_a_tool_updated_while_off()
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn retrying_an_unfinished_update_leaves_the_tool_off() {
     let env = Env::new();
@@ -394,6 +399,7 @@ async fn an_unreadable_disablement_record_stops_the_update_before_it_changes_any
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn setup_still_switches_a_selected_tool_on() {
     let env = Env::new();
@@ -410,6 +416,7 @@ async fn setup_still_switches_a_selected_tool_on() {
     assert!(env.codex.mcp_switched_off("context7").unwrap());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn reviewed_update_and_repair_leave_a_switched_off_client_off() {
     let env = Env::new();
@@ -484,6 +491,7 @@ async fn a_damaged_disablement_record_stops_a_reviewed_update() {
     assert_eq!(env.active("context7"), OLD);
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_changes_only_the_clients_a_tool_was_set_up_for() {
     let tools = [
@@ -514,6 +522,7 @@ async fn update_changes_only_the_clients_a_tool_was_set_up_for() {
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_keeps_clients_that_were_set_up_with_different_versions() {
     let env = Env::new();
@@ -550,6 +559,7 @@ fn updating_ponytail_runs_only_the_client_it_was_set_up_for() {
     assert!(runs.lines().all(|client| client == "codex"), "{runs}");
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_does_not_bring_back_a_tool_removed_from_one_client() {
     let env = Env::new();
@@ -562,6 +572,7 @@ async fn update_does_not_bring_back_a_tool_removed_from_one_client() {
     assert_eq!(env.chosen("context7", CONTEXT7), ["claude", "opencode"]);
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_tells_a_switched_off_client_from_one_never_set_up() {
     let env = Env::new();
@@ -583,6 +594,7 @@ async fn update_tells_a_switched_off_client_from_one_never_set_up() {
     assert!(!env.home.join(".config").exists());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn resuming_an_unfinished_update_uses_the_same_clients() {
     let env = Env::new();
@@ -597,6 +609,7 @@ async fn resuming_an_unfinished_update_uses_the_same_clients() {
     assert!(env.claude.read_mcp_entry("context7").unwrap().is_none());
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[tokio::test]
 async fn update_stops_before_any_change_when_it_cannot_tell_which_clients_use_a_tool() {
     for damage in ["unreadable", "missing", "no clients"] {
@@ -646,6 +659,7 @@ async fn update_stops_before_any_change_when_it_cannot_tell_which_clients_use_a_
     }
 }
 
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 #[test]
 fn updating_a_tool_that_was_never_installed_sets_nothing_up() {
     for tool in [

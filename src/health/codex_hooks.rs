@@ -36,10 +36,14 @@ pub enum Approval {
 }
 
 /// The Codex app's own copy of the CLI, tried when `codex` isn't on PATH.
+#[cfg(target_os = "macos")]
 const APP_CODEX: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
 
 /// Codex executables to try, in order.
+#[cfg(target_os = "macos")]
 const CODEX: [&str; 2] = ["codex", APP_CODEX];
+#[cfg(not(target_os = "macos"))]
+const CODEX: [&str; 1] = ["codex"];
 
 impl Approval {
     /// Stable name for JSON output.

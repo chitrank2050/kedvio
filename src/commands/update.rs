@@ -152,6 +152,7 @@ pub async fn update_single_tool(
     shell_manager: &ShellManager,
     tool_id: &str,
 ) -> Result<bool, KedvioError> {
+    crate::platform::check_tool(tool_id)?;
     let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
     let entry = catalog.tools.get(tool_id).ok_or_else(|| {
         KedvioError::Other(format!(
@@ -252,6 +253,12 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
 
     let adapters: Vec<&dyn ClientAdapter> = vec![&claude, &codex, &opencode];
 
+    if let Some(id) = tool {
+        crate::platform::check_tool(id)?;
+    } else {
+        crate::platform::check_installed_tools(paths)?;
+    }
+    paths.ensure_dirs()?;
     let _lock = crate::clients::folders::lock(paths)?;
 
     match tool {
@@ -266,17 +273,8 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
             let catalog = load_catalog().map_err(|e| KedvioError::Other(e.to_string()))?;
             let mut updated_any = false;
 
-            let ordered_tool_ids = [
-                "markitdown",
-                "context7",
-                "serena",
-                "codebase-memory",
-                "ponytail",
-                "rtk",
-            ];
-
             // Only update tools that are currently installed
-            let installed: Vec<_> = ordered_tool_ids
+            let installed: Vec<_> = crate::commands::plan::SUPPORTED_TOOLS
                 .into_iter()
                 .filter_map(|tool_id| Some((tool_id, catalog.tools.get(tool_id)?)))
                 .filter(|(tool_id, _)| {
@@ -286,6 +284,7 @@ pub async fn run(paths: &KedvioPaths, tool: Option<&str>, check: bool) -> Result
                 .collect();
             // Check every tool first, so one unreadable record does not leave half of them updated.
             for (tool_id, entry) in &installed {
+                crate::platform::check_tool(tool_id)?;
                 if needs_update(paths, tool_id, &entry.version)? {
                     update_targets(paths, &adapters, tool_id, &entry.version)?;
                 }

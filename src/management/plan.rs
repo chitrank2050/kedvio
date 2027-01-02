@@ -331,7 +331,15 @@ fn plan_inner(
         ..
     } = &request
     {
-        super::setup::selected_tools(*client, tools, preset.as_deref())?;
+        for tool in super::setup::selected_tools(*client, tools, preset.as_deref())? {
+            crate::platform::check_tool(&tool)?;
+        }
+    } else if let Some(intent) = super::tool_plan::intent(&request) {
+        if intent.action.network() {
+            crate::platform::check_tool(intent.tool)?;
+        }
+    } else if matches!(request, ManagementRequest::UpdateAll) {
+        crate::platform::check_installed_tools(paths)?;
     }
     super::bootstrap::validate_root(&paths.root)?;
     let selected_engine = std::env::current_exe()
