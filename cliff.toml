@@ -24,6 +24,7 @@ body = """
 ## [Unreleased]
 {% endif %}\
 {% if previous.version %}[Full Changelog](https://github.com/chitrank2050/kedvio/compare/{{ previous.version }}...{{ version }}){% else %}[Full Changelog](https://github.com/chitrank2050/kedvio/commits/{{ version }}){% endif %}
+{% set_global has_internal = false %}\
 {% for entry in commits | commit_groups(groups=commit_parsers_groups) %}\
 {% if entry.group is not matching("Testing|CI/CD|Maintenance|Refactoring|Documentation") %}
 
@@ -36,9 +37,10 @@ body = """
   {% set user = commit.remote.username | default(value=commit.author.name) %}\
   {% if user and user != "chitrank2050" and user != "Chitrank Agnihotri" %} by @{{ user }}{% endif %}\
 {% endfor %}
+{% else %}{% set_global has_internal = true %}\
 {% endif %}\
 {% endfor %}
-
+{% if has_internal %}
 <details>
 <summary>Internal changes</summary>
 {% for entry in commits | commit_groups(groups=commit_parsers_groups) %}\
@@ -53,6 +55,7 @@ body = """
 {% endif %}\
 {% endfor %}
 </details>
+{% endif %}\
 """
 trim = true
 footer = ""

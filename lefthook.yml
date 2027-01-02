@@ -54,7 +54,12 @@ pre-push:
         for git_var in $git_local_vars; do
           unset "$git_var"
         done
-        cargo test --all-features
+        # cargo-nextest runs the test files side by side, as CI does.
+        if command -v cargo-nextest > /dev/null; then
+          cargo nextest run --all-features --no-fail-fast
+        else
+          cargo test --all-features
+        fi
 
     # Ensure branch naming follows git-hygiene standards
     branch-name:

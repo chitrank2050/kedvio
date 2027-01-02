@@ -30,7 +30,8 @@ if ! "$kedvio_command" uninstall --purge --yes </dev/null; then
     exit 1
 fi
 
-rm -f "$KEDVIO_BIN"
+# A file there that isn't a program isn't Kedvio's.
+if [ "$kedvio_command" = "$KEDVIO_BIN" ]; then rm -f "$KEDVIO_BIN"; fi
 if [ -e "$kedvio_command" ]; then
     echo "Kedvio cleaned up, but its program couldn't be deleted. Remove it yourself: $kedvio_command" >&2
     exit 1

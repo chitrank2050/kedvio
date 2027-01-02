@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,7 +17,6 @@ use crate::clients::{Capability, ClientAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::SwitchedOff;
-use crate::platform;
 use crate::runtime::PythonRuntime;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 
@@ -183,6 +182,7 @@ impl SerenaIntegration {
         }
         let test_output = Command::new(&serena_version_bin)
             .arg("--version")
+            .stdin(std::process::Stdio::null())
             .output()?;
         let stdout = String::from_utf8_lossy(&test_output.stdout);
         let stderr = String::from_utf8_lossy(&test_output.stderr);
@@ -196,7 +196,7 @@ impl SerenaIntegration {
         }
 
         // 2. Atomically create or swap the `current` symlink
-        if let Err(e) = create_atomic_symlink(&self.version_dir(), &self.current_symlink()) {
+        if let Err(e) = super::create_atomic_symlink(&self.version_dir(), &self.current_symlink()) {
             if !already_in_use {
                 let _ = fs::remove_dir_all(self.version_dir());
             }
@@ -206,7 +206,7 @@ impl SerenaIntegration {
         // 3. Post-activation health check
         if let Err(e) = self.health_check() {
             if let Some(ref prev) = prev_symlink_target {
-                let _ = create_atomic_symlink(prev, &self.current_symlink());
+                let _ = super::create_atomic_symlink(prev, &self.current_symlink());
             } else {
                 let _ = fs::remove_file(self.current_symlink());
             }
@@ -237,7 +237,7 @@ impl SerenaIntegration {
                         };
                     }
                     if let Some(ref prev) = prev_symlink_target {
-                        let _ = create_atomic_symlink(prev, &self.current_symlink());
+                        let _ = super::create_atomic_symlink(prev, &self.current_symlink());
                     } else {
                         let _ = fs::remove_file(self.current_symlink());
                     }
@@ -286,7 +286,7 @@ impl SerenaIntegration {
                 };
             }
             if let Some(ref prev) = prev_symlink_target {
-                let _ = create_atomic_symlink(prev, &self.current_symlink());
+                let _ = super::create_atomic_symlink(prev, &self.current_symlink());
             } else {
                 let _ = fs::remove_file(self.current_symlink());
             }
@@ -410,30 +410,6 @@ impl SerenaIntegration {
             }
         }
     }
-}
-
-/// Atomically creates or replaces a symlink pointing `link` to `target`.
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-    platform::clear_quarantine(link).ok();
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }
 
 fn current_timestamp() -> String {

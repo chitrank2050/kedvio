@@ -11,7 +11,7 @@ pub mod probe;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,7 +22,6 @@ use crate::clients::{Capability, ClientAdapter};
 use crate::core::error::KedvioError;
 use crate::core::paths::KedvioPaths;
 use crate::integrations::SwitchedOff;
-use crate::platform;
 use crate::runtime::NodeRuntime;
 use crate::state::receipt::{ClientChange, RECEIPT_SCHEMA_VERSION, Receipt};
 
@@ -171,6 +170,7 @@ impl Context7Integration {
         let test_output = Command::new(&node)
             .arg(&version_entry)
             .arg("--help")
+            .stdin(std::process::Stdio::null())
             .output()?;
         let stdout = String::from_utf8_lossy(&test_output.stdout);
         let stderr = String::from_utf8_lossy(&test_output.stderr);
@@ -183,7 +183,7 @@ impl Context7Integration {
         }
 
         // 2. Atomically create or swap the `current` symlink
-        if let Err(e) = create_atomic_symlink(&version_dir, &self.current_symlink()) {
+        if let Err(e) = super::create_atomic_symlink(&version_dir, &self.current_symlink()) {
             if !already_in_use {
                 let _ = fs::remove_dir_all(&version_dir);
             }
@@ -193,7 +193,7 @@ impl Context7Integration {
         // 3. Verify active symlink health
         if let Err(e) = self.health_check() {
             if let Some(ref prev) = prev_symlink_target {
-                let _ = create_atomic_symlink(prev, &self.current_symlink());
+                let _ = super::create_atomic_symlink(prev, &self.current_symlink());
             } else {
                 let _ = fs::remove_file(self.current_symlink());
             }
@@ -219,7 +219,7 @@ impl Context7Integration {
                         }
                     }
                     if let Some(ref prev) = prev_symlink_target {
-                        let _ = create_atomic_symlink(prev, &self.current_symlink());
+                        let _ = super::create_atomic_symlink(prev, &self.current_symlink());
                     } else {
                         let _ = fs::remove_file(self.current_symlink());
                     }
@@ -265,7 +265,7 @@ impl Context7Integration {
                 }
             }
             if let Some(ref prev) = prev_symlink_target {
-                let _ = create_atomic_symlink(prev, &self.current_symlink());
+                let _ = super::create_atomic_symlink(prev, &self.current_symlink());
             } else {
                 let _ = fs::remove_file(self.current_symlink());
             }
@@ -344,30 +344,6 @@ impl Context7Integration {
 
         Ok("Context7 local runtime and script are present; MCP/documentation access not checked (run kedvio mcp check context7 --client codex --online)".into())
     }
-}
-
-/// Atomically creates or replaces a symlink pointing `link` to `target`.
-#[cfg(unix)]
-fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
-    if let Some(parent) = link.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_link = link.with_extension("tmp");
-    if tmp_link.exists() || fs::symlink_metadata(&tmp_link).is_ok() {
-        let _ = fs::remove_file(&tmp_link);
-    }
-
-    std::os::unix::fs::symlink(target, &tmp_link)?;
-    fs::rename(&tmp_link, link)?;
-    platform::clear_quarantine(link).ok();
-
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
-    Ok(())
 }
 
 fn current_timestamp() -> String {

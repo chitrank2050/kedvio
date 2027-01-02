@@ -21,7 +21,7 @@ git fetch origin "$base_branch" --tags
 base_commit="$(git rev-parse "refs/remotes/origin/$base_branch")"
 [ "$(git rev-parse HEAD)" = "$base_commit" ] || fail "Run preparation from the current default branch"
 if git show-ref --verify --quiet "refs/tags/$tag"; then
-  fail "Tag $tag already exists; use Release recovery instead of preparation"
+  fail "Tag $tag already exists; its release has already started"
 fi
 
 if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
@@ -51,8 +51,7 @@ trap 'rm -f "$body"' EXIT
 {
   echo "Prepare $tag by aligning the manifest and product lockfile without changing dependencies."
   echo
-  echo "Review and merge this PR before running Release with mode=create and version=$version."
-  echo "Confirm required checks pass before merging. Preparation does not publish or enable public distribution."
+  echo "**Merging this publishes $tag.** GitHub tags the merged commit, waits for its tests, builds it and publishes it."
   echo
   echo "## Generated release notes preview"
   cat "$notes_preview"

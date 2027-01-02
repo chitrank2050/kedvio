@@ -18,10 +18,79 @@ pub use ponytail::PonytailIntegration;
 pub use rtk::RtkIntegration;
 pub use serena::SerenaIntegration;
 
+use std::path::Path;
+
 use crate::catalog::schema::McpEntry;
 use crate::clients::{Capability, ClientAdapter, HookSpec, HookState};
 use crate::core::error::KedvioError;
 use crate::state::receipt::Receipt;
+
+/// Atomically creates or replaces a symlink pointing `link` to `target`.
+#[cfg(unix)]
+pub(crate) fn create_atomic_symlink(target: &Path, link: &Path) -> Result<(), KedvioError> {
+    if let Some(parent) = link.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let tmp_link = link.with_extension("tmp");
+    if tmp_link.exists() || std::fs::symlink_metadata(&tmp_link).is_ok() {
+        let _ = std::fs::remove_file(&tmp_link);
+    }
+
+    std::os::unix::fs::symlink(target, &tmp_link)?;
+    std::fs::rename(&tmp_link, link)?;
+    crate::platform::clear_quarantine(link).ok();
+
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn create_atomic_symlink(_target: &Path, _link: &Path) -> Result<(), KedvioError> {
+    Ok(())
+}
+
+/// Switches `current` to `version` and runs `check`. If the check fails, the version that worked
+/// before, if there was one, is put back and the new one is deleted.
+pub(crate) fn activate(
+    version: &Path,
+    current: &Path,
+    check: impl FnOnce() -> Result<String, KedvioError>,
+) -> Result<(), KedvioError> {
+    let previous = std::fs::read_link(current).ok();
+    create_atomic_symlink(version, current)?;
+    if let Err(error) = check() {
+        match previous {
+            // The version that was in use already is all there is.
+            Some(previous) if !previous.exists() || same_folder(&previous, version) => {}
+            Some(previous) => {
+                create_atomic_symlink(&previous, current)?;
+                let _ = std::fs::remove_dir_all(version);
+            }
+            None => {
+                let _ = std::fs::remove_file(current);
+                let _ = std::fs::remove_dir_all(version);
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Whether two paths that exist lead to the same folder, also through a link.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok()
+}
+
+/// Replaces an executable script in one step, so a copy that is running never reads half of it.
+pub(crate) fn write_script(path: &Path, content: &str) -> Result<(), KedvioError> {
+    crate::config::atomic_write(path, content.as_bytes())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
 
 /// What an installation does for a client where the user switched the MCP server off.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -237,4 +306,37 @@ pub(crate) fn remove_tool_dir(folder: &std::path::Path) -> std::io::Result<()> {
     // Fails when something else is there, which stays.
     let _ = std::fs::remove_dir(folder);
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod activate_tests {
+    #![allow(clippy::unwrap_used)]
+
+    #[test]
+    fn a_failed_reinstall_keeps_the_version_in_use() {
+        let root = tempfile::tempdir().unwrap();
+        let real = root.path().join("real");
+        std::fs::create_dir_all(real.join("1.0")).unwrap();
+        let linked = root.path().join("linked");
+        std::os::unix::fs::symlink(&real, &linked).unwrap();
+        let current = root.path().join("current");
+        std::os::unix::fs::symlink(linked.join("1.0"), &current).unwrap();
+
+        let failed = || Err(crate::core::error::KedvioError::Other("broken".into()));
+        assert!(super::activate(&real.join("1.0"), &current, failed).is_err());
+        assert!(current.exists());
+    }
+
+    #[test]
+    fn a_failed_first_install_leaves_nothing_behind() {
+        let root = tempfile::tempdir().unwrap();
+        let version = root.path().join("1.0");
+        std::fs::create_dir(&version).unwrap();
+        let current = root.path().join("current");
+
+        let failed = || Err(crate::core::error::KedvioError::Other("broken".into()));
+        assert!(super::activate(&version, &current, failed).is_err());
+        assert!(std::fs::symlink_metadata(&current).is_err());
+        assert!(!version.exists());
+    }
 }

@@ -47,4 +47,20 @@ test -z "$duplicate_commits"
 commit_count="$(grep -Eo '/commit/[0-9a-f]+' "$notes" | wc -l | tr -d ' ')"
 test "$commit_count" -eq 3
 
+grep -Fq '<summary>Internal changes</summary>' "$notes"
+
+# A release with no internal changes has no empty box for them.
+git -C "$fixture_dir" tag v9.9.9
+add_commit 'fix: one change people notice'
+(
+  cd "$fixture_dir"
+  "$git_cliff_bin" --config "$repo_root/cliff.toml" --unreleased \
+    --tag v9.9.10 --offline --strip header --output "$fixture_dir/public.md"
+)
+grep -Fq 'One change people notice' "$fixture_dir/public.md"
+if grep -Fq 'details>' "$fixture_dir/public.md"; then
+  echo "Release notes carry an empty Internal changes box." >&2
+  exit 1
+fi
+
 echo "Changelog fixture passed: categories, order, scope, breaking marker, issue/PR/commit links, and uniqueness."

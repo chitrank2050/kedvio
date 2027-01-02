@@ -286,11 +286,7 @@ fn render_gauges_row(frame: &mut Frame, area: Rect, state: &DashboardState) {
     // Right: Token Economy Efficiency Gauge
     let tokens_saved = state.report.estimated_tokens_saved.unwrap_or(0)
         + state.report.rtk_summary.estimated_tokens_saved.unwrap_or(0);
-    let in_tokens = state
-        .report
-        .measured_input_tokens
-        .or(Some(state.report.input_bytes / 4))
-        .unwrap_or(0)
+    let in_tokens = state.report.estimated_input_tokens.unwrap_or(0)
         + state.report.rtk_summary.estimated_input_tokens.unwrap_or(0);
     let token_ratio = if in_tokens > 0 {
         ((tokens_saved as f64 * 100.0) / in_tokens as f64).clamp(0.0, 100.0)
@@ -684,7 +680,7 @@ fn render_reset_modal(frame: &mut Frame, area: Rect) {
             Style::default().fg(COLOR_TEXT).add_modifier(Modifier::BOLD),
         )]),
         Line::from(vec![Span::styled(
-            "This resets compression metrics; provider cache snapshots are retained.",
+            "Deletes the compression and MCP call history. Provider cache snapshots stay.",
             Style::default().fg(COLOR_MUTED),
         )]),
         Line::from(""),
