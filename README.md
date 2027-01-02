@@ -155,7 +155,7 @@ If Kedvio is useful to you, you can [support its maintenance on Ko-fi](https://k
 
 ## License
 
-[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer. `kedvio licenses` prints those of the libraries built into it. The tools Kedvio can install have their own licenses and come from their makers.
+[MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), whichever you prefer. `kedvio licenses` prints those of the libraries built into it. The tools Kedvio can install have their own licenses and come from their makers. The licenses don't cover the [Kedvio name and logo](TRADEMARK.md).
 
 Kedvio is an independent project. It isn't affiliated with Anthropic, OpenAI or the makers of the agents and tools it works with.
 

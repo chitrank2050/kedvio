@@ -442,7 +442,7 @@ fn licenses_prints_kedvios_own_and_every_library() {
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     for expected in [
-        "Kedvio Contributors",
+        "Chitrank Agnihotri and Kedvio contributors",
         "Apache License",
         "\nserde ",
         "\nring ",
