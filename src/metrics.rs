@@ -54,6 +54,9 @@ pub const MAX_METRICS_BYTES: usize = 16 * 1024 * 1024;
 /// Largest damaged ledger repair reads to recover its events (256 MiB).
 const MAX_REPAIR_BYTES: usize = 16 * MAX_METRICS_BYTES;
 
+/// Merged staging batches remembered, so that one a crash left behind isn't counted again.
+const MERGED_BATCHES_KEPT: usize = 20;
+
 /// Maximum serialized aggregate event size (4 KiB).
 pub const MAX_METRIC_EVENT_BYTES: usize = 4096;
 
@@ -319,12 +322,19 @@ impl MetricsLedger {
             if persist && staged.skipped_lines > 0 {
                 back_up(&content, path)?;
             }
-            if ledger
+            // Another temporary folder can hold an older batch, so more than the last one is kept.
+            let merged = ledger
                 .extra
-                .get("last_staging_batch")
-                .and_then(|v| v.as_str())
-                != Some(id.as_str())
+                .get("merged_batches")
+                .and_then(|v| v.as_array());
+            let mut merged = merged.cloned().unwrap_or_default();
+            merged.extend(ledger.extra.get("last_staging_batch").cloned());
+            if !merged
+                .iter()
+                .any(|known| known.as_str() == Some(id.as_str()))
             {
+                merged.drain(..merged.len().saturating_sub(MERGED_BATCHES_KEPT));
+                ledger.extra.insert("merged_batches".into(), merged.into());
                 ledger.extra.insert("last_staging_batch".into(), id.into());
                 ledger.merge_staged(staged.events);
                 if persist {
@@ -1282,5 +1292,29 @@ mod tests {
             let ledger = MetricsLedger::checkpoint_snapshot(&path).unwrap();
             assert_eq!(ledger.events.len(), count);
         }
+    }
+
+    #[test]
+    fn a_batch_left_by_a_crash_counts_once_after_other_batches() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metrics.jsonl");
+        let staged = pending_path(&path, true).unwrap().unwrap();
+        let batch = staged.with_extension("batch");
+        let text = "{\"header\":{\"schema_version\":2}}\n{\"timestamp\":\"2026-09-22T00:00:00Z\",\"client\":\"codex\",\"source\":\"rtk\",\"input_bytes\":2,\"output_bytes\":1,\"failed_open\":false}\n";
+        // Saved, but not deleted: another link to the same file stands in for the crash.
+        let left = root.path().join("left");
+        std::fs::write(&batch, text).unwrap();
+        std::fs::hard_link(&batch, &left).unwrap();
+        let count = || {
+            MetricsLedger::checkpoint_snapshot(&path)
+                .unwrap()
+                .events
+                .len()
+        };
+        assert_eq!(count(), 1);
+        std::fs::write(&staged, text).unwrap();
+        assert_eq!(count(), 2);
+        std::fs::rename(&left, &batch).unwrap();
+        assert_eq!(count(), 2);
     }
 }
