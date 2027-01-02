@@ -178,6 +178,19 @@ pub enum Command {
         #[arg(long, short, conflicts_with_all = ["json", "source", "client", "tool", "category", "since", "until"])]
         watch: bool,
     },
+    /// Estimate where your agents' money goes, at list prices.
+    #[cfg(unix)]
+    Bill {
+        /// Only this agent; otherwise Claude Code and Codex, separately.
+        #[arg(long, value_enum)]
+        client: Option<crate::metrics::transcripts::Client>,
+        /// Only replies at or after this RFC 3339 time.
+        #[arg(long)]
+        since: Option<String>,
+        /// Emit machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Manage opt-in local metrics recording and stored events.
     Metrics {
         /// Metrics action.
@@ -1168,6 +1181,18 @@ pub fn run_with_paths(cli: Cli, paths: &crate::core::paths::KedvioPaths) -> Exit
                 cost_per_million,
             ) {
                 eprintln!("Error reading savings: {e}");
+                return ExitCode::FAILURE;
+            }
+            ExitCode::SUCCESS
+        }
+        #[cfg(unix)]
+        Command::Bill {
+            client,
+            since,
+            json,
+        } => {
+            if let Err(e) = crate::commands::bill::run(paths, client, since.as_deref(), json) {
+                eprintln!("Error reading the bill check: {e}");
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS

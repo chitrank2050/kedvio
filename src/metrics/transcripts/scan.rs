@@ -508,6 +508,8 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                     let tally = o.version.clone().or_else(|| file_version.clone());
                     let bare = o.counts.read.is_none() && o.counts.write.is_none();
                     let day = written(o.at);
+                    // Under new history, replies before the checkpoint were never timed.
+                    let start = latest.is_none() && (offset == 0 || consent.is_none());
                     if let Some(at) = o.at.filter(|t| *t <= horizon) {
                         let at = super::minute(at)?;
                         if latest.as_ref().is_none_or(|l| *l < at) {
@@ -555,6 +557,9 @@ pub(super) fn refresh(root: &Root, s: &mut Snapshot) -> Result<(), Error> {
                             model: o.model.or_else(|| model.clone()),
                             window,
                             agent: o.agent,
+                            hour: o.hour,
+                            fast: o.fast,
+                            start,
                         };
                         s.place(&o.id, at, point)?;
                     }

@@ -16,6 +16,14 @@ slug: 'reference/cli/sizes'
 - `tool-calls disable [--client <claude|codex>]`, `tool-calls status [--json]`: Stop recording MCP calls, or see whether it's on.
 - `transcripts`: Read token counts from transcripts. See [Transcript counts](../../agents/transcripts.md).
 
+## bill
+
+`kedvio bill` estimates what your agents cost, from [transcripts](../../agents/transcripts.md) it has already read. See [Where the money goes](../../guides/bill-check.md).
+
+- `--client <claude|codex>`: Only this agent.
+- `--since <TIME>`: Only replies from this time on, such as `2026-12-01T00:00:00Z`.
+- `--json`: Print JSON.
+
 ## savings
 
 `kedvio savings` reports the recorded sizes. See [Savings in the terminal](../../guides/terminal-savings.md).

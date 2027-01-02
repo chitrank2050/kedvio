@@ -284,6 +284,15 @@ pub struct Point {
     /// A subagent produced this response, not the main conversation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub agent: bool,
+    /// Tokens saved to the cache for an hour rather than five minutes, when reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour: Option<u64>,
+    /// Answered in fast mode, which costs more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fast: bool,
+    /// The first timed response read from its source, so its input is what the session loaded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub start: bool,
 }
 /// One compaction of a conversation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

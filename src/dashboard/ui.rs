@@ -787,7 +787,7 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 /// Formats a large number with comma thousands separators.
-fn format_number(val: u64) -> String {
+pub(crate) fn format_number(val: u64) -> String {
     let s = val.to_string();
     let mut result = String::with_capacity(s.len() + s.len() / 3);
     let chars: Vec<char> = s.chars().collect();

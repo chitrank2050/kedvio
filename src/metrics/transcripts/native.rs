@@ -76,6 +76,10 @@ pub(super) struct Observation {
     pub(super) model: Option<String>,
     /// Whether a subagent produced the response rather than the main conversation.
     pub(super) agent: bool,
+    /// Tokens saved to the cache for an hour, when the record splits them out.
+    pub(super) hour: Option<u64>,
+    /// Whether the response ran in fast mode.
+    pub(super) fast: bool,
 }
 pub(super) enum Record {
     /// Session metadata: the client version, when it is well formed.
@@ -212,6 +216,8 @@ pub(super) fn parse(line: &[u8]) -> Result<Record, Invalid> {
                 version: None,
                 model: None,
                 agent: false,
+                hour: None,
+                fast: false,
             }))
         }
         Some("turn_context") => {

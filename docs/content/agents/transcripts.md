@@ -48,9 +48,17 @@ kedvio metrics transcripts --client claude timeline \
   --since 2026-12-01T00:00:00Z
 ```
 
+What it all cost, by what the money paid for:
+
+```text
+kedvio bill
+```
+
+[Where the money goes](../guides/bill-check.md) explains each line.
+
 ## What it keeps
 
-For each reply: the counts, the minute, the model's name, the size of the context window if the agent reports it, whether a subagent wrote it, and a code that stands in for the session. The code doesn't contain the file's name or path. A model name Kedvio doesn't know is stored as `other`, in case it says something about you. Kedvio also keeps the time and size of each compaction, which is when the agent summarises a long conversation, and how many records each agent version wrote.
+For each reply: the counts, the minute, the model's name, the size of the context window if the agent reports it, whether a subagent wrote it, whether it was the session's first, and a code that stands in for the session. For Claude Code, also whether it used fast mode and how much it saved to the cache for an hour. The code doesn't contain the file's name or path. A model name Kedvio doesn't know is stored as `other`, in case it says something about you. Kedvio also keeps the time and size of each compaction, which is when the agent summarises a long conversation, and how many records each agent version wrote.
 
 Together these show when you worked and for how long. They never include what was said.
 
@@ -80,7 +88,7 @@ Reset deletes the counts and permission. It asks for confirmation unless you pas
 kedvio metrics transcripts --client claude reset --yes
 ```
 
-Neither touches the agent's own files. You also need a `reset` to change the folder or the history choice, and after going back to Kedvio 0.4.8 or older.
+Neither touches the agent's own files. You also need a `reset` to change the folder or the history choice, and after going back to Kedvio 0.5.12 or older.
 
 ## Prices for cached input
 
